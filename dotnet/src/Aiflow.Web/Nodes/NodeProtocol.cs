@@ -4,18 +4,21 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Aiflow.Server.Nodes;
 
-/// <summary>Constants, JSON settings and error bodies of the node protocol v1.</summary>
+/// <summary>Constants, JSON settings and error bodies of the node protocol v2.</summary>
 public static class NodeProtocol
 {
-    public const string PathPrefix = "/node/v1";
+    public const string PathPrefix = "/node/v2";
+
+    /// <summary>The paths of the first protocol: a node that still uses them is told to update.</summary>
+    public const string RetiredPrefix = "/node/v1";
 
     public const string VersionHeader = "X-Aiflow-Protocol";
 
-    public const int Version = 1;
+    public const int Version = 2;
 
     public static readonly int[] Supported = [Version];
 
-    /// <summary>Request bodies of challenge, enroll and token are capped at 16 KB.</summary>
+    /// <summary>Request bodies of pair and session are capped at 16 KB.</summary>
     public const int MaxBodyBytes = 16 * 1024;
 
     /// <summary>
@@ -42,23 +45,24 @@ public static class NodeProtocol
     public static IResult Error(int status, string error, string message) =>
         Results.Json(new ErrorBody(error, message), Json, statusCode: status);
 
-    public static IResult Status(int status, string nodeStatus) =>
-        Results.Json(new StatusBody(nodeStatus), Json, statusCode: status);
-
     /// <summary>
-    /// Answers 426 to a <c>/node/v1/*</c> request without a supported <c>X-Aiflow-Protocol</c> header,
-    /// before authentication and routing to a handler.
+    /// Answers 426 to every <c>/node/v1/*</c> request and to a <c>/node/v2/*</c> request without a supported
+    /// <c>X-Aiflow-Protocol</c> header, before routing to a handler.
     /// </summary>
     public static IApplicationBuilder UseNodeProtocolVersion(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments(PathPrefix) && !IsSupported(context.Request.Headers[VersionHeader]))
+            var retired = context.Request.Path.StartsWithSegments(RetiredPrefix);
+            if (retired
+                || (context.Request.Path.StartsWithSegments(PathPrefix) && !IsSupported(context.Request.Headers[VersionHeader])))
             {
                 context.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
                 await context.Response.WriteAsJsonAsync(
                     new UnsupportedBody(
                         "unsupported_protocol",
-                        $"Send the header {VersionHeader} with one of the supported versions.",
+                        retired
+                            ? "This server needs a newer aiflow: update aiflow on this computer, then connect it again with a code from the panel of the server."
+                            : $"Send the header {VersionHeader} with one of the supported versions.",
                         Supported),
                     Json);
                 return;
@@ -73,8 +77,6 @@ public static class NodeProtocol
         && Supported.Contains(version);
 
     public sealed record ErrorBody(string Error, string Message);
-
-    public sealed record StatusBody(string Status);
 
     public sealed record UnsupportedBody(string Error, string Message, int[] Supported);
 }

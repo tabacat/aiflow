@@ -48,7 +48,7 @@ public sealed class LongPollTests : IDisposable
         Assert.True(Guid.TryParse(id, out _));
 
         var result = await _host.PostResultAsync(token, id, new { ok = true, data = new { ok = true, answer = 42 } });
-        Assert.Equal(HttpStatusCode.NoContent, result.Status);
+        Assert.Equal(HttpStatusCode.OK, result.Status);
 
         var answer = await action;
         Assert.Equal(HttpStatusCode.OK, answer.Status);
@@ -103,14 +103,14 @@ public sealed class LongPollTests : IDisposable
     }
 
     [Fact]
-    public async Task Poll_without_commands_answers_204_after_the_wait()
+    public async Task Poll_without_commands_answers_an_empty_list_after_the_wait()
     {
         var token = await _host.NodeWithProjectsAsync(_node, "proj");
 
         var clock = Stopwatch.StartNew();
         var reply = await _host.PollAsync(token, "1");
 
-        Assert.True(reply.Status == HttpStatusCode.NoContent, reply.Status + ": " + reply.Body);
+        Assert.Equal("""{"commands":[]}""", reply.Body);
         Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(900), $"The poll took {clock.Elapsed}.");
     }
 }

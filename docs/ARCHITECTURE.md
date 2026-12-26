@@ -70,7 +70,7 @@
   встраивает `panel/dist` в приложение (`Aiflow.Web/Panel.targets`; повторно — только после изменений в `panel/`; готовую
   сборку даёт `-p:PanelDist=<папка>`, так делают Dockerfile). Команды, папки, правила разделов и Storybook — в `panel/README.md`.
 - `tools/readme-shots/` — скрипт, который снимает скриншоты панели для README с демо-панели.
-- `dotnet/protocol/` — контракт протокола нода ↔ сервер v1: JSON Schema, примеры, вектор подписи (проверяют тесты hub в `dotnet/tests`).
+- `dotnet/protocol/` — контракт протокола нода ↔ сервер v2: JSON Schema, примеры, векторы криптографии (проверяют тесты hub в `dotnet/tests`).
 - `plugins/aiflow/` — плагин, только тексты: без бинарника и скриптов, хуки и мониторы вызывают `aiflow` из PATH.
 - `plugins/aiflow/agents/` — агенты: orchestrator, designer, planner, worker, session, explorer, researcher (`worker.md` встроен в приложение).
 - `plugins/aiflow/skills/` — скиллы intake, discuss, resume, ui (`intake/SKILL.md` встроен в приложение).

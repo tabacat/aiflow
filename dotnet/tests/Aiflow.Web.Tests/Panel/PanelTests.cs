@@ -121,7 +121,7 @@ public sealed partial class PanelTests : IDisposable
     }
 
     [Fact]
-    public async Task Page_contains_no_node_token_or_hash()
+    public async Task Page_contains_no_session_of_a_node()
     {
         using var node = new TestNode();
         var token = await _host.ApprovedTokenAsync(node);
@@ -130,12 +130,11 @@ public sealed partial class PanelTests : IDisposable
         var html = await user.GetStringAsync("/");
 
         Assert.DoesNotContain(token, html, StringComparison.Ordinal);
-        Assert.DoesNotContain(NodeKey.HashToken(token), html, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("/api/state", true)]
-    [InlineData("/node/v1/ping", false)]
+    [InlineData("/node/v2/ping", false)]
     [InlineData("/healthz", false)]
     [InlineData("/assets/missing.js", false)]
     [InlineData("/licenses/OFL-Inter.txt", false)]
@@ -158,7 +157,7 @@ public sealed partial class PanelTests : IDisposable
     {
         using var client = _host.App.CreateClient();
 
-        var response = await client.GetAsync("/node/v1/ping");
+        var response = await client.GetAsync("/node/v2/ping");
 
         Assert.Equal(HttpStatusCode.UpgradeRequired, response.StatusCode);
         Assert.True(response.Headers.Contains("X-Frame-Options"));

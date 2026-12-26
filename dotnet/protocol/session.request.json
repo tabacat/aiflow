@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "session request",
+  "description": "POST /node/v2/session. The node opens a session of one hour.",
+  "type": "object",
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "ephemeral_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{122}$",
+      "description": "SPKI DER of a new P-256 key, base64url."
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{11,96}$",
+      "description": "By the key of the node over the transcript session-request."
+    }
+  },
+  "required": [
+    "node_id",
+    "ephemeral_key",
+    "signature"
+  ],
+  "additionalProperties": false
+}

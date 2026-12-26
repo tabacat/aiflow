@@ -1,0 +1,10 @@
+{
+  "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
+  "origin": "https://aiflow.example.com",
+  "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYBcnh2sTgfYqihLRy5zDrNEYsbVK\nGKkLJqd3qF+rzZVEk34hP02ag7nDdhY57AZT3VzS7U6+vxwri9Cug0OwmA==\n-----END PUBLIC KEY-----\n",
+  "name": "Ноутбук",
+  "plugin_version": "1.2.3",
+  "nonce": "nfjCBhBud1m0yIN1hhteJ4Gx90x8kZ3lTFBxLcj1XsU",
+  "signature": "MEUCIAErzuUeHNmJDI0YEDcdQJTJK10Rahb-Api6Y9zS72HBAiEAuMV5tEwfT5-SUGkeoZ_iBbVCUY0P9u0XDE0iZPYN0f8",
+  "mac": "EumYHqRWFRHdZycFm30bDdtXdfcw7v-J9_owDvQZpl4"
+}

@@ -1,18 +1,13 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace Aiflow.Server.Nodes;
 
-/// <summary>Node keys, ids and signatures (protocol v1, section 4.1).</summary>
+/// <summary>The identity keys of nodes and servers: P-256, their ids and their signatures.</summary>
 public static class NodeKey
 {
     public const string P256Oid = "1.2.840.10045.3.1.7";
-
-    public const string PurposeEnroll = "enroll";
-
-    public const string PurposeToken = "token";
 
     /// <summary>
     /// Parses a PEM <c>PUBLIC KEY</c> (SPKI) of a P-256 key. Returns the key and the node id computed over
@@ -67,29 +62,20 @@ public static class NodeKey
     /// <summary>base64url without padding of SHA-256 over the SPKI DER bytes.</summary>
     public static string ComputeNodeId(ReadOnlySpan<byte> spkiDer) => Base64Url.EncodeToString(SHA256.HashData(spkiDer));
 
-    public static string SigningString(string purpose, string origin, string nodeId, string challenge) =>
-        $"aiflow-node-v1\n{purpose}\n{origin}\n{nodeId}\n{challenge}";
+    /// <summary>ECDSA with SHA-256: base64url of the DER <c>SEQUENCE{r,s}</c>.</summary>
+    public static string Sign(ECDsa key, byte[] message) => Base64Url.EncodeToString(
+        key.SignData(message, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
 
-    /// <summary>Verifies a base64url DER <c>SEQUENCE{r,s}</c> signature over the signing string.</summary>
-    public static bool Verify(
-        ECDsa key, string signature, string purpose, string origin, string nodeId, string challenge)
+    /// <summary>Verifies a signature of <see cref="Sign"/>; false for anything that is none.</summary>
+    public static bool Verify(ECDsa key, string? signature, byte[] message)
     {
-        byte[] der;
         try
         {
-            der = Base64Url.DecodeFromChars(signature);
+            return key.VerifyData(
+                message, Base64Url.DecodeFromChars(signature ?? string.Empty), HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence);
         }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        var message = Encoding.UTF8.GetBytes(SigningString(purpose, origin, nodeId, challenge));
-        try
-        {
-            return key.VerifyData(message, der, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-        catch (CryptographicException)
+        catch (Exception e) when (e is FormatException or CryptographicException)
         {
             return false;
         }
@@ -97,7 +83,4 @@ public static class NodeKey
 
     /// <summary>32 random bytes, base64url without padding (43 chars).</summary>
     public static string NewSecret() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-
-    /// <summary>SHA-256 of the token, lowercase hex: the only form of a token the server stores.</summary>
-    public static string HashToken(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

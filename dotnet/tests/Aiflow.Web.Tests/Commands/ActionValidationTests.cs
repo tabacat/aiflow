@@ -35,7 +35,7 @@ public sealed class ActionValidationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
         Assert.Equal("local_only", reply.Error);
         Assert.Equal(0, CommandCount);
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(token)).Status);
+        Assert.Empty((await _host.PollAsync(token)).Json.GetProperty("commands").EnumerateArray());
     }
 
     [Fact]

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "commands poll request",
+  "description": "Plaintext of POST /node/v2/commands/poll. The server holds the request up to wait seconds, at most 30.",
+  "type": "object",
+  "properties": {
+    "wait": {
+      "type": "integer",
+      "description": "Seconds, 0 or more."
+    }
+  },
+  "required": [
+    "wait"
+  ],
+  "additionalProperties": false
+}

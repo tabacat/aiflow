@@ -20,6 +20,7 @@
 <Story name="Every state of a tool" args={{ mode: "local", routes: () => settingsRoutes({ get_tools: () => answer("toolsStates") }) }} />
 <Story name="Connected to a server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "approved", state: "connected", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
 <Story name="Revoked by the server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "revoked", state: "the server revoked this node", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
+<Story name="Has to connect again" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "outdated", state: "connect again with a code from the panel of the server", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
 <Story name="Loading" args={{ mode: "local", routes: () => ({ ...settingsRoutes({ get_machine_settings: never, get_tools: never }), "GET /api/version": never }) }} />
 <Story name="Error" args={{ mode: "local", fixture: "noprojects", routes: () => ({ ...settingsRoutes({ get_machine_settings: refused, get_tools: refused }), "GET /api/version": refused }) }} />
 <Story name="Update available" args={{ mode: "local", routes: () => settingsRoutes({ check_update: () => ({ update: true, latest: "9.9.9", latest_url: "https://example.com/9.9.9" }), update_app: never }) }} />

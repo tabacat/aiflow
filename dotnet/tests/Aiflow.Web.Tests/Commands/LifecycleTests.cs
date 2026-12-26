@@ -50,7 +50,7 @@ public sealed class LifecycleTests : IDisposable
 
         var expired = await NodeTestHost.UserGetAsync(user, "/api/commands/" + id);
         Assert.Equal("expired", expired.Json.GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(token)).Status);
+        Assert.Empty((await _host.PollAsync(token)).Json.GetProperty("commands").EnumerateArray());
     }
 
     [Fact]
@@ -62,10 +62,10 @@ public sealed class LifecycleTests : IDisposable
 
         var first = await _host.PollAsync(token);
         Assert.Equal(id, first.Json.GetProperty("commands")[0].GetProperty("id").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(token)).Status);
+        Assert.Empty((await _host.PollAsync(token)).Json.GetProperty("commands").EnumerateArray());
 
         _host.Time.Advance(TimeSpan.FromSeconds(119));
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(token)).Status);
+        Assert.Empty((await _host.PollAsync(token)).Json.GetProperty("commands").EnumerateArray());
 
         _host.Time.Advance(TimeSpan.FromSeconds(1));
         var again = await _host.PollAsync(token);
@@ -106,8 +106,8 @@ public sealed class LifecycleTests : IDisposable
         var id = await QueueAsync(user);
         await _host.PollAsync(token);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PostResultAsync(token, id, new { ok = true, data = new { n = 1 } })).Status);
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PostResultAsync(token, id, new { ok = false, error = "late" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PostResultAsync(token, id, new { ok = true, data = new { n = 1 } })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PostResultAsync(token, id, new { ok = false, error = "late" })).Status);
 
         var status = await NodeTestHost.UserGetAsync(user, "/api/commands/" + id);
         Assert.Equal("done", status.Json.GetProperty("status").GetString());
@@ -158,7 +158,7 @@ public sealed class LifecycleTests : IDisposable
     }
 
     [Theory]
-    [InlineData("abc")]
+    [InlineData("\"5\"")]
     [InlineData("-1")]
     [InlineData("1.5")]
     public async Task Invalid_wait_is_400(string wait)
@@ -179,7 +179,7 @@ public sealed class LifecycleTests : IDisposable
         var clock = Stopwatch.StartNew();
         var reply = await _host.PollAsync(token, "100");
 
-        Assert.Equal(HttpStatusCode.NoContent, reply.Status);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"The poll took {clock.Elapsed}.");
     }
 }

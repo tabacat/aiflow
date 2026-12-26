@@ -6,7 +6,7 @@ import type { TerminalInfo } from "../sections/console/tab.svelte.ts";
 import { StoryChats } from "./chats.ts";
 import { FakeConnections } from "./connections.ts";
 import { answer, json, type Routes } from "./index.ts";
-import { audit, nodes } from "./server.ts";
+import { audit, nodes, pairings } from "./server.ts";
 import { settingsActions, settingsRoutes } from "./settings.ts";
 
 /** The project of the shared coordinator. */
@@ -99,6 +99,7 @@ export class StoryService {
       "GET /api/daily": ({ url }) => (this.#state().projects.length ? daily(url) : { ...daily(url), rows: [] }),
       "GET /api/script_log": () => ({ text: "> build\n> vite build\n\nbuilt in 1.2 s\n", truncated: false }),
       "GET /api/nodes": nodes,
+      ...pairings(),
       "POST /api/nodes/*": () => ({}),
       "GET /api/audit": ({ url }) => audit(new URL(url, "http://panel").searchParams.get("before")),
       "GET /api/terminals": () => ({ terminals: this.#terminals }),

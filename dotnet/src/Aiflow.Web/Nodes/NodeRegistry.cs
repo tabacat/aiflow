@@ -4,169 +4,80 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Aiflow.Server.Nodes;
 
-public enum EnrollOutcome
-{
-    Created,
-    AlreadyPending,
-    Approved,
-    Revoked,
-    TooManyPending,
-}
-
-/// <summary>Nodes, enrollment requests and tokens in the database; also writes the node audit entries.</summary>
+/// <summary>The nodes in the database; also writes the node audit entries.</summary>
 public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
 {
-    public const string Pending = "pending";
-
     public const string Approved = "approved";
+
+    /// <summary>Connected with an earlier protocol, without a server key: the user connects the computer again.</summary>
+    public const string Outdated = "outdated";
 
     public const string Revoked = "revoked";
 
-    public const int MaxPending = 20;
-
-    public static readonly TimeSpan PendingLifetime = TimeSpan.FromHours(24);
-
-    public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(1);
-
     public static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(10);
-
-    // Enrollment is serialized in the process so that the pending cap and the duplicate check hold.
-    private static readonly SemaphoreSlim EnrollGate = new(1, 1);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public Task<Node?> FindAsync(string nodeId, CancellationToken ct = default) =>
         db.Nodes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == nodeId, ct);
 
-    /// <summary>A node that exists for the protocol: an expired pending request counts as unknown.</summary>
-    public async Task<Node?> FindLiveAsync(string nodeId, CancellationToken ct = default)
+    /// <summary>
+    /// The node is connected from now on. A known node keeps its name on the server and its snapshot. The caller has checked
+    /// the code and that the node is not revoked.
+    /// </summary>
+    public async Task PairAsync(
+        string nodeId, string publicKeyPem, string name, string pluginVersion, string user, string ip, CancellationToken ct = default)
     {
-        var node = await FindAsync(nodeId, ct);
-        return node is { Status: Pending } && node.CreatedAt <= Now - PendingLifetime ? null : node;
-    }
-
-    public async Task<EnrollOutcome> EnrollAsync(
-        string nodeId, string publicKeyPem, string name, string pluginVersion, string ip, CancellationToken ct = default)
-    {
-        await EnrollGate.WaitAsync(ct);
-        try
+        var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
+        if (node is null)
         {
-            var now = Now;
-            var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
-            if (node is { Status: Pending } && node.CreatedAt <= now - PendingLifetime)
-            {
-                db.Nodes.Remove(node);
-                AddAudit("node.enroll_expired", "node:" + nodeId, ip, null);
-                await db.SaveChangesAsync(ct);
-                node = null;
-            }
-
-            switch (node?.Status)
-            {
-                case Approved:
-                    return EnrollOutcome.Approved;
-                case Revoked:
-                    return EnrollOutcome.Revoked;
-                case Pending:
-                    node!.Name = name;
-                    node.PluginVersion = pluginVersion;
-                    await db.SaveChangesAsync(ct);
-                    return EnrollOutcome.AlreadyPending;
-            }
-
-            var cutoff = now - PendingLifetime;
-            if (await db.Nodes.CountAsync(n => n.Status == Pending && n.CreatedAt > cutoff, ct) >= MaxPending)
-            {
-                return EnrollOutcome.TooManyPending;
-            }
-
-            db.Nodes.Add(new Node
-            {
-                Id = nodeId,
-                Name = name,
-                PublicKey = publicKeyPem,
-                Status = Pending,
-                CreatedAt = now,
-                PluginVersion = pluginVersion,
-            });
-            AddAudit("node.enroll", "node:" + nodeId, ip, new { name, plugin_version = pluginVersion });
-            await db.SaveChangesAsync(ct);
-            return EnrollOutcome.Created;
+            node = new Node { Id = nodeId, Name = name, PublicKey = publicKeyPem, Status = Approved, CreatedAt = Now };
+            db.Nodes.Add(node);
         }
-        finally
-        {
-            EnrollGate.Release();
-        }
-    }
 
-    /// <summary>Issues a one-hour token to an approved node. The caller has verified the signature.</summary>
-    public async Task<(string Token, DateTimeOffset ExpiresAt)> IssueTokenAsync(string nodeId, CancellationToken ct = default)
-    {
-        var now = time.GetUtcNow();
-        var token = NodeKey.NewSecret();
-        var expiresAt = now + TokenLifetime;
-        db.Tokens.Add(new Token { Hash = NodeKey.HashToken(token), NodeId = nodeId, ExpiresAt = expiresAt.UtcDateTime });
-        await db.Nodes.Where(n => n.Id == nodeId)
-            .ExecuteUpdateAsync(s => s.SetProperty(n => n.LastSeenAt, now.UtcDateTime), ct);
+        node.Status = Approved;
+        node.ApprovedBy = user;
+        node.ApprovedAt = Now;
+        node.PluginVersion = pluginVersion;
+        AddAudit("node.pair", user, ip, new { node_id = nodeId, name = node.Name });
         await db.SaveChangesAsync(ct);
-        return (token, expiresAt);
     }
 
     /// <summary>
-    /// The node id of a live token of an approved node, or <c>null</c>. Records the node's <c>LastSeenAt</c>,
-    /// at most once per <see cref="LastSeenInterval"/>, so a poll does not write on every request.
+    /// False when the node is not connected any more. Records the node's <c>LastSeenAt</c>, at most once per
+    /// <see cref="LastSeenInterval"/>, so a poll does not write on every request.
     /// </summary>
-    public async Task<string?> ValidateTokenAsync(string token, CancellationToken ct = default)
+    public async Task<bool> SeenAsync(string nodeId, CancellationToken ct = default)
     {
-        var hash = NodeKey.HashToken(token);
-        var now = Now;
-        var match = await db.Tokens.AsNoTracking()
-            .Where(t => t.Hash == hash && t.ExpiresAt > now && t.Node!.Status == Approved)
-            .Select(t => new { t.NodeId, t.Node!.LastSeenAt })
+        var match = await db.Nodes.AsNoTracking()
+            .Where(n => n.Id == nodeId && n.Status == Approved)
+            .Select(n => new { n.LastSeenAt })
             .FirstOrDefaultAsync(ct);
         if (match is null)
-        {
-            return null;
-        }
-
-        var stale = now - LastSeenInterval;
-        if (match.LastSeenAt is not { } seen || seen <= stale)
-        {
-            await db.Nodes.Where(n => n.Id == match.NodeId && (n.LastSeenAt == null || n.LastSeenAt <= stale))
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.LastSeenAt, now), ct);
-        }
-
-        return match.NodeId;
-    }
-
-    /// <summary>Pending, approved and revoked nodes for the panel; expired pending requests are left out.</summary>
-    public async Task<List<Node>> ListAsync(CancellationToken ct = default)
-    {
-        var cutoff = Now - PendingLifetime;
-        var nodes = await db.Nodes.AsNoTracking()
-            .Where(n => n.Status != Pending || n.CreatedAt > cutoff)
-            .ToListAsync(ct);
-        return nodes
-            .OrderBy(n => n.Status switch { Pending => 0, Approved => 1, _ => 2 })
-            .ThenBy(n => n.Name, StringComparer.Ordinal)
-            .ThenBy(n => n.Id, StringComparer.Ordinal)
-            .ToList();
-    }
-
-    public async Task<bool> ApproveAsync(string nodeId, string actor, string? ip = null, CancellationToken ct = default)
-    {
-        var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
-        if (node is not { Status: Pending })
         {
             return false;
         }
 
-        node.Status = Approved;
-        node.ApprovedBy = actor;
-        node.ApprovedAt = Now;
-        AddAudit("node.approve", actor, ip, new { node_id = nodeId, name = node.Name });
-        await db.SaveChangesAsync(ct);
+        var now = Now;
+        var stale = now - LastSeenInterval;
+        if (match.LastSeenAt is not { } seen || seen <= stale)
+        {
+            await db.Nodes.Where(n => n.Id == nodeId && (n.LastSeenAt == null || n.LastSeenAt <= stale))
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.LastSeenAt, now), ct);
+        }
+
         return true;
+    }
+
+    /// <summary>The nodes for the panel; those that wait for the user first.</summary>
+    public async Task<List<Node>> ListAsync(CancellationToken ct = default)
+    {
+        var nodes = await db.Nodes.AsNoTracking().ToListAsync(ct);
+        return nodes
+            .OrderBy(n => n.Status switch { Outdated => 0, Approved => 1, _ => 2 })
+            .ThenBy(n => n.Name, StringComparer.Ordinal)
+            .ThenBy(n => n.Id, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>Changes the name of the node; false when there is no such node.</summary>
@@ -185,10 +96,9 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
         return true;
     }
 
-    /// <summary>Revokes the node and deletes all its tokens in one transaction.</summary>
+    /// <summary>Revokes the node; the caller ends its sessions.</summary>
     public async Task<bool> RevokeAsync(string nodeId, string actor, string? ip = null, CancellationToken ct = default)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
         if (node is null || node.Status == Revoked)
         {
@@ -198,27 +108,7 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
         node.Status = Revoked;
         AddAudit("node.revoke", actor, ip, new { node_id = nodeId, name = node.Name });
         await db.SaveChangesAsync(ct);
-        await db.Tokens.Where(t => t.NodeId == nodeId).ExecuteDeleteAsync(ct);
-        await transaction.CommitAsync(ct);
         return true;
-    }
-
-    /// <summary>Deletes expired tokens and pending requests older than 24 hours.</summary>
-    public async Task<(int Tokens, int Requests)> CleanupAsync(CancellationToken ct = default)
-    {
-        var now = Now;
-        var tokens = await db.Tokens.Where(t => t.ExpiresAt <= now).ExecuteDeleteAsync(ct);
-
-        var cutoff = now - PendingLifetime;
-        var expired = await db.Nodes.Where(n => n.Status == Pending && n.CreatedAt <= cutoff).ToListAsync(ct);
-        foreach (var node in expired)
-        {
-            db.Nodes.Remove(node);
-            AddAudit("node.enroll_expired", "node:" + node.Id, null, new { name = node.Name });
-        }
-
-        await db.SaveChangesAsync(ct);
-        return (tokens, expired.Count);
     }
 
     public async Task AuditAsync(string action, string actor, string? ip, object? details, CancellationToken ct = default)

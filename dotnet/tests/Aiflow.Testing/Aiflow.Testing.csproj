@@ -8,5 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aiflow.Core\Aiflow.Core.csproj" />
     <ProjectReference Include="..\..\src\Aiflow.Tools\Aiflow.Tools.csproj" />
+    <!-- The handshake and the sealing of the node protocol for NodeServerStub. -->
+    <ProjectReference Include="..\..\src\Aiflow.Web\Aiflow.Web.csproj" />
   </ItemGroup>
 </Project>

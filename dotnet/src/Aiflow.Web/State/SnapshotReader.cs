@@ -9,7 +9,7 @@ namespace Aiflow.Server.State;
 /// <summary>A valid snapshot of a node: its <c>seq</c>, the JSON as sent and the plugin version, if any.</summary>
 public sealed record ParsedSnapshot(long Seq, string Json, string? PluginVersion);
 
-/// <summary>Reads the body of <c>PUT /node/v1/state</c>: optional gzip, 10 MB before and after decompression, validation.</summary>
+/// <summary>Reads the body of <c>PUT /node/v2/state</c>: optional gzip, 10 MB before and after decompression, validation.</summary>
 public static partial class SnapshotReader
 {
     public const int MaxBytes = 10 * 1024 * 1024;
@@ -19,33 +19,15 @@ public static partial class SnapshotReader
     [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$", RegexOptions.CultureInvariant)]
     public static partial Regex ProjectKey();
 
-    public static async Task<(ParsedSnapshot? Snapshot, BodyError? Error)> ReadAsync(HttpContext context)
+    /// <summary>Reads an opened body. gzip is known by its first two bytes: JSON never starts with them.</summary>
+    public static async Task<(ParsedSnapshot? Snapshot, BodyError? Error)> ReadAsync(byte[] body, CancellationToken ct)
     {
-        var encoding = context.Request.Headers.ContentEncoding.ToString().Trim();
-        var gzip = encoding.Equals("gzip", StringComparison.OrdinalIgnoreCase);
-        if (!gzip && encoding.Length > 0 && !encoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
-        {
-            return (null, new BodyError(
-                StatusCodes.Status415UnsupportedMediaType, "unsupported_encoding", "Content-Encoding must be gzip or absent."));
-        }
-
-        if (context.Request.ContentLength > MaxBytes)
-        {
-            return (null, BodyError.TooLarge(MaxBytes));
-        }
-
-        var ct = context.RequestAborted;
-        var bytes = await BodyReader.ReadLimitedAsync(context.Request.Body, MaxBytes, ct);
-        if (bytes is null)
-        {
-            return (null, BodyError.TooLarge(MaxBytes));
-        }
-
-        if (gzip)
+        var bytes = body;
+        if (body is [0x1F, 0x8B, ..])
         {
             try
             {
-                using var compressed = new MemoryStream(bytes);
+                using var compressed = new MemoryStream(body);
                 await using var unzip = new GZipStream(compressed, CompressionMode.Decompress);
                 bytes = await BodyReader.ReadLimitedAsync(unzip, MaxBytes, ct);
             }

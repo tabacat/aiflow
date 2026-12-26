@@ -4,10 +4,12 @@ using Aiflow.Server.Auth;
 using Aiflow.Server.Commands;
 using Aiflow.Server.Data;
 using Aiflow.Server.Nodes;
+using Aiflow.Server.Options;
+using Microsoft.Extensions.Options;
 
 namespace Aiflow.Server.Api;
 
-/// <summary>Node administration for the panel: <c>/api/nodes</c> and approve, revoke, rename.</summary>
+/// <summary>Node administration for the panel: <c>/api/nodes</c>, the one-time codes, revoke and rename.</summary>
 public static class NodeAdminEndpoints
 {
     public const int MaxNameLength = 64;
@@ -17,7 +19,8 @@ public static class NodeAdminEndpoints
     public static RouteGroupBuilder MapNodeAdminEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/nodes", ListAsync);
-        api.MapPost("/nodes/{id}/approve", ApproveAsync);
+        api.MapPost("/nodes/pairings", CreatePairingAsync);
+        api.MapGet("/nodes/pairings/{id}", PairingAsync);
         api.MapPost("/nodes/{id}/revoke", RevokeAsync);
         api.MapPost("/nodes/{id}/rename", RenameAsync);
         return api;
@@ -43,38 +46,63 @@ public static class NodeAdminEndpoints
         return Results.Json(new { nodes = nodes.Select(n => Dto(n, now, timings)) }, NodeProtocol.Json);
     }
 
-    private static async Task<IResult> ApproveAsync(
-        string id, HttpContext context, NodeRegistry registry, TimeProvider time, CommandTimings timings)
+    /// <summary>A new one-time code. This answer is the only place where the code ever appears.</summary>
+    private static async Task<IResult> CreatePairingAsync(
+        HttpContext context, PairingCodes codes, NodeRegistry registry, IOptions<AiflowOptions> options)
     {
-        var ct = context.RequestAborted;
-        if (await registry.FindLiveAsync(id, ct) is not { } node)
+        if (string.IsNullOrWhiteSpace(options.Value.PublicOrigin))
         {
-            return NotFound();
+            return ApiError.Result(
+                StatusCodes.Status503ServiceUnavailable, "not_configured", "Aiflow:PublicOrigin is not set on the server.");
         }
 
-        if (node.Status != NodeRegistry.Pending
-            || !await registry.ApproveAsync(id, AuditLog.ActorOf(context.User), AuditLog.IpOf(context), ct))
+        var user = AuditLog.ActorOf(context.User);
+        if (!codes.TryCreate(user, out var code, out var pairing))
         {
-            return Conflict("Only a pending request can be approved.");
+            return ApiError.Result(
+                StatusCodes.Status429TooManyRequests, "too_many_codes",
+                $"{PairingCodes.MaxLive} codes wait already: use one of them or wait until they expire.");
         }
 
-        return await ReplyAsync(id, registry, time, timings, ct);
+        await registry.AuditAsync("node.pairing_created", user, AuditLog.IpOf(context), null, context.RequestAborted);
+        return Results.Json(
+            new
+            {
+                id = pairing.Secret.Id,
+                code = PairingCode.Format(code),
+                origin = options.Value.PublicOrigin,
+                expires_at = NodeProtocol.FormatTime(pairing.ExpiresAt),
+            },
+            NodeProtocol.Json);
+    }
+
+    private static async Task<IResult> PairingAsync(
+        string id, PairingCodes codes, NodeRegistry registry, TimeProvider time, CommandTimings timings, CancellationToken ct)
+    {
+        var (status, nodeId) = codes.StatusOf(id);
+        return nodeId is not null && await registry.FindAsync(nodeId, ct) is { } node
+            ? Results.Json(new { status, node = Dto(node, time.GetUtcNow().UtcDateTime, timings) }, NodeProtocol.Json)
+            : Results.Json(new { status }, NodeProtocol.Json);
     }
 
     private static async Task<IResult> RevokeAsync(
-        string id, HttpContext context, NodeRegistry registry, TimeProvider time, CommandTimings timings)
+        string id, HttpContext context, NodeRegistry registry, NodeSessions sessions, CommandSignals signals, TimeProvider time,
+        CommandTimings timings)
     {
         var ct = context.RequestAborted;
-        if (await registry.FindLiveAsync(id, ct) is not { } node)
+        if (await registry.FindAsync(id, ct) is null)
         {
             return NotFound();
         }
 
-        if (node.Status == NodeRegistry.Revoked
-            || !await registry.RevokeAsync(id, AuditLog.ActorOf(context.User), AuditLog.IpOf(context), ct))
+        if (!await registry.RevokeAsync(id, AuditLog.ActorOf(context.User), AuditLog.IpOf(context), ct))
         {
             return Conflict("The node is already revoked.");
         }
+
+        sessions.EndNode(id);
+        // Its open poll ends at once.
+        signals.NotifyNode(id);
 
         return await ReplyAsync(id, registry, time, timings, ct);
     }
@@ -102,8 +130,7 @@ public static class NodeAdminEndpoints
                 $"name must be 1 to {MaxNameLength} characters without control characters.");
         }
 
-        if (await registry.FindLiveAsync(id, ct) is null
-            || !await registry.RenameAsync(id, name, AuditLog.ActorOf(context.User), AuditLog.IpOf(context), ct))
+        if (!await registry.RenameAsync(id, name, AuditLog.ActorOf(context.User), AuditLog.IpOf(context), ct))
         {
             return NotFound();
         }

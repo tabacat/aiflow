@@ -1,4 +1,4 @@
 {
-  "error": "invalid_signature",
-  "message": "The signature does not match the challenge."
+  "error": "unknown_session",
+  "message": "The session is unknown or over: make a new one."
 }

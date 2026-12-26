@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Server.Nodes;
 using Aiflow.Service.Node;
 using Aiflow.Testing;
 
@@ -18,15 +19,15 @@ public sealed class PanelNodeTests : PanelCase
     {
         await using var stub = await NodeServerStub.StartAsync();
 
-        var (status, body) = Run("node_join", new JsonObject { ["value"] = $"  {stub.Origin}  ", ["name"] = " my\n box " });
+        var (status, body) = Run("node_join", new JsonObject { ["value"] = $"  {stub.Origin}  ", ["code"] = stub.NewCode(), ["name"] = " my\n box " });
 
         Assert.Equal(200, status);
-        Assert.Equal((true, "pending", stub.Origin), ((bool)body["ok"]!, JsonRead.Str(body["status"]), JsonRead.Str(body["origin"])));
+        Assert.Equal((true, "approved", stub.Origin), ((bool)body["ok"]!, JsonRead.Str(body["status"]), JsonRead.Str(body["origin"])));
         Assert.Equal(NodeIdentity.Fingerprint(NodeIdentity.KeyId()!), JsonRead.Str(body["fingerprint"]));
         Assert.Equal("my box", Assert.Single(stub.Nodes.Values).Name);
 
         var view = Run("get_settings").Body["node"]!;
-        Assert.Equal((stub.Origin, "my box", "pending", JsonRead.Str(body["fingerprint"]), string.Empty),
+        Assert.Equal((stub.Origin, "my box", "approved", JsonRead.Str(body["fingerprint"]), string.Empty),
             (JsonRead.Str(view["origin"]), JsonRead.Str(view["name"]), JsonRead.Str(view["status"]), JsonRead.Str(view["fingerprint"]), JsonRead.Str(view["error"])));
         Assert.False(Run("get_settings", origin: "remote:bob").Body.ContainsKey("node"));
 
@@ -40,12 +41,15 @@ public sealed class PanelNodeTests : PanelCase
     [Fact]
     public async Task Refused_join_is_a_400_with_the_message()
     {
-        await using var stub = await NodeServerStub.StartAsync(stub: new RefusingStub());
+        await using var stub = await NodeServerStub.StartAsync();
 
-        var (status, body) = Run("node_join", new JsonObject { ["value"] = stub.Origin });
+        var (status, body) = Run("node_join", new JsonObject { ["value"] = stub.Origin, ["code"] = PairingCode.New() });
 
         Assert.Equal(400, status);
-        Assert.Equal("вход не выполнен: HTTP 400: invalid_signature bad", JsonRead.Str(body["error"]));
+        Assert.Equal("вход не выполнен: код неизвестен, использован или истёк: возьмите новый в панели сервера", JsonRead.Str(body["error"]));
+        (status, body) = Run("node_join", new JsonObject { ["value"] = stub.Origin });
+        Assert.Equal(400, status);
+        Assert.StartsWith("нужен код из панели сервера", JsonRead.Str(body["error"]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,9 +71,9 @@ public sealed class PanelNodeTests : PanelCase
         Assert.Null(NodeCli.StatusLine());
         Assert.Null(NodeCli.PanelInfo());
         await using var stub = await NodeServerStub.StartAsync();
-        Run("node_join", new JsonObject { ["value"] = stub.Origin, ["name"] = "box" });
+        Run("node_join", new JsonObject { ["value"] = stub.Origin, ["code"] = stub.NewCode(), ["name"] = "box" });
 
-        Assert.Equal($"сервер {stub.Origin}: ждёт одобрения", NodeCli.StatusLine());
+        Assert.Equal($"сервер {stub.Origin}: подключена", NodeCli.StatusLine());
         var info = NodeCli.PanelInfo()!;
         Assert.Equal(["origin", "status", "error", "text", "state", "name", "fingerprint"], info.Select(p => p.Key));
         Assert.False((bool)info["error"]!);
@@ -77,10 +81,10 @@ public sealed class PanelNodeTests : PanelCase
         Clock.Now += TimeSpan.FromMinutes(1);
         NodeFiles.RecordError("HTTP 502", Clock);
 
-        Assert.Equal($"сервер {stub.Origin}: ждёт одобрения: ошибка — HTTP 502", NodeCli.StatusLine());
+        Assert.Equal($"сервер {stub.Origin}: подключена: ошибка — HTTP 502", NodeCli.StatusLine());
         info = NodeCli.PanelInfo()!;
         Assert.True((bool)info["error"]!);
-        Assert.Equal("ждёт одобрения: ошибка — HTTP 502", JsonRead.Str(info["state"]));
+        Assert.Equal("подключена: ошибка — HTTP 502", JsonRead.Str(info["state"]));
         Assert.Equal("HTTP 502", JsonRead.Str(NodeCli.SettingsView()["error"]));
     }
 
@@ -101,6 +105,10 @@ public sealed class PanelNodeTests : PanelCase
         s["last_error"]!["at"] = "2026-03-01T11:00:00Z";
         Assert.True(NodeCli.Failing(s));
         Assert.Equal("отозвана сервером", NodeCli.StateText(s));
+        // an outdated node makes no requests: the error is of the time before the update
+        s["status"] = "outdated";
+        Assert.False(NodeCli.Failing(s));
+        Assert.Equal("подключите заново с кодом из панели сервера", NodeCli.StateText(s));
     }
 }
 

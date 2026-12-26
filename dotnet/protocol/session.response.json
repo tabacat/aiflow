@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "session response",
+  "description": "200 for POST /node/v2/session.",
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "ephemeral_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{122}$",
+      "description": "SPKI DER of a new P-256 key, base64url."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{11,96}$",
+      "description": "By the key of the server over the transcript session-answer."
+    }
+  },
+  "required": [
+    "session_id",
+    "ephemeral_key",
+    "expires_at",
+    "signature"
+  ],
+  "additionalProperties": false
+}

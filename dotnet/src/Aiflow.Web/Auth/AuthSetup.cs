@@ -12,7 +12,7 @@ namespace Aiflow.Server.Auth;
 /// <summary>
 /// User sign-in: OIDC (code + PKCE) into a cookie session, policy <see cref="UserPolicy"/> and antiforgery.
 /// There is no default authenticate scheme: only endpoints with the user policy read the cookie,
-/// so <c>/node/v1/*</c> never sees a user.
+/// so <c>/node/v2/*</c> never sees a user.
 /// </summary>
 public static class AuthSetup
 {

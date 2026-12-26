@@ -225,6 +225,9 @@ public sealed partial class ServiceHost
         Toasts.Flush();
     }
 
+    /// <summary>This computer joined a server: its node client starts to work with it at once.</summary>
+    public void NodeJoined() => _node?.Joined();
+
     /// <summary>Releases the <c>monitor.lock</c> of every project this service holds.</summary>
     public void ReleaseProjects()
     {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import Button from "../../kit/Button.svelte";
   import DataTable from "../../kit/DataTable.svelte";
@@ -10,6 +10,8 @@
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import LoadFailed from "../LoadFailed.svelte";
+  import PairDialog from "./PairDialog.svelte";
+  import { Pairing } from "./pairing.svelte.ts";
   import type { NodesAnswer, ServerNode } from "./types.ts";
 
   const NAME_MAX = 64;
@@ -24,6 +26,9 @@
   let renaming = $state<string | null>(null);
   let name = $state("");
   let revoking = $state.raw<ServerNode | null>(null);
+  /** The open window with a one-time code. */
+  let pairing = $state.raw<Pairing | null>(null);
+  onDestroy(() => pairing?.stop());
 
   $effect(() => {
     if (ui.tab === "nodes") untrack(load);
@@ -41,13 +46,13 @@
     }
   }
 
-  async function act(what: "approve" | "revoke" | "rename", id: string, body = {}): Promise<void> {
+  async function act(what: "revoke" | "rename", id: string, body = {}): Promise<void> {
     if (sending) return;
     sending = true;
     try {
       await api.post(`/api/nodes/${encodeURIComponent(id)}/${what}`, body);
       if (what === "rename" && renaming === id) renaming = null;
-      toast(what === "approve" ? T("Нода одобрена", "Node approved") : what === "revoke" ? T("Нода отозвана", "Node revoked") : T("Нода переименована", "Node renamed"));
+      toast(what === "revoke" ? T("Нода отозвана", "Node revoked") : T("Нода переименована", "Node renamed"));
       void load();
       setTimeout(store.load, STATE_MS);
     } catch (failure) {
@@ -55,6 +60,21 @@
     } finally {
       sending = false;
     }
+  }
+
+  function connect(): void {
+    pairing = new Pairing(api, (node) => {
+      pairing = null;
+      const name = node?.name || node?.id || "";
+      toast(T(`Компьютер ${name} подключён`, `Computer ${name} is connected`));
+      void load();
+      setTimeout(store.load, STATE_MS);
+    });
+  }
+
+  function closePairing(): void {
+    pairing?.stop();
+    pairing = null;
   }
 
   function rename(node: ServerNode): void {
@@ -82,24 +102,27 @@
 
   function status({ status }: ServerNode): string {
     switch (status) {
-      case "pending": return T("ждёт одобрения", "pending");
-      case "approved": return T("одобрена", "approved");
+      case "approved": return T("подключена", "connected");
+      case "outdated": return T("подключите заново", "connect again");
       case "revoked": return T("отозвана", "revoked");
       default: return status;
     }
   }
   const seen = ({ online, last_seen }: ServerNode) => (online ? T("в сети", "online") : last_seen ? T("был в сети ", "last seen ") + fullTime(last_seen) : "—");
   const approved = ({ approved_at, approved_by }: ServerNode) =>
-    approved_at ? T("одобрена ", "approved ") + fullTime(approved_at) + (approved_by ? T(", ", " by ") + approved_by : "") : "";
+    approved_at ? T("подключена ", "connected ") + fullTime(approved_at) + (approved_by ? T(", ", " by ") + approved_by : "") : "";
 
   const columns = $derived(
-    [T("Имя", "Name"), T("Отпечаток ключа", "Key fingerprint"), T("Статус", "Status"), T("В сети", "Online"), T("Версия плагина", "Plugin version"), T("Создана, одобрена", "Created, approved"), ""]
+    [T("Имя", "Name"), T("Отпечаток ключа", "Key fingerprint"), T("Статус", "Status"), T("В сети", "Online"), T("Версия плагина", "Plugin version"), T("Создана, подключена", "Created, connected"), ""]
       .map((label) => ({ label })),
   );
 </script>
 
 <section aria-labelledby="nodes-title">
-  <h2 id="nodes-title">{T("Ноды", "Nodes")}</h2>
+  <div class="head">
+    <h2 id="nodes-title">{T("Ноды", "Nodes")}</h2>
+    <Button variant="primary" onclick={connect}>{T("Подключить компьютер", "Connect a computer")}</Button>
+  </div>
   {#if nodes?.length}
     <DataTable {columns} left="all">
       {#each nodes as node (node.id)}
@@ -119,8 +142,7 @@
           <td>{node.plugin_version || "—"}</td>
           <td>{#if node.created_at}<div>{fullTime(node.created_at)}</div>{/if}{#if node.approved_at}<div>{approved(node)}</div>{/if}</td>
           <td><div class="actions">
-            {#if node.status === "pending"}<Button variant="primary" onclick={() => act("approve", node.id)}>{T("Одобрить", "Approve")}</Button>{/if}
-            {#if node.status === "approved"}<Button variant="danger" onclick={() => (revoking = node)}>{T("Отозвать", "Revoke")}</Button>{/if}
+            {#if node.status !== "revoked"}<Button variant="danger" onclick={() => (revoking = node)}>{T("Отозвать", "Revoke")}</Button>{/if}
             {#if renaming !== node.id}<Button onclick={() => rename(node)}>{T("Переименовать", "Rename")}</Button>{/if}
           </div></td>
         </tr>
@@ -134,6 +156,11 @@
   {#if error}<LoadFailed message={error} onretry={load} />{/if}
 </section>
 
+{#if pairing}
+  <PairDialog status={pairing.status} origin={pairing.made?.origin} code={pairing.made?.code} left={pairing.left} error={pairing.error}
+    onnew={pairing.create} onclose={closePairing} />
+{/if}
+
 {#if revoking}
   {const { id, name } = $derived(revoking)}
   <Dialog title={T(`Отозвать ноду ${name || id}?`, `Revoke node ${name || id}?`)} submit={T("Отозвать", "Revoke")} cancel={T("Не отзывать", "Keep it")} danger
@@ -143,7 +170,8 @@
 {/if}
 
 <style>
-  h2 { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
+  .head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  h2 { font-size: 15px; font-weight: 650; margin: 0; }
   section > p { color: var(--muted); }
   input { font-size: 14px; border-color: var(--rule); border-radius: 6px; padding: 3px 8px; width: 14em; }
   .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }

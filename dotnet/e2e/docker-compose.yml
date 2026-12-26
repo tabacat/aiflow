@@ -82,7 +82,6 @@ services:
       AIFLOW_LANG: en
       # Short intervals (plugin README, "A node of aiflow-server").
       AIFLOW_NODE_HEARTBEAT: "5"
-      AIFLOW_NODE_PENDING_RETRY: "2"
       AIFLOW_NODE_WAIT: "5"
       AIFLOW_NODE_RETRY: "1"
     volumes:
