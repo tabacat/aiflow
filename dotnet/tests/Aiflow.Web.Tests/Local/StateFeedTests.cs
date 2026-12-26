@@ -41,9 +41,10 @@ public sealed class StateFeedTests
 
         private async Task<JsonObject> BuildAsync(CancellationToken ct)
         {
+            // before the count: a test that sees it changes these for the next build
+            var (state, failure, gate) = (State, Failure, Gate);
             Interlocked.Increment(ref _builds);
-            var (state, failure) = (State, Failure);
-            await Gate.WaitAsync(ct);
+            await gate.WaitAsync(ct);
             return failure is null ? JsonNode.Parse(state)!.AsObject() : throw failure;
         }
     }
@@ -238,18 +239,27 @@ public sealed class StateFeedTests
         source.Changes.Changed();
         subscriber.Refresh(2);
         subscriber.Refresh(3);
-        source.Gate = Task.CompletedTask;
+        // the next build waits for the page: one that has missed a build gets the full state and not two patches
+        var next = new TaskCompletionSource();
+        source.Gate = next.Task;
         gate.SetResult();
 
-        var seen = new List<string>();
-        while (seen.Count < 5)
+        async Task<List<string>> Read(int count)
         {
-            var message = await page.NextAsync();
-            seen.Add($"{Type(message)} {JsonRead.Int(message["id"])}".TrimEnd());
+            var seen = new List<string>();
+            while (seen.Count < count)
+            {
+                var message = await page.NextAsync();
+                seen.Add($"{Type(message)} {JsonRead.Int(message["id"])}".TrimEnd());
+            }
+
+            return seen;
         }
 
         // a refresh is answered by a build that started after it, never by the one that ran then
-        Assert.Equal(["patch", "refreshed 1", "patch", "refreshed 2", "refreshed 3"], seen);
+        Assert.Equal(["patch", "refreshed 1"], await Read(2));
+        next.SetResult();
+        Assert.Equal(["patch", "refreshed 2", "refreshed 3"], await Read(3));
         Assert.Equal("2", JsonRead.Str(page.State["now"]));
         Assert.Equal(3, source.Builds);
     }

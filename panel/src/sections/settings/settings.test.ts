@@ -478,6 +478,55 @@ describe("version", () => {
   });
 });
 
+describe("the list of sections", () => {
+  const item = (name: string) => within(screen.getByRole("navigation")).getByRole("button", { name: new RegExp(`^${name}`) });
+
+  // jsdom has no layout and no animations
+  let lights: { card: string; cancelled: boolean }[];
+  let scrolled: Element[];
+  beforeEach(() => {
+    [lights, scrolled] = [[], []];
+    const running = new Map<Element, Animation[]>();
+    Element.prototype.scrollIntoView = function () { scrolled.push(this); };
+    Element.prototype.getAnimations = function () { return running.get(this) ?? []; };
+    Element.prototype.animate = function (this: Element) {
+      const light = { card: this.querySelector("h2")!.textContent!, cancelled: false };
+      lights.push(light);
+      const animation = { cancel: () => (light.cancelled = true) } as unknown as Animation;
+      running.set(this, [animation]);
+      return animation;
+    };
+  });
+
+  test("a press scrolls to the card, moves the focus to it and lights it up; a second press starts the light again", async () => {
+    await open();
+    expect(lights).toEqual([]);
+    await fireEvent.click(item("Limits"));
+    expect(scrolled).toEqual([card("Limits")]);
+    expect(document.activeElement!.textContent).toBe("Limits");
+    expect(item("Limits").getAttribute("aria-current")).toBe("true");
+    await fireEvent.click(item("Limits"));
+    expect(lights).toEqual([{ card: "Limits", cancelled: true }, { card: "Limits", cancelled: false }]);
+  });
+
+  test("a section is new until its first press, also after a reload", async () => {
+    await open();
+    expect(item("Tools").textContent).toContain("new");
+    expect(within(card("Tools")).getByText("new")).toBeTruthy();
+    await fireEvent.click(item("Tools"));
+    await settle();
+    const seen = () => {
+      expect(item("Tools").textContent).toBe("Tools");
+      expect(within(card("Tools")).queryByText("new")).toBeNull();
+      expect(item("Limits").textContent).toContain("new");
+    };
+    seen();
+    cleanup();
+    await open();
+    seen();
+  });
+});
+
 test("the server shows only the version and sends no action", async () => {
   const info = { build: "1.2.3", release_url: null, can_update: true };
   const panel = await open({}, { mode: "server", routes: { "GET /api/settings": () => ({ version: info }) } });

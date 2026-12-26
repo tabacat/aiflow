@@ -216,7 +216,7 @@ public sealed class ClaudeCodeHarness(HarnessEnv env) : IHarness
             var text = (quiet ? r.Stderr : r.Stdout + "\n" + r.Stderr).Trim();
             return (r.ExitCode == 0, r.ExitCode == 0 ? text : $"exit {r.ExitCode}" + (text.Length > 0 ? ": " + text : string.Empty));
         }
-        catch (Exception e) when (e is IOException or RunTimeoutException or System.ComponentModel.Win32Exception
+        catch (Exception e) when (e is AiflowError or IOException or RunTimeoutException or System.ComponentModel.Win32Exception
             or InvalidOperationException or UnauthorizedAccessException)
         {
             return (false, e.Message);
