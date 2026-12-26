@@ -70,7 +70,7 @@ except the avatars of GitHub (images only).
 | `board` | `ProjectList`, `Board`, `CurrentSteps`, `BoardWindows`, `stepCounts`, `openLegend`, `openAddProject`, `goToTask` |
 | `usage`, `stats`, `events`, `nodes`, `audit` | the page of the tab |
 | `settings` | `SettingsPage`; `SettingsWindows` for the wizard of the first run |
-| `limits` | `LimitsCard`, at the bottom of the projects panel; `ProviderCards`, the same limits in detail on the usage page |
+| `limits` | `LimitHolds` and `LimitsCard`, at the bottom of the projects panel; `ProviderCards`, the same limits in detail on the usage page; `subscriptionsOf` and `holdsOf` give them their data in both modes |
 | `project-settings` | `ProjectSettingsWindow`; `openProjectSettings(panel, project)`, where `null` is the defaults for all projects |
 | `console` | `ConsoleTabs`, `ConsoleEmpty`, `ConsoleRail` for the panel "Tabs"; `ConsolePanel` with `sessionPanel`, `placeName`, `Dot` for one session in the dock; `ConsoleWindows`, `ConsoleWindow` for `/terminal/<id>`, `openSession`, `openProjectChat`, `openCoordinator`, `openedSession`, `getConsoles` |
 | `preview` | `Preview`, in the place of the board; `PreviewWindow` for `/preview?…`; `getPreviews`: the button of a tab, a link in a chat. Only without `panel.server` |
@@ -108,6 +108,10 @@ Good to know:
   from it why it does not go on (`src/sections/console/chat/trouble.ts`): the computer is away, the proxy lets no WebSocket through, the chats are off.
 - What the server offers of a project comes from `accessOf(mode, project)` (`src/sections/board/model/access.ts`): chats only while the project has `chats`,
   never terminals, windows of their own or the coordinator of aiflow. A chat takes files (`canAttach`) while the project has `chat_files`.
+- On the server `node_limits` has the limits of each computer. `subscriptionsOf` makes one block of the computers with the same `account` of a provider; without
+  an `account` nothing is merged. The holds stay per computer: `allow_limit` goes to the computer of `project`.
+- `project_groups` on the server has the groups of all computers, their ids and keys begin with the computer. Ask `board.canGroup(project)` for each project: an
+  older computer has no groups, and a group never has projects of two computers.
 - On the server "Send" uploads the files one after another with `POST /api/files`, then sends the command with their ids. The limits and the texts of the
   errors are in `src/sections/console/chat/upload.ts`; the local panel sends the contents in the action and has the limits of the service. The button
   "Paste a picture" is only for a touch screen on the server.
@@ -146,7 +150,7 @@ and `src/sections/console/stories` for terminals and chats with ready output. Th
 file: Storybook does not find stories made in an `{#each}`.
 
 `fixture` has `board`, `console`, `noprojects`, `rows` (every kind of row) and `goal`, `goalhuman`, `goalout`, `goaldeciding`, `goalreached` (a goal in
-each state). For the server it leaves out the local parts and gives the projects to two nodes. When one task or project is enough, make it
+each state). For the server it gives the projects, the limits and the groups to two nodes. When one task or project is enough, make it
 with `src/sections/board/testing.ts`.
 
 `src/sections/board/stories/BoardStage.svelte` is the stage of the board: the whole page, or only the part that the story gives as `children`.

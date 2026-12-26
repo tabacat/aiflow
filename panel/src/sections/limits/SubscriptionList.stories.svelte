@@ -2,7 +2,8 @@
   import { defineMeta } from "@storybook/svelte-vite";
   import { fixture } from "../../fixtures/index.ts";
   import { providers, type ShownProvider } from "./limits.ts";
-  import SubscriptionList, { type Subscription } from "./SubscriptionList.svelte";
+  import SubscriptionList from "./SubscriptionList.svelte";
+  import type { Subscription } from "./subscriptions.ts";
 
   const [claude, opencode] = providers(fixture("board").limits ?? null) as [ShownProvider, ShownProvider];
   const other: ShownProvider = { ...claude, windows: claude.windows.map((window) => ({ ...window, state: "ok", used_percent: 12 })) };

@@ -307,6 +307,19 @@ public sealed class NodeSnapshotTests : NodeClientCase
     }
 
     [Fact]
+    public void Hash_ignores_what_the_clock_changes_in_the_limits_and_nothing_else()
+    {
+        static string Hash(string window, string at = "10:00", string extra = "", string groups = "[]") => NodeClient.SnapshotHash(JsonNode.Parse(
+            $$$"""{"projects":[{"elapsed":1{{{extra}}}}],"project_groups":{{{groups}}},"limits":{"providers":[{"fetched_at":"{{{at}}}","windows":[{{{window}}}]}]}}"""));
+        var first = Hash("""{"used_percent":40,"elapsed":0.5,"target_percent":50,"runs_out_at":"12:00"}""");
+
+        Assert.Equal(first, Hash("""{"used_percent":40,"elapsed":0.6,"target_percent":60,"runs_out_at":null}""", at: "10:05"));
+        Assert.NotEqual(first, Hash("""{"used_percent":41,"elapsed":0.5,"target_percent":50,"runs_out_at":"12:00"}"""));
+        Assert.NotEqual(first, Hash("""{"used_percent":40}""", extra: ""","fetched_at":"x" """));
+        Assert.NotEqual(first, Hash("""{"used_percent":40}""", groups: """[{"id":"g00000001"}]"""));
+    }
+
+    [Fact]
     public async Task Snapshot_is_sent_on_a_change_and_at_the_heartbeat_only()
     {
         SetEnv("AIFLOW_NODE_HEARTBEAT", "3");

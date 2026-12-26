@@ -39,7 +39,7 @@ public sealed partial class ServiceHost : IEventSink
         Sessions = new SessionCache(Seams);
         _limits = new Lazy<Limits.LimitsMonitor>(() => new Limits.LimitsMonitor(Seams, AiflowPaths.Home(), () => Client.Projects(),
             Hurry, () => ToastTexts.Link(new ToastPanel(ServiceState.PanelUrl(ServiceState.Info()), AppLinks: Seams.AppLinks())),
-            log: LogLine));
+            log: LogLine, holdsChanged: NodeStateChanged));
         _release = new ReleaseCheck(Seams, LogLine);
     }
 
@@ -93,6 +93,9 @@ public sealed partial class ServiceHost : IEventSink
 
     /// <summary>The user switched the chats through the server on or off.</summary>
     public void RemoteChatsChanged() => _node?.ChatsChanged();
+
+    /// <summary>Something that the server shows changed without a queue pass: the node client sends its state now.</summary>
+    public void NodeStateChanged() => _node?.Poke();
 
     /// <summary>The keys of the hurried projects, sorted; the set is emptied.</summary>
     public List<string> TakeUrgent()

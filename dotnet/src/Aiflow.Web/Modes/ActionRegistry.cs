@@ -36,6 +36,10 @@ public static class ActionRegistry
 
     public const string SessionSend = "session_send";
 
+    public const string Groups = "project_groups";
+
+    public const string AllowLimit = "allow_limit";
+
     public static readonly IReadOnlyList<ActionInfo> All =
     [
         new("tick", true, ActionNeed.None),
@@ -92,14 +96,14 @@ public static class ActionRegistry
         new("set_limits_pace_notify", false, ActionNeed.None),
         new("set_limits_on_exhausted", false, ActionNeed.None),
         new("set_limits_approval", false, ActionNeed.None),
-        new("allow_limit", false, ActionNeed.None),
+        new(AllowLimit, true, ActionNeed.None),
         new("set_claude_usage_poll", false, ActionNeed.None),
         new("set_update_channel", false, ActionNeed.None),
         new("set_opencode_key", false, ActionNeed.None),
         new("refresh_limits", false, ActionNeed.None),
         new("get_machine_settings", false, ActionNeed.None),
         new("goal_rounds", true, ActionNeed.Init),
-        new("project_groups", false, ActionNeed.None),
+        new(Groups, true, ActionNeed.None),
         new("get_default_config", false, ActionNeed.None),
         new("set_default_config", false, ActionNeed.None),
         new("set_ui_port", false, ActionNeed.None),
@@ -136,6 +140,12 @@ public static class ActionRegistry
 
     /// <summary>The action opens a session: of a task, of its reviewer or of the coordinator.</summary>
     public static bool Opens(string? name) => name is OpenSession or OpenOrchestrator or OpenReviewer;
+
+    /// <summary>
+    /// A remote action of the whole computer: its project only names the computer and need not be set up, and the fields of
+    /// the request go in the <c>value</c> of the command.
+    /// </summary>
+    public static bool OfComputer(string? name) => name is Groups or AllowLimit;
 
     /// <summary>The action is known and a remote user may send it.</summary>
     public static bool IsRemote(string? name) => TryGet(name, out var info) && info.RemoteOk;

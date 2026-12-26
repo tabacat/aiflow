@@ -11,14 +11,24 @@ public sealed partial class PanelActions
     /// <summary>
     /// <c>project_groups</c> <c>{op, ...}</c>: the groups of projects of the machine (<see cref="ProjectGroups"/>);
     /// → <c>{ok, project_groups}</c> with the groups of the projects this panel serves. A bad request is 400, nothing written.
+    /// A user of the server reaches only what the snapshot shows him: the open projects and the groups with two of them.
     /// </summary>
     private (int, JsonObject) ProjectGroupsAction(JsonObject body)
     {
-        bool Known(string key) => _c.Projects.TryGetStore(key, out _);
-        var result = GlobalSettings.ChangeGroups(groups => ProjectGroups.Apply(groups, body, Known));
-        return result.Groups is { } list
-            ? Ok(new JsonObject { ["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(list, Known)) })
-            : Error(400, result.Error ?? string.Empty);
+        bool Known(string key) => _c.Projects.TryGetStore(key, out var store) && (!_remote || RemoteState.Open(store));
+        var named = new[] { JsonRead.AsString(body["id"]), JsonRead.AsString(body["target"]) };
+        var result = GlobalSettings.ChangeGroups(groups =>
+            _remote && groups.Select(g => g.Id).Except(ProjectGroups.Visible(groups, Known).Select(g => g.Id)).Any(named.Contains)
+                ? new ProjectGroups.Result(null, L("нет такой группы", "no such group"))
+                : ProjectGroups.Apply(groups, body, Known));
+        if (result.Groups is not { } list)
+        {
+            return Error(400, result.Error ?? string.Empty);
+        }
+
+        _c.Host?.Feed.Changed();
+        _c.Host?.NodeStateChanged();
+        return Ok(new JsonObject { ["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(list, Known)) });
     }
 
     // only the root of the project from the registry: no path is taken from the request

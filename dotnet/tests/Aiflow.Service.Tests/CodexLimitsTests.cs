@@ -127,6 +127,29 @@ public sealed class CodexLimitsTests : ServiceCase
     }
 
     [Fact]
+    public void Ids_of_the_account_become_one_fingerprint_and_go_nowhere_else()
+    {
+        ProcessResult With(string? account, string? user) => Printed(AiflowJson.Line(new JsonObject
+        {
+            ["state"] = "ok",
+            ["account_id"] = account,
+            ["user_id"] = user,
+            ["windows"] = new JsonObject { ["week"] = Window(40) },
+        }));
+        _answer = () => With("acct-raw", "user-raw");
+        var monitor = Monitor();
+        monitor.Tick();
+        var limits = monitor.Limits();
+
+        Assert.Equal(SubscriptionAccount.Of("codex", "acct-raw", "user-raw"), JsonRead.AsString(Codex(limits)!["account"]));
+        Assert.DoesNotContain("-raw", AiflowJson.Line(limits) + LogText, StringComparison.Ordinal);
+
+        _answer = () => With("acct-raw", null);
+        Round(monitor);
+        Assert.Null(Codex(monitor.Limits())!["account"]);
+    }
+
+    [Fact]
     public void Read_is_every_five_minutes_and_on_a_refresh_and_never_twice_at_once()
     {
         var monitor = Monitor();

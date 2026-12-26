@@ -1,22 +1,23 @@
 <script lang="ts">
+  import { fullTime } from "../../lib/format.ts";
   import { T } from "../../lib/lang.svelte.ts";
-  import type { Limits } from "../../lib/types.ts";
-  import { forecast, hasData, isLive, percent, providers, resetText, scale, status, statusWord, verdict, windowLabel, windowTip } from "./limits.ts";
+  import { forecast, hasData, isLive, percent, resetText, scale, status, statusWord, verdict, windowLabel, windowTip } from "./limits.ts";
+  import type { Subscription } from "./subscriptions.ts";
 
-  /** The usage page: a card for each provider with the verdict and the scale of each window. */
-  let { limits }: { limits: Limits | null } = $props();
+  /** The usage page: a card for each subscription with the verdict and the scale of each window. */
+  let { subscriptions }: { subscriptions: Subscription[] } = $props();
   /** The caption of the mark does not go over the ends of the scale. */
   const shift = (target: number) => (target < 12 ? "0" : target > 88 ? "-100%" : "-50%");
 </script>
 
 <div class="cards">
-  {#each providers(limits) as provider (provider.id)}
+  {#each subscriptions as { key, provider, computers, from } (key)}
     {const state = $derived(status(provider))}
     {const data = $derived(hasData(provider))}
     <section>
       <div class="head">
         <h3>{provider.name || provider.id}</h3>
-        <span class="plan">{[provider.plan, provider.status === "error" && data && T("данные не обновились", "data not refreshed")].filter(Boolean).join(" · ")}</span>
+        <span class="plan">{[provider.plan, provider.status === "error" && data && T("данные не обновились", "data not refreshed"), computers.join(", "), from && T("офлайн, данные от ", "offline, data from ") + fullTime(from)].filter(Boolean).join(" · ")}</span>
         <span class={["status", state]} title={provider.note}>{statusWord(state)}</span>
       </div>
       <p class={["verdict", state]}>{verdict(provider)}</p>
@@ -50,7 +51,7 @@
   section { background: var(--surface); border-radius: 12px; padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   h3 { font-size: 15px; font-weight: 650; margin: 0; }
-  .plan { font-size: 13px; color: var(--faint); }
+  .plan { min-width: 0; font-size: 13px; color: var(--faint); }
   .status { margin-left: auto; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .status.ok { color: var(--lim-good); }
   .status.none { color: var(--faint); }

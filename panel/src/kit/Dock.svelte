@@ -430,7 +430,7 @@
       style={at && shown ? bodyCss(at, bar) : undefined}>{@render panel.body(id)}</div>
   {/each}
 
-  {#each lines as box (`${box.x} ${box.y}`)}<div class={["line", { left: box.x > 0, top: box.y > 0 }]} style={css(box)}></div>{/each}
+  {#each lines as box, index (index)}<div class={["line", { left: box.x > 0, top: box.y > 0 }]} style={css(box)}></div>{/each}
 
   {#each borders as border (border.key)}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

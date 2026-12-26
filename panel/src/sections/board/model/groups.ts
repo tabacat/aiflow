@@ -1,4 +1,4 @@
-// The order of the left column: groups that the user made (the local panel), nodes (the server), and what a drop does.
+// The order of the left column: groups that the user made, nodes (the server), and what a drop does.
 import { T } from "../../../lib/lang.svelte.ts";
 import type { ActionRequest, Project, ProjectGroup, ProjectNode } from "../../../lib/types.ts";
 
@@ -44,25 +44,31 @@ export interface Drop {
   tip: string;
 }
 
-/** Null: the drop changes nothing, or the target is gone. */
-export function dropOf(groups: ProjectGroup[], key: string, target: DropTarget, exists: (project: string) => boolean): Drop | null {
-  if (!exists(key)) return null;
+/** Null: the drop changes nothing, the target is gone, or it is of another computer. */
+export function dropOf(groups: ProjectGroup[], projects: Project[], key: string, target: DropTarget): Drop | null {
+  const find = (key: string) => projects.find((project) => project.key === key);
+  const project = find(key);
+  if (!project) return null;
+  const { name } = project;
+  const isNear = (other: Project | undefined) => !!other && other.node?.id === project.node?.id;
   const own = groups.find((group) => group.keys.includes(key));
   if (target.kind === "leave")
-    return own ? { request: { op: "leave", key }, text: "", tip: T(`Отпустите, чтобы убрать ${key} из группы`, `Release to take ${key} out of the group`) } : null;
-  if (target.kind === "project" && (target.key === key || !exists(target.key))) return null;
+    return own ? { request: { op: "leave", key }, text: "", tip: T(`Отпустите, чтобы убрать ${name} из группы`, `Release to take ${name} out of the group`) } : null;
+  const onto = target.kind === "project" ? find(target.key) : undefined;
+  if (target.kind === "project" && (onto === project || !isNear(onto))) return null;
   const group = target.kind === "group" ? groups.find((one) => one.id === target.id) : groups.find((one) => one.keys.includes(target.key));
   if (group ? group === own : target.kind === "group") return null;
+  if (group && !isNear(projects.find((one) => group.keys.includes(one.key)))) return null;
   const request = { op: "join" as const, key, target: target.kind === "group" ? target.id : target.key };
-  if (target.kind === "project" && !group)
+  if (onto && !group)
     return {
       request,
-      text: T(`+ ${key} — новая группа`, `+ ${key} — a new group`),
-      tip: T(`Отпустите — ${target.key} и ${key} станут группой`, `Release — ${target.key} and ${key} become a group`),
+      text: T(`+ ${name} — новая группа`, `+ ${name} — a new group`),
+      tip: T(`Отпустите — ${onto.name} и ${name} станут группой`, `Release — ${onto.name} and ${name} become a group`),
     };
   return {
     request,
-    text: T(`+ ${key} в группу`, `+ ${key} to the group`) + (target.kind === "project" ? T(` «${group!.name}»`, ` “${group!.name}”`) : ""),
-    tip: T(`Отпустите — ${key} войдёт в группу «${group!.name}»`, `Release — ${key} joins the group “${group!.name}”`),
+    text: T(`+ ${name} в группу`, `+ ${name} to the group`) + (target.kind === "project" ? T(` «${group!.name}»`, ` “${group!.name}”`) : ""),
+    tip: T(`Отпустите — ${name} войдёт в группу «${group!.name}»`, `Release — ${name} joins the group “${group!.name}”`),
   };
 }

@@ -108,6 +108,12 @@ public sealed record ServiceSeams
     /// </summary>
     public Func<string> ClaudeConfigDir { get; init; } = () => Limits.ClaudeUsage.ConfigDir(Environment.GetEnvironmentVariable);
 
+    /// <summary>
+    /// The file with the account of the Claude Code login (<see cref="Limits.SubscriptionAccount.ClaudeFile"/>); tests give a
+    /// temporary one.
+    /// </summary>
+    public Func<string> ClaudeAccountFile { get; init; } = () => Limits.SubscriptionAccount.ClaudeFile(Environment.GetEnvironmentVariable);
+
     /// <summary>Starts the web server of a panel; throws when the port is busy or refused.</summary>
     public Action<WebApplication> StartPanel { get; init; } = app => app.StartAsync().GetAwaiter().GetResult();
 

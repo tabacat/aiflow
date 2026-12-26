@@ -1,23 +1,8 @@
-<script lang="ts" module>
-  import type { ShownProvider } from "./limits.ts";
-
-  /** One subscription: its windows, and on the server the computers that use it. */
-  export interface Subscription {
-    key: string;
-    provider: ShownProvider;
-    /** From this percent the number has the colour of a warning. */
-    warnAt: number;
-    /** Empty: the page does not name them (the local panel, or only one computer). */
-    computers: string[];
-    /** All these computers are offline: the time of the data. */
-    from?: string | null;
-  }
-</script>
-
 <script lang="ts">
   import { fullTime } from "../../lib/format.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import { hasData, isLive, percent, tone, windowLabel, windowTip } from "./limits.ts";
+  import type { Subscription } from "./subscriptions.ts";
 
   /** The percents of all windows, a line for each subscription. */
   let { subscriptions, ondetails }: { subscriptions: Subscription[]; ondetails: () => void } = $props();

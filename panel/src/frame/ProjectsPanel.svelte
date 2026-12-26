@@ -8,7 +8,7 @@
   import type { ProjectSort } from "../lib/ui.svelte.ts";
   import { openAddProject, openLegend, ProjectList } from "../sections/board/index.ts";
   import { openCoordinator } from "../sections/console/index.ts";
-  import { LimitHolds, LimitsCard } from "../sections/limits/index.ts";
+  import { holdsOf, LimitHolds, LimitsCard, type ShownHold } from "../sections/limits/index.ts";
   import { waitingTexts } from "./texts.ts";
 
   /** The panel "Projects" of the dock, which draws its title. */
@@ -18,10 +18,13 @@
   const legend = $derived(T("Что значат индикаторы", "What the indicators mean"));
 
   /** → why it did not work. The new state is loaded before the button is free again. */
-  async function allowLimit(provider: string, windows: string[]): Promise<string | null> {
+  async function allowLimit({ provider, windows, project }: ShownHold): Promise<string | null> {
     try {
-      await api.action({ action: "allow_limit", provider, windows });
-      await store.load();
+      const { limits } = await api.action({ action: "allow_limit", provider, windows: windows.map(({ id }) => id), ...(project && { project }) });
+      const { state } = store;
+      // The next snapshot of the computer comes later than its answer.
+      if (state?.node_limits && limits) store.state = { ...state, node_limits: state.node_limits.map((told) => (told.project === project ? { ...told, limits } : told)) };
+      else await store.load();
     } catch (error) {
       if (!isSilent(error)) return T("Не получилось: ", "Failed: ") + (error as Error).message;
     }
@@ -57,7 +60,7 @@
     <Waiting small failed={!!store.trouble} title={waitingTexts(server, !!store.trouble).title} />
   {/if}
 </div>
-{#if !server}<div class="limits"><LimitHolds holds={store.state?.limits?.holds ?? []} allow={allowLimit} /><LimitsCard /></div>{/if}
+<div class="limits"><LimitHolds holds={holdsOf(store.state)} allow={allowLimit} /><LimitsCard /></div>
 
 <style>
   .offline { opacity: .6; }

@@ -60,7 +60,7 @@ public static partial class RemoteState
         var chats = GlobalSettings.Read().RemoteChats;
         foreach (var (key, store) in stores)
         {
-            if (store.Initialized && Hidden(store))
+            if (!Open(store))
             {
                 continue;
             }
@@ -81,16 +81,35 @@ public static partial class RemoteState
     /// <summary>The project is closed to the server: <c>"remote": false</c> in its config.</summary>
     public static bool Hidden(Store store) => store.Config()["remote"] is JsonValue v && v.GetValueKind() == JsonValueKind.False;
 
-    /// <summary>The snapshot of the node for <c>PUT /node/v2/state</c>.</summary>
+    /// <summary>The server sees the project; one that is not set up has no config that could close it.</summary>
+    public static bool Open(Store store) => !store.Initialized || !Hidden(store);
+
+    /// <summary>
+    /// The snapshot of the node for <c>PUT /node/v2/state</c>. <c>project_groups</c> has only the projects of the snapshot;
+    /// <paramref name="limits"/>: the <c>limits</c> of the service, left out when there are none.
+    /// </summary>
     public static JsonObject State(IEnumerable<KeyValuePair<string, Store>> stores, Func<string, Store, JsonObject> projectState,
-        long seq, TimeProvider? clock = null, string? home = null) => new()
+        long seq, TimeProvider? clock = null, string? home = null, JsonNode? limits = null)
+    {
+        var all = stores.ToList();
+        var projects = RemoteProjects(all, projectState, home);
+        var keys = projects.Select(p => JsonRead.AsString(p!["key"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var state = new JsonObject
         {
             ["plugin_version"] = BuildInfo.Version,
             ["lang"] = Lang.Current,
             ["now"] = Zulu((clock ?? TimeProvider.System).GetUtcNow()),
             ["seq"] = seq,
-            ["projects"] = RemoteProjects(stores, projectState, home),
+            ["projects"] = projects,
+            ["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(GlobalSettings.ReadGroups(), keys.Contains)),
         };
+        if (limits is JsonObject)
+        {
+            state["limits"] = Sanitize(limits, all.Select(s => s.Value.Root), home);
+        }
+
+        return state;
+    }
 
     /// <summary>The time as <c>YYYY-MM-DDTHH:MM:SSZ</c> in UTC.</summary>
     public static string Zulu(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);

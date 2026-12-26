@@ -105,7 +105,7 @@ public sealed class SnapshotTests : IDisposable
 
         var state = (await NodeTestHost.UserGetAsync(user, "/api/state")).Json;
         Assert.Equal(
-            ["version", "lang", "service", "now", "projects"],
+            ["version", "lang", "service", "now", "node_limits", "project_groups", "projects"],
             state.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal("ru", state.GetProperty("lang").GetString());
         Assert.True(state.GetProperty("service").GetBoolean());
