@@ -37,7 +37,17 @@ export interface DailyRow {
   lines?: { added: number; deleted: number; prs: number; kinds?: Partial<Record<LineKind, number>> };
 }
 
-export const LINE_KINDS = ["code", "tests", "docs", "other"] as const;
+/** How the agents worked on a day; an older service has none of it. */
+export interface DayActivity {
+  /** Compactions of the context of the sessions. */
+  compactions?: ByRole;
+  /** The turns of the sessions, without the time in which they waited for an answer. */
+  work_minutes?: ByRole;
+  /** How often a task went to the user. */
+  human_calls?: number;
+}
+
+export const LINE_KINDS =["code", "tests", "docs", "other"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 
 export const total = (values: Partial<Record<string, number>> | undefined): number => Object.values(values ?? {}).reduce<number>((all, value) => all + finite(value), 0);
@@ -122,6 +132,9 @@ export function hours(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
   return value < 1 ? Math.round(value * 60) + T(" мин", " min") : decimal(value) + T(" ч", " h");
 }
+
+/** `hours` of minutes; 0 is a number here, not a gap. */
+export const duration = (minutes: number): string => (minutes > 0 ? hours(minutes / 60) : T("0 мин", "0 min"));
 
 // ---------- charts ----------
 
