@@ -43,6 +43,10 @@
             "type": "boolean",
             "description": "true: the server can ask for the chats of the project over GET /node/v2/live. Absent: it cannot (an older node, or chats through the server are off)."
           },
+          "chat_files": {
+            "type": "boolean",
+            "description": "true: session_send of the project takes files. Only together with chats. Absent: it does not (an older node)."
+          },
           "tasks": {
             "type": "array",
             "items": {

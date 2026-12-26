@@ -23,6 +23,7 @@ public static class NodeServices
         services.TryAddSingleton(new CommandTimings());
         services.TryAddSingleton(new ChatLimits());
         services.AddSingleton<ChatHub>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ChatFiles>(sp, dataDir));
         services.AddSingleton<CommandSignals>();
         services.AddScoped<CommandStore>();
         services.AddScoped<SnapshotStore>();

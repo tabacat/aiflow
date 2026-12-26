@@ -107,7 +107,10 @@ Good to know:
   (`src/lib/hub-chats.ts`): it opens with the first chat and closes with the last. A chat uses `panel.chats`, the one of both that the mode has, and learns
   from it why it does not go on (`src/sections/console/chat/trouble.ts`): the computer is away, the proxy lets no WebSocket through, the chats are off.
 - What the server offers of a project comes from `accessOf(mode, project)` (`src/sections/board/model/access.ts`): chats only while the project has `chats`,
-  never terminals, windows of their own, the coordinator of aiflow or attachments (`canAttach` of a chat).
+  never terminals, windows of their own or the coordinator of aiflow. A chat takes files (`canAttach`) while the project has `chat_files`.
+- On the server "Send" uploads the files one after another with `POST /api/files`, then sends the command with their ids. The limits and the texts of the
+  errors are in `src/sections/console/chat/upload.ts`; the local panel sends the contents in the action and has the limits of the service. The button
+  "Paste a picture" is only for a touch screen on the server.
 - `ui.phone` is a window below 640 px. There `ui.chatPage` is the chat that covers the page (`ChatScreen`), in both modes; the drawer keeps the strip with
   the tabs. The rules for a phone are media queries inside the parts of the chat.
 - `ui.preview` is true while the preview of a task stands in the place of the board. `ui.beside` says whether steps and tabs stand on the page and not in the

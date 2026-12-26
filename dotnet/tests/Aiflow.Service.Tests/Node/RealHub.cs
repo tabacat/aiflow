@@ -7,8 +7,10 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Server;
 using Aiflow.Server.Chats;
+using Aiflow.Server.Data;
 using Aiflow.Server.Modes;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aiflow.Service.Tests.Node;
@@ -97,11 +99,38 @@ internal sealed class RealHub : IAsyncDisposable
         Directory.Delete(_data, recursive: true);
     }
 
+    /// <summary>Uploads a file as the page does → its id.</summary>
+    public async Task<string> UploadAsync(string project, byte[] data)
+    {
+        using var content = new ByteArrayContent(data);
+        var (status, body) = await SendAsync(HttpMethod.Post, $"/api/files?project={Uri.EscapeDataString(project)}", content);
+        Assert.Equal(HttpStatusCode.OK, status);
+        return JsonRead.Str(body!["file"]);
+    }
+
+    /// <summary>The files that wait on the disk of the hub.</summary>
+    public string[] Waiting()
+    {
+        var root = Path.Combine(_data, "files");
+        return Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories) : [];
+    }
+
+    /// <summary>All that the database has of the commands: their values, results and audit.</summary>
+    public string Stored()
+    {
+        using var scope = _app!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AiflowDbContext>();
+        return string.Join('\n', db.Commands.AsEnumerable().Select(c => c.Payload + c.Result).Concat(db.Audit.AsEnumerable().Select(a => a.Details)));
+    }
+
     private string CookieHeader => string.Join("; ", _cookies.Select(c => $"{c.Key}={c.Value}"));
 
-    private async Task<(HttpStatusCode Status, JsonObject? Body)> SendAsync(HttpMethod method, string path, JsonObject? body = null)
+    private Task<(HttpStatusCode Status, JsonObject? Body)> SendAsync(HttpMethod method, string path, JsonObject? body = null) =>
+        SendAsync(method, path, body is null ? null : JsonContent.Create(body));
+
+    private async Task<(HttpStatusCode Status, JsonObject? Body)> SendAsync(HttpMethod method, string path, HttpContent? content)
     {
-        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        using var request = new HttpRequestMessage(method, path) { Content = content };
         if (_cookies.Count > 0)
         {
             request.Headers.Add("Cookie", CookieHeader);

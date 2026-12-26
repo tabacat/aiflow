@@ -53,6 +53,7 @@ export class Api {
   #init(method: Method, body: unknown): RequestInit {
     const headers: Record<string, string> = { "X-Aiflow-Token": this.#options.token };
     if (method === "GET") return { method, headers, cache: "no-store" };
+    if (body instanceof ArrayBuffer) return { method, headers: { ...headers, "Content-Type": "application/octet-stream" }, cache: "no-store", body };
     headers["Content-Type"] = "application/json";
     return { method, headers, cache: "no-store", body: JSON.stringify(body ?? {}) };
   }
@@ -75,6 +76,11 @@ export class Api {
 
   readonly get = async <R>(path: string): Promise<R> => (await this.request<R>("GET", path)).data;
   readonly post = async <R>(path: string, body?: unknown): Promise<R> => (await this.request<R>("POST", path, body)).data;
+
+  /** A file of a chat message goes to the server → its id for the command. No name here: a proxy writes addresses into its log. */
+  async upload(project: string, content: ArrayBuffer, signal: AbortSignal): Promise<string> {
+    return (await this.request<{ file: string }>("POST", `/api/files?project=${encodeURIComponent(project)}`, content, signal)).data.file;
+  }
 
   /**
    * Nobody waits for the answer, so no failure of it changes the page, a stale token neither. `leaving`: the page closes

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "../../../kit/Button.svelte";
+  import { toast, toastError } from "../../../kit/toast.svelte.ts";
   import { T } from "../../../lib/lang.svelte.ts";
   import Glyph from "../Glyph.svelte";
   import Attachment from "./Attachment.svelte";
@@ -35,7 +36,7 @@
     void chat.send();
   }
   function addFiles(event: Event & { currentTarget: HTMLInputElement }) {
-    chat.files = [...chat.files, ...(event.currentTarget.files ?? [])];
+    chat.attach([...(event.currentTarget.files ?? [])]);
     event.currentTarget.value = ""; // the same file can be picked again
   }
   function paste(event: ClipboardEvent) {
@@ -44,7 +45,24 @@
     // office programs put a picture of the copied text next to the text: the user wants the text
     if (!images.length || event.clipboardData!.getData("text/plain")) return;
     event.preventDefault();
-    chat.files = [...chat.files, ...images];
+    chat.attach(images);
+  }
+  /** The menu of the field on a phone may offer no picture: a button reads the clipboard. */
+  const canPaste = $derived(touch && chat.onServer && typeof navigator.clipboard?.read === "function");
+  async function pastePicture() {
+    const target = chat;
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((one) => one.startsWith("image/"));
+        if (!type) continue;
+        return target.attach([new File([await item.getType(type)], `image.${type.slice("image/".length).replace(/\+.*/, "")}`, { type })]);
+      }
+      toast(T("В буфере обмена нет картинки", "The clipboard has no picture"));
+    } catch (error) {
+      toastError((error as Error).name === "NotAllowedError"
+        ? T("Браузер не дал прочитать буфер обмена: разрешите это странице", "The browser did not let the page read the clipboard: allow it")
+        : T("Буфер обмена не прочитан: ", "The clipboard was not read: ") + (error as Error).message);
+    }
   }
 </script>
 
@@ -54,6 +72,9 @@
   {/if}
 {:else if chat.phase !== "gone"}
   <div class="box" bind:this={box}>
+    {#if chat.uploading}
+      <div class="uploading" role="status">{T(`Отправляю файлы: ${chat.uploading.at} из ${chat.uploading.of}…`, `Sending files: ${chat.uploading.at} of ${chat.uploading.of}…`)}</div>
+    {/if}
     {#if chat.files.length}
       <div class="files">
         {#each chat.files as file (file)}
@@ -68,6 +89,10 @@
         <button type="button" class="square attach" disabled={closed} onclick={() => picker?.click()} aria-label={T("Приложить файл", "Attach a file")}
           title={T("Приложить файл", "Attach a file")}><Glyph name="attach" /></button>
         <input type="file" multiple hidden bind:this={picker} onchange={addFiles} />
+        {#if canPaste}
+          <button type="button" class="square attach" disabled={closed} onclick={() => void pastePicture()} aria-label={T("Вставить картинку", "Paste a picture")}
+            title={T("Вставить картинку", "Paste a picture")}><Glyph name="paste-picture" /></button>
+        {/if}
       {/if}
       <span class="hint">{T("Enter — отправить · Shift+Enter — новая строка", "Enter — send · Shift+Enter — new line")}</span>
       {#if chat.ended && !chat.text.trim() && !chat.files.length}
@@ -102,6 +127,7 @@
   .stop { border: 1px solid var(--line-strong); background: var(--surface); }
   .stop:hover { background: var(--surface-2); }
   .stop i { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); }
+  .uploading { padding: 0 6px; font-size: 12.5px; color: var(--muted); }
   .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 170px; overflow-y: auto; padding: 1px 6px; }
   @media (pointer: coarse) { .hint { visibility: hidden; } }
   /* A finger needs more room than a pointer. Text under 16 px makes the browser of an iPhone zoom into the field. */

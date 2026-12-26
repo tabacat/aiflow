@@ -14,6 +14,7 @@
 <Story name="No connection to the service" args={{ answers: "error" }} />
 <Story name="No such session" args={{ answers: "gone" }} />
 <Story name="No session yet" args={{ task: "cache-cart-totals", answers: "none" }} />
+<Story name="Server, files chosen on a touch screen" args={{ files: true }} />
 <Story name="Server, the computer is offline" args={{ channel: "offline" }} />
 <Story name="Server, the proxy lets no WebSocket through" args={{ channel: "blocked" }} />
 <Story name="Server, the chats are off" args={{ channel: "off" }} />

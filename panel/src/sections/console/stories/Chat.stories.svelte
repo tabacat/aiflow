@@ -70,6 +70,18 @@
   history: after([]),
   prepare: (chat) => (chat.files = [picture(320, 200, "teal"), picture(90, 300, "peru"), picture(1600, 200, "slateblue"), new File(["abc"], "server.log")]),
 }} />
+<Story name="Server, files chosen" args={{
+  server: "slow", history: after([]),
+  prepare: (chat) => { chat.text = "The search field jumps, see the picture"; chat.files = [picture(320, 200, "teal"), new File(["abc"], "server.log")]; },
+}} />
+<Story name="Server, files on their way" args={{
+  server: "slow", history: after([]),
+  prepare: (chat) => { chat.text = "Look"; chat.files = [picture(320, 200, "teal"), new File(["abc"], "server.log"), new File(["abc"], "client.log")]; void chat.send(); },
+}} />
+<Story name="Server, the message came back with its files" args={{
+  server: "refused", history: after([]),
+  prepare: (chat) => { chat.text = "The search field jumps, see the picture"; chat.files = [picture(320, 200, "teal"), new File(["abc"], "server.log")]; void chat.send(); },
+}} />
 <Story name="Long message in the field" args={{
   history: after([]),
   prepare: (chat) => (chat.text = Array.from({ length: 14 }, (_, i) => `${i + 1}. The text reaches both edges of the field and the corners of the frame do not cut it. `.repeat(3)).join("\n")),

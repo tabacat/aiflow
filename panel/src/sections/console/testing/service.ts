@@ -30,6 +30,10 @@ export class Service {
   /** The server: what `GET /api/commands/*` says of a queued action. */
   command: object = { status: "queued" };
 
+  /** The server: the answer to the upload of a file, by its number from 1. It can also fail, as a lost connection does. */
+  upload: (count: number) => Response | Promise<Response> = (count) => json({ file: `f${count}` });
+  uploads: { url: string; bytes: number[] }[] = [];
+
   /** The service closes a terminal only after this. */
   closing: Promise<void> | null = null;
 
@@ -51,6 +55,7 @@ export class Service {
       const answer = await this.action(body);
       return answer instanceof Response ? answer : json(answer);
     }
+    if (route === "POST /api/files") return this.upload(this.uploads.push({ url: String(input), bytes: [...new Uint8Array(init!.body as ArrayBuffer)] }));
     if (route.startsWith("GET /api/commands/")) return json(this.command);
     if (route.startsWith("DELETE /api/terminal/")) {
       await this.closing;

@@ -50,7 +50,8 @@ public static partial class RemoteState
 
     /// <summary>
     /// The projects the server sees, cleaned: all but the initialized ones with <c>"remote": false</c> in
-    /// <c>.aiflow/config.json</c>. <c>chats</c>: the server can ask for the chats of the project (<c>remote_chats</c>).
+    /// <c>.aiflow/config.json</c>. <c>chats</c>: the server can ask for the chats of the project (<c>remote_chats</c>);
+    /// <c>chat_files</c>: a message there can have files.
     /// </summary>
     public static JsonArray RemoteProjects(IEnumerable<KeyValuePair<string, Store>> stores, Func<string, Store, JsonObject> projectState,
         string? home = null)
@@ -68,6 +69,7 @@ public static partial class RemoteState
             if (chats && store.Initialized)
             {
                 state["chats"] = true;
+                state["chat_files"] = true;
             }
 
             output.Add(state);

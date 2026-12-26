@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { sessionModels, sessionTools } from "../../../fixtures/chats.ts";
-  import { chatFixture, fakePanel, json } from "../../../fixtures/index.ts";
+  import { chatFixture, fakePanel, fixture, json } from "../../../fixtures/index.ts";
   import { Chat } from "../chat/chat.svelte.ts";
   import ChatView from "../chat/ChatView.svelte";
   import type { History } from "../chat/types.ts";
@@ -16,11 +16,15 @@
     width?: number;
     /** The chat of a reviewer. */
     readOnly?: boolean;
+    /** The panel on the server. The second file of a message: it is on its way without an end, or the proxy refuses it. */
+    server?: "" | "slow" | "refused";
   }
-  let { history = chatFixture, answers = "history", session = true, prepare, width = 760, readOnly = false }: Props = $props();
+  let { history = chatFixture, answers = "history", session = true, prepare, width = 760, readOnly = false, server = "" }: Props = $props();
   const SID = "opencode-5e1a2b3c";
 
   function make() {
+    const mode = server ? "server" : "local";
+    let uploads = 0;
     const panel = fakePanel({
       [`GET /api/session/${SID}/history`]: () => {
         if (answers === "never") return new Promise<object>(() => undefined);
@@ -31,8 +35,14 @@
         if (action === "session_tools") return sessionTools(SID);
         return action === "session_models" ? sessionModels(SID, value?.tool) : {};
       },
-    });
-    return new Chat(panel, "shop-api", "search-suggest");
+      "GET /api/state": () => fixture("console", mode),
+      "POST /api/files": () => {
+        if (++uploads === 1) return { file: "f1" };
+        return server === "slow" ? new Promise<object>(() => undefined) : new Response("<h1>413 Request Entity Too Large</h1>", { status: 413 });
+      },
+    }, { mode });
+    if (server) void panel.store.load();
+    return new Chat(panel, server ? "n2/shop-api" : "shop-api", "search-suggest");
   }
   const chat = make();
   onMount(() => {

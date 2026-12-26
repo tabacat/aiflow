@@ -120,6 +120,8 @@ export interface Project {
   node?: ProjectNode | null;
   /** On the server: the computer gives its chats to the server. */
   chats?: boolean;
+  /** On the server: a message to these chats can have files. An older computer does not say so. */
+  chat_files?: boolean;
   version?: string;
   lang?: string;
   repo?: string | null;
@@ -467,9 +469,15 @@ export interface SessionFile {
   data: string;
 }
 
+/** A file that the server has already: `id` is the answer to its upload. */
+export interface UploadedFile {
+  id: string;
+  name: string;
+}
+
 /** An action on a chat. The shared coordinator has no project. */
 export type SessionRequest = { project?: string } & (
-  | { action: "session_send"; value: { sid: string; text: string; task?: string; files?: SessionFile[] } }
+  | { action: "session_send"; value: { sid: string; text: string; task?: string; files?: SessionFile[] | UploadedFile[] } }
   | { action: "session_unsend"; value: { sid: string; id: string } }
   | { action: "session_edit"; value: { sid: string; turn: number; text: string } }
   | { action: "session_interrupt" | "session_continue"; value: { sid: string } }

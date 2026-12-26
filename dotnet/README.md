@@ -200,6 +200,8 @@ Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another v
 | `POST /node/v2/commands/poll` `{"wait"}` | sealed | `200 {"commands": [...]}` at once when there are commands, else with an empty list after the wait |
 | `POST /node/v2/commands/{id}/result` `{"ok", "data", "error"}` | sealed | `200 {"ok":true}`; `404 not_found` for an unknown id or a command of another node |
 | `GET /node/v2/live` | sealed (a header in place of the body, and every message) | a WebSocket for the chats; `400 upgrade_required` without an upgrade |
+| `POST /node/v2/files/{id}` | sealed, an empty body | the bytes of a file of a message, sealed; `404 not_found` for no such file or one of another node |
+| `POST /node/v2/files/{id}/taken` | sealed, an empty body | `200 {"ok":true}`: the node has saved the file, and the server deletes it |
 
 - Connecting a computer: a signed-in user makes a code in the panel (Nodes → "Connect a computer") and enters it on the
   computer. There is no separate approval. The code works once, for 10 minutes; it is only in the memory of the server
@@ -254,8 +256,9 @@ at once when a user issues a command for the node. One answer has at most 20 com
 
 ### Chats
 
-The page of the hub shows the chats of the sessions as the local panel does, without attachments and terminals. The code
-is `src/Aiflow.Web/Chats`; the hub keeps no text of a chat, only the open subscriptions in memory.
+The page of the hub shows the chats of the sessions as the local panel does, without terminals. The code is
+`src/Aiflow.Web/Chats`; the hub keeps no text of a chat, only the open subscriptions in memory and, for minutes, the
+files of messages on their way to a computer.
 
 - The node opens one socket, `GET /node/v2/live`, and keeps it. Its messages are in
   [`protocol/README.md`](protocol/README.md#chats).
@@ -269,6 +272,15 @@ is `src/Aiflow.Web/Chats`; the hub keeps no text of a chat, only the open subscr
   `503 node_offline` or `chats_off`, `504 timeout` (30 s without a next part), `502 history_too_large` (64 MB). A history
   that opened is an audit entry `chat.open` (`{project, sid}`).
 - Messages, answers and the other steps of a chat are commands (`session_*` of `POST /api/action`).
+- Files of a message do not go in the command. The page uploads each one with `POST /api/files` (at most 10 MB), and
+  `session_send` has only `files: [{id, name}]`, at most 20. The node gets the files from the hub, saves them where the local
+  panel does, confirms each one, and then sends the message.
+- The hub keeps a file in `<DataDir>/files/<node_id>/<key>/<id>`, not encrypted, at most 500 MB in all. It deletes the file when
+  the node has saved it, when the command is final, when the node is revoked, or 30 minutes after the upload or the command.
+  The contents are never in the database, the audit log or the log of the server; the name is only in the command, and is
+  erased with it.
+- The node has 5 minutes for all files of a message, and its other commands wait during that time. When one file does not
+  come, nothing is saved or sent, and the page gives the text and the files back.
 - The node decides which session it gives: only one whose project is open to the hub, and none while the setting "Chats
   through the server" of that computer is off.
 - A page that does not read loses its socket when 32 MB wait for it, and continues after its last event. The end of the
@@ -340,7 +352,8 @@ with a stub project. The node is the build of `src/Aiflow` of the working tree o
 image without Python.
 The scenario: a code from `/api/nodes/pairings` → `aiflow node join` with it → the snapshot in `/api/state` →
 `pause` through `/api/action` and the node's queue is paused → `enqueue` and the task is in the snapshot → the history of a
-prepared session and a new event of it come through the WebSockets (again after the restart below) → stop the
+prepared session and a new event of it come through the WebSockets (again after the restart below) → a file of just
+under 10 MB goes with a message through nginx to the disk of the node and leaves the server → stop the
 server, the node keeps making queue passes → start the server, the node reconnects → revoke the node, it reports
 `revoked` and makes no more requests (checked in the nginx access log for 30 s). CI job `e2e` runs it on every PR.
 
@@ -377,7 +390,7 @@ warning is logged at start, and without the flag `/e2e/login` does not exist and
 | --- | --- | --- |
 | `Aiflow__PublicOrigin` | none | Public origin, `https://host` without path and trailing `/`. Validated at start when set. |
 | `Aiflow__KnownProxies` | empty | Comma-separated IPs or CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted. Empty: only loopback is trusted. An invalid entry stops the start. |
-| `Aiflow__DataDir` | `/data` in the image, `./data` otherwise | Folder with the SQLite file `aiflow.db` and the DataProtection keys in `keys/`. |
+| `Aiflow__DataDir` | `/data` in the image, `./data` otherwise | Folder with the SQLite file `aiflow.db`, the DataProtection keys in `keys/` and the files of chat messages on their way in `files/` (at most 500 MB, for minutes; no backup needed). |
 | `Aiflow__Lang` | `en` | Panel language (`ru` or `en`; another value stops the start): the page, the manifest and `lang` of `GET /api/state`; never taken from a node. |
 | `ConnectionStrings__Aiflow` | `Data Source=<DataDir>/aiflow.db` | Overrides the database connection string. |
 | `Oidc__Authority` | none, **required** | OIDC issuer URL (Authelia), absolute `https://` URI. |
@@ -433,6 +446,9 @@ Set `Aiflow__KnownProxies` to the address nginx connects from (for nginx on the 
 The three WebSocket lines are for the chats. An installation from before the chats needs them added once. Both sides send a
 ping every 20 s, so the default `proxy_read_timeout` of 60 s is enough.
 
+`client_max_body_size 11m` is for the snapshots of the computers and for the files of chat messages. With a smaller value
+nginx refuses a larger file, and the page names this line.
+
 ### Authelia OIDC client
 
 Add a client to the Authelia configuration (`identity_providers.oidc.clients`):
@@ -481,8 +497,9 @@ not on a plain `http://` local run.
 | `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |
 | `GET /api/nodes/pairings/{id}` | `{"status": "waiting" \| "used" \| "expired", "node"?}`; `node` is the computer that used the code. An unknown id is `expired`. |
 | `POST /api/nodes/{id}/revoke` · `/rename` `{"name"}` | `200` with the node. `404 not_found`; `409 conflict` (already revoked); rename: name trimmed, 1–64 characters, no control characters, else `400 bad_request`. A revoked node's sessions end at once. Audit: `node.revoke` (`{node_id, name}`), `node.rename` (`{node_id, from, to}`) with the user and IP. |
-| `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at", "live"}`; `online` = seen within 90 s, `live` = its chat socket is open. `chats: true` of a project: its chats can be opened. An offline node keeps its last snapshot. |
-| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds, open_session, open_reviewer, open_orchestrator` and all `session_*` (the remote actions of the registry that the node protocol v2 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 512 KB: a message can have 100 000 characters. |
+| `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at", "live"}`; `online` = seen within 90 s, `live` = its chat socket is open. `chats: true` of a project: its chats can be opened; `chat_files: true`: their messages can have files (an older app does not send it). An offline node keeps its last snapshot. |
+| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds, open_session, open_reviewer, open_orchestrator` and all `session_*` (the remote actions of the registry that the node protocol v2 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 512 KB: a message can have 100 000 characters. `session_send` can have `value.files: [{"id", "name"}]`, at most 20; `410 file_gone` when one is not there for this project. |
+| `POST /api/files?project=<node_id>/<key>` | The body is the raw file, at most 10 MB; no name. `200 {"file": "<id>"}` for `session_send`. `404 unknown_project`, `503 chats_off`, `413 too_large`, `507 storage_full`. |
 | `GET /api/commands/{id}` | `{"id", "status", "project", "action", "task", "created_at", "expires_at", "delivered_at", "issued_by", "result"}`; `result` is `{"ok", "data", "error"}` or `null`. |
 | `GET /api/settings?project=<node_id>/<key>` | `get_settings` through the node, answered like `POST /api/action`. `test_command` and `worktree_setup` are always removed. |
 

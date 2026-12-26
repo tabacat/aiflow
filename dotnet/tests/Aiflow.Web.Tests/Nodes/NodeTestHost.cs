@@ -78,6 +78,9 @@ public sealed record Reply(HttpStatusCode Status, string Body, HttpResponseMessa
     public JsonElement Json => JsonDocument.Parse(Body).RootElement;
 
     public string? Error => Json.TryGetProperty("error", out var e) ? e.GetString() : null;
+
+    /// <summary>The opened plaintext of a sealed answer.</summary>
+    public byte[] Bytes { get; init; } = [];
 }
 
 /// <summary>
@@ -149,6 +152,8 @@ public sealed class NodeTestHost : IDisposable
     public WebApplicationFactory<HubEntry> App { get; }
 
     public HttpClient Client { get; }
+
+    public string DataDir => _factory.DataDir;
 
     public void Dispose()
     {
@@ -277,7 +282,7 @@ public sealed class NodeTestHost : IDisposable
         Assert.Null(keys.OpenAnswer(method.Method, path, token, NodeKey.NewSecret(), 200, answer));
         var opened = keys.OpenAnswer(method.Method, path, token, requestId, 200, answer);
         Assert.NotNull(opened);
-        return new Reply(response.StatusCode, Encoding.UTF8.GetString(opened), response);
+        return new Reply(response.StatusCode, Encoding.UTF8.GetString(opened), response) { Bytes = opened };
     }
 
     public Task<Reply> PutStateAsync(string token, object snapshot) =>

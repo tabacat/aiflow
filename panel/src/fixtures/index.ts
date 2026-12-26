@@ -47,7 +47,7 @@ export function fixture(name: FixtureName, mode: Mode = "local"): PanelState {
   state.projects.forEach((project, index) => {
     project.node = nodes[index % nodes.length]!;
     project.key = `${project.node.id}/${project.key}`;
-    project.chats = true;
+    project.chats = project.chat_files = true;
     delete project.root;
   });
   return state;
