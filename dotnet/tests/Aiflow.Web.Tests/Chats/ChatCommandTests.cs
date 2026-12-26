@@ -83,7 +83,12 @@ public sealed class ChatCommandTests : ChatCase
     {
         await NodeTestHost.ActionAsync(User, new
         {
-            project = Project, action = "open_session", id = "fix-cart", sid = Sid, target = "external", value = new { cwd = "/" },
+            project = Project,
+            action = "open_session",
+            id = "fix-cart",
+            sid = Sid,
+            target = "external",
+            value = new { cwd = "/" },
         });
         var open = await DeliveredAsync();
         Assert.Equal("fix-cart", open.GetProperty("task").GetString());

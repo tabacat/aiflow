@@ -55,8 +55,15 @@ public sealed class RemoteChatActionsTests : PanelCase
     // a value that is good for every session_* action
     private static JsonObject Value(string sid) => new()
     {
-        ["sid"] = sid, ["text"] = "go on", ["id"] = "m1", ["ask_id"] = "per_1", ["reply"] = "once", ["tokens"] = 150_000, ["turn"] = 1,
-        ["model"] = "openai/gpt-5", ["effort"] = "",
+        ["sid"] = sid,
+        ["text"] = "go on",
+        ["id"] = "m1",
+        ["ask_id"] = "per_1",
+        ["reply"] = "once",
+        ["tokens"] = 150_000,
+        ["turn"] = 1,
+        ["model"] = "openai/gpt-5",
+        ["effort"] = "",
     };
 
     private (int Status, JsonObject Body) Chat(string action, JsonObject value) => Run(action, new JsonObject { ["value"] = value }, Bob);

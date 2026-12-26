@@ -144,7 +144,11 @@ internal sealed class HubPage : IAsyncDisposable
 
     public void Follow(int sub, string project, string sid, long after) => _socket.Post(new JsonObject
     {
-        ["type"] = "chat", ["sub"] = sub, ["project"] = project, ["sid"] = sid, ["after"] = after,
+        ["type"] = "chat",
+        ["sub"] = sub,
+        ["project"] = project,
+        ["sid"] = sid,
+        ["after"] = after,
     });
 
     /// <summary>The next message of <paramref name="type"/>; the ones before it are skipped.</summary>

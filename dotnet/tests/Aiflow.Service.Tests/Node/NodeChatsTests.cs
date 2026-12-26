@@ -261,7 +261,9 @@ public sealed class NodeChatsTests : NodeClientCase
 
         var (status, body) = await hub.PostAsync("/api/action", new JsonObject
         {
-            ["project"] = project, ["action"] = "session_send", ["value"] = new JsonObject { ["sid"] = Sid, ["text"] = "go on" },
+            ["project"] = project,
+            ["action"] = "session_send",
+            ["value"] = new JsonObject { ["sid"] = Sid, ["text"] = "go on" },
         });
 
         Assert.Equal((HttpStatusCode.OK, Sid), (status, JsonRead.Str(body!["sid"])));
@@ -278,7 +280,10 @@ public sealed class NodeChatsTests : NodeClientCase
         Client();
         var command = new JsonObject
         {
-            ["id"] = "c1", ["project"] = Key, ["action"] = "session_send", ["issued_by"] = "alice",
+            ["id"] = "c1",
+            ["project"] = Key,
+            ["action"] = "session_send",
+            ["issued_by"] = "alice",
             ["value"] = new JsonObject { ["sid"] = Sid, ["text"] = "go on" },
         };
 
