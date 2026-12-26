@@ -114,7 +114,11 @@
   --sh-head: 0 2px 10px light-dark(rgba(20, 30, 22, .06), rgba(0, 0, 0, .35));
   --sh-menu: 0 8px 28px light-dark(rgba(20, 30, 22, .18), rgba(0, 0, 0, .5)), 0 0 0 1px light-dark(#DDE1DD, #333D36);
   --sh-dialog: 0 24px 64px light-dark(rgba(20, 30, 22, .28), rgba(0, 0, 0, .6)), 0 0 0 1px light-dark(#DDE1DD, #333D36);
-  --sh-toast: 0 8px 28px light-dark(rgba(20, 30, 22, .25), rgba(0, 0, 0, .5)), 0 0 0 1px light-dark(transparent, #333D36);
+  /* The tab that is on top: the titles of the dock and the tabs of the chats. */
+  --tab-top: inset 0 2px 0 var(--ink);
+  --tab-left: inset 1px 0 0 var(--rule);
+  --tab-right: inset -1px 0 0 var(--rule);
+  --sh-toast:0 8px 28px light-dark(rgba(20, 30, 22, .25), rgba(0, 0, 0, .5)), 0 0 0 1px light-dark(transparent, #333D36);
   --scrim: light-dark(rgba(28, 33, 29, .45), rgba(0, 0, 0, .6));
   --tip-bg: light-dark(#1C211D, #EEF2EF);
   --tip-ink: light-dark(#FFFFFF, #111613);
