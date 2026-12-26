@@ -758,7 +758,7 @@ export class Holder implements Sink {
    * when it was not written.
    */
   private publish(): Promise<unknown> {
-    const queued = [...this.keptByAdapter(), ...this.queue.filter((m) => !m.going || m.with_answer)].map(kept);
+    const queued = joined(this.keptByAdapter(), this.queue.filter((m) => !m.going || m.with_answer)).map(kept);
     return this.save((r) => {
       r.queued = queued;
     });
@@ -1498,7 +1498,7 @@ export class Holder implements Sink {
       r.ended_at = new Date().toISOString();
       let messages = this.waiting(r);
       if (r.status !== Stopped) {
-        const own = [...this.keptByAdapter(), ...this.queue].map(kept);
+        const own = joined(this.keptByAdapter(), this.queue).map(kept);
         // the ones of the turn that ended at the limit are older than those that came during the start
         messages = this.held ? joined(own, messages) : joined(messages, own);
       }

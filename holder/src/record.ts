@@ -83,10 +83,10 @@ export function kept({ id, text, source, note, edits, with_answer }: PendingMess
   return { id, text, source, ...(note ? { note } : {}), ...(edits ? { edits } : {}), ...(with_answer ? { with_answer } : {}) };
 }
 
-/** Two lists of messages as one. A message that moves from one list to the other can be in both for a moment. */
+/** Two lists of messages as one, each id once. A message that moves from one list to the other can be in both for a moment. */
 export function joined(first: PendingMessage[], second: PendingMessage[]): PendingMessage[] {
-  const ids = new Set(first.map((m) => m.id));
-  return [...first, ...second.filter((m) => !ids.has(m.id))];
+  const ids = new Set<string>();
+  return [...first, ...second].filter((m) => !ids.has(m.id) && ids.add(m.id));
 }
 
 /** The usage limit stopped the last turn: the service sends the messages of `pending` after the reset. */

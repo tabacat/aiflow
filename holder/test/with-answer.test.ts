@@ -194,9 +194,12 @@ describe("an amendment stays in the record", () => {
     expect(r.record()).toMatchObject({ queued: [], pending: [{ id: "am1", with_answer: true }] });
   });
 
-  test("of a killed holder, and goes once to the agent of the next one", async () => {
-    const message = { id: "am1", text: "amendment am1", source: "queue", with_answer: true };
-    const r = rig(2, {}, { queued: [message], pending: [message] });
+  const message = { id: "am1", text: "amendment am1", source: "queue", with_answer: true };
+  test.each([
+    ["in both lists", { queued: [message], pending: [message] }],
+    ["twice in the queue", { queued: [message, message], pending: [] }],
+  ])("of a killed holder, and goes once to the agent of the next one: %s", async (_, left) => {
+    const r = rig(2, {}, left);
     servers.push(r);
     await started(r);
     expect(prompts(r)).toEqual(["amendment am1"]);
