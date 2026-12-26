@@ -30,10 +30,12 @@ public partial class Dispatcher
             .ToList();
         if (mine.Count == 0)
         {
+            LastActivity(t);
             t["cleaned"] = true; // the sessions are gone already (removed by hand): nothing to watch any more
         }
         else if (days > 0 && AgeMinutes(t["state_at"]) > days * 24 * 60)
         {
+            LastActivity(t); // the logs go with the sessions
             var old = mine.Where(sid => !InTalk(t, Sessions[sid], days)).ToList();
             foreach (var sid in old)
             {
@@ -125,6 +127,7 @@ public partial class Dispatcher
     {
         TellLostAmendments(t);
         ReleaseLock(t);
+        LastActivity(t);
         t["cleaned"] = true;
     }
 

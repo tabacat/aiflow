@@ -19,7 +19,7 @@ test("the sums of the days: the average is over the days with a cost, the cache 
 });
 
 test("an answer without days is zeros, not NaN", () => {
-  expect(totals([])).toMatchObject({ cost: 0, workingDays: 0, tokens: 0, prs: 0, cache: "—" });
+  expect(totals([])).toMatchObject({ cost: 0, workingDays: 0, tokens: 0, prs: 0, workMinutes: 0, daysWithWork: 0, humanCalls: 0, cache: "—" });
 });
 
 test("numbers of the charts", () => {
@@ -188,6 +188,33 @@ describe("on the page", () => {
     expect(headers[at + 1]).toBe("Without cache reads");
     const cells = table.querySelectorAll("tbody tr")[0]!.querySelectorAll("td");
     expect([cells[at]!.textContent, cells[at + 1]!.textContent]).toEqual(["6,000", "5,000"]);
+  });
+
+  const worked = (planner: number, worker: number, minutes: number, calls: number) =>
+    ({ compactions: { planner, designer: 0, worker, reviewer: 1, coordinator: 1 }, work_minutes: { planner: 0, worker: minutes }, human_calls: calls });
+
+  test("the work of the agents: tiles, charts and columns of the table", async () => {
+    await open(() => ({ days: 7, rows: [row("2026-12-14"), row("2026-12-15", worked(2, 3, 90, 2)), row("2026-12-16", worked(0, 1, 30, 1))] }));
+    expect(tile("Context compactions")).toBe("Context compactions10worker 4 · planner 2 · reviewer 2");
+    expect(tile("Agents worked")).toBe("Agents worked2.0 h1.0 h per working day on average");
+    expect(tile("Calls to you")).toBe("Calls to you3without plan approvals");
+    const units = { "Context compactions by day": "times", "Working time of the agents": "hours", "Calls to you": "times" };
+    for (const [name, unit] of Object.entries(units)) expect(region(name).querySelector(".unit")?.textContent, name).toBe(unit);
+    const chart = region("Working time of the agents");
+    await fireEvent.pointerEnter(chart.querySelector("[data-day='2026-12-16']")!);
+    expect(within(chart).getByRole("tooltip").textContent).toContain("30 min");
+    const table = screen.getByText("Table by day").closest("details")!;
+    const at = [...table.querySelectorAll("th")].findIndex((header) => header.textContent === "Context compactions");
+    const cells = [...table.querySelectorAll("tbody tr")].map((line) => [...line.querySelectorAll("td")].slice(at, at + 3).map((cell) => cell.textContent));
+    expect(cells).toEqual([["3", "0.5", "1"], ["7", "1.5", "2"], ["0", "0.0", "0"]]);
+  });
+
+  test("an older service without the work of the agents: zeros", async () => {
+    await open(() => answer);
+    expect([tile("Context compactions"), tile("Agents worked")]).toEqual(["Context compactions0", "Agents worked0 min"]);
+    expect(tile("Calls to you")).toContain("0");
+    expect(region("Context compactions by day")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
   });
 
   test("every chart by day has an axis with its unit", async () => {

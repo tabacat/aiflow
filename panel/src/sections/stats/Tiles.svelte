@@ -13,13 +13,16 @@
   let { tiles }: { tiles: Tile[] } = $props();
 </script>
 
-<div class="tiles">
-  {#each tiles as { label, value, text, title, tone } (label)}
-    <div {title}><span class="label">{label}</span><span class="value">{value}</span><span class={["text", tone]}>{text}</span></div>
-  {/each}
+<div class="space">
+  <div class="tiles">
+    {#each tiles as { label, value, text, title, tone } (label)}
+      <div {title}><span class="label">{label}</span><span class="value">{value}</span><span class={["text", tone]}>{text}</span></div>
+    {/each}
+  </div>
 </div>
 
 <style>
+  .space { container-type: inline-size; }
   .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
   .tiles div { background: var(--surface); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .label { font-size: 12.5px; color: var(--muted); }
@@ -27,5 +30,6 @@
   .text { font-size: 12px; color: var(--faint); min-height: 1em; }
   .text.bad { color: var(--fail-ring); }
   .text.good { color: var(--stat-good); }
-  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* The side panels take their place from the page: its own width counts, not that of the window. */
+  @container (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

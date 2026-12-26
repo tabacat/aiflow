@@ -1986,6 +1986,9 @@ public static class DemoFixture
             ["cache_claude"] = Cache(15_000 + (k * 800), 700_000 + (k * 30_000), 45_000),
             ["cache_reviewer"] = Cache(5_000 + (k * 200), 200_000 + (k * 10_000), 15_000),
             ["lines"] = DemoLines(Part(300 + (k * 60)), Part(80 + (k * 15)), finished),
+            ["compactions"] = Roles(Part(k % 3), 0, Part(1 + (k % 5)), Part(k % 2), Part(k % 4 == 0 ? 1 : 0)),
+            ["work_minutes"] = Roles(Part(40 + (k * 6)), Part(k * 2), Part(150 + (k * 24)), Part(35 + (k * 5)), Part(20 + (k * 3))),
+            ["human_calls"] = Part(k % 4),
         };
     }
 

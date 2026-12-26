@@ -172,6 +172,12 @@ public static class TaskKeys
     /// <summary>Tokens used by the sessions and the reviewer.</summary>
     public const string Usage = "usage";
 
+    /// <summary>
+    /// By session: role, compactions of the context (times), turns (start, minutes of work) and the stamp of the event log
+    /// they were read from. Internal: the panel gets only the sums by day.
+    /// </summary>
+    public const string SessionActivity = "session_activity";
+
     /// <summary>A session waits for a person's answer: sid and its last words.</summary>
     public const string Waits = "waits";
 
@@ -392,7 +398,7 @@ public static class TaskKeys
         GoalAllowedPaths, GoalBaseFixes, GoalRetries, GoalStop, GoalRefused,
         State, StateAt, History, Stations, Pr, Complexity, PlanApproved, Route, RouteNote, SelfExecuted, Direct,
         Brief, BaseFix, Answer,
-        Sessions, Launching, Usage, Waits, Setup, FilesDropped, AfterMerge,
+        Sessions, Launching, Usage, SessionActivity, Waits, Setup, FilesDropped, AfterMerge,
         ReportSeen, ReportPrev, Bounced, Nudged, AutoResumed, HungJobs, LimitHits, LimitStopped, LimitHold, ApiRetries,
         PlanCheck, PlanSeenAt, PlanQuestions, Hold, PlanAt, PlanOwed, Revising, ApproveHold, FolderTimes,
         Amendments, AmendLostTold, CommentsSeenAt, CommentsFloor, ForeignTold, LastCommand,

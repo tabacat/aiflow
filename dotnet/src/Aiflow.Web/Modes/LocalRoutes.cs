@@ -321,13 +321,13 @@ public static class LocalRoutes
                 continue;
             }
 
-            foreach (var k in new[] { "created", "finished", "cancelled" })
+            foreach (var k in new[] { "created", "finished", "cancelled", "human_calls" })
             {
                 row[k] = Sum(row[k], a[k], round: false);
             }
 
             AddParts(row, a, "lines", round: false);
-            foreach (var k in new[] { "cost", "tokens", "finished_tokens" }.Concat(Daily.Cache))
+            foreach (var k in new[] { "cost", "tokens", "finished_tokens", "compactions", "work_minutes" }.Concat(Daily.Cache))
             {
                 AddParts(row, a, k, round: true);
             }

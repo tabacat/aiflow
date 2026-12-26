@@ -24,9 +24,9 @@ public sealed record SessionMessage(string Model, long Input, long Output, long 
 }
 
 /// <summary>
-/// The messages with usage of the transcript files. A file that did not change (write time and length) is not read; a file
-/// that only grew is read from the end of its last complete line. The cache holds up to <paramref name="limit"/> messages
-/// over all files: the files used longest ago go first, the file just read stays.
+/// The messages with usage and the compactions of the transcript files. A file that did not change (write time and length)
+/// is not read; a file that only grew is read from the end of its last complete line. The cache holds up to
+/// <paramref name="limit"/> messages over all files: the files used longest ago go first, the file just read stays.
 /// </summary>
 public sealed class TranscriptUsageCache(int limit)
 {
@@ -66,7 +66,12 @@ public sealed class TranscriptUsageCache(int limit)
     /// The messages with usage of one file: id → message; streaming writes one message several times: the last record
     /// wins. The answer never changes later. A missing file throws <see cref="FileNotFoundException"/>.
     /// </summary>
-    public IReadOnlyDictionary<string, SessionMessage> Messages(string path)
+    public IReadOnlyDictionary<string, SessionMessage> Messages(string path) => Get(path).Messages;
+
+    /// <summary>The compactions of the context in one file: uuid of the line → time. A missing file throws as above.</summary>
+    public IReadOnlyDictionary<string, string> Compactions(string path) => Get(path).Compactions;
+
+    private Entry Get(string path)
     {
         // one stat for both: what is appended after it is read the next time
         var info = new FileInfo(path);
@@ -85,14 +90,14 @@ public sealed class TranscriptUsageCache(int limit)
                 Touch(known);
                 if (known.Written == written && known.Length == length)
                 {
-                    return known.Messages;
+                    return known;
                 }
             }
         }
 
         var entry = Read(path, written, length, known);
         Keep(entry);
-        return entry.Messages;
+        return entry;
     }
 
     private void Touch(Entry entry)
@@ -137,6 +142,9 @@ public sealed class TranscriptUsageCache(int limit)
         var messages = grown
             ? new OrderedDictionary<string, SessionMessage>(known!.Complete, StringComparer.Ordinal)
             : new OrderedDictionary<string, SessionMessage>(StringComparer.Ordinal);
+        var compactions = grown
+            ? new Dictionary<string, string>(known!.CompleteCompactions, StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         var lines = grown ? known!.Lines : 0;
         var position = grown ? known!.Offset : 0;
         stream.Position = position;
@@ -160,7 +168,9 @@ public sealed class TranscriptUsageCache(int limit)
             var (start, scan, end) = (0, have, have + n);
             while (Array.IndexOf(buffer, (byte)'\n', scan, end - scan) is var newline and >= 0)
             {
-                Add(messages, path, buffer.AsSpan(start, newline - start), lines++);
+                var line = buffer.AsSpan(start, newline - start);
+                Add(messages, path, line, lines++);
+                AddCompaction(compactions, line);
                 start = scan = newline + 1;
             }
 
@@ -180,7 +190,14 @@ public sealed class TranscriptUsageCache(int limit)
             }
         }
 
-        return new Entry(path, written, length, offset, lines, Check(stream, offset), messages, all);
+        var allCompactions = compactions;
+        if (have > 0)
+        {
+            allCompactions = new Dictionary<string, string>(compactions, StringComparer.Ordinal);
+            AddCompaction(allCompactions, buffer.AsSpan(0, have));
+        }
+
+        return new Entry(path, written, length, offset, lines, Check(stream, offset), messages, all, compactions, allCompactions);
     }
 
     // the hash of the first and the last bytes before the reading position
@@ -218,10 +235,27 @@ public sealed class TranscriptUsageCache(int limit)
         return true;
     }
 
-    // Offset, Lines, Complete: where the last complete line ends, the count of lines before it and their messages.
-    // Messages: with the line without an end.
+    // {"type":"system","subtype":"compact_boundary","uuid":…,"timestamp":…}: a tool output can hold the word too
+    private static void AddCompaction(Dictionary<string, string> compactions, ReadOnlySpan<byte> line)
+    {
+        if (line.IndexOf("\"compact_boundary\""u8) < 0 || !AiflowJson.TryParse(Utf8.GetString(line), out var node)
+            || node is not JsonObject obj || JsonRead.AsString(obj["type"]) != "system"
+            || JsonRead.AsString(obj["subtype"]) != "compact_boundary" || JsonRead.Truthy(obj["isSidechain"]))
+        {
+            return;
+        }
+
+        if (JsonRead.AsString(obj["timestamp"]) is { Length: > 0 } at)
+        {
+            compactions[JsonRead.AsString(obj["uuid"]) ?? at] = at;
+        }
+    }
+
+    // Offset, Lines, Complete…: where the last complete line ends, the count of lines before it, their messages and
+    // compactions. Messages, Compactions: with the line without an end.
     private sealed record Entry(string Path, DateTime Written, long Length, long Offset, int Lines, byte[] Check,
-        OrderedDictionary<string, SessionMessage> Complete, OrderedDictionary<string, SessionMessage> Messages)
+        OrderedDictionary<string, SessionMessage> Complete, OrderedDictionary<string, SessionMessage> Messages,
+        Dictionary<string, string> CompleteCompactions, Dictionary<string, string> Compactions)
     {
         public int Weight => Math.Max(1, Messages.Count);
     }

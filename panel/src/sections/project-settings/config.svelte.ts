@@ -51,7 +51,7 @@ export class Config {
   readonly #saved = $derived<Values>(Object.fromEntries((this.answer?.options ?? []).map(({ key, value, is_set }) =>
     [key, key === FOLDERS ? folderValue(Array.isArray(value) ? value.map(canonical) : null) : { value, set: is_set }])));
   readonly #defaults = $derived(Object.fromEntries((this.answer?.options ?? []).map((option) => [option.key, option.default])));
-  /** The options that "Save" sends. */
+  /** The options that "Save" and "Apply" send. */
   readonly changed = $derived(Object.keys(this.#draft).filter((key) => {
     const [now, saved] = [this.#draft[key]!, this.#saved[key]];
     return saved && (now.set !== saved.set || !same(now.value, saved.value));
@@ -106,6 +106,11 @@ export class Config {
     if (tool) this.set(tool.key, id);
     if (model) this.set(model.key, modelsOf(this.answer!, id)[0]?.value ?? "");
     if (effort) this.set(effort.key, "");
+  }
+
+  /** A text of a list or a folder form that the user has not added: no save sends it. */
+  get unadded(): boolean {
+    return this.folderForm !== null || Object.values(this.typed).some((text) => text.trim());
   }
 
   // ---------- folders ----------

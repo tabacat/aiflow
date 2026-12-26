@@ -317,9 +317,78 @@ public partial class Dispatcher
     [GeneratedRegex("^[0-9A-Za-z-]{8,64}$")]
     private static partial Regex SidPattern();
 
-    /// <summary>The tokens of the sessions of each task, by the board step of each cycle.</summary>
+    /// <summary>For how long after its end a task without <c>session_activity</c> is still read.</summary>
+    private const double OldActivityDays = 90;
+
+    /// <summary>How many of such tasks one pass reads.</summary>
+    private const int OldActivityTasks = 10;
+
+    // the sessions of the task with a conversation id, in the order of their start
+    private static List<(string At, string Role, JsonObject E)> StartedSessions(JsonObject t) =>
+        [.. (t["sessions"] as JsonObject ?? [])
+            .SelectMany(kv => (kv.Value as JsonArray ?? []).OfType<JsonObject>()
+                .Where(e => JsonRead.Truthy(e["session_id"]))
+                .Select(e => (At: JsonRead.AsString(JsonRead.Or(e["started_at"], null)) ?? "", Role: kv.Key, E: e)))
+            .OrderBy(x => x.At, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The compactions and the turns of the sessions and the reviewers of the task (<see cref="SessionActivity"/>) into its
+    /// <c>session_activity</c>: a session in two roles counts once, for the first one.
+    /// </summary>
+    internal void CollectActivity(JsonObject t)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void Take(string role, string conversation, IEnumerable<string?> hosted)
+        {
+            var stored = (t[TaskKeys.SessionActivity] as JsonObject)?[conversation] as JsonObject;
+            if (SessionActivity.Collect(conversation, hosted, stored, seen) is not { } activity)
+            {
+                return;
+            }
+
+            var row = new JsonObject { ["role"] = role };
+            foreach (var (k, v) in activity)
+            {
+                row[k] = v?.DeepClone();
+            }
+
+            SetDefaultObject(t, TaskKeys.SessionActivity)[conversation] = row;
+        }
+
+        foreach (var session in StartedSessions(t).GroupBy(x => JsonRead.Str(x.E["session_id"])))
+        {
+            Take(session.First().Role, session.Key, session.Select(x => JsonRead.AsString(x.E["id"])));
+        }
+
+        foreach (var sid in Usage.ReviewerRuns(Store, JsonRead.Str(t["id"])).Select(r => JsonRead.AsString(r["hosted_sid"]))
+            .Where(s => !string.IsNullOrEmpty(s)).Distinct())
+        {
+            Take("reviewer", sid!, [sid]);
+        }
+    }
+
+    /// <summary>The activity for the last time, before the logs go or the task is not read any more: it then has the key.</summary>
+    internal void LastActivity(JsonObject t)
+    {
+        CollectActivity(t);
+        SetDefaultObject(t, TaskKeys.SessionActivity);
+    }
+
+    // the tasks that were cleaned before the activity was collected, a few in a pass: each is read once
+    private void CollectOldActivity(List<JsonObject> tasks)
+    {
+        foreach (var t in tasks.Where(t => JsonRead.Truthy(t["cleaned"]) && !t.ContainsKey(TaskKeys.SessionActivity)
+            && AgeMinutes(t["state_at"]) < OldActivityDays * 24 * 60).Take(OldActivityTasks))
+        {
+            LastActivity(t);
+            Store.SaveTask(t);
+        }
+    }
+
+    /// <summary>The tokens of the sessions of each task, by the board step of each cycle, and the activity of the sessions.</summary>
     internal void CollectUsage(List<JsonObject> tasks)
     {
+        CollectOldActivity(tasks);
         foreach (var t in tasks)
         {
             if (JsonRead.Truthy(t["cleaned"]))
@@ -327,12 +396,7 @@ public partial class Dispatcher
                 continue;
             }
 
-            var entries = (t["sessions"] as JsonObject ?? [])
-                .SelectMany(kv => (kv.Value as JsonArray ?? []).OfType<JsonObject>()
-                    .Where(e => JsonRead.Truthy(e["session_id"]))
-                    .Select(e => (At: JsonRead.AsString(JsonRead.Or(e["started_at"], null)) ?? "", Role: kv.Key, E: e)))
-                .OrderBy(x => x.At, StringComparer.Ordinal)
-                .ToList();
+            var entries = StartedSessions(t);
             var seen = new HashSet<string>();
             var counted = new HashSet<string>();
             var step = TaskStates.StepFinder(t, _clock); // the board step of the task at the time of the cycle
@@ -357,6 +421,7 @@ public partial class Dispatcher
             }
 
             AddReviewerUsage(t);
+            CollectActivity(t);
             Store.SaveTask(t);
         }
     }

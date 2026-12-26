@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { answer, json } from "../../fixtures/index.ts";
 import { settingsRoutes } from "../../fixtures/settings.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../fixtures/testing.ts";
+import { toasts } from "../../kit/toast.svelte.ts";
 import { setLang } from "../../lib/lang.svelte.ts";
 import { openProjectSettings, ProjectSettingsWindow } from "./index.ts";
 import type { ConfigAnswer, ConfigSection } from "./types.ts";
@@ -69,7 +70,7 @@ describe("what is sent", () => {
     expect(status()).toBe("No changes");
     await type(field("Tasks at once"), "4");
     await fireEvent.click(within(row("Require CI")).getByRole("radio", { name: "Always" }));
-    await save();
+    await press("Apply");
     expect(actions("set_project_config")).toEqual([{ action: "set_project_config", project: "shop-api", value: { set: { concurrency: 4, require_ci: true }, reset: [] } }]);
     expect(status()).toMatch(/^Saved to/);
   });
@@ -132,9 +133,69 @@ describe("what is sent", () => {
     await type(field("Base branch"), "main");
     answerNow();
     await settle();
-    expect(status()).toBe("Not saved: 1 option");
+    expect(status()).toBe("Not saved: 1 option"); // so "Save" has not closed the window
     expect(field("Tasks at once").value).toBe("3");
     expect(field("Base branch").value).toBe("main");
+  });
+});
+
+describe("Apply and Save", () => {
+  beforeEach(() => toasts.hide());
+
+  test("Apply saves and leaves the window open", async () => {
+    await open({ set_project_config: () => config({ concurrency: [3, 2, true] }) });
+    expect(button("Apply").disabled).toBe(true);
+    await type(field("Tasks at once"), "3");
+    await press("Apply");
+    expect(saved()).toEqual([{ set: { concurrency: 3 }, reset: [] }]);
+    expect(window_()).toBeTruthy();
+    expect(status()).toMatch(/^Saved to/);
+    expect(button("Apply").disabled).toBe(true);
+    expect(toasts.shown).toBe(false);
+  });
+
+  test("Save closes the window after the answer and says so", async () => {
+    let answerNow = () => {};
+    await open({ set_project_config: () => new Promise((resolve) => (answerNow = () => resolve(config({ concurrency: [3, 2, true] })))) });
+    await type(field("Tasks at once"), "3");
+    await save();
+    expect(window_()).toBeTruthy();
+    expect([button("Save").disabled, button("Apply").disabled]).toEqual([true, true]);
+    answerNow();
+    await settle();
+    expect(window_()).toBeNull();
+    expect(toasts.shown).toBe(true);
+    expect(toasts.text).toMatch(/^Saved to \.aiflow\/config\.json/);
+  });
+
+  test("a refusal leaves the window open", async () => {
+    await open({ set_project_config: () => json({ error: "one option is wrong", fields: { concurrency: "too many" } }, 400) });
+    await type(field("Tasks at once"), "99");
+    await save();
+    expect(within(row("Tasks at once")).getByRole("alert").textContent).toBe("too many");
+    expect(toasts.shown).toBe(false);
+  });
+
+  test("a line that is not added keeps the window open, and the status says why", async () => {
+    await open({ set_project_config: () => config({ concurrency: [3, 2, true] }) });
+    await type(within(row("After the merge")).getByRole("textbox"), "npm te");
+    await type(field("Tasks at once"), "3");
+    await save();
+    expect(saved()).toHaveLength(1);
+    expect(window_()).toBeTruthy();
+    expect(status()).toBe("Saved. A line or a folder is not added yet");
+  });
+
+  test.each([["Apply", true], ["Save", false]])("the question about an unknown model, then %s", async (name, stays) => {
+    await open({ get_project_config: () => config({ reviewer_model: ["alpha/small", "gamma/new"] }), set_project_config: () => config({ reviewer_model: ["gamma/new", "gamma/new"] }) });
+    await press("Reset “Reviewer” to the default");
+    await press(name === "Apply" ? "Save" : "Apply");
+    await press("Cancel"); // the button that was pressed last decides
+    await press(name);
+    expect(saved()).toEqual([]);
+    await press("Save anyway");
+    expect(saved()).toHaveLength(1);
+    expect(!!window_()).toBe(stays);
   });
 });
 

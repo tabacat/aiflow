@@ -7,6 +7,7 @@ export const PERIODS = [7, 30, 90] as const;
 export type Period = (typeof PERIODS)[number];
 
 export type Role = "planner" | "designer" | "worker" | "reviewer" | "coordinator";
+export const EVERY_ROLE: Role[] = ["planner", "designer", "worker", "reviewer", "coordinator"];
 type ByRole = Partial<Record<Role, number>>;
 
 /** GET /api/daily?days=&project= */
@@ -19,7 +20,7 @@ export interface DailyReport {
   finished_tasks?: TaskUse[];
 }
 
-export interface DailyRow {
+export interface DailyRow extends DayActivity {
   /** A local day: 2026-12-19. */
   date: string;
   created: number;
@@ -47,7 +48,7 @@ export interface DayActivity {
   human_calls?: number;
 }
 
-export const LINE_KINDS =["code", "tests", "docs", "other"] as const;
+export const LINE_KINDS = ["code", "tests", "docs", "other"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 
 export const total = (values: Partial<Record<string, number>> | undefined): number => Object.values(values ?? {}).reduce<number>((all, value) => all + finite(value), 0);
@@ -75,6 +76,11 @@ export interface Totals {
   /** The added lines by kind. */
   kinds: Record<LineKind, number>;
   unsplit: number;
+  compactions: Record<Role, number>;
+  workMinutes: number;
+  /** Days on which an agent worked. */
+  daysWithWork: number;
+  humanCalls: number;
   cache: string;
   cacheClaude: string;
   cacheReviewer: string;
@@ -99,6 +105,10 @@ export function totals(rows: DailyRow[]): Totals {
     prs: over(rows, (row) => row.lines?.prs),
     kinds: Object.fromEntries(LINE_KINDS.map((kind) => [kind, over(rows, (row) => row.lines?.kinds?.[kind])])) as Record<LineKind, number>,
     unsplit: over(rows, unsplit),
+    compactions: Object.fromEntries(EVERY_ROLE.map((role) => [role, over(rows, (row) => row.compactions?.[role])])) as Record<Role, number>,
+    workMinutes: over(rows, (row) => total(row.work_minutes)),
+    daysWithWork: rows.filter((row) => total(row.work_minutes) > 0).length,
+    humanCalls: over(rows, (row) => row.human_calls),
     cache: hit("cache"),
     cacheClaude: hit("cache_claude"),
     cacheReviewer: hit("cache_reviewer"),

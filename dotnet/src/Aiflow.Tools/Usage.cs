@@ -179,13 +179,14 @@ public static class Usage
     }
 
     /// <summary>
-    /// Updates the usage of the coordinator chats from their transcripts. A chat silent for more than an hour is not
-    /// read again.
+    /// Updates the usage and the activity (<see cref="SessionActivity"/>) of the coordinator chats from their transcripts and
+    /// logs. A chat silent for more than an hour is not read again.
     /// </summary>
     public static void CollectCoordinatorUsage(Store store, TimeProvider? clock = null)
     {
         var sessions = CoordinatorSessions(store);
         var changed = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (sessionId, node) in sessions)
         {
             if (node is not JsonObject e)
@@ -194,7 +195,23 @@ public static class Usage
             }
 
             var age = Transcripts.AgeMinutes(sessionId, clock);
-            if (age is null || (JsonRead.Truthy(e["usage"]) && age > 60))
+            var stored = e[TaskKeys.SessionActivity] as JsonObject;
+            var silent = age is null || (JsonRead.Truthy(e["usage"]) && age > 60);
+            if (silent && stored is not null)
+            {
+                seen.UnionWith(SessionActivity.Compactions(stored));
+                continue;
+            }
+
+            // a chat from before the activity was collected is read once, also a silent one: it then has the key
+            var activity = SessionActivity.Collect(sessionId, [JsonRead.AsString(e["sid"])], stored, seen, clock) ?? [];
+            if (!JsonNode.DeepEquals(activity, stored))
+            {
+                e[TaskKeys.SessionActivity] = activity;
+                changed = true;
+            }
+
+            if (silent)
             {
                 continue;
             }
