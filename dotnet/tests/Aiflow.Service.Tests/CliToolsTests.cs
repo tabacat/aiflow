@@ -255,6 +255,25 @@ public sealed class CliToolsTests : PanelCase
         Assert.Equal("none", Plugin("antigravity")); // no aiflow plugin for Antigravity CLI
     }
 
+    [Fact]
+    public void A_plugin_list_that_does_not_answer_leaves_the_rest_of_the_tools()
+    {
+        Programs.UnionWith(["claude", "codex"]);
+        Answer("claude --version", "2.1.3 (Claude Code)\n");
+        Answer("codex --version", "codex-cli 0.46.0\n");
+        // a timeout of the real runner comes as an AiflowError
+        _answers["claude plugin list --json"] = _ => throw new AiflowError("timeout 10 s: claude plugin list");
+        _answers["codex plugin list --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
+
+        var (status, body) = Run("get_tools", actions: Actions(Seams));
+
+        Assert.Equal(200, status);
+        Assert.Equal("2.1.3", (string)Row(body, "claude")["version"]!);
+        Assert.Null(Row(body, "claude")["plugin"]);
+        Assert.Equal("0.46.0", (string)Row(body, "codex")["version"]!);
+        Assert.False((bool)Row(body, "codex")["plugin"]!["installed"]!); // «Установить» stays reachable
+    }
+
     [Theory]
     [InlineData("codex-cli 0.46.0", "0.46.0")]
     [InlineData("v1.2.3-beta.1 (build)", "1.2.3-beta.1")]
