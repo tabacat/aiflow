@@ -282,6 +282,29 @@ public sealed class RemoteChatActionsTests : PanelCase
     }
 
     [Fact]
+    public void A_path_below_the_home_folder_is_full_again_only_for_a_file_of_a_session()
+    {
+        var sessions = Path.Combine(Home, "sessions", "files");
+        var (file, other) = (Path.Combine(sessions, Sid, "b.txt"), Path.Combine(Home, "other", "b.txt"));
+        foreach (var path in new[] { file, other })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+
+        // the folder of the user is given: that of the machine may not contain the folders of the test
+        string Full(string path)
+        {
+            var seen = JsonRead.Str(RemoteState.Sanitize("Attached: " + path, Root, Home));
+            Assert.StartsWith("Attached: ~", seen, StringComparison.Ordinal);
+            return RemoteFiles.FullPaths(seen, Store, sessions, Home);
+        }
+
+        Assert.Equal("Attached: " + file, Full(file));
+        Assert.StartsWith("Attached: ~", Full(other), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_message_that_is_taken_back_stays_out_of_the_answer()
     {
         Session(Sid, Root);

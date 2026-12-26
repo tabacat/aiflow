@@ -16,7 +16,7 @@ import { contextInfo } from "./context.ts";
 import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
 import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
 import { fitting, MAX_FILES, uploadError, UPLOADS_MS } from "./upload.ts";
-import type { AnswerEvent, AskEvent, History,QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
+import type { AnswerEvent, AskEvent, History, QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
 
 const HISTORY_RETRY_MS = 3000;
 

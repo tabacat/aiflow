@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Aiflow.Server.Nodes;
 using Aiflow.Server.State;
 
@@ -12,7 +13,8 @@ public sealed class ChatFiles(string dataDir, TimeProvider time, ChatLimits limi
 {
     private readonly string _root = Path.Combine(dataDir, "files");
 
-    // the sum of the sizes and the new file belong together, and so do an empty folder and its removal
+    // Every look at the folders and every change of them holds it: a file that goes in the middle of a scan would throw.
+    // Only the bytes of a file are read without it.
     private readonly Lock _lock = new();
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -72,9 +74,14 @@ public sealed class ChatFiles(string dataDir, TimeProvider time, ChatLimits limi
     /// <summary>The bytes of a file of this node, in any of its projects; null when there is none. The file stays.</summary>
     public async Task<byte[]?> ReadAsync(string nodeId, string id, CancellationToken ct = default)
     {
-        if (Find(nodeId, id) is not { } path || !Live(path))
+        string? path;
+        lock (_lock)
         {
-            return null;
+            path = Find(nodeId, id);
+            if (!Live(path))
+            {
+                return null;
+            }
         }
 
         try
@@ -90,18 +97,24 @@ public sealed class ChatFiles(string dataDir, TimeProvider time, ChatLimits limi
     /// <summary>The node has saved the file: it goes. Nothing happens when it is gone already or of another node.</summary>
     public void Taken(string nodeId, string id)
     {
-        if (Find(nodeId, id) is { } path)
+        lock (_lock)
         {
-            Delete(path);
+            if (Find(nodeId, id) is { } path)
+            {
+                Delete(path);
+            }
         }
     }
 
     /// <summary>The command of these files is final.</summary>
     public void Remove(string nodeId, string project, IEnumerable<string> ids)
     {
-        foreach (var path in ids.Select(id => PathOf(nodeId, project, id)).OfType<string>())
+        lock (_lock)
         {
-            Delete(path);
+            foreach (var path in ids.Select(id => PathOf(nodeId, project, id)).OfType<string>())
+            {
+                Delete(path);
+            }
         }
     }
 
@@ -152,7 +165,7 @@ public sealed class ChatFiles(string dataDir, TimeProvider time, ChatLimits limi
             : null;
     }
 
-    private bool Live(string? path) => File.Exists(path) && File.GetLastWriteTimeUtc(path) + limits.FileTerm > Now;
+    private bool Live([NotNullWhen(true)] string? path) => File.Exists(path) && File.GetLastWriteTimeUtc(path) + limits.FileTerm > Now;
 
     private IEnumerable<FileInfo> All() => FilesIn(_root);
 
