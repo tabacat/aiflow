@@ -148,6 +148,7 @@ public sealed class SessionActionsTests : PanelCase
     [Fact]
     public void Send_now_without_a_holder_starts_one_for_the_messages()
     {
+        Programs.Add("opencode");
         Session(HostedSessions.Idle, live: false);
         HostedSessions.Update(Sid, r =>
         {
