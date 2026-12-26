@@ -70,12 +70,15 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub 
         return true;
     }
 
-    /// <summary>The nodes for the panel; those that wait for the user first.</summary>
+    /// <summary>
+    /// The nodes for the panel; those that wait for the user first. A revoked node is not in the list: it stays only in the
+    /// database, so that its key is refused.
+    /// </summary>
     public async Task<List<Node>> ListAsync(CancellationToken ct = default)
     {
-        var nodes = await db.Nodes.AsNoTracking().ToListAsync(ct);
+        var nodes = await db.Nodes.AsNoTracking().Where(n => n.Status != Revoked).ToListAsync(ct);
         return nodes
-            .OrderBy(n => n.Status switch { Outdated => 0, Approved => 1, _ => 2 })
+            .OrderBy(n => n.Status == Outdated ? 0 : 1)
             .ThenBy(n => n.Name, StringComparer.Ordinal)
             .ThenBy(n => n.Id, StringComparer.Ordinal)
             .ToList();

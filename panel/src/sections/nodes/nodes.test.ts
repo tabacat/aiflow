@@ -12,12 +12,11 @@ const open = (routes: Routes = {}) => openSection(NodesPage, { "GET /api/nodes":
 const row = (name: string) => screen.getByRole("row", { name: new RegExp(name) });
 const actions = (name: string) => within(row(name)).queryAllByRole("button").map((one) => one.textContent);
 
-test("the buttons follow the status, and a node without a name shows its id", async () => {
+test("the rows show the status, and a node without a name shows its id", async () => {
   await open();
   expect(actions("n3")).toEqual(["Revoke", "Rename"]);
   expect(row("n3").textContent).toContain("connect again");
   expect(actions("office")).toEqual(["Revoke", "Rename"]);
-  expect(actions("old-desktop")).toEqual(["Rename"]);
   expect(row("office").textContent).toContain("online");
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   expect(row("laptop").textContent).toContain("last seen");
@@ -34,6 +33,15 @@ test("a new code is shown with the address, and the time that is left goes down"
   expect(dialog()!.textContent).toContain("10:00");
   await settle(61_000);
   expect(dialog()!.textContent).toContain("8:59");
+});
+
+test.each([["behind", 8], ["ahead of", -8]])("the countdown starts at once when the clock of this computer is %s the clock of the server", async (_, seconds) => {
+  const made = { id: "p1", code: "A", origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + (600 + seconds) * 1000).toISOString() };
+  await open({ ...pairings(), "POST /api/nodes/pairings": () => made });
+  await connect();
+  expect(dialog()!.textContent).toContain("10:00");
+  await settle(2_000);
+  expect(dialog()!.textContent).toContain("9:58");
 });
 
 test("the window asks every 2 s; when the code is used it closes, names the computer, and the lists load again", async () => {
@@ -108,9 +116,13 @@ test("a refused code says why and can be asked for again", async () => {
   expect(dialog()!.textContent).toContain("7KQ2-M9XD-4TRB-W3HE");
 });
 
-test("a node is revoked only after the question", async () => {
+test("a node is revoked only after the question, and then it leaves the list", async () => {
   let revoked = 0;
-  await open({ "POST /api/nodes/n1/revoke": () => { revoked++; return {}; } });
+  const list = nodes();
+  await open({
+    "GET /api/nodes": () => list,
+    "POST /api/nodes/n1/revoke": () => { revoked++; list.nodes = list.nodes.filter(({ id }) => id !== "n1"); return {}; },
+  });
   await press("Revoke", row("office"));
   await press("Keep it");
   expect(revoked).toBe(0);
@@ -119,6 +131,9 @@ test("a node is revoked only after the question", async () => {
   await press("Revoke", screen.getByRole("dialog"));
   expect(revoked).toBe(1);
   expect(screen.queryByRole("dialog")).toBeNull();
+  await settle();
+  expect(screen.queryByRole("row", { name: /office/ })).toBeNull();
+  expect(row("laptop")).toBeTruthy();
 });
 
 test("a name that is being edited survives a new list, a snapshot and another language", async () => {

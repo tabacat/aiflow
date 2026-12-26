@@ -104,7 +104,6 @@
     switch (status) {
       case "approved": return T("подключена", "connected");
       case "outdated": return T("подключите заново", "connect again");
-      case "revoked": return T("отозвана", "revoked");
       default: return status;
     }
   }
@@ -129,9 +128,11 @@
         <tr>
           <td>
             {#if renaming === node.id}
-              <input maxlength={NAME_MAX} bind:value={name} aria-label={T("Имя ноды", "Node name")} onkeydown={keydown} {@attach select} />
-              <Button variant="primary" onclick={saveName}>{T("Сохранить", "Save")}</Button>
-              <Button onclick={() => (renaming = null)}>{T("Отмена", "Cancel")}</Button>
+              <div class="edit">
+                <input maxlength={NAME_MAX} bind:value={name} aria-label={T("Имя ноды", "Node name")} onkeydown={keydown} {@attach select} />
+                <Button variant="primary" onclick={saveName}>{T("Сохранить", "Save")}</Button>
+                <Button onclick={() => (renaming = null)}>{T("Отмена", "Cancel")}</Button>
+              </div>
             {:else}
               {node.name || node.id}
             {/if}
@@ -142,7 +143,7 @@
           <td>{node.plugin_version || "—"}</td>
           <td>{#if node.created_at}<div>{fullTime(node.created_at)}</div>{/if}{#if node.approved_at}<div>{approved(node)}</div>{/if}</td>
           <td><div class="actions">
-            {#if node.status !== "revoked"}<Button variant="danger" onclick={() => (revoking = node)}>{T("Отозвать", "Revoke")}</Button>{/if}
+            <Button variant="danger" onclick={() => (revoking = node)}>{T("Отозвать", "Revoke")}</Button>
             {#if renaming !== node.id}<Button onclick={() => rename(node)}>{T("Переименовать", "Rename")}</Button>{/if}
           </div></td>
         </tr>
@@ -165,7 +166,8 @@
   {const { id, name } = $derived(revoking)}
   <Dialog title={T(`Отозвать ноду ${name || id}?`, `Revoke node ${name || id}?`)} submit={T("Отозвать", "Revoke")} cancel={T("Не отзывать", "Keep it")} danger
     onclose={() => (revoking = null)} onsubmit={() => void act("revoke", id)}>
-    <p>{T("Нода больше не сможет присылать состояние и получать действия.", "The node can no longer send its state or receive actions.")}</p>
+    <p>{T("Нода исчезнет из списка и больше не сможет присылать состояние и получать действия. Чтобы вернуть компьютер, подключите его заново с новым кодом.",
+      "The node leaves the list and can no longer send its state or receive actions. To bring the computer back, connect it again with a new code.")}</p>
   </Dialog>
 {/if}
 
@@ -173,7 +175,8 @@
   .head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
   h2 { font-size: 15px; font-weight: 650; margin: 0; }
   section > p { color: var(--muted); }
-  input { font-size: 14px; border-color: var(--rule); border-radius: 6px; padding: 3px 8px; width: 14em; }
+  .edit { display: flex; align-items: center; gap: 10px; }
+  input { font-size: 14px; border-color: var(--rule); border-radius: 6px; padding: 3px 8px; width: 14em; min-height: 34px; flex: none; }
   .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--track); }
   .on { background: var(--done); }

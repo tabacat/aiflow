@@ -25,7 +25,7 @@ public sealed class NodeAdminTests : IDisposable
     }
 
     [Fact]
-    public async Task List_shows_fingerprint_online_and_orders_by_status()
+    public async Task List_shows_fingerprint_online_orders_by_status_and_leaves_out_revoked()
     {
         using var outdated = new TestNode("zeta");
         using var approved = new TestNode("alpha");
@@ -41,10 +41,8 @@ public sealed class NodeAdminTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, reply.Status);
         var nodes = reply.Json.GetProperty("nodes").EnumerateArray().ToList();
-        Assert.Equal(
-            [outdated.NodeId, approved.NodeId, revoked.NodeId],
-            nodes.Select(n => n.GetProperty("id").GetString()));
-        Assert.Equal(["outdated", "approved", "revoked"], nodes.Select(n => n.GetProperty("status").GetString()));
+        Assert.Equal([outdated.NodeId, approved.NodeId], nodes.Select(n => n.GetProperty("id").GetString()));
+        Assert.Equal(["outdated", "approved"], nodes.Select(n => n.GetProperty("status").GetString()));
         Assert.Equal(NodeAdminEndpoints.Fingerprint(approved.NodeId), nodes[1].GetProperty("fingerprint").GetString());
         Assert.Equal(24, nodes[1].GetProperty("fingerprint").GetString()!.Length);
         Assert.True(nodes[1].GetProperty("online").GetBoolean());
