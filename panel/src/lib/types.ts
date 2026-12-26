@@ -22,7 +22,7 @@ export interface NodeLink {
   status?: string;
   /** The last request failed: `state` has the text. */
   error?: boolean;
-  /** Of the key of this computer: the owner of the server compares it. */
+  /** Of the key of this computer: the server lists the computer with the same one. */
   fingerprint?: string | null;
 }
 

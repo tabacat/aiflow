@@ -330,22 +330,33 @@ commands. The node client runs as two threads inside the service, so queue passe
 network. The protocol is in `protocol/README.md`.
 
 ```bash
-aiflow node join https://aiflow.example.com --name build-box   # prints node_id and the fingerprint
+aiflow node join https://aiflow.example.com --code XXXX-XXXX-XXXX-XXXX --name build-box
 aiflow node status            # one line; --json for scripts
 aiflow node leave             # delete the key and the node settings
 ```
 
-The local panel does the same in Settings → “aiflow server” (address, Connect, fingerprint, Disconnect); once
+The local panel does the same in Settings → “aiflow server” (address, code, Connect, fingerprint, Disconnect); once
 joined, the server address is shown under the aiflow title.
 
-`join` is non-interactive. It makes a P-256 key (no `openssl` needed), signs in and exits 0 when the node waits for approval (`202`) or is already approved (`409`);
-otherwise it exits non-zero. Compare the fingerprint with the one the server shows, then approve the node
-there. A running service picks the join up without a restart. A node the server revoked makes a new key
-on the next `join`; `--new-key` makes one on purpose. `https` is required; plain `http` only for
-`localhost`. TLS uses the system's default certificate check and has no switch to turn it off: for a
-server with your own certificate authority, set `SSL_CERT_FILE` to its certificate for the service.
+The code comes from the panel of the server: Nodes → “Connect a computer”. It works once, for 10 minutes. `join` takes it
+from `--code`, asks for it in a terminal, or reads one line of its input; the last two keep it out of the shell history.
+With the code the computer and the server check each other, so nothing between them can take the place of the server, even
+with a forged DNS answer or a certificate that this computer trusts. If the server does not confirm the code, `join` exits
+non-zero and changes nothing. After a join there is no approval: a running service connects within seconds, without a restart.
 
-`aiflow node status --json` prints `node_id`, `origin`, `name`, `status` (`not_joined`, `pending`,
+All later requests are signed and encrypted with keys that only the two sides have, in addition to TLS; the computer
+accepts nothing from a server with another key. The browser that shows the server's panel has only TLS: do not sign in from a
+computer whose certificates you do not trust.
+
+A computer keeps its id when it connects again. A node the server revoked makes a new key on the next `join`;
+`--new-key` makes one on purpose. The status `outdated` means that the computer was connected before the codes existed: it
+sends nothing until it is connected again with a code. Update the server first, then the app on each computer, then
+connect each computer again.
+
+`https` is required; plain `http` only for `localhost`. TLS uses the system's default certificate check and has no switch
+to turn it off: for a server with your own certificate authority, set `SSL_CERT_FILE` to its certificate for the service.
+
+`aiflow node status --json` prints `node_id`, `origin`, `name`, `status` (`not_joined`, `outdated`,
 `approved`, `revoked`), `last_ok_at`, `last_error` (`{at, message}` or `null`), `last_state_at`, `seq`,
 `last_pass_at`, `passes` (project passes since the service start, failed ones included) and
 `service_running`. The files are in `~/.aiflow/node/` (`AIFLOW_HOME` moves `~/.aiflow`): `key.pem` (only
@@ -365,7 +376,7 @@ A headless node needs only `git` and the app (`install.sh`, see “Installation�
 ```bash
 git init webshop && cd webshop
 aiflow init
-aiflow node join https://aiflow.example.com --name ci-node
+echo "$CODE" | aiflow node join https://aiflow.example.com --name ci-node
 aiflow up --foreground
 ```
 
@@ -378,7 +389,6 @@ Intervals, in seconds (the service reads them at start; tests shorten them):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AIFLOW_NODE_HEARTBEAT` | 60 | A snapshot at least this often, also without changes (the server marks a node offline after 90 s without requests) |
-| `AIFLOW_NODE_PENDING_RETRY` | 60 | While the node waits for approval: how often to ask for a token |
 | `AIFLOW_NODE_WAIT` | 25 | Long-poll wait for commands, at most 30 |
 | `AIFLOW_NODE_RETRY` | 5 | First pause after a network error; it doubles up to 60 |
 
@@ -719,7 +729,7 @@ Status line in Claude Code (`~/.claude/settings.json`):
 | `aiflow ui [--open] [--detach]` | Print the panel address and a one-time sign-in link, or open the panel (as an app window with `--open`) |
 | `aiflow chat` | Chat with the project's coordinator in this terminal; the tab is named after the project and is not renamed |
 | `aiflow tick` | One queue pass by hand |
-| `aiflow node join <origin> [--name N] [--new-key]` / `status [--json]` / `leave` | Make the service a node of aiflow-server (section “A node of aiflow-server”) |
+| `aiflow node join <origin> [--code CODE] [--name N] [--new-key]` / `status [--json]` / `leave` | Make the service a node of aiflow-server (section “A node of aiflow-server”) |
 | `aiflow enqueue` | Queue tasks (JSON from stdin; used by intake) |
 | `aiflow report`, `review`, `reply` | Commands for the agents |
 

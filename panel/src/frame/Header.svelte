@@ -98,7 +98,7 @@
   <div class="in">
     <div>
       <h1>{title}</h1>
-      {#if node?.origin}<div class={["sub", (node.error || node.status === "revoked") && "bad"]}>{node.origin}</div>{/if}
+      {#if node?.origin}<div class={["sub", (node.error || ["revoked", "outdated"].includes(node.status ?? "")) && "bad"]}>{node.origin}</div>{/if}
       <div class={["sub", (store.trouble || single) && "bad"]} role="status">{status}</div>
     </div>
     <div class="tabs" role="tablist" tabindex="-1" aria-label={T("Разделы панели", "Panel sections")} onkeydown={(event) => moveChoice(event, "[role=tab]")}>
