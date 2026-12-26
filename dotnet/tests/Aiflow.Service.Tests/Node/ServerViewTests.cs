@@ -134,6 +134,10 @@ public sealed class ServerViewTests : PanelCase
             new() { ["op"] = "join", ["key"] = Private, ["target"] = Shop },
             new() { ["op"] = "leave", ["key"] = Private },
             new() { ["op"] = "join", ["key"] = Shop, ["target"] = "g00000001" },
+            // the open project of the hidden pair: the server shows it without a group
+            new() { ["op"] = "join", ["key"] = Key, ["target"] = Shop },
+            new() { ["op"] = "join", ["key"] = Shop, ["target"] = Key },
+            new() { ["op"] = "leave", ["key"] = Key },
             new() { ["op"] = "rename", ["id"] = "g00000001", ["value"] = "x" },
             new() { ["op"] = "collapse", ["id"] = "g00000001", ["value"] = true },
         ];
@@ -143,10 +147,12 @@ public sealed class ServerViewTests : PanelCase
             var (status, body) = Remote("project_groups", value);
             Assert.Equal(400, status);
             Assert.DoesNotContain("Secret", body.ToJsonString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(Private, body.ToJsonString(), StringComparison.Ordinal);
         }
 
         var group = Assert.Single(GlobalSettings.ReadGroups());
-        Assert.Equal(("Secret pair", false, 2), (group.Name, group.Collapsed, group.Keys.Count));
+        Assert.Equal(("Secret pair", false), (group.Name, group.Collapsed));
+        Assert.Equal([Private, Key], group.Keys);
 
         // the same rename in the local panel
         var local = Run("project_groups", new JsonObject { ["op"] = "rename", ["id"] = "g00000001", ["value"] = "Mine" },

@@ -12,14 +12,14 @@ public sealed partial class PanelActions
     /// <c>project_groups</c> <c>{op, ...}</c>: the groups of projects of the machine (<see cref="ProjectGroups"/>);
     /// → <c>{ok, project_groups}</c> with the groups of the projects this panel serves. A bad request is 400, nothing written.
     /// A user of the server reaches only what the snapshot shows him: the open projects and the groups with two of them.
+    /// A group that he does not see stays as it is: he cannot name it, take an open project out of it or put one into it.
     /// </summary>
     private (int, JsonObject) ProjectGroupsAction(JsonObject body)
     {
         bool Known(string key) => _c.Projects.TryGetStore(key, out var store) && (!_remote || RemoteState.Open(store));
-        var named = new[] { JsonRead.AsString(body["id"]), JsonRead.AsString(body["target"]) };
         var result = GlobalSettings.ChangeGroups(groups =>
-            _remote && groups.Select(g => g.Id).Except(ProjectGroups.Visible(groups, Known).Select(g => g.Id)).Any(named.Contains)
-                ? new ProjectGroups.Result(null, L("нет такой группы", "no such group"))
+            (_remote ? HiddenGroupError(groups, body, Known) : null) is { } error
+                ? new ProjectGroups.Result(null, error)
                 : ProjectGroups.Apply(groups, body, Known));
         if (result.Groups is not { } list)
         {
@@ -29,6 +29,23 @@ public sealed partial class PanelActions
         _c.Host?.Feed.Changed();
         _c.Host?.NodeStateChanged();
         return Ok(new JsonObject { ["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(list, Known)) });
+    }
+
+    // The refusal of an operation that would change a group the snapshot does not show, or null. A closed project gets
+    // the answer of an unknown one from ProjectGroups.Apply.
+    private static string? HiddenGroupError(IReadOnlyList<ProjectGroup> groups, JsonObject body, Func<string, bool> known)
+    {
+        var visible = ProjectGroups.Visible(groups, known).Select(g => g.Id).ToHashSet();
+        var hidden = groups.Where(g => !visible.Contains(g.Id)).ToList();
+        string?[] named = [JsonRead.AsString(body["id"]), JsonRead.AsString(body["key"]), JsonRead.AsString(body["target"])];
+        if (hidden.Any(g => named.Contains(g.Id)))
+        {
+            return L("нет такой группы", "no such group");
+        }
+
+        return hidden.SelectMany(g => g.Keys).Where(known).Any(named.Contains)
+            ? L("группу этого проекта можно менять только на его компьютере", "the group of this project can be changed only on its computer")
+            : null;
     }
 
     // only the root of the project from the registry: no path is taken from the request
