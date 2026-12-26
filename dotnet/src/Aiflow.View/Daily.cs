@@ -34,7 +34,9 @@ public static class Daily
     /// The statistics by day for the last <paramref name="days"/> days: tasks (created, finished, cancelled), the price
     /// and the tokens by role (planner, designer, worker, reviewer, coordinator). The price is by the API prices as in the token
     /// usage; the tokens are input + output + cache write, as on the board. <c>models</c> of a day has both by role and
-    /// model, <c>finished_tasks</c> what each model used in each task finished in the period.
+    /// model, <c>finished_tasks</c> what each model used in each task finished in the period. <c>compactions</c> and
+    /// <c>work_minutes</c> are the stored activity of the sessions by role (<see cref="SessionActivity"/>): a compaction on
+    /// its day, a turn on the day it started; <c>human_calls</c> is how often a task went to a person.
     /// </summary>
     public static JsonObject Build(Store store, int days = 30, IReadOnlyList<JsonObject>? tasks = null,
         TimeProvider? clock = null)
@@ -102,6 +104,26 @@ public static class Daily
             }
         }
 
+        void Work(string role, JsonObject? activity)
+        {
+            var i = Roles.ToList().IndexOf(role);
+            foreach (var at in SessionActivity.Compactions(activity))
+            {
+                if (At(rows, LocalDay(at, clock)) is { } r)
+                {
+                    r.Compactions[i]++;
+                }
+            }
+
+            foreach (var (start, minutes) in SessionActivity.Turns(activity))
+            {
+                if (At(rows, LocalDay(start, clock)) is { } r)
+                {
+                    r.WorkMinutes[i] += minutes;
+                }
+            }
+        }
+
         var finished = new JsonArray();
         foreach (var t in tasks ?? store.Tasks())
         {
@@ -132,6 +154,22 @@ public static class Daily
                         ended.FinishedTokens[role] += Formats.Count(n);
                     }
                 }
+            }
+
+            if (!talk && kind != "session")  // as in the 30-day statistics (Stats.Build)
+            {
+                foreach (var h in (t["history"] as JsonArray ?? []).OfType<JsonObject>().Where(h => JsonRead.AsString(h["to"]) == "needs_human"))
+                {
+                    if (At(rows, LocalDay(JsonRead.AsString(h["at"]), clock)) is { } called)
+                    {
+                        called.HumanCalls++;
+                    }
+                }
+            }
+
+            foreach (var activity in (t[TaskKeys.SessionActivity] as JsonObject ?? []).Select(p => p.Value).OfType<JsonObject>())
+            {
+                Work(JsonRead.AsString(activity["role"]) is { } r && r != "coordinator" && Roles.Contains(r) ? r : "worker", activity);
             }
 
             // lines: on the day the PR was merged; a question or discussion whose PR is merged changed the code too
@@ -171,9 +209,10 @@ public static class Daily
             }
         }
 
-        foreach (var sessionId in Usage.CoordinatorSessions(store).Select(p => p.Key))
+        foreach (var (sessionId, chat) in Usage.CoordinatorSessions(store))
         {
             SpendSession("coordinator", sessionId);
+            Work("coordinator", (chat as JsonObject)?[TaskKeys.SessionActivity] as JsonObject);
         }
 
         var output = new JsonArray();
@@ -250,6 +289,12 @@ public static class Daily
 
         public long[] Tokens { get; } = new long[Roles.Count];
 
+        public long[] Compactions { get; } = new long[Roles.Count];
+
+        public double[] WorkMinutes { get; } = new double[Roles.Count];
+
+        public long HumanCalls { get; set; }
+
         public Dictionary<string, long> FinishedTokens { get; } = new() { ["planner"] = 0, ["designer"] = 0, ["worker"] = 0, ["reviewer"] = 0 };
 
         /// <summary>By the index of the role and the model.</summary>
@@ -270,8 +315,12 @@ public static class Daily
         {
             var cost = new JsonObject();
             var tokens = new JsonObject();
+            var compactions = new JsonObject();
+            var minutes = new JsonObject();
             for (var i = 0; i < Roles.Count; i++)
             {
+                compactions[Roles[i]] = Compactions[i];
+                minutes[Roles[i]] = ExactNumbers.Round(WorkMinutes[i], 1);
                 cost[Roles[i]] = ExactNumbers.Round(Cost[i], 4);
                 tokens[Roles[i]] = Tokens[i];
             }
@@ -321,6 +370,9 @@ public static class Daily
             }
 
             row["lines"] = new JsonObject { ["added"] = Added, ["deleted"] = Deleted, ["prs"] = Prs, ["kinds"] = kinds };
+            row["compactions"] = compactions;
+            row["work_minutes"] = minutes;
+            row["human_calls"] = HumanCalls;
             return row;
         }
     }

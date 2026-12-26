@@ -125,6 +125,22 @@ public sealed class TranscriptUsageCacheTests : IDisposable
             AiflowJson.Line(message.Usage()));
     }
 
+    [Fact]
+    public void CompactionsGrowWithTheFile()
+    {
+        static string Compaction(string id) => $$"""{"type":"system","subtype":"compact_boundary","uuid":"{{id}}","timestamp":"t-{{id}}"}""" + "\n";
+        var cache = new TranscriptUsageCache(1000);
+        var start = Line("m1", input: 1) + Compaction("c1");
+        var path = Save("a", start + Compaction("c2").TrimEnd('\n')); // the last line is complete but for its end
+        var before = cache.Compactions(path);
+        Assert.Equal(["t-c1", "t-c2"], before.Values);
+
+        Save("a", start + Compaction("c2") + Line("m2", input: 2) + Compaction("c3"));
+        Assert.Equal(["t-c1", "t-c2", "t-c3"], cache.Compactions(path).Values);
+        Assert.Equal(["m1", "m2"], cache.Messages(path).Keys);
+        Assert.Equal(2, before.Count);
+    }
+
     private static string Line(string id, long input) =>
         TranscriptTests.Message(id, "2026-12-14T10:00:00Z", "m", input, 1) + "\n";
 

@@ -114,6 +114,17 @@ describe("in the window", () => {
     expect(saved()).toEqual([{ set: { folders: [{ ...DOCS, label: "Documents" }] }, reset: [] }]);
   });
 
+  test("a folder form that is open stays open after Save", async () => {
+    await open();
+    await press("Detach the folder ui");
+    await press("+ Attach a folder");
+    await type(field("Folder path"), "/srv/ne");
+    await press("Save");
+    expect(saved()).toEqual([{ set: { folders: [DOCS] }, reset: [] }]);
+    expect(field("Folder path").value).toBe("/srv/ne");
+    expect(screen.getByText("Saved. A line or a folder is not added yet")).toBeTruthy();
+  });
+
   test("Escape in the form closes only the form", async () => {
     await open();
     await press("+ Attach a folder");

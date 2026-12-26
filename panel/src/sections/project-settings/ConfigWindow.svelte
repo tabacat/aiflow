@@ -5,6 +5,7 @@
   import Dialog from "../../kit/Dialog.svelte";
   import Icon from "../../kit/Icon.svelte";
   import { modal } from "../../kit/modal.ts";
+  import { toast } from "../../kit/toast.svelte.ts";
   import { lang, T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import { findProject, projectName } from "../../lib/tasks.ts";
@@ -28,6 +29,8 @@
 
   let query = $state("");
   let asking = $state<"close" | "save" | null>(null);
+  /** The button that was pressed: "Save" closes the window, "Apply" does not. */
+  let closing = false;
   let search: HTMLInputElement;
   let body: HTMLElement;
 
@@ -48,12 +51,13 @@
     return T("Настройки проекта", "Project settings") + (found ? ` — ${projectName(found)}` : "");
   });
 
+  const savedText = $derived(forAll ? T("Сохранено. Получат новые проекты и новые опции.", "Saved. New projects and new options get these values.")
+    : T("Сохранено в .aiflow/config.json. Действует на сессии, запущенные после этого.", "Saved to .aiflow/config.json. Applies to sessions started after this."));
   const status = $derived.by(() => {
     if (config.outcome?.kind === "refused") return { tone: "bad", text: config.outcome.message };
     if (changed) return { tone: "warn", text: T("Не сохранено: ", "Not saved: ") + optionCount(changed) };
-    if (config.outcome)
-      return { tone: "good", text: forAll ? T("Сохранено. Получат новые проекты и новые опции.", "Saved. New projects and new options get these values.")
-        : T("Сохранено в .aiflow/config.json. Действует на сессии, запущенные после этого.", "Saved to .aiflow/config.json. Applies to sessions started after this.") };
+    if (config.outcome && config.unadded) return { tone: "warn", text: T("Сохранено. Есть недобавленная строка или папка", "Saved. A line or a folder is not added yet") };
+    if (config.outcome) return { tone: "good", text: savedText };
     return { tone: "", text: config.answer ? T("Изменений нет", "No changes") : "" };
   });
 
@@ -96,11 +100,23 @@
 
   async function save(): Promise<void> {
     await config.save();
+    // What is not saved or not added would be lost with the window.
+    if (closing && config.outcome?.kind === "saved" && !changed && !config.unadded) {
+      toast(savedText);
+      onclose();
+      return;
+    }
     if (!Object.keys(config.refusals).length) return;
     await tick();
     // The first refused option can be far from where the reader is.
     spot.release();
     scrollTo(body?.querySelector('[role="group"] > [role="alert"]')?.parentElement, "nearest");
+  }
+
+  function press(closes: boolean): void {
+    closing = closes;
+    if (config.doubtfulModel) asking = "save";
+    else void save();
   }
 
   const close = () => (changed ? (asking = "close") : onclose());
@@ -164,7 +180,8 @@
     <footer>
       <span class={status.tone} role="status">{status.text}</span>
       <Button disabled={!changed || config.saving} onclick={() => config.undo()}>{T("Отменить изменения", "Undo changes")}</Button>
-      <Button variant="primary" disabled={!changed || config.saving} onclick={() => (config.doubtfulModel ? (asking = "save") : save())}>{T("Сохранить", "Save")}</Button>
+      <Button disabled={!changed || config.saving} onclick={() => press(false)}>{T("Применить", "Apply")}</Button>
+      <Button variant="primary" disabled={!changed || config.saving} onclick={() => press(true)}>{T("Сохранить", "Save")}</Button>
     </footer>
   </div>
 </div>

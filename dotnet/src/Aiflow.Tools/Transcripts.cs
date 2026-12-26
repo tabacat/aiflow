@@ -102,6 +102,30 @@ public static partial class Transcripts
     /// <summary>The messages with usage of one transcript file, from the cache (<see cref="TranscriptUsageCache"/>).</summary>
     internal static IReadOnlyDictionary<string, SessionMessage> MessagesOf(string path) => UsageCache.Messages(path);
 
+    /// <summary>
+    /// The times at which the context of a Claude session was compacted, each compaction once: a session can have its
+    /// history in several files. Its subagents do not count.
+    /// </summary>
+    internal static IEnumerable<string> Compactions(string sessionId, TimeProvider? clock = null)
+    {
+        var output = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in TranscriptFiles(sessionId, clock))
+        {
+            try
+            {
+                foreach (var (id, at) in UsageCache.Compactions(path))
+                {
+                    output[id] = at;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return output.Values;
+    }
+
     /// <summary>The message of a transcript with the usage <paramref name="u"/> of the API.</summary>
     internal static SessionMessage MessageOf(string model, JsonObject u, string? at) => new(model,
         Tools.Usage.Int(u["input_tokens"]),

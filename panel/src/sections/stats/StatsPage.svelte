@@ -9,16 +9,16 @@
   import { Polled } from "../../lib/polled.svelte.ts";
   import { readText, writeText } from "../../lib/storage.ts";
   import { findProject, projectName } from "../../lib/tasks.ts";
+  import AgentsRow from "./AgentsRow.svelte";
   import Chart from "./Chart.svelte";
   import ModelsRow from "./ModelsRow.svelte";
   import ProjectsTable from "./ProjectsTable.svelte";
   import StagesCard from "./StagesCard.svelte";
-  import { allTokens, compact, dayLong, PERIODS, total, totals, unsplit, usd, type DailyReport, type DailyRow, type LineKind, type Period, type Role, type Series } from "./stats.ts";
+  import { allTokens, compact, dayLong, duration, EVERY_ROLE, PERIODS, total, totals, unsplit, usd, type DailyReport, type DailyRow, type LineKind, type Period, type Role, type Series } from "./stats.ts";
   import Tiles, { type Tile } from "./Tiles.svelte";
 
   const STORED = "aiflow.statsDays";
   const STORED_ROLES = "aiflow.statsRoles";
-  const EVERY_ROLE: Role[] = ["planner", "designer", "worker", "reviewer", "coordinator"];
 
   const { api, store, ui } = getPanel();
   let period = $state<Period>(PERIODS.find((days) => String(days) === readText(STORED)) ?? 7);
@@ -89,6 +89,11 @@
     ...(total(sums.kinds) && sums.unsplit ? [T(`без разбивки ${compact(sums.unsplit)}`, `not split ${compact(sums.unsplit)}`)] : []),
   ].join(" · "));
 
+  /** The three roles with the most compactions. */
+  const compactionsText = $derived(ROLES.filter(({ key }) => sums.compactions[key]).sort((a, b) => sums.compactions[b.key] - sums.compactions[a.key]).slice(0, 3)
+    .map(({ key, name }) => `${name.toLowerCase()} ${sums.compactions[key]}`).join(" · "));
+  const dailyWork = $derived(duration(sums.workMinutes / (sums.daysWithWork || 1)));
+
   const tiles = $derived<Tile[]>([
     {
       label: T(`Цена за ${days} дн.`, `Cost over ${days} days`), value: usd(sums.cost),
@@ -101,6 +106,10 @@
       label: T("Попадание в кэш", "Cache hit rate"), value: sums.cache, text: `Claude ${sums.cacheClaude} · ${T("ревьюер", "reviewer")} ${sums.cacheReviewer}`,
       title: T("Доля входа из кэша: чтение / (вход + чтение + запись)", "Share of input from the cache: read / (input + read + write)"),
     },
+    {
+      label: T("Сжатия контекста", "Context compactions"), value: String(total(sums.compactions)), text: compactionsText,
+      title: T("Сколько раз сжимался контекст сессий; сабагенты не в счёт", "How often the context of the sessions was compacted; subagents do not count"),
+    },
     { label: T("Задач поставлено", "Tasks given"), value: String(sums.created), text: T("без вопросов и обсуждений", "without questions and discussions") },
     {
       label: T("Закончено", "Finished"), value: String(sums.finished), text: sums.cancelled ? T(`ещё снято: ${sums.cancelled}`, `cancelled too: ${sums.cancelled}`) : T("ни одной не сняли", "none cancelled"),
@@ -110,11 +119,21 @@
       label: T("Строки", "Lines"), value: `+${compact(sums.added)} / −${compact(sums.deleted)}`, text: linesText,
       title: T("Из смерженных PR задач; виды — для добавленных строк", "From the merged PRs of tasks; the kinds are of the added lines"),
     },
+    {
+      label: T("Агенты работали", "Agents worked"), value: duration(sums.workMinutes),
+      text: sums.daysWithWork ? T(`в среднем ${dailyWork} в рабочий день`, `${dailyWork} per working day on average`) : "",
+      title: T("Сумма по всем сессиям, без ожидания ваших ответов", "The sum over all sessions, without waiting for your answers"),
+    },
+    {
+      label: T("Обращения к вам", "Calls to you"), value: String(sums.humanCalls), text: T("без одобрения планов", "without plan approvals"),
+      title: T("Сколько раз задача остановилась и ждала вас", "How often a task stopped and waited for you"),
+    },
   ]);
 
   const columns = $derived<Column[]>([
     T("День", "Day"), ...TASKS.map(({ name }) => name), ...ROLES.map(({ name }) => `${name}, $`), T("Цена, $", "Cost, $"), T("Всего токенов", "All tokens"), T("Без чтения кэша", "Without cache reads"), T("Кэш, %", "Cache hit %"),
-    T("Кэш Claude, %", "Claude cache hit %"), T("Кэш ревьюера, %", "Reviewer cache hit %"), T("Строк +", "Lines +"), T("Строк −", "Lines −"),
+    T("Кэш Claude, %", "Claude cache hit %"), T("Кэш ревьюера, %", "Reviewer cache hit %"),
+    T("Сжатия контекста", "Context compactions"), T("Работа агентов, ч", "Agents worked, h"), T("Обращения к вам", "Calls to you"), T("Строк +", "Lines +"), T("Строк −", "Lines −"),
     ...ADDED.map(({ name }) => `${name}, +`),
   ].map((label) => ({ label })));
 
@@ -150,6 +169,7 @@
         axis={tokenAxis} format={(value) => compact(value ?? 0)} short={compact} extra={(day) => ({ value: String(finite(rows[day]?.finished)), name: T("задач закончено", "tasks finished") })} />
     </div>
     <ModelsRow days={dates} {spend} tasks={report.data?.finished_tasks ?? []} roles={ROLES} {chosen} onchange={chooseRoles} />
+    <AgentsRow days={dates} activity={rows} roles={ROLES} />
     <div class="row three">
       <Chart title={T("Попадание в кэш по дням", "Cache hit rate by day")} series={CACHE} days={dates}
         values={rows.map((row) => [cacheShare(row.cache_claude), cacheShare(row.cache_reviewer)])} max={100} beside axis={{ unit: "%", tick: String }} format={percent} short={(value) => String(Math.round(value))} />
@@ -179,6 +199,9 @@
             <td>{cacheHit(row.cache)}</td>
             <td>{cacheHit(row.cache_claude)}</td>
             <td>{cacheHit(row.cache_reviewer)}</td>
+            <td>{total(row.compactions)}</td>
+            <td>{(total(row.work_minutes) / 60).toFixed(1)}</td>
+            <td>{finite(row.human_calls)}</td>
             <td>{number(row.lines?.added)}</td>
             <td>{number(row.lines?.deleted)}</td>
             {#each ADDED as { key, value } (key)}<td>{number(value(row))}</td>{/each}
@@ -190,8 +213,8 @@
 
   <p class="note">
     {#if report.error}<span class="error" role="alert">{T("Не удалось получить статистику: ", "Could not get the statistics: ")}{report.error}</span>{" "}{/if}
-    {T("Цена — оценка по тарифам API Anthropic для сессий Claude и цена от самого opencode для ревьюера; на подписке вы платите не за токены. Дни — по местному времени. Задачи без вопросов и обсуждений; «закончено» — смержено или выполнено. Время на шаг — медиана по задачам, которые в нём были. В блоке «По моделям» задача относится к модели, которая написала в выбранных ролях больше всего (сабагенты не в счёт), а её число — все токены задачи в этих ролях. За другой срок по одному проекту —",
-      "Cost is an estimate at Anthropic API prices for Claude sessions and opencode's own price for the reviewer; on a subscription you do not pay per token. Days are in local time. Tasks without questions and discussions; “finished” is merged or done. Time per stage is the median over the tasks that were in it. In “By model” a task belongs to the model that wrote the most in the chosen roles (subagents do not count), and its number is all the tokens of the task in these roles. For another period of one project:")}<code>aiflow stats --days N</code>.{#if report.data?.unpriced?.length}{T(" Без цены: ", " No price for: ")}{report.data.unpriced.join(", ")}.{/if}
+    {T("Цена — оценка по тарифам API Anthropic для сессий Claude и цена от самого opencode для ревьюера; на подписке вы платите не за токены. Дни — по местному времени. Задачи без вопросов и обсуждений; «закончено» — смержено или выполнено. Время на шаг — медиана по задачам, которые в нём были. В блоке «По моделям» задача относится к модели, которая написала в выбранных ролях больше всего (сабагенты не в счёт), а её число — все токены задачи в этих ролях. Время работы — ходы сессий без ожидания ваших ответов, сумма по всем агентам; ход относится ко дню, в который начался. За другой срок по одному проекту —",
+      "Cost is an estimate at Anthropic API prices for Claude sessions and opencode's own price for the reviewer; on a subscription you do not pay per token. Days are in local time. Tasks without questions and discussions; “finished” is merged or done. Time per stage is the median over the tasks that were in it. In “By model” a task belongs to the model that wrote the most in the chosen roles (subagents do not count), and its number is all the tokens of the task in these roles. Working time is the turns of the sessions without waiting for your answers, summed over all agents; a turn belongs to the day it started. For another period of one project:")}<code>aiflow stats --days N</code>.{#if report.data?.unpriced?.length}{T(" Без цены: ", " No price for: ")}{report.data.unpriced.join(", ")}.{/if}
   </p>
 </div>
 

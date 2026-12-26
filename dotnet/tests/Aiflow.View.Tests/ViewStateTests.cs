@@ -25,6 +25,19 @@ public sealed class ViewStateTests : ViewCase
         Assert.DoesNotContain("secret-storybook", state.ToJsonString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheStoredWorkOfTheSessionsIsNotInTheState()
+    {
+        AddNew("a", new JsonObject { ["state"] = "in_progress" });
+        var before = Row()["activity"]?.ToJsonString();
+        var t = Store.Task("a")!;
+        t["session_activity"] = J("""{"s-secret": {"role": "worker", "compactions": ["2026-12-14T10:00:00Z"], "turns": [], "log": "1:2"}}""");
+        Store.SaveTask(t);
+        Assert.False(Row().ContainsKey("session_activity"));
+        Assert.Equal(before, Row()["activity"]?.ToJsonString());
+        Assert.DoesNotContain("s-secret", State().ToJsonString(), StringComparison.Ordinal);
+    }
+
     // -- the PR and the last activity
 
     [Fact]

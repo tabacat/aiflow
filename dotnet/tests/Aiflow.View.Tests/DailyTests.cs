@@ -211,11 +211,38 @@ public sealed class DailyTests : ViewCase
         Assert.Equal("""{"days":2,"rows":[""", Compact(d).Split("{\"date\"")[0]);
         var row = Row(d, 0);
         Assert.Equal(
-            ["date", "created", "finished", "cancelled", "cost", "tokens", "finished_tokens", "models", "cache", "cache_claude", "cache_reviewer", "lines"],
+            ["date", "created", "finished", "cancelled", "cost", "tokens", "finished_tokens", "models", "cache", "cache_claude", "cache_reviewer", "lines", "compactions", "work_minutes", "human_calls"],
             row.Select(p => p.Key).ToArray());
         Assert.Equal("2026-12-14", (string)row["date"]!);
         Assert.Equal("""{"planner":0.0,"designer":0.0,"worker":0.0,"reviewer":0.0,"coordinator":0.0}""", Compact(row["cost"]));
         Assert.Single((JsonArray)Daily.Build(Store, 0, null, Clock)["rows"]!);  // max(1, days)
+    }
+
+    [Fact]
+    public void WorkOfTheAgentsByLocalDay()
+    {
+        Add("a", J("""{"state": "in_progress"}"""));
+        Patch("a", J($$$"""
+            {"history": [{"at": "{{{At(2)}}}", "to": "needs_human"}, {"at": "{{{At(1)}}}", "to": "in_progress"}, {"at": "{{{At(1)}}}", "to": "needs_human"}, {"at": "{{{At(1)}}}", "to": "needs_human"}],
+             "session_activity": {
+               "s1": {"role": "planner", "compactions": ["{{{At(1)}}}"], "turns": [["{{{At(1)}}}", 1.26]], "log": null},
+               "s2": {"role": "session", "compactions": ["{{{At(2)}}}", "{{{At(1)}}}", "{{{At(40)}}}"], "turns": [["{{{At(2)}}}", 10], ["{{{At(1)}}}", 5.5], ["{{{At(1)}}}", 2]], "log": null} } }
+            """));
+        foreach (var kind in new[] { "ask", "discuss", "session" })  // a talk with the user is no call
+        {
+            Add(kind, new JsonObject { ["kind"] = kind });
+            Patch(kind, J($$$"""{"history": [{"at": "{{{At(1)}}}", "to": "needs_human"}]}"""));
+        }
+
+        AiflowJson.Write(Path.Combine(Store.Runs, "coordinator.json"), J($$$"""
+            {"sessions": {"c": {"sid": "x", "session_activity": {"compactions": ["{{{At(1)}}}"], "turns": [["{{{At(1)}}}", 3]], "log": null} } } }
+            """));
+        var d = Daily.Build(Store, 7, null, Clock);
+        var (two, one, today) = (Row(d, 2), Row(d, 1), Row(d, 0));
+        Assert.Equal("""{"planner":1,"designer":0,"worker":1,"reviewer":0,"coordinator":1}""", Compact(one["compactions"]));
+        Assert.Equal("""{"planner":1.3,"designer":0.0,"worker":7.5,"reviewer":0.0,"coordinator":3.0}""", Compact(one["work_minutes"]));
+        Assert.Equal([1L, 10L], [N(two["compactions"]!["worker"]), (long)(double)two["work_minutes"]!["worker"]!]);
+        Assert.Equal([1L, 2L, 0L], [N(two["human_calls"]), N(one["human_calls"]), N(today["human_calls"])]);
     }
 
     private void FinishedTask(string tid, int daysAgo, string usage, string state = "merged", string kind = "task")

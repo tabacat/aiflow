@@ -7,6 +7,7 @@ export const PERIODS = [7, 30, 90] as const;
 export type Period = (typeof PERIODS)[number];
 
 export type Role = "planner" | "designer" | "worker" | "reviewer" | "coordinator";
+export const EVERY_ROLE: Role[] = ["planner", "designer", "worker", "reviewer", "coordinator"];
 type ByRole = Partial<Record<Role, number>>;
 
 /** GET /api/daily?days=&project= */
@@ -19,7 +20,7 @@ export interface DailyReport {
   finished_tasks?: TaskUse[];
 }
 
-export interface DailyRow {
+export interface DailyRow extends DayActivity {
   /** A local day: 2026-12-19. */
   date: string;
   created: number;
@@ -35,6 +36,16 @@ export interface DailyRow {
   cache_reviewer?: InputTokens;
   /** `kinds`: the added lines by the kind of the file; a PR without the split is only in the totals, see `unsplit`. */
   lines?: { added: number; deleted: number; prs: number; kinds?: Partial<Record<LineKind, number>> };
+}
+
+/** How the agents worked on a day; an older service has none of it. */
+export interface DayActivity {
+  /** Compactions of the context of the sessions. */
+  compactions?: ByRole;
+  /** The turns of the sessions, without the time in which they waited for an answer. */
+  work_minutes?: ByRole;
+  /** How often a task went to the user. */
+  human_calls?: number;
 }
 
 export const LINE_KINDS = ["code", "tests", "docs", "other"] as const;
@@ -65,6 +76,11 @@ export interface Totals {
   /** The added lines by kind. */
   kinds: Record<LineKind, number>;
   unsplit: number;
+  compactions: Record<Role, number>;
+  workMinutes: number;
+  /** Days on which an agent worked. */
+  daysWithWork: number;
+  humanCalls: number;
   cache: string;
   cacheClaude: string;
   cacheReviewer: string;
@@ -89,6 +105,10 @@ export function totals(rows: DailyRow[]): Totals {
     prs: over(rows, (row) => row.lines?.prs),
     kinds: Object.fromEntries(LINE_KINDS.map((kind) => [kind, over(rows, (row) => row.lines?.kinds?.[kind])])) as Record<LineKind, number>,
     unsplit: over(rows, unsplit),
+    compactions: Object.fromEntries(EVERY_ROLE.map((role) => [role, over(rows, (row) => row.compactions?.[role])])) as Record<Role, number>,
+    workMinutes: over(rows, (row) => total(row.work_minutes)),
+    daysWithWork: rows.filter((row) => total(row.work_minutes) > 0).length,
+    humanCalls: over(rows, (row) => row.human_calls),
     cache: hit("cache"),
     cacheClaude: hit("cache_claude"),
     cacheReviewer: hit("cache_reviewer"),
@@ -122,6 +142,9 @@ export function hours(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
   return value < 1 ? Math.round(value * 60) + T(" мин", " min") : decimal(value) + T(" ч", " h");
 }
+
+/** `hours` of minutes; 0 is a number here, not a gap. */
+export const duration = (minutes: number): string => (minutes > 0 ? hours(minutes / 60) : T("0 мин", "0 min"));
 
 // ---------- charts ----------
 
