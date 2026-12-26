@@ -3,6 +3,7 @@ using Aiflow.Core;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Tests.Nodes;
 using Aiflow.Service.Actions;
+using Aiflow.Service.Limits;
 using Aiflow.Service.Node;
 using Aiflow.Testing;
 
@@ -245,6 +246,8 @@ public sealed class ServerViewTests : PanelCase
         {
             Sent("local group", () => Run("project_groups", new JsonObject { ["op"] = "join", ["key"] = Key, ["target"] = Shop }, actions: actions));
             Sent("remote group", () => Remote("project_groups", new JsonObject { ["op"] = "leave", ["key"] = Key }, actions));
+            Assert.Equal(400, Remote("project_groups", new JsonObject { ["op"] = "dance" }, actions).Status);
+            Assert.Equal(2, node.Pokes); // from here on the loop of the service can tell the same hold a second time
             Sent("hold", () =>
             {
                 Hold();
@@ -253,17 +256,32 @@ public sealed class ServerViewTests : PanelCase
             });
             Assert.Single(LimitHolds.Read());
             Sent("permission", () => Remote("allow_limit", new JsonObject { ["provider"] = "claude", ["windows"] = new JsonArray("week") }, actions));
-
-            var quiet = node.Pokes;
-            host.Limits.Tick(); // the same use again
-            Assert.Equal(400, Remote("project_groups", new JsonObject { ["op"] = "dance" }, actions).Status);
-            Assert.Equal(quiet, node.Pokes);
         }
         finally
         {
             host.RequestStop();
             Assert.True(serve.Join(TimeSpan.FromSeconds(20)));
         }
+    }
+
+    [Fact]
+    public void Only_the_start_and_the_end_of_a_hold_are_told()
+    {
+        var told = 0;
+        var monitor = new LimitsMonitor(Seams, Home, () => [], _ => { }, () => null, _ => { }, LogText.WriteLine, () => told++);
+        Hold();
+        LimitHolds.Drop("claude", Home); // the hold of the helper; the monitor starts its own
+
+        monitor.Tick();
+        Assert.Equal(1, told);
+        monitor.Tick(); // the same use again
+        Assert.Equal(1, told);
+
+        monitor.Allow("claude", ["week"]);
+        Assert.Equal(2, told);
+        monitor.Allow("claude", ["week"]); // nothing is held any more
+        monitor.Tick();
+        Assert.Equal(2, told);
     }
 
     private sealed class CountingNode : INodeClient
