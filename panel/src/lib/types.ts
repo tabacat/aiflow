@@ -499,7 +499,9 @@ export type SessionRequest = { project?: string } & (
   | { action: "session_send"; value: { sid: string; text: string; task?: string; files?: SessionFile[] | UploadedFile[] } }
   | { action: "session_unsend"; value: { sid: string; id: string } }
   | { action: "session_edit"; value: { sid: string; turn: number; text: string } }
-  | { action: "session_interrupt" | "session_continue"; value: { sid: string } }
+  | { action: "session_interrupt"; value: { sid: string } }
+  /** `now`: the messages that wait go at once, also when the agent works or asks something. */
+  | { action: "session_continue"; value: { sid: string; now?: true } }
   | { action: "session_answer"; value: { sid: string; ask_id: string; reply: string | string[]; text?: string } }
   | { action: "session_window"; value: { sid: string; tokens: number } }
   | { action: "session_tools"; value: { sid: string } }

@@ -8,10 +8,16 @@ export const ChannelProtocol = 1;
 
 export type Command =
   | { cmd: "hello"; protocol: number; token: string }
-  /** `edits`: a correction of the message of this stopped turn; refused (`busy: true`) unless the turn is still the last. */
-  | { cmd: "send"; text: string; source?: "queue" | "panel" | "answer"; edits?: { turn: number } }
+  /**
+   * `edits`: a correction of the message of this stopped turn; refused (`busy: true`) unless the turn is still the last.
+   * `id`: the id that the message has in `queued` while it waits. `with_answer`: it does not close an open ask but waits for
+   * its end; the reply has `held: true` while the record still has the message.
+   */
+  | { cmd: "send"; text: string; source?: "queue" | "panel" | "answer"; edits?: { turn: number }; id?: string; with_answer?: boolean }
   | { cmd: "answer"; ask_id: string; reply: string | string[]; text?: string }
   | { cmd: "unsend"; id: string }
+  /** The messages that wait go at once: an open ask is closed, or the running turn is stopped. */
+  | { cmd: "send_now" }
   | { cmd: "interrupt" }
   /** `if_idle`: refused (`busy: true`) while the agent works. `why`: the text of the `holder_end` line. */
   | { cmd: "close"; if_idle?: boolean; why?: string }
