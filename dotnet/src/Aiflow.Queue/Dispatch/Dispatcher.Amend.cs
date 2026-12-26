@@ -179,13 +179,119 @@ public partial class Dispatcher
     }
 
     /// <summary>
-    /// Delivers the amendments not delivered yet. A working session gets them through the hook inbox; a session that
-    /// ended its turn is woken with them. True: the session was woken in this pass.
+    /// What became of the amendments that wait in a session for the answer to its question (<c>held</c>: the session and
+    /// the id of the message): one that the agent got is delivered; one that a stop or a new session of the role cost its
+    /// place is undelivered again.
+    /// </summary>
+    private void SyncHeld(JsonObject t)
+    {
+        var given = new List<JsonObject>();
+        foreach (var a in Amendments.Active(t).Where(a => a["held"] is JsonObject))
+        {
+            var sid = JsonRead.Str(a["held"]!["sid"]);
+            var record = HostedSessions.Read(sid);
+            if (record is null && File.Exists(HostedSessions.RecordPath(sid)))
+            {
+                continue; // the record cannot be read now: the next pass knows
+            }
+
+            var current = (t["sessions"] as JsonObject ?? []).Any(kv => JsonRead.AsString(Cur(t, kv.Key)?["id"]) == sid);
+            switch (current ? HolderStart.StateOf(record, JsonRead.Str(a["held"]!["id"])) : WaitState.Lost)
+            {
+                case WaitState.Given:
+                    given.Add(a);
+                    break;
+                case WaitState.Lost:
+                    a.Remove("held");
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (given.Count > 0)
+        {
+            var sid = JsonRead.Str(given[^1]["held"]!["sid"]);
+            var role = (t["sessions"] as JsonObject ?? []).First(kv => JsonRead.AsString(Cur(t, kv.Key)?["id"]) == sid).Key;
+            P.MarkDelivered(given, "answer", _clock);
+            TellDelivered(t, role, given);
+        }
+    }
+
+    private void TellDelivered(JsonObject t, string role, List<JsonObject> items)
+    {
+        var id = JsonRead.Str(t["id"]);
+        var whom = role switch { "planner" => "планировщику", DesignStage.Role => "дизайнеру", _ => "исполнителю" };
+        Emit(t, "amend_delivered", Lang.L($"{id}: дополнение передано {whom}", $"{id}: addition passed to the {role}"),
+            key: $"amend_delivered:{JsonRead.Str(items[^1]["n"])}");
+    }
+
+    // gives the amendments to a session that works or asks: they wait there while a question of the agent is open
+    private bool HandOver(JsonObject t, HolderCli holder, string sid, string text, List<JsonObject> items)
+    {
+        string? sent;
+        string error;
+        var message = string.Empty;
+        var held = false;
+        if (InGoal(t))
+        {
+            (sent, error) = holder.Send(sid, text, "queue"); // nobody answers the questions of a goal: this withdraws an open one
+        }
+        else
+        {
+            (sent, error, message, held) = holder.SendAmendment(sid, text);
+        }
+
+        if (sent is null)
+        {
+            Store.Log(JsonRead.Str(t["id"]), new JsonObject { ["amend_send_failed"] = Head(error, 300) });
+            return false;
+        }
+
+        if (!held)
+        {
+            P.MarkDelivered(items, "send", _clock);
+            return true;
+        }
+
+        foreach (var a in items)
+        {
+            a["held"] = new JsonObject { ["sid"] = sid, ["id"] = message };
+        }
+
+        return true;
+    }
+
+    // the session of the role goes on with an amendment: the task leaves the stage that waited for the end of its turn
+    private void GoesOn(JsonObject t, string role, string st)
+    {
+        if (role == "planner")
+        {
+            t["revising"] = true;
+            if (st == "answered")
+            {
+                SetState(t, "discussing", Lang.L("продолжение вопроса", "the question goes on"));
+            }
+        }
+        else if (role == "worker")
+        {
+            ReleaseLock(t);
+            SetState(t, "in_progress", Lang.L("дополнение пользователя", "addition from the user"));
+        }
+
+        t["state_at"] = Iso(); // "ended the turn without a report" counts again
+    }
+
+    /// <summary>
+    /// Delivers the amendments not delivered yet. A working session gets them in its turn or through the hook inbox; in a
+    /// session that asks the user they wait for the answer; a session that ended its turn is woken with them. True: the
+    /// session or the stage of the task changed in this pass.
     /// </summary>
     public bool HandleAmendments(JsonObject t)
     {
         var st = JsonRead.AsString(t["state"]);
         var id = JsonRead.Str(t["id"]);
+        SyncHeld(t);
         if (TaskStates.Terminal.Contains(st ?? string.Empty) || st == "needs_human")
         {
             if (JsonRead.Truthy(t["amendments"]))
@@ -206,7 +312,7 @@ public partial class Dispatcher
         }
 
         SyncInbox(t);
-        var pending = Amendments.Active(t).Where(a => !JsonRead.Truthy(a["delivered_at"])).ToList();
+        var pending = Amendments.Active(t).Where(a => !JsonRead.Truthy(a["delivered_at"]) && a["held"] is not JsonObject).ToList();
         if (pending.Count == 0 && JsonRead.Truthy(t["amendments"]))
         {
             DropInbox(t);
@@ -227,24 +333,37 @@ public partial class Dispatcher
             return false; // the approval did not see the amendment: it is delivered in the pass that withdraws the approval
         }
 
-        // The hook takes the inbox, and only a working session runs the hook. A session that waits for an answer
-        // (blocked) has already ended its turn: the user's answer stayed in the inbox and the session kept waiting
-        // for it. It is woken as a finished one.
+        // The hook takes the inbox, and only a working session runs the hook. A session that is blocked without an open
+        // question in its chat has already ended its turn: the user's answer stayed in the inbox and the session kept
+        // waiting for it. It is woken as a finished one.
         // an agent that takes no message mid-turn (Qwen Code, Cursor CLI) gets it from the inbox hook, else from the wake after the turn
         if (s == "working" && !string.IsNullOrEmpty(sid) && Clis.Of(JsonRead.Str(e!["id"])) is HolderCli { SteersMidTurn: true } holder)
         {
             // a holder session takes a message mid-turn: no hook, no inbox
-            var (sent, error) = holder.Send(JsonRead.Str(e["id"]), P.AmendPrompt(t, role, st!, pending, live: true), "queue");
-            if (sent is not null)
+            HandOver(t, holder, JsonRead.Str(e["id"]), P.AmendPrompt(t, role, st!, pending, live: true), pending);
+            return false;
+        }
+
+        if (AsksUser(t, Sess(e)) && Clis.Of(JsonRead.Str(e!["id"])) is HolderCli asking)
+        {
+            // Its turn goes on after the answer, so this is no wake: the user can still answer the card.
+            if (!string.IsNullOrEmpty(sid))
             {
-                P.MarkDelivered(t, "send", _clock);
-            }
-            else
-            {
-                Store.Log(id, new JsonObject { ["amend_send_failed"] = Head(error, 300) });
+                Unlink(Path.Combine(inbox, $"{sid}.json"));
             }
 
-            return false;
+            if (!HandOver(t, asking, JsonRead.Str(e["id"]), P.AmendPrompt(t, role, st!, pending, live: true), pending))
+            {
+                return false;
+            }
+
+            GoesOn(t, role, st!);
+            if (pending.TrueForAll(a => JsonRead.Truthy(a["delivered_at"])))
+            {
+                TellDelivered(t, role, pending);
+            }
+
+            return true;
         }
 
         if (s == "working")
@@ -291,25 +410,9 @@ public partial class Dispatcher
             return false;
         }
 
-        P.MarkDelivered(t, "wake", _clock);
-        if (role == "planner")
-        {
-            t["revising"] = true;
-            if (st == "answered")
-            {
-                SetState(t, "discussing", Lang.L("продолжение вопроса", "the question goes on"));
-            }
-        }
-        else if (role == "worker")
-        {
-            ReleaseLock(t);
-            SetState(t, "in_progress", Lang.L("дополнение пользователя", "addition from the user"));
-        }
-
-        t["state_at"] = Iso(); // "ended the turn without a report" counts again: the session was just woken
-        var whom = role switch { "planner" => "планировщику", DesignStage.Role => "дизайнеру", _ => "исполнителю" };
-        Emit(t, "amend_delivered", Lang.L($"{id}: дополнение передано {whom}", $"{id}: addition passed to the {role}"),
-            key: $"amend_delivered:{JsonRead.Str(pending[^1]["n"])}");
+        P.MarkDelivered(pending, "wake", _clock);
+        GoesOn(t, role, st!);
+        TellDelivered(t, role, pending);
         return true;
     }
 

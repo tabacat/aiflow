@@ -74,11 +74,19 @@ export interface PendingMessage {
   note?: string;
   /** The turn that this message takes the place of. With `ref` the conversation is opened before that message. */
   edits?: EditRef;
+  /** An open ask stays open: the message waits for its end. It leaves the record only after the agent has accepted it. */
+  with_answer?: boolean;
 }
 
 /** The fields of a message that the record keeps. */
-export function kept({ id, text, source, note, edits }: PendingMessage): PendingMessage {
-  return { id, text, source, ...(note ? { note } : {}), ...(edits ? { edits } : {}) };
+export function kept({ id, text, source, note, edits, with_answer }: PendingMessage): PendingMessage {
+  return { id, text, source, ...(note ? { note } : {}), ...(edits ? { edits } : {}), ...(with_answer ? { with_answer } : {}) };
+}
+
+/** Two lists of messages as one. A message that moves from one list to the other can be in both for a moment. */
+export function joined(first: PendingMessage[], second: PendingMessage[]): PendingMessage[] {
+  const ids = new Set(first.map((m) => m.id));
+  return [...first, ...second.filter((m) => !ids.has(m.id))];
 }
 
 /** The usage limit stopped the last turn: the service sends the messages of `pending` after the reset. */
@@ -106,8 +114,10 @@ export interface SessionRecord {
   starting?: { id: string; pid: number; at: string } | null;
   /** The messages that the agent has not accepted yet, in order (`pendingOf`). */
   pending?: PendingMessage[] | null;
-  /** The messages that wait in the holder until the agent can take them, in order; the user can take them back. */
+  /** The messages that wait in the holder until the agent can take them, in order; the user can take their own ones back. */
   queued?: PendingMessage[] | null;
+  /** The ids of `with_answer` messages that a stop of the session removed before the agent got them; the service writes it. */
+  dropped?: string[] | null;
   /** The usage limit is reached; a turn that ends without that error clears it. */
   limit_wait?: LimitWait | null;
   /** The launch does not change with the settings (a reviewer): its owner repeats a failed turn itself. */
@@ -164,7 +174,7 @@ export function setPending(record: SessionRecord, messages: PendingMessage[]): v
 /** What waited in a holder that is gone (it was killed) goes first to the agent of the next one. */
 export function takeQueued(record: SessionRecord): void {
   if (record.queued?.length) {
-    setPending(record, [...record.queued, ...pendingOf(record)]);
+    setPending(record, joined(record.queued, pendingOf(record)));
   }
   record.queued = [];
 }
@@ -172,7 +182,7 @@ export function takeQueued(record: SessionRecord): void {
 /** The rewind did not work: the next holder must find a correction and not try it again. */
 export function forgetRewind(record: SessionRecord): void {
   const correction = (m: PendingMessage): PendingMessage =>
-    m.edits?.ref ? { id: m.id, text: m.text, source: m.source, edits: { turn: m.edits.turn, ref: null } } : m;
+    m.edits?.ref ? kept({ ...m, note: undefined, edits: { turn: m.edits.turn, ref: null } }) : m;
   record.pending = record.pending?.map(correction);
   record.queued = record.queued?.map(correction);
   if (record.edit) {

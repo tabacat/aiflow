@@ -7,9 +7,23 @@ namespace Aiflow.Tools.Sessions;
 /// <summary>
 /// A message for the agent; <paramref name="Source"/>: <c>queue</c>, <c>panel</c> or <c>answer</c>.
 /// <paramref name="Note"/>: words for the agent only, after the text. <paramref name="Edits"/>: the stopped turn whose place
-/// the message takes.
+/// the message takes. <paramref name="WithAnswer"/>: an open question of the agent stays open, the message waits for its end
+/// and leaves the record only after the agent has accepted it.
 /// </summary>
-public sealed record PendingMessage(string Id, string Text, string Source, string? Note = null, MessageEdit? Edits = null);
+public sealed record PendingMessage(string Id, string Text, string Source, string? Note = null, MessageEdit? Edits = null, bool WithAnswer = false);
+
+/// <summary>What became of a message that waited in the record of its session.</summary>
+public enum WaitState
+{
+    /// <summary>The agent has not got it yet.</summary>
+    Waits,
+
+    /// <summary>The agent has it.</summary>
+    Given,
+
+    /// <summary>The session was stopped or removed before the agent got it.</summary>
+    Lost,
+}
 
 /// <summary>
 /// The stopped turn number <paramref name="Turn"/> of the log, as the user can change it. <paramref name="Ref"/> is the
@@ -26,8 +40,8 @@ public sealed record MessageEdit(long Turn, string? Ref)
 
 /// <summary>
 /// The start of a holder in the record of its session. <c>starting</c>, <c>{ id, pid, at }</c>, is the claim of a start:
-/// while it is valid, no other holder is started. <c>pending</c>, a list of <c>{ id, text, source, note?, edits? }</c>, has
-/// the messages the agent has not accepted yet: the service adds them, the holder sends and removes them. An older aiflow
+/// while it is valid, no other holder is started. <c>pending</c>, a list of
+/// <c>{ id, text, source, note?, edits?, with_answer? }</c>, has the messages the agent has not accepted yet: the service adds them, the holder sends and removes them. An older aiflow
 /// wrote one message as <c>pending_prompt</c> and <c>pending_source</c>. <c>edit</c>, <c>{ turn, ref }</c>, is written by
 /// the holder when the user has stopped the last turn.
 /// <c>limit_wait</c>, <c>{ at, text?, resets_at?, tries, now? }</c>, is written by the holder when a turn ended at the usage
@@ -67,10 +81,10 @@ public static class HolderStart
         && Time.AgeMinutes(JsonRead.AsString(record["starting"]!["at"])) < LimitMinutes;
 
     /// <summary>
-    /// The messages of the user that he can still take back: those that wait in the holder for a pause of the agent
-    /// (<c>queued</c>), and without a holder and a start also those that no agent has accepted.
+    /// The messages of any source that the agent has not got: those that wait in the holder for a pause of the agent or for
+    /// the answer to its question (<c>queued</c>), and without a holder and a start also those that no agent has accepted.
     /// </summary>
-    public static List<PendingMessage> Waiting(JsonObject record)
+    public static List<PendingMessage> Queued(JsonObject record)
     {
         var all = Messages(record["queued"]);
         if (record["holder"] is not JsonObject && record["starting"] is not JsonObject)
@@ -78,14 +92,37 @@ public static class HolderStart
             all = all.Concat(Pending(record));
         }
 
-        return [.. all.Where(m => m.Source == "panel")];
+        return [.. all.DistinctBy(m => m.Id)];
     }
+
+    /// <summary>The messages of <see cref="Queued"/> that the user can take back: only the user's own ones.</summary>
+    public static List<PendingMessage> Waiting(JsonObject record) => [.. Queued(record).Where(m => m.Source == "panel")];
 
     /// <summary>
     /// The messages of any source that a start in progress is about to give the agent. The holder writes one to the log
     /// (a <c>user</c> line with its id in <c>messages</c>) before it leaves this list.
     /// </summary>
-    public static List<PendingMessage> Arriving(JsonObject record) => record["starting"] is JsonObject ? Pending(record) : [];
+    public static List<PendingMessage> Arriving(JsonObject record)
+    {
+        if (record["starting"] is not JsonObject)
+        {
+            return [];
+        }
+
+        // one that the new holder has put into its queue is in both lists for a moment
+        var queued = Messages(record["queued"]).Select(m => m.Id).ToHashSet();
+        return [.. Pending(record).Where(m => !queued.Contains(m.Id))];
+    }
+
+    /// <summary>
+    /// What became of the <c>with_answer</c> message <paramref name="id"/> that waited in <paramref name="record"/> (null:
+    /// there is no record any more). The holder removes the id only after the agent has accepted the message, and a stop puts
+    /// it into <c>dropped</c>.
+    /// </summary>
+    public static WaitState StateOf(JsonObject? record, string id) =>
+        record is null || (record["dropped"] as JsonArray ?? []).Any(x => JsonRead.AsString(x) == id) ? WaitState.Lost
+        : Messages(record["queued"]).Concat(Pending(record)).Any(m => m.Id == id) ? WaitState.Waits
+        : WaitState.Given;
 
     /// <summary>Removes a message from <see cref="Waiting"/>; null when it is not there.</summary>
     public static PendingMessage? Remove(JsonObject record, string id)
@@ -199,9 +236,22 @@ public static class HolderStart
         }
     }
 
-    /// <summary>Drops the claim, the messages and the wait for the limit: the holder of that start ends without a turn.</summary>
+    // more than a session ever has waiting at once
+    private const int DroppedKept = 100;
+
+    /// <summary>
+    /// Drops the claim, the messages and the wait for the limit: the holder of that start ends without a turn. The ids of
+    /// the <c>with_answer</c> messages among them go into <c>dropped</c>: their sender sends them again.
+    /// </summary>
     public static void Clear(JsonObject record)
     {
+        var lost = Messages(record["queued"]).Concat(Pending(record)).Where(m => m.WithAnswer).Select(m => m.Id).ToList();
+        if (lost.Count > 0)
+        {
+            var ids = (record["dropped"] as JsonArray ?? []).Select(JsonRead.Str).Concat(lost).Distinct().TakeLast(DroppedKept);
+            record["dropped"] = new JsonArray([.. ids.Select(id => (JsonNode?)id)]);
+        }
+
         record["starting"] = null;
         record.Remove("limit_wait");
         record["queued"] = new JsonArray();
@@ -210,7 +260,7 @@ public static class HolderStart
 
     private static IEnumerable<PendingMessage> Messages(JsonNode? list) => (list as JsonArray ?? []).OfType<JsonObject>()
         .Select(m => new PendingMessage(JsonRead.Str(m["id"]), JsonRead.Str(m["text"]), JsonRead.AsString(m["source"]) ?? "queue",
-            JsonRead.AsString(m["note"]), MessageEdit.From(m["edits"])));
+            JsonRead.AsString(m["note"]), MessageEdit.From(m["edits"]), JsonRead.Truthy(m["with_answer"])));
 
     private static JsonArray Array(IEnumerable<PendingMessage> messages) => [.. messages.Select(m =>
     {
@@ -223,6 +273,11 @@ public static class HolderStart
         if (m.Edits is { } edits)
         {
             json["edits"] = new JsonObject { ["turn"] = edits.Turn, ["ref"] = edits.Ref };
+        }
+
+        if (m.WithAnswer)
+        {
+            json["with_answer"] = true;
         }
 
         return (JsonNode?)json;

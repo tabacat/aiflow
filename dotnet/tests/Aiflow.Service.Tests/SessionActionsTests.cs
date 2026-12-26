@@ -26,6 +26,11 @@ public sealed class SessionActionsTests : PanelCase
 
     private double _closeWait = 15;
 
+    // the holder is of an older aiflow: it does not know send_now
+    private bool _older;
+
+    private Action _spawn = () => { };
+
     private IReadOnlyDictionary<string, ActionHandler> Handlers() =>
         PanelActions.Handlers(new PanelContext(Seams, new LocalProjects(() => [Root], Clock))
         {
@@ -38,10 +43,19 @@ public sealed class SessionActionsTests : PanelCase
                 Which = name => Programs.Contains(name) ? name : null,
                 Holder = _ => ("holder", null),
                 Run = (cmd, _, _, _) => new ProcessResult([.. cmd], 0, "1.2.3", string.Empty),
-                Spawn = (_, _, _) => null,
+                Spawn = (_, _, _) =>
+                {
+                    _spawn();
+                    return null;
+                },
                 Channel = (_, command) =>
                 {
                     _channel.Add(command);
+                    if (_older && JsonRead.AsString(command["cmd"]) == "send_now")
+                    {
+                        return new JsonObject { ["ok"] = false, ["error"] = "unknown command send_now" };
+                    }
+
                     if (JsonRead.AsString(command["cmd"]) == "close")
                     {
                         return _onClose();
@@ -115,6 +129,42 @@ public sealed class SessionActionsTests : PanelCase
         Assert.Equal(("unsend", "m1"), (JsonRead.Str(_channel[0]["cmd"]), JsonRead.Str(_channel[0]["id"])));
     }
 
+    [Theory]
+    [InlineData(false, true, "send_now")]
+    [InlineData(true, true, "send_now", "interrupt")]
+    [InlineData(true, false, "send_now")] // nothing waits: the turn is not stopped for it
+    public void Send_now_goes_to_the_live_holder_and_stops_the_turn_of_an_older_one(bool older, bool waits, params string[] commands)
+    {
+        _older = older;
+        Session(HostedSessions.Waiting);
+        HostedSessions.Update(Sid, r => r["queued"] = waits ? new JsonArray(Message("m1", "queue")) : new JsonArray());
+
+        var (status, _) = Call("session_continue", new JsonObject { ["sid"] = Sid, ["now"] = true });
+
+        Assert.Equal(older && !waits ? 409 : 200, status);
+        Assert.Equal(commands, _channel.Select(c => JsonRead.Str(c["cmd"])));
+    }
+
+    [Fact]
+    public void Send_now_without_a_holder_starts_one_for_the_messages()
+    {
+        Session(HostedSessions.Idle, live: false);
+        HostedSessions.Update(Sid, r =>
+        {
+            r["pending"] = new JsonArray(Message("m1"));
+            r["thread_id"] = "ses_1";
+            r["root"] = Root;
+            r["cwd"] = Root;
+        });
+        var spawned = 0;
+        _spawn = () => ++spawned;
+
+        var (_, body) = Call("session_continue", new JsonObject { ["sid"] = Sid, ["now"] = true });
+
+        Assert.True(spawned == 1, body.ToJsonString());
+        Assert.Empty(_channel);
+    }
+
     [Fact]
     public void The_status_has_the_messages_of_a_start_in_progress()
     {
@@ -167,7 +217,8 @@ public sealed class SessionActionsTests : PanelCase
             r["queued"] = new JsonArray(Message("m1"));
             r["pending"] = new JsonArray(Message("m2"), Message("m3", "queue"));
         });
-        Assert.Equal(["m1", "m2"], ((JsonArray)new SessionFeed().Status(Sid)!["queued"]!).Select(m => JsonRead.Str(m!["id"])));
+        // the page shows all of them; only the user's own ones can be taken back
+        Assert.Equal(["m1 panel", "m2 panel", "m3 queue"], ((JsonArray)new SessionFeed().Status(Sid)!["queued"]!).Select(m => $"{m!["id"]} {m["source"]}"));
 
         var (code, body) = Call("session_unsend", new JsonObject { ["sid"] = Sid, ["id"] = "m2" });
         Assert.Equal((200, "text m2"), (code, JsonRead.Str(body["text"])));

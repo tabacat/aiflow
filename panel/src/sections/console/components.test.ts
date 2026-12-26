@@ -409,7 +409,8 @@ describe("the chat", () => {
     chat.readOnly = true;
     chat.status = { ...chat.status!, queued: [{ id: "m1", text: "a message of the queue" }] };
     await tick();
-    expect(screen.queryByRole("button", { name: "Take back" })).toBeNull();
+    expect(screen.getByText("a message of the queue")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take the message back" })).toBeNull();
     expect(screen.getByText("The queue leads the reviewer: view only")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryAllByRole("radio")).toEqual([]);
@@ -866,12 +867,64 @@ describe("the chat", () => {
     const feed = within(screen.getByRole("log"));
     expect(feed.getByText("second")).toBeTruthy(); // a message of the feed, like the sent ones
     await fireEvent.input(field, { target: { value: "draft" } });
-    await fireEvent.click(feed.getAllByRole("button", { name: "Take back" })[0]!);
+    await fireEvent.click(feed.getAllByRole("button", { name: "Take the message back" })[0]!);
     await settle();
     expect(service.actions).toMatchObject([{ action: "session_unsend", value: { id: "m1" } }]);
     expect(field.value).toBe("first\ndraft");
     expect(screen.queryByText("first")).toBeNull();
     expect(screen.getByText("second")).toBeTruthy();
+  });
+
+  describe("messages that wait", () => {
+    const own = { id: "m1", text: "check the empty query", source: "panel" };
+    const amendment = { id: "m2", text: "show ten rows", source: "queue" };
+    const question = event({ kind: "ask", id: "q1", ask_kind: "question", text: "Which index?", options: ["new", "old"] });
+    const feed = () => within(screen.getByRole("log"));
+    const crosses = () => feed().queryAllByRole("button", { name: "Take the message back" }).length;
+    const sendNow = () => feed().queryAllByRole("button", { name: "Send now" });
+
+    test("an amendment during a question has its sender and no cross, and the question can still be answered", async () => {
+      await open(history([question], { status: "waiting", queued: [amendment] }));
+      expect(feed().getByText("show ten rows")).toBeTruthy();
+      expect(feed().getByText("Goes with the answer")).toBeTruthy();
+      expect(crosses()).toBe(0);
+      expect(feed().getAllByRole("radio")).not.toHaveLength(0);
+      await fireEvent.click(sendNow()[0]!);
+      await settle();
+      expect(service.actions).toMatchObject([{ action: "session_continue", value: { sid: "s1", now: true } }]);
+    });
+
+    test("only the last one sends them all, and each own one has its cross", async () => {
+      await open(history([], { status: "running", queued: [own, { ...own, id: "m3", text: "and the docs" }, amendment] }));
+      expect(crosses()).toBe(2);
+      expect(sendNow()).toHaveLength(1);
+      expect(feed().getByText("show ten rows").compareDocumentPosition(sendNow()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test.each([
+      ["a compaction", { status: "running", compacting: true, live: true }, 0],
+      ["a compaction that ended with its holder", { status: "running", compacting: true, live: false }, 1],
+      ["a session without a turn", { status: "idle" }, 0],
+    ])("during %s the message can be taken back, and only a turn can be stopped for it", async (_, status, buttons) => {
+      await open(history([], { ...status, queued: [own] }));
+      expect(crosses()).toBe(1);
+      expect(sendNow()).toHaveLength(buttons);
+    });
+
+    test("a read-only chat shows them without buttons", async () => {
+      await open(history([question], { status: "waiting", queued: [own, amendment] }));
+      chat.readOnly = true;
+      await tick();
+      expect(feed().getByText("show ten rows")).toBeTruthy();
+      expect(crosses() + sendNow().length).toBe(0);
+    });
+
+    test("one that the log has already is not shown twice", async () => {
+      await open(history([], { status: "running", queued: [amendment] }));
+      await come(event({ kind: "user", text: "show ten rows", source: "queue", messages: ["m2"], seq: 1000 }));
+      expect(feed().getAllByText("show ten rows")).toHaveLength(1);
+      expect(sendNow()).toHaveLength(0);
+    });
   });
 
   describe("messages held back by the usage limit", () => {
@@ -884,10 +937,10 @@ describe("the chat", () => {
       const feed = within(screen.getByRole("log"));
       const line = feed.getByText(/^Usage limit\. Will be sent at 0?5:02 PM$|^Usage limit\. Will be sent at 17:02$/);
       expect(feed.getByText("second").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(feed.getAllByRole("button", { name: "Take back" })).toHaveLength(2);
+      expect(feed.getAllByRole("button", { name: "Take the message back" })).toHaveLength(2);
       await fireEvent.click(feed.getByRole("button", { name: "Send now" }));
       await settle();
-      expect(service.actions).toMatchObject([{ action: "session_continue" }]);
+      expect(service.actions).toMatchObject([{ action: "session_continue", value: { now: true } }]);
     });
 
     test("a limit that ends on another day names the day", async () => {
@@ -918,7 +971,7 @@ describe("the chat", () => {
     const above = (text: string) => feed.getByText(text).compareDocumentPosition(feed.getByText("Thinking…")) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(above("look at the tests")).toBeTruthy();
     expect(above("the plan is approved")).toBeTruthy();
-    expect(feed.queryByRole("button", { name: "Take back" })).toBeNull();
+    expect(feed.queryByRole("button", { name: /Take|Send now/ })).toBeNull();
     service.connections.live.openChats[0]!.events(event({ kind: "turn_start" }), event({ kind: "user", text: "look at the tests", source: "panel", messages: ["p1"] }));
     await tick();
     expect(above("look at the tests")).toBeTruthy();

@@ -10,6 +10,8 @@ export interface History {
 export interface QueuedMessage {
   id: string;
   text: string;
+  /** `panel`: the user's own message. `queue`: of the queue, for example an amendment. An older service sends only the user's own ones, without it. */
+  source?: string;
 }
 
 export interface SessionStatus {
@@ -29,12 +31,12 @@ export interface SessionStatus {
   compacting?: boolean;
   /** The session has a holder. */
   live?: boolean;
-  /** The messages of the user that wait until the agent can take them. */
+  /** The messages that wait until the agent can take them. One can be in the log already. */
   queued?: QueuedMessage[];
   /** The usage limit holds back the messages of `queued`. `at`: when aiflow sends them; null: it tried and does not send them by itself any more. */
   limit?: { at: string | null } | null;
   /** The messages, also those of the queue, that an agent gets as soon as it has started. One can be in the log already. */
-  arriving?: (QueuedMessage & { source: string })[];
+  arriving?: QueuedMessage[];
   /**
    * The user has stopped the answer of the last turn and can change its message. `turn`: its number in the log. `rewind`: the agent
    * forgets the old message; else the new text goes to it as a correction.
@@ -127,7 +129,7 @@ export interface UsageEvent {
 type EventBody =
   /** `replaces`: the stopped turn whose message the user has changed. `rewound`: the agent forgot that turn and all after it. */
   | { kind: "turn_start"; model?: string | null; effort?: string | null; agent?: string | null; replaces?: number; rewound?: boolean }
-  /** `messages`: the ids that it had in `arriving`. */
+  /** `messages`: the ids that it had in `arriving` or `queued`. */
   | { kind: "user"; text: string; source?: string; messages?: string[] }
   | { kind: "text" | "reasoning"; text: string }
   | ToolEvent

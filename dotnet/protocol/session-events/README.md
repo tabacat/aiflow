@@ -34,9 +34,18 @@ A message of the user (`source: panel`) that comes during a turn waits in the ho
 tools of the step have ended, or until the end of the turn when the agent takes nothing before (ACP agents that do not steer).
 Only then it is in the log as a `user` line. During a compaction every message waits for its end.
 
-- `queued` of the record: the messages that wait, `{ id, text, source }`, in order. What waited in a holder that was killed
-  goes to the next one first.
-- `pending` of the record: the messages for a holder that starts, `{ id, text, source }`. The record is `running` from the start
+A message with `with_answer: true` (an amendment of the user to the task, `source: queue`) does not close an open question or
+permission. It waits for its end, whoever ends it, and also for the end of the next one when the agent has several. Then all
+waiting messages go into the running turn, after the answer. An agent that takes nothing in the middle of a turn, and one whose
+turn has ended, gets them in the next turn.
+
+- `queued` of the record: the messages that wait, `{ id, text, source, with_answer? }`, in order. What waited in a holder that
+  was killed goes to the next one first. A message of the user leaves the list when it is on its way. One `with_answer` leaves
+  it only after the agent has accepted it and the `user` line with its id in `messages` is in the log, so a missing id
+  never means "on its way". A reader that knows the ids of the log shows none of them twice.
+- `dropped` of the record: the ids of `with_answer` messages that a stop of the session removed from `queued` and `pending`
+  before the agent got them. Their sender sends them again.
+- `pending` of the record: the messages for a holder that starts, `{ id, text, source, with_answer? }`. The record is `running` from the start
   on, so a reader shows them before the log has them. The `user` line of such messages has their ids in `messages`; it is
   written before they leave `pending`, and a reader that knows the ids shows none of them twice.
 - `limit_wait` of the record: `{ at, text?, resets_at?, tries, now? }` when the last turn ended at the usage limit. The holder
@@ -46,8 +55,11 @@ Only then it is in the log as a `user` line. During a compaction every message w
   messages after the reset; after the third attempt only the user does. With `now` they are due at once: the session has
   another model. While another attempt runs, only `at` and `tries` are left; the first turn that ends without that error
   removes the field.
-- The command `{ "cmd": "unsend", "id": … }` takes one back; the reply has its `text`. When the message is on its way, the
-  reply is an error.
+- The command `{ "cmd": "unsend", "id": … }` takes a message of the user (`source: panel`) back; the reply has its `text`. When
+  the message is on its way or of another source, the reply is an error.
+- The command `{ "cmd": "send_now" }` does not wait: it withdraws an open question or rejects an open permission, and then the
+  messages go as after an answer. Without an open ask it stops the running turn, and the messages begin the next one. It is an
+  error when no message waits and during a compaction.
 
 ## A changed message
 
@@ -211,7 +223,7 @@ How the claude adapter writes its events:
   Several at once are asked one after another. With the mode `dontAsk` the CLI refuses by itself and nothing is asked.
 - A question of any harness may have `descriptions`, the explanations of its options in their order. A message of the
   queue (`send` with the source `queue`) never answers a question: it ends with the `answer` `cancel`, the agent is told
-  that a message came, and the message goes into the turn.
+  that a message came, and the message goes into the turn. Only one with `with_answer` leaves the question open and waits.
 - The compaction of the holder is the command `/compact`. A compaction that the CLI starts by itself is a `system` line
   `context_compaction`.
 - The usage windows of the subscription are in `adapter_state.rate_limits`: `{"<window>": {"percent", "resets_at"}}` with
@@ -236,7 +248,10 @@ A named pipe (Windows) or a Unix socket `aiflow-holder-<sid>`, for the current u
 2. `{"cmd": "send", "text": "…", "source": "queue" | "panel"}`: a message; during a turn the agent gets it in the turn
    (Qwen Code and Cursor CLI: after the turn; the `user` event is written when the message goes in). With
    `"edits": {"turn": 4}` it is a correction of the stopped turn 4: the holder refuses it (`"busy": true`) unless it is idle
-   and its `edit` has this turn. A rewind never goes over the channel, it needs a new holder.
+   and its `edit` has this turn. A rewind never goes over the channel, it needs a new holder. With `"with_answer": true` and
+   `"id": "…"` the message leaves an open ask open. The reply has `"held": true` when the agent has not accepted it yet: it
+   waits in `queued` of the record under this id. A holder that does not know these fields closes the ask and replies
+   without `held`.
 3. `{"cmd": "answer", "ask_id": "…", "reply": "once" | "always" | "reject" | ["<label>", …], "text": "…"}`.
 4. `{"cmd": "interrupt"}`: stops the turn; the session waits for the next message.
 5. `{"cmd": "status"}`: the state of the holder.
@@ -245,3 +260,5 @@ A named pipe (Windows) or a Unix socket `aiflow-holder-<sid>`, for the current u
    messages. `"why": "…"` is the text of the `holder_end` line.
 7. `{"cmd": "window", "tokens": 200000}`: sets the compaction threshold of this session; it applies from the next turn end.
    An error when the adapter cannot compact, and from a holder that does not know the command yet.
+8. `{"cmd": "unsend", "id": "…"}` and `{"cmd": "send_now"}`: see "Messages that wait". A holder that does not know `send_now`
+   replies with an error that begins with `unknown command`; the service then sends `interrupt`.

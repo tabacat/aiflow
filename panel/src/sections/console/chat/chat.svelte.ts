@@ -403,6 +403,11 @@ export class Chat {
     return this.#act({ action: "session_continue", value: { sid: this.sid! } }, T("Сессия не продолжена: ", "The session was not continued: "));
   }
 
+  /** The messages that wait go to the agent at once: an open question is withdrawn, a running turn stops. */
+  sendNow(): Promise<boolean> {
+    return this.#act({ action: "session_continue", value: { sid: this.sid!, now: true } }, T("Не отправлено: ", "Not sent: "));
+  }
+
   /**
    * The text of the input field. With a question of several parts open it is the user's own answer to the current part. While the
    * chat moves to another CLI it stays in the field: the old session takes nothing any more.
