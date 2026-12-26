@@ -8,7 +8,7 @@ public class Node
 
     public required string PublicKey { get; set; }
 
-    /// <summary>pending | approved | revoked</summary>
+    /// <summary>approved | outdated | revoked</summary>
     public required string Status { get; set; }
 
     public DateTime CreatedAt { get; set; }
@@ -20,17 +20,6 @@ public class Node
     public DateTime? LastSeenAt { get; set; }
 
     public string? PluginVersion { get; set; }
-}
-
-public class Token
-{
-    public required string Hash { get; set; }
-
-    public required string NodeId { get; set; }
-
-    public Node? Node { get; set; }
-
-    public DateTime ExpiresAt { get; set; }
 }
 
 public class Snapshot

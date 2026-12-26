@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Aiflow.Server.Nodes;
 
 /// <summary>
-/// Rate limits of challenge, enroll and token in fixed windows of one minute: per client IP through the ASP.NET Core
+/// Rate limits of pair and session in fixed windows of one minute: per client IP through the ASP.NET Core
 /// rate limiter, per node id and client IP in the handlers (the node id is in the body). Each address
 /// has its own count of a node.
 /// </summary>
@@ -13,26 +13,22 @@ public sealed class NodeRateLimits(TimeProvider time)
 {
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
-    public const string ChallengePolicy = "node-challenge";
+    public const string PairPolicy = "node-pair";
 
-    public const string EnrollPolicy = "node-enroll";
-
-    public const string TokenPolicy = "node-token";
+    public const string SessionPolicy = "node-session";
 
     /// <summary>Requests per client IP per window.</summary>
     public static readonly IReadOnlyDictionary<string, int> PerIp = new Dictionary<string, int>
     {
-        [ChallengePolicy] = 30,
-        [EnrollPolicy] = 10,
-        [TokenPolicy] = 20,
+        [PairPolicy] = 10,
+        [SessionPolicy] = 20,
     };
 
     /// <summary>Requests per node id and client IP per window.</summary>
     public static readonly IReadOnlyDictionary<string, int> PerNode = new Dictionary<string, int>
     {
-        [ChallengePolicy] = 6,
-        [EnrollPolicy] = 3,
-        [TokenPolicy] = 6,
+        [PairPolicy] = 5,
+        [SessionPolicy] = 6,
     };
 
     private const int MaxTrackedKeys = 50_000;

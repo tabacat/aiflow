@@ -14,8 +14,8 @@ public sealed class PanelNode : IPanelNode
     public JsonNode? Info() => NodeCli.PanelInfo();
 }
 
-/// <summary>The result of <see cref="NodeCli.Enroll"/>; the code is the exit code of <c>aiflow node join</c>.</summary>
-public sealed record EnrollResult(int Code, string Status, string NodeId, string Fingerprint, string Origin, string Message);
+/// <summary>The result of <see cref="NodeCli.Pair"/>; without <paramref name="Joined"/> the message says why.</summary>
+public sealed record JoinResult(bool Joined, string NodeId, string Fingerprint, string Origin, string Message);
 
 /// <summary><c>aiflow node join|status|leave</c> and the link of this machine to the server for the panel.</summary>
 public static class NodeCli
@@ -24,120 +24,117 @@ public static class NodeCli
     public static readonly IReadOnlyDictionary<string, (string Ru, string En)> StatusText =
         new Dictionary<string, (string, string)>(StringComparer.Ordinal)
         {
-            ["not_joined"] = ("не в сервере: aiflow node join <адрес>", "not joined: aiflow node join <origin>"),
-            ["pending"] = ("ждёт одобрения", "waits for approval"),
+            ["not_joined"] = ("не в сервере: aiflow node join <адрес> --code <код>", "not joined: aiflow node join <origin> --code <code>"),
+            ["outdated"] = ("подключите заново с кодом из панели сервера", "connect again with a code from the panel of the server"),
             ["approved"] = ("подключена", "connected"),
             ["revoked"] = ("отозвана сервером", "revoked by the server"),
         };
 
     /// <summary>
-    /// Joins the server without output. Code 0: the node waits for approval or is approved; 3: revoked; 2: another
-    /// refusal of the server. A bad address or an unreachable server throws <see cref="AiflowError"/>.
-    /// <paramref name="announce"/> gets the node id and the fingerprint as soon as the key is ready, before any request.
+    /// Connects this computer to the server with a one-time code of its panel, without output. The key of the node stays,
+    /// so the server knows it again; the first join, <paramref name="fresh"/> and a key that the server itself refused as
+    /// revoked make a new one. Before the server is proven nothing is written: a failed join leaves the key, the old
+    /// connection and its status as they are. A bad address or code and an unreachable server throw <see cref="AiflowError"/>.
     /// </summary>
-    public static EnrollResult Enroll(
-        string? origin, string? name, bool fresh, TimeProvider clock, Action<string, string>? announce = null)
+    public static JoinResult Pair(string? origin, string? code, string? name, bool fresh, TimeProvider clock)
     {
         origin = NodeHttp.NormalizeOrigin(origin);
+        var secret = PairingCode.Derive(PairingCode.Normalize(code) ?? throw new AiflowError(L(
+            "нужен код из панели сервера: 16 букв и цифр, XXXX-XXXX-XXXX-XXXX",
+            "a code from the panel of the server is needed: 16 letters and digits, XXXX-XXXX-XXXX-XXXX")));
         name = DefaultName(name);
-        Directory.CreateDirectory(NodeFiles.Dir());
-        var nid = NodeIdentity.KeyId();
-        var st = NodeFiles.LoadStatus();
-        if (fresh || nid is null || (JsonRead.AsString(st["status"]) == "revoked" && JsonRead.AsString(st["node_id"]) == nid))
-        {
-            // the server revoked this key: it cannot join with it again
-            NodeIdentity.NewKey();
-            nid = NodeIdentity.KeyId();
-        }
-
-        if (string.IsNullOrEmpty(nid))
-        {
-            throw new AiflowError(L("ключ ноды не создан", "the node key was not made"));
-        }
-
-        var fp = NodeIdentity.Fingerprint(nid);
-        announce?.Invoke(nid, fp);
-        int code;
-        JsonNode? data;
+        var isNew = fresh || !File.Exists(NodeFiles.KeyPath());
+        var key = isNew ? NodeIdentity.NewKey() : NodeIdentity.Load();
         try
         {
-            (code, data) = NodeHttp.Request("POST", origin, "/node/v1/challenge", new JsonObject { ["node_id"] = nid });
-            if (code != 200 || data is not JsonObject answer || !JsonRead.Truthy(answer["challenge"]))
+            var outcome = NodePairing.Pair(origin, secret, name, key);
+            if (outcome.Revoked && !isNew)
             {
-                throw new AiflowError(NodeHttp.ErrorText(code, data));
+                // only the server that knows the code can say this: the same code is still good for a new key
+                key.Dispose();
+                key = NodeIdentity.NewKey();
+                isNew = true;
+                outcome = NodePairing.Pair(origin, secret, name, key);
             }
 
-            var challenge = JsonRead.Str(answer["challenge"]);
-            (code, data) = NodeHttp.Request("POST", origin, "/node/v1/enroll", new JsonObject
+            var nid = NodeIdentity.IdOf(key);
+            var fp = NodeIdentity.Fingerprint(nid);
+            if (outcome.ServerKey is null)
             {
-                ["public_key"] = NodeIdentity.PublicPem(),
-                ["name"] = name,
-                ["plugin_version"] = BuildInfo.Version,
-                ["challenge"] = challenge,
-                ["signature"] = NodeIdentity.Sign(NodeKey.SigningString(NodeKey.PurposeEnroll, origin, nid, challenge)),
-            });
+                return new JoinResult(false, nid, fp, origin, L("вход не выполнен: ", "join failed: ") + outcome.Message);
+            }
+
+            Save(origin, name, nid, outcome.ServerKey, isNew ? NodeIdentity.PrivatePem(key) : null, clock);
+            return new JoinResult(true, nid, fp, origin, L("компьютер подключён к серверу", "the computer is connected to the server"));
         }
-        catch (NetError e)
+        finally
         {
-            throw new AiflowError(L($"сервер {origin} недоступен: {e.Message}", $"server {origin} is unreachable: {e.Message}"));
+            key.Dispose();
+        }
+    }
+
+    /// <summary>The key and <c>node.json</c> change together: when the second cannot be written, the old key comes back.</summary>
+    private static void Save(string origin, string name, string nid, string serverKey, string? newKey, TimeProvider clock)
+    {
+        Directory.CreateDirectory(NodeFiles.Dir());
+        var old = newKey is not null && File.Exists(NodeFiles.KeyPath()) ? File.ReadAllText(NodeFiles.KeyPath()) : null;
+        if (newKey is not null)
+        {
+            NodeIdentity.WriteKey(newKey);
         }
 
-        var status = code switch
+        try
         {
-            202 => "pending",
-            409 => "approved",
-            403 when data is JsonObject o && JsonRead.AsString(o["status"]) is { } s && NodeFiles.Statuses.Contains(s) => s,
-            _ => null,
-        };
-        if (code is 202 or 409)
-        {
-            var prev = NodeFiles.LoadStatus();
             AiflowJson.Write(NodeFiles.FileOf("node.json"), new JsonObject
             {
                 ["origin"] = origin,
                 ["name"] = name,
                 ["node_id"] = nid,
+                ["server_key"] = serverKey,
                 ["joined_at"] = NodeFiles.Zulu(clock),
             });
-            NodeFiles.SaveStatus(new JsonObject
-            {
-                ["node_id"] = nid,
-                ["status"] = status,
-                ["last_ok_at"] = NodeFiles.Zulu(clock),
-                ["last_error"] = null,
-                ["last_state_at"] = JsonRead.AsString(prev["node_id"]) == nid ? prev["last_state_at"]?.DeepClone() : null,
-                ["seq"] = JsonRead.Int(JsonRead.Or(prev["seq"], 0)) ?? 0,
-            });
-            return new EnrollResult(0, status!, nid, fp, origin, status == "pending"
-                ? L("нода ждёт одобрения на сервере", "the node waits for approval on the server")
-                : L("нода уже одобрена на сервере", "the node is already approved"));
         }
-
-        if (status == "revoked")
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            NodeFiles.SaveStatus(new JsonObject
+            if (old is not null)
             {
-                ["node_id"] = nid,
-                ["status"] = "revoked",
-                ["last_error"] = new JsonObject { ["at"] = NodeFiles.Zulu(clock), ["message"] = "revoked" },
-            });
-            return new EnrollResult(3, "revoked", nid, fp, origin,
-                L("сервер отозвал эту ноду; следующий join создаст новый ключ", "the server revoked this node; the next join makes a new key"));
+                NodeIdentity.WriteKey(old);
+            }
+            else if (newKey is not null)
+            {
+                File.Delete(NodeFiles.KeyPath());
+            }
+
+            throw;
         }
 
-        return new EnrollResult(2, "failed", nid, fp, origin, L("вход не выполнен: ", "join failed: ") + NodeHttp.ErrorText(code, data));
+        var prev = NodeFiles.LoadStatus();
+        NodeFiles.SaveStatus(new JsonObject
+        {
+            ["node_id"] = nid,
+            ["status"] = "approved",
+            ["last_ok_at"] = NodeFiles.Zulu(clock),
+            ["last_error"] = null,
+            ["last_state_at"] = JsonRead.AsString(prev["node_id"]) == nid ? prev["last_state_at"]?.DeepClone() : null,
+            ["seq"] = JsonRead.Int(JsonRead.Or(prev["seq"], 0)) ?? 0,
+        });
     }
 
-    /// <summary><c>aiflow node join</c>: <see cref="Enroll"/> that prints the id, fingerprint and result.</summary>
-    public static int Join(string? origin, string? name, bool fresh, TextWriter stdout, TextWriter stderr, TimeProvider clock)
+    /// <summary><c>aiflow node join</c>: <see cref="Pair"/> that prints the id, the fingerprint and the result.</summary>
+    public static int Join(
+        string? origin, string? code, string? name, bool fresh, TextWriter stdout, TextWriter stderr, TimeProvider clock)
     {
-        var r = Enroll(origin, name, fresh, clock, (nid, fp) =>
+        var r = Pair(origin, code, name, fresh, clock);
+        if (!r.Joined)
         {
-            stdout.Write($"node_id: {nid}\n");
-            stdout.Write($"fingerprint: {fp}\n");
-        });
-        (r.Code != 0 ? stderr : stdout).Write(r.Message + "\n");
-        return r.Code;
+            stderr.Write(r.Message + "\n");
+            return 2;
+        }
+
+        stdout.Write($"node_id: {r.NodeId}\n");
+        stdout.Write($"fingerprint: {r.Fingerprint}\n");
+        stdout.Write(r.Message + "\n");
+        return 0;
     }
 
     /// <summary><c>aiflow node leave</c>: deletes the key, <c>node.json</c> and <c>status.json</c>.</summary>
@@ -172,10 +169,11 @@ public static class NodeCli
         var state = "not_joined";
         if (node is not null)
         {
-            state = JsonRead.AsString(st["node_id"]) == JsonRead.AsString(node["node_id"]) && JsonRead.AsString(st["status"]) is { } s
-                && NodeFiles.Statuses.Contains(s)
-                ? s
-                : "pending";
+            state = !JsonRead.Truthy(node["server_key"]) ? "outdated"
+                : JsonRead.AsString(st["node_id"]) == JsonRead.AsString(node["node_id"]) && JsonRead.AsString(st["status"]) is { } s
+                    && NodeFiles.Statuses.Contains(s)
+                    ? s
+                    : "approved";
         }
 
         bool running;
@@ -205,12 +203,12 @@ public static class NodeCli
         };
     }
 
-    /// <summary>The last error is newer than the last success.</summary>
+    /// <summary>The last error is newer than the last success; an outdated node makes no requests, its error is an old one.</summary>
     public static bool Failing(JsonObject s) =>
-        s["last_error"] is JsonObject err && err.Count > 0
+        JsonRead.AsString(s["status"]) != "outdated" && s["last_error"] is JsonObject err && err.Count > 0
         && (NodeFiles.ParseZulu(err["at"]) ?? 0) > (NodeFiles.ParseZulu(s["last_ok_at"]) ?? 0);
 
-    /// <summary>The state in words without the address: «ждёт одобрения», «подключена: ошибка — …».</summary>
+    /// <summary>The state in words without the address: «подключена», «подключена: ошибка — …».</summary>
     public static string StateText(JsonObject s)
     {
         var status = JsonRead.Str(s["status"]);
@@ -290,13 +288,14 @@ public static class NodeCli
     /// Runs <c>aiflow node</c>: <c>join</c>, <c>leave</c>, or the status as text or (<c>--json</c>) as JSON indented by
     /// two spaces.
     /// </summary>
+    /// <param name="code">The code of <c>join</c>; asked for only when the command is <c>join</c>.</param>
     public static int Run(
-        string? command, string? origin, string? name, bool newKey, bool json, TextWriter stdout, TextWriter stderr,
-        TimeProvider clock)
+        string? command, string? origin, Func<string?> code, string? name, bool newKey, bool json, TextWriter stdout,
+        TextWriter stderr, TimeProvider clock)
     {
         if (command == "join")
         {
-            return Join(origin, name, newKey, stdout, stderr, clock);
+            return Join(origin, code(), name, newKey, stdout, stderr, clock);
         }
 
         if (command == "leave")

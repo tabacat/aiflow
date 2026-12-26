@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pair refusal",
+  "description": "403 for POST /node/v2/pair with a code that the server knows. The node believes it only with the right MAC: a revoked key lets it try once more with a new key and the same code.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "enum": [
+        "invalid_proof",
+        "wrong_origin",
+        "code_used",
+        "revoked"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "By the key of the code over the transcript pair-refusal."
+    }
+  },
+  "required": [
+    "error",
+    "message",
+    "mac"
+  ],
+  "additionalProperties": false
+}

@@ -16,6 +16,9 @@ public interface INodeClient
     /// <summary>A queue pass ended, the snapshot may have changed.</summary>
     void Poke();
 
+    /// <summary>The node joined a server: the threads read the new settings now, not at the next check.</summary>
+    void Joined();
+
     /// <summary>Stops the threads; a positive <paramref name="wait"/> waits for them.</summary>
     void Close(TimeSpan wait);
 }
@@ -25,13 +28,14 @@ public interface INodeClient
 /// (<see cref="RemoteState.State"/>) when it changed or the heartbeat is due; <c>node-commands</c>
 /// long-polls the commands of the server, runs them as actions of the service and posts the results
 /// (<c>seen.json</c> keeps them, so that a redelivered command is not run twice). Without <c>node.json</c> the threads
-/// only wait for a join; a revoked or unknown node makes no requests until the node joins again.
+/// only wait for a join; an outdated, revoked or unknown node makes no requests until it joins again. Every request goes in
+/// a session (<see cref="GetSession"/>) that both sides proved with their keys; only a sealed answer is believed.
 /// The threads wait on events, never sleep, and never die: a failure is one log line and a retry with backoff.
 /// </summary>
 public sealed class NodeClient : INodeClient
 {
-    /// <summary>The token is renewed when less than 10 minutes are left.</summary>
-    public const double TokenMargin = 600;
+    /// <summary>The session is renewed when less than 10 minutes are left.</summary>
+    public const double SessionMargin = 600;
 
     /// <summary>The most results of commands kept in <c>seen.json</c>.</summary>
     public const int SeenMax = 1000;
@@ -43,20 +47,21 @@ public sealed class NodeClient : INodeClient
     private readonly Action<string> _log;
     private readonly ManualResetEventSlim _stop = new();
     private readonly ManualResetEventSlim _changed = new();
+    private readonly ManualResetEventSlim _joined = new(); // wakes node-commands, which does not care about a poke
     private readonly Lock _lock = new();
     private readonly Dictionary<string, string> _logged = new(StringComparer.Ordinal);
     private readonly List<Thread> _threads = [];
     private Ident? _ident;
-    private string? _token;
-    private double _tokenExp;
-    private Ident? _blocked; // the ident the server gives no token to (revoked, unknown)
-    private double _pendingUntil;
+    private volatile bool _rejoined;
+    private volatile int _joins; // grows with each new ident: the loops start afresh
+    private Session? _session;
+    private Ident? _blocked; // the ident the server gives no session to (revoked, unknown)
     private OrderedDictionary<string, JsonNode?> _seen;
 
     /// <param name="stores">The projects of the service by key.</param>
     /// <param name="run">The actions of the service: (body, origin) → (HTTP status, answer).</param>
     /// <param name="projectState">The state of one project for the snapshot.</param>
-    /// <param name="clock">"Now" of the token, the snapshot and the retries.</param>
+    /// <param name="clock">"Now" of the session, the snapshot and the retries.</param>
     /// <param name="log">One line of the service log (without the time stamp).</param>
     public NodeClient(Func<IEnumerable<KeyValuePair<string, Store>>> stores, Func<JsonObject, string, (int Status, JsonObject Body)> run,
         Func<string, Store, JsonObject> projectState, TimeProvider clock, Action<string> log)
@@ -91,6 +96,15 @@ public sealed class NodeClient : INodeClient
     /// <inheritdoc/>
     public void Poke() => _changed.Set();
 
+    /// <inheritdoc/>
+    public void Joined()
+    {
+        // without the lock: a request to a dead server may hold it
+        _rejoined = true;
+        _joined.Set();
+        _changed.Set();
+    }
+
     /// <summary>Starts the threads <c>node-state</c> and <c>node-commands</c>.</summary>
     public NodeClient Start()
     {
@@ -109,6 +123,7 @@ public sealed class NodeClient : INodeClient
     {
         _stop.Set();
         _changed.Set();
+        _joined.Set();
         if (wait > TimeSpan.Zero)
         {
             foreach (var thread in _threads)
@@ -124,7 +139,7 @@ public sealed class NodeClient : INodeClient
         var ident = CurrentIdent();
         lock (_lock)
         {
-            return ident is null || ident == _blocked || Now() < _pendingUntil ? null : ident;
+            return ident is null || ident == _blocked ? null : ident;
         }
     }
 
@@ -187,14 +202,18 @@ public sealed class NodeClient : INodeClient
     private Ident? CurrentIdent()
     {
         var node = NodeFiles.LoadNode();
-        var ident = node is null
+        // without a server key (an earlier version joined) there is nobody to talk to
+        var ident = node is null || !JsonRead.Truthy(node["server_key"])
             ? null
-            : new Ident(JsonRead.Str(node["origin"]), JsonRead.Str(node["node_id"]), JsonRead.Truthy(node["joined_at"]) ? JsonRead.Str(node["joined_at"]) : null);
+            : new Ident(JsonRead.Str(node["origin"]), JsonRead.Str(node["node_id"]), JsonRead.Str(node["server_key"]),
+                JsonRead.Truthy(node["joined_at"]) ? JsonRead.Str(node["joined_at"]) : null);
         lock (_lock)
         {
-            if (ident != _ident)
+            if (ident != _ident || _rejoined)
             {
-                (_ident, _token, _tokenExp, _pendingUntil) = (ident, null, 0, 0);
+                _rejoined = false;
+                (_ident, _session) = (ident, null);
+                _joins++;
                 var status = NodeFiles.LoadStatus();
                 _blocked = ident is not null && JsonRead.AsString(status["node_id"]) == ident.NodeId
                     && JsonRead.AsString(status["status"]) is "revoked" or "not_joined"
@@ -252,65 +271,80 @@ public sealed class NodeClient : INodeClient
     }
 
     /// <summary>
-    /// The cached token, a new one when less than <see cref="TokenMargin"/> is left or <paramref name="force"/>. A
-    /// server that gives none (pending, revoked, unknown node) records the status and throws.
+    /// The live session, or a new one: none yet, less than <see cref="SessionMargin"/> left, or <paramref name="stale"/> is
+    /// the one that the server did not know. A refusal counts only with the signature of the server of the join: then a
+    /// revoked or unknown node records its status and throws <see cref="BlockedException"/>.
     /// </summary>
-    public string GetToken(Ident ident, bool force = false)
+    public Session GetSession(Ident ident, Session? stale = null)
     {
         lock (_lock)
         {
-            if (!force && _token is not null && Now() < _tokenExp - TokenMargin)
+            if (_session is { } live && live != stale && live.Owner == ident && Now() < live.Expires - SessionMargin)
             {
-                return _token;
+                return live;
             }
 
-            var (code, data) = NodeHttp.Request("POST", ident.Origin, "/node/v1/challenge", new JsonObject { ["node_id"] = ident.NodeId });
-            if (code != 200 || data is not JsonObject c || !JsonRead.Truthy(c["challenge"]))
+            if (!NodeKey.TryParsePublicKey(ident.ServerKey, out var serverKey, out var serverId))
             {
-                throw new AiflowError(NodeHttp.ErrorText(code, data));
+                throw new AiflowError(L("ключ сервера в node.json испорчен: подключите компьютер заново",
+                    "the server key in node.json is broken: connect the computer again"));
             }
 
-            var challenge = JsonRead.Str(c["challenge"]);
-            (code, data) = NodeHttp.Request("POST", ident.Origin, "/node/v1/token", new JsonObject
+            using var server = serverKey;
+            using var key = NodeIdentity.Load();
+            if (NodeIdentity.IdOf(key) != ident.NodeId)
             {
-                ["node_id"] = ident.NodeId,
-                ["challenge"] = challenge,
-                ["signature"] = NodeIdentity.Sign(NodeKey.SigningString(NodeKey.PurposeToken, ident.Origin, ident.NodeId, challenge)),
-            });
+                throw new AiflowError(L("key.pem не от этого подключения", "key.pem is not the key of this connection"));
+            }
+
+            using var ephemeral = NodeHandshake.NewEphemeral();
+            var request = new NodeDtos.SessionRequest { NodeId = ident.NodeId, EphemeralKey = NodeHandshake.PublicOf(ephemeral) };
+            request = request with { Signature = NodeKey.Sign(key, NodeHandshake.SessionRequest(ident.Origin, serverId, request)) };
+            var (code, data) = NodeHttp.Request("POST", ident.Origin, NodeProtocol.PathPrefix + "/session",
+                JsonSerializer.SerializeToNode(request, NodeProtocol.Json)!);
             var answer = data as JsonObject ?? [];
-            if (code == 200 && JsonRead.Truthy(answer["token"]))
+            string Field(string name) => JsonRead.AsString(answer[name]) ?? string.Empty;
+            if (code == 200)
             {
+                var response = new NodeDtos.SessionResponse(
+                    Field("session_id"), Field("ephemeral_key"), Field("expires_at"), Field("signature"));
+                var transcript = NodeHandshake.SessionAnswer(ident.Origin, serverId, request, response);
+                if (!NodeKey.Verify(server, response.Signature, transcript)
+                    || NodeHandshake.SharedSecret(ephemeral, response.EphemeralKey) is not { } secret)
+                {
+                    throw NotConfirmed();
+                }
+
                 var now = Now();
-                _token = JsonRead.Str(answer["token"]);
-                _tokenExp = Math.Min(NodeFiles.ParseZulu(answer["expires_at"]) ?? now + 3600, now + 3600);
+                _session = new Session(ident, response.SessionId, NodeHandshake.DeriveKeys(secret, transcript),
+                    Math.Min(NodeFiles.ParseZulu(response.ExpiresAt) ?? now + 3600, now + 3600));
+                CryptographicOperations.ZeroMemory(secret);
                 NodeFiles.SaveStatus(new JsonObject { ["node_id"] = ident.NodeId, ["status"] = "approved", ["last_ok_at"] = NodeFiles.Zulu(_clock) });
-                return _token;
+                return _session;
             }
 
-            var status = JsonRead.AsString(answer["status"]);
-            if (code == 403 && status is "pending" or "revoked")
+            var error = Field("error");
+            if (!NodeKey.Verify(server, Field("signature"),
+                NodeHandshake.SessionRefusal(ident.Origin, serverId, request, code, error, Field("message"))))
             {
-                NodeFiles.SaveStatus(new JsonObject { ["node_id"] = ident.NodeId, ["status"] = status });
-                if (status == "pending")
-                {
-                    _pendingUntil = Now() + NodeFiles.PendingRetry();
-                }
-                else
-                {
-                    _blocked = ident;
-                    NodeFiles.RecordError(L("сервер отозвал ноду: нужен новый aiflow node join",
-                        "the server revoked the node: a new aiflow node join is needed"), _clock);
-                }
-
-                throw new BlockedException(status);
+                throw Field("signature").Length > 0 ? NotConfirmed() : new AiflowError(NodeHttp.ErrorText(code, data));
             }
 
-            if (code == 401 && JsonRead.AsString(answer["error"]) == "unknown_node")
+            if (error == "revoked")
+            {
+                _blocked = ident;
+                NodeFiles.SaveStatus(new JsonObject { ["node_id"] = ident.NodeId, ["status"] = "revoked" });
+                NodeFiles.RecordError(L("сервер отозвал этот компьютер: подключите его заново с новым кодом",
+                    "the server revoked this computer: connect it again with a new code"), _clock);
+                throw new BlockedException("revoked");
+            }
+
+            if (error == "unknown_node")
             {
                 _blocked = ident;
                 NodeFiles.SaveStatus(new JsonObject { ["node_id"] = ident.NodeId, ["status"] = "not_joined" });
-                NodeFiles.RecordError(L("сервер не знает эту ноду: войдите снова — aiflow node join",
-                    "the server does not know this node: join again with aiflow node join"), _clock);
+                NodeFiles.RecordError(L("сервер не знает этот компьютер: подключите его заново с новым кодом",
+                    "the server does not know this computer: connect it again with a new code"), _clock);
                 throw new BlockedException("not_joined");
             }
 
@@ -318,20 +352,40 @@ public sealed class NodeClient : INodeClient
         }
     }
 
-    /// <summary>A request with the token; a 401 gets one new token and one retry.</summary>
-    public (int Code, JsonNode? Data) Authed(Ident ident, string method, string path, JsonNode? body = null,
-        bool compress = false, double timeout = 30)
+    private static AiflowError NotConfirmed() =>
+        new(L("сервер не подтвердил свой ключ", "the server did not confirm its key"));
+
+    /// <summary>
+    /// A sealed request → the opened answer. The server does not know the session (a restart): one new session and one
+    /// retry. Any other refusal, and an answer that the server did not seal, throws <see cref="AiflowError"/>.
+    /// </summary>
+    public JsonNode? Call(Ident ident, string method, string path, byte[] body, double timeout = 30)
     {
-        var token = GetToken(ident);
-        var (code, data) = NodeHttp.Request(method, ident.Origin, path, body, token, compress, timeout);
+        var session = GetSession(ident);
+        var (code, id, answer) = Send(session, method, path, body, timeout);
         if (code == 401)
         {
-            // the token was revoked or ended early: once more with a new one
-            token = GetToken(ident, force: true);
-            (code, data) = NodeHttp.Request(method, ident.Origin, path, body, token, compress, timeout);
+            session = GetSession(ident, session);
+            (code, id, answer) = Send(session, method, path, body, timeout);
         }
 
-        return (code, data);
+        if (code != 200)
+        {
+            throw new AiflowError(NodeHttp.ErrorText(code, NodeHttp.Parse(answer)));
+        }
+
+        return session.Keys.OpenAnswer(method, NodeProtocol.PathPrefix + path, session.Id, id, code, answer) is { } opened
+            ? NodeHttp.Parse(opened)
+            : throw NotConfirmed();
+    }
+
+    private static (int Code, string Id, byte[] Answer) Send(Session session, string method, string path, byte[] body, double timeout)
+    {
+        var id = NodeKey.NewSecret();
+        path = NodeProtocol.PathPrefix + path;
+        var (code, answer) = NodeHttp.Send(method, session.Owner.Origin, path, session.Keys.SealRequest(method, path, session.Id, id, body),
+            SealedRequests.ContentType, [new(SealedRequests.SessionHeader, session.Id), new(SealedRequests.RequestHeader, id)], timeout);
+        return (code, id, answer);
     }
 
     /// <summary>The state of the projects for the server.</summary>
@@ -342,6 +396,7 @@ public sealed class NodeClient : INodeClient
         string? lastHash = null;
         double lastSent = 0, retryAt = 0, backoff = NodeFiles.RetryStart();
         var dirty = true;
+        var joins = 0;
         while (!_stop.IsSet)
         {
             if (_changed.IsSet)
@@ -351,6 +406,13 @@ public sealed class NodeClient : INodeClient
             }
 
             var ident = Ready();
+            if (joins != _joins)
+            {
+                // another server or a new join: the pauses and the last snapshot of the old one do not count
+                joins = _joins;
+                (lastHash, lastSent, retryAt, backoff, dirty) = (null, 0, 0, NodeFiles.RetryStart(), true);
+            }
+
             var now = Now();
             if (ident is null || now < retryAt)
             {
@@ -377,12 +439,7 @@ public sealed class NodeClient : INodeClient
                 }
 
                 snap["seq"] = NodeFiles.NextSeq(_clock);
-                var (code, data) = Authed(ident, "PUT", "/node/v1/state", snap, compress: true);
-                if (code is not (200 or 202 or 204))
-                {
-                    throw new AiflowError(NodeHttp.ErrorText(code, data));
-                }
-
+                Call(ident, "PUT", "/state", NodeHttp.Gzip(NodeHttp.JsonBytes(snap)));
                 (lastHash, lastSent, dirty, backoff) = (hash, Now(), false, NodeFiles.RetryStart());
                 NodeFiles.SaveStatus(new JsonObject { ["last_state_at"] = NodeFiles.Zulu(_clock) });
                 Ok("state");
@@ -478,49 +535,51 @@ public sealed class NodeClient : INodeClient
 
         // cleaned here, not in Execute: a result stored by an earlier version goes out by the same rule
         var clean = RemoteState.Sanitize(result, _stores().Select(s => s.Value.Root));
-        var (code, data) = Authed(ident, "POST", $"/node/v1/commands/{id}/result", clean);
-        if (code is not (200 or 202 or 204))
-        {
-            throw new AiflowError(NodeHttp.ErrorText(code, data));
-        }
+        Call(ident, "POST", $"/commands/{id}/result", NodeHttp.JsonBytes(clean!));
     }
 
     private void CommandsLoop()
     {
         double retryAt = 0, backoff = NodeFiles.RetryStart();
+        var joins = 0;
         while (!_stop.IsSet)
         {
+            _joined.Reset();
+            if (_stop.IsSet)
+            {
+                return;
+            }
+
             var ident = Ready();
+            if (joins != _joins)
+            {
+                joins = _joins;
+                (retryAt, backoff) = (0, NodeFiles.RetryStart());
+            }
+
             if (ident is null)
             {
-                // not joined, waiting for approval or revoked: look again every 2 s
-                _stop.Wait(TimeSpan.FromSeconds(2));
+                // not joined, outdated or revoked: another process may join, look again every 2 s
+                _joined.Wait(TimeSpan.FromSeconds(2));
                 continue;
             }
 
             if (Now() < retryAt)
             {
-                _stop.Wait(Seconds(Math.Min(2.0, Math.Max(0.05, retryAt - Now()))));
+                _joined.Wait(Seconds(Math.Min(2.0, Math.Max(0.05, retryAt - Now()))));
                 continue;
             }
 
             try
             {
                 var wait = NodeFiles.PollWait();
-                var (code, data) = Authed(ident, "GET", $"/node/v1/commands?wait={wait}", timeout: wait + 15);
-                if (code == 200)
+                var data = Call(ident, "POST", "/commands/poll", NodeHttp.JsonBytes(new JsonObject { ["wait"] = wait }), timeout: wait + 15);
+                if ((data as JsonObject)?["commands"] is JsonArray commands)
                 {
-                    if ((data as JsonObject)?["commands"] is JsonArray commands)
+                    foreach (var cmd in commands.ToList())
                     {
-                        foreach (var cmd in commands.ToList())
-                        {
-                            Handle(ident, cmd);
-                        }
+                        Handle(ident, cmd);
                     }
-                }
-                else if (code != 204)
-                {
-                    throw new AiflowError(NodeHttp.ErrorText(code, data));
                 }
 
                 backoff = NodeFiles.RetryStart();
@@ -537,10 +596,13 @@ public sealed class NodeClient : INodeClient
         }
     }
 
-    /// <summary>The node as <c>node.json</c> names it: the server, the node id and the time of the join.</summary>
-    public sealed record Ident(string Origin, string NodeId, string? JoinedAt);
+    /// <summary>The node as <c>node.json</c> names it: the server, the node id, the server key and the time of the join.</summary>
+    public sealed record Ident(string Origin, string NodeId, string ServerKey, string? JoinedAt);
 
-    /// <summary>The server gives no token (pending, revoked, unknown node).</summary>
+    /// <summary>A session with the server: whose it is, its keys and when it ends (seconds since the epoch).</summary>
+    public sealed record Session(Ident Owner, string Id, SessionKeys Keys, double Expires);
+
+    /// <summary>The server gives no session (revoked, unknown node).</summary>
     public sealed class BlockedException(string status) : Exception(status)
     {
         public string Status { get; } = status;

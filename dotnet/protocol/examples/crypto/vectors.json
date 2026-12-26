@@ -1,0 +1,69 @@
+{
+  "pairing_code": {
+    "typed": "7k3m-9qxo vltr-b2hz",
+    "normalized": "7K3M9QX0V1TRB2HZ",
+    "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
+    "mac_key": "iubf1BnijhZBNfrKO-Jzp1uwmq-pdHGkpfemIoJ0K44"
+  },
+  "pair": {
+    "request": {
+      "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
+      "origin": "https://aiflow.example.com",
+      "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYBcnh2sTgfYqihLRy5zDrNEYsbVK\nGKkLJqd3qF+rzZVEk34hP02ag7nDdhY57AZT3VzS7U6+vxwri9Cug0OwmA==\n-----END PUBLIC KEY-----\n",
+      "name": "Ноутбук",
+      "plugin_version": "1.2.3",
+      "nonce": "nfjCBhBud1m0yIN1hhteJ4Gx90x8kZ3lTFBxLcj1XsU",
+      "signature": "MEUCIAErzuUeHNmJDI0YEDcdQJTJK10Rahb-Api6Y9zS72HBAiEAuMV5tEwfT5-SUGkeoZ_iBbVCUY0P9u0XDE0iZPYN0f8",
+      "mac": "EumYHqRWFRHdZycFm30bDdtXdfcw7v-J9_owDvQZpl4"
+    },
+    "response": {
+      "server_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+mRm2/JYfk2engZ2vHXAQdukMAAz\nSGChu0KKweN0mtv/1kyTr5CoH1kE6Z2SORH+yiW/aLhifg5NdbPF6vvMtg==\n-----END PUBLIC KEY-----\n",
+      "node_id": "Sa9MO0YTZrbLxe7OEhAaRcU3c7Kf2bbkJj6MnirmZ50",
+      "mac": "ihF-mVeEhkdLWJGykA26usJGGvyFIDKoIfdXh1W4NoM"
+    },
+    "refusal_status": 403,
+    "refusal": {
+      "error": "revoked",
+      "message": "The key of this computer was revoked.",
+      "mac": "_gmD9Aw1OQgqwOUB8maIl1FbzGBWpjzY1mKmxBrI-54"
+    }
+  },
+  "session": {
+    "origin": "https://aiflow.example.com",
+    "server_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+mRm2/JYfk2engZ2vHXAQdukMAAz\nSGChu0KKweN0mtv/1kyTr5CoH1kE6Z2SORH+yiW/aLhifg5NdbPF6vvMtg==\n-----END PUBLIC KEY-----\n",
+    "server_id": "rQVoa5v62k_k0dhEtvaNtcBUFYeq0_BhrPIM4QA3MbE",
+    "node_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYBcnh2sTgfYqihLRy5zDrNEYsbVK\nGKkLJqd3qF+rzZVEk34hP02ag7nDdhY57AZT3VzS7U6+vxwri9Cug0OwmA==\n-----END PUBLIC KEY-----\n",
+    "node_ephemeral_private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg6g1Zlr4IEIxeat8DcsXyRtnno97V95WNYHouo3zo-QuhRANCAATEzl42qZIYS7S2Wis2KJVUN-ASKyCJHdA-UHqR3GLgc_Xc8aPMTFNT5IXMD3Acvdd7nr4Zfj5k7nAmzE3_t8BV",
+    "server_ephemeral_private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgxgv82pMhE2uDaFacd5i5wCaM5h4t_DKqCuOpnxMaepqhRANCAARyp69b6ZCo1m12kCVB7F0Iomgx-lCiyhBO1LT2rc_CS5tKUTFrzXbtWJByz-84c9HBgBvpuwgvZQhx2b5p8vvc",
+    "request": {
+      "node_id": "Sa9MO0YTZrbLxe7OEhAaRcU3c7Kf2bbkJj6MnirmZ50",
+      "ephemeral_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExM5eNqmSGEu0tlorNiiVVDfgEisgiR3QPlB6kdxi4HP13PGjzExTU-SFzA9wHL3Xe56-GX4-ZO5wJsxN_7fAVQ",
+      "signature": "MEQCID4kIPhmAkkCnHFHB_z8v6hGdfojFcQqRaBxiMoiKzU3AiAQ6Z-Ra-Z_bWBXbZDvbcYhzmUNxTwWOuLPZkD0gc25iw"
+    },
+    "response": {
+      "session_id": "C5Flu09VnYgV5OEWng0vr0Zo1cZvDpfe_jJi8OMe4Hc",
+      "ephemeral_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcqevW-mQqNZtdpAlQexdCKJoMfpQosoQTtS09q3PwkubSlExa8127ViQcs_vOHPRwYAb6bsIL2UIcdm-afL73A",
+      "expires_at": "2026-12-26T13:00:00Z",
+      "signature": "MEUCIQDZRq52LfpBE_KU68gaSR8WFK0Kb7zZwTQpMzoCFTexvwIgcje5vuwJUfrl9yHpcX-_aAOysHbdS7MmAlDgdHPLUxM"
+    },
+    "refusal_status": 403,
+    "refusal": {
+      "error": "revoked",
+      "message": "The key of this computer was revoked.",
+      "signature": "MEUCIC22x4pfz7-huxhIdIm6JGwGL2qU0gIewiHfzmZ-OwupAiEAhxR_3RxfnKoX6BUTj6FKGk617bsBRf-wHYAdLT4QBUA"
+    },
+    "node_to_server_key": "PzBGqrlRCLjVWbEdAmtzwyIyVH7RjsGI3p2nj2qWAa4",
+    "server_to_node_key": "DwbVl5zBKLGQUJW3Vyae31t3HmbBlDURvDAawpGga4U"
+  },
+  "sealed": {
+    "method": "POST",
+    "path": "/node/v2/commands/poll",
+    "session_id": "C5Flu09VnYgV5OEWng0vr0Zo1cZvDpfe_jJi8OMe4Hc",
+    "request_id": "8QhCERmreVOj0ehvo1iKhubOOBQ6stiRF0loAao8FWw",
+    "request_body": "{\"wait\":25}",
+    "request": "3WWDX0SHXlEEksmvaFGUjaUYJKYM8eWClOyjwc4FHj9P5VNGUaXY",
+    "status": 200,
+    "answer_body": "{\"commands\":[]}",
+    "answer": "fawR2d-kHd2pd-BO9yvIkgc3bGZk-c-zHDcB5UvGBjjmGjVjG8hoC05chw"
+  }
+}

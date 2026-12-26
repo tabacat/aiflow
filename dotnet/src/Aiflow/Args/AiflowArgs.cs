@@ -200,8 +200,9 @@ public static class AiflowArgs
         mci.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
         var n = ap.AddParser(sub, "node", "aiflow-server node: join, status, leave", Setup);
         var ns = n.AddSubparsers("node_cmd", required: true);
-        var j = n.AddParser(ns, "join", "join a server (the key is made by itself); exit 0: waits for approval or approved");
+        var j = n.AddParser(ns, "join", "connect this computer to a server with a one-time code from its panel; exit 0: connected");
         j.Add("origin", "server address, https://host[:port]");
+        j.Add("--code", "the code from the panel of the server (Computers, Connect a computer); without it the code is asked for or read from stdin");
         j.Add("--name", "node name on the server; the host name by default");
         j.Add("--new-key", "a new key (a new node)", ArgKind.StoreTrue);
         var nst = n.AddParser(ns, "status", "the server link");

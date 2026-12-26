@@ -1,28 +1,31 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using Aiflow.Server.Commands;
 using Aiflow.Server.Options;
 using Microsoft.Extensions.Options;
 
 namespace Aiflow.Server.Nodes;
 
-/// <summary><c>/node/v1</c>: challenge, enroll and token (anonymous) and the bearer-protected rest.</summary>
+/// <summary>
+/// <c>/node/v2</c>: <c>pair</c> and <c>session</c>, which prove themselves with MACs and signatures. Every other endpoint of
+/// the group is sealed with the keys of a session (<see cref="SealedRequests"/>).
+/// </summary>
 public static class NodeEndpoints
 {
+    // One pairing at a time: the check of the code, the row of the node and the use of the code belong together.
+    private static readonly SemaphoreSlim PairGate = new(1, 1);
+
     public static RouteGroupBuilder MapNodeEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(NodeProtocol.PathPrefix).RequireAuthorization(NodeBearerHandler.PolicyName);
-
-        group.MapPost("/challenge", ChallengeAsync).AllowAnonymous().RequireRateLimiting(NodeRateLimits.ChallengePolicy);
-        group.MapPost("/enroll", EnrollAsync).AllowAnonymous().RequireRateLimiting(NodeRateLimits.EnrollPolicy);
-        group.MapPost("/token", TokenAsync).AllowAnonymous().RequireRateLimiting(NodeRateLimits.TokenPolicy);
-
-        // Lets a node check its token: 204 with a valid one, 401 otherwise.
-        group.MapGet("/ping", () => Results.NoContent());
-
+        // No sign-in scheme: the cookie of a user means nothing here.
+        var group = app.MapGroup(NodeProtocol.PathPrefix).AllowAnonymous();
+        group.MapPost("/pair", PairAsync).RequireRateLimiting(NodeRateLimits.PairPolicy);
+        group.MapPost("/session", SessionAsync).RequireRateLimiting(NodeRateLimits.SessionPolicy);
         return group;
     }
 
-    private static async Task<IResult> ChallengeAsync(
-        HttpContext context, ChallengeStore challenges, NodeRateLimits limits, NodeRegistry registry,
+    private static async Task<IResult> PairAsync(
+        HttpContext context, PairingCodes codes, ServerKey server, NodeRateLimits limits, NodeRegistry registry,
         IOptions<AiflowOptions> options)
     {
         if (NotConfigured(options) is { } notConfigured)
@@ -30,38 +33,7 @@ public static class NodeEndpoints
             return notConfigured;
         }
 
-        var (request, error) = await ReadAsync<NodeDtos.ChallengeRequest>(context);
-        if (request is null || request.Validate() is not null)
-        {
-            return BadRequest(error ?? request?.Validate());
-        }
-
-        var nodeId = request.NodeId!;
-        if (!limits.TryAcquire(NodeRateLimits.ChallengePolicy, nodeId, NodeRateLimits.ClientIp(context), out var retryAfter))
-        {
-            return await RateLimitedAsync(context, limits, registry, NodeRateLimits.ChallengePolicy, nodeId, retryAfter);
-        }
-
-        if (challenges.Issue(nodeId) is not { } issued)
-        {
-            // The store is full: nodes retry later, like after any rate limit.
-            return NodeRateLimits.Rejected(ChallengeStore.Lifetime, context);
-        }
-
-        return Results.Json(
-            new NodeDtos.ChallengeResponse(issued.Challenge, NodeProtocol.FormatTime(issued.ExpiresAt)), NodeProtocol.Json);
-    }
-
-    private static async Task<IResult> EnrollAsync(
-        HttpContext context, ChallengeStore challenges, NodeRateLimits limits, NodeRegistry registry,
-        IOptions<AiflowOptions> options)
-    {
-        if (NotConfigured(options) is { } notConfigured)
-        {
-            return notConfigured;
-        }
-
-        var (request, error) = await ReadAsync<NodeDtos.EnrollRequest>(context);
+        var (request, error) = await ReadAsync<NodeDtos.PairRequest>(context);
         if (request is null || request.Validate() is not null)
         {
             return BadRequest(error ?? request?.Validate());
@@ -76,37 +48,75 @@ public static class NodeEndpoints
         using (key)
         {
             var ip = NodeRateLimits.ClientIp(context);
-            if (!limits.TryAcquire(NodeRateLimits.EnrollPolicy, nodeId, ip, out var retryAfter))
+            if (!limits.TryAcquire(NodeRateLimits.PairPolicy, nodeId, ip, out var retryAfter))
             {
-                return await RateLimitedAsync(context, limits, registry, NodeRateLimits.EnrollPolicy, nodeId, retryAfter);
+                return await RateLimitedAsync(context, limits, registry, NodeRateLimits.PairPolicy, nodeId, retryAfter);
             }
 
-            if (!challenges.TryConsume(request.Challenge!, nodeId))
+            await PairGate.WaitAsync(context.RequestAborted);
+            try
             {
-                return await AuthFailedAsync(registry, nodeId, ip, "invalid_challenge", "The challenge is unknown, used, expired or issued for another node.");
-            }
+                if (codes.Find(request.PairingId) is not { } pairing)
+                {
+                    // The server has no key of this code, so this answer cannot have a MAC.
+                    await AuditFailureAsync(registry, nodeId, ip, "invalid_code");
+                    return NodeProtocol.Error(StatusCodes.Status403Forbidden, "invalid_code", "The code is unknown, used or expired.");
+                }
 
-            if (!NodeKey.Verify(key, request.Signature!, NodeKey.PurposeEnroll, Origin(options), nodeId, request.Challenge!))
-            {
-                return await AuthFailedAsync(registry, nodeId, ip, "invalid_signature", "The signature does not verify.");
-            }
+                async Task<IResult> Refuse(string code, string message)
+                {
+                    await AuditFailureAsync(registry, nodeId, ip, code);
+                    const int Status = StatusCodes.Status403Forbidden;
+                    var mac = pairing.Secret.Mac(NodeHandshake.PairRefusal(request, Status, code, message));
+                    return Results.Json(new NodeDtos.PairRefusal(code, message, mac), NodeProtocol.Json, statusCode: Status);
+                }
 
-            var outcome = await registry.EnrollAsync(
-                nodeId, request.PublicKey!, NodeDtos.NormalizeName(request.Name)!, request.PluginVersion!, ip, context.RequestAborted);
-            return outcome switch
+                if (!pairing.Secret.Verify(NodeHandshake.PairRequest(request), request.Mac)
+                    || !NodeKey.Verify(key, request.Signature!, NodeHandshake.PairSigned(request)))
+                {
+                    codes.Burn(pairing);
+                    return await Refuse("invalid_proof", "The request was not made with this code. The code is no longer valid: make a new one.");
+                }
+
+                if (request.Origin != Origin(options))
+                {
+                    return await Refuse(
+                        "wrong_origin", $"The address of this server is {Origin(options)}, not {request.Origin}. The code is still valid.");
+                }
+
+                if (pairing.NodeId is { } user && user != nodeId)
+                {
+                    return await Refuse("code_used", "Another computer used this code already: make a new one.");
+                }
+
+                if (await registry.FindAsync(nodeId, context.RequestAborted) is { Status: NodeRegistry.Revoked })
+                {
+                    return await Refuse(NodeRegistry.Revoked, "The key of this computer was revoked.");
+                }
+
+                // The same node asks again when it lost the answer: the code has done its work already.
+                if (pairing.NodeId is null)
+                {
+                    await registry.PairAsync(
+                        nodeId, request.PublicKey!, NodeDtos.NormalizeName(request.Name)!, request.PluginVersion!, pairing.User, ip,
+                        context.RequestAborted);
+                    codes.Use(pairing, nodeId);
+                }
+
+                return Results.Json(
+                    new NodeDtos.PairResponse(
+                        server.PublicPem, nodeId, pairing.Secret.Mac(NodeHandshake.PairAnswer(request, server.PublicPem, nodeId))),
+                    NodeProtocol.Json);
+            }
+            finally
             {
-                EnrollOutcome.Created or EnrollOutcome.AlreadyPending => Results.Json(
-                    new NodeDtos.EnrollResponse(nodeId, NodeRegistry.Pending), NodeProtocol.Json, statusCode: StatusCodes.Status202Accepted),
-                EnrollOutcome.Approved => NodeProtocol.Status(StatusCodes.Status409Conflict, NodeRegistry.Approved),
-                EnrollOutcome.Revoked => NodeProtocol.Status(StatusCodes.Status403Forbidden, NodeRegistry.Revoked),
-                _ => NodeProtocol.Error(
-                    StatusCodes.Status429TooManyRequests, "too_many_pending", "Too many enrollment requests wait for approval."),
-            };
+                PairGate.Release();
+            }
         }
     }
 
-    private static async Task<IResult> TokenAsync(
-        HttpContext context, ChallengeStore challenges, NodeRateLimits limits, NodeRegistry registry,
+    private static async Task<IResult> SessionAsync(
+        HttpContext context, NodeSessions sessions, ServerKey server, NodeRateLimits limits, NodeRegistry registry, TimeProvider time,
         IOptions<AiflowOptions> options)
     {
         if (NotConfigured(options) is { } notConfigured)
@@ -114,7 +124,7 @@ public static class NodeEndpoints
             return notConfigured;
         }
 
-        var (request, error) = await ReadAsync<NodeDtos.TokenRequest>(context);
+        var (request, error) = await ReadAsync<NodeDtos.SessionRequest>(context);
         if (request is null || request.Validate() is not null)
         {
             return BadRequest(error ?? request?.Validate());
@@ -122,45 +132,58 @@ public static class NodeEndpoints
 
         var nodeId = request.NodeId!;
         var ip = NodeRateLimits.ClientIp(context);
-        if (!limits.TryAcquire(NodeRateLimits.TokenPolicy, nodeId, ip, out var retryAfter))
+        if (!limits.TryAcquire(NodeRateLimits.SessionPolicy, nodeId, ip, out var retryAfter))
         {
-            return await RateLimitedAsync(context, limits, registry, NodeRateLimits.TokenPolicy, nodeId, retryAfter);
+            return await RateLimitedAsync(context, limits, registry, NodeRateLimits.SessionPolicy, nodeId, retryAfter);
         }
 
-        // The challenge is burnt before anything else, so a failed attempt cannot reuse it.
-        var challengeValid = challenges.TryConsume(request.Challenge!, nodeId);
-        var node = await registry.FindLiveAsync(nodeId, context.RequestAborted);
-        if (node is null)
+        var origin = Origin(options);
+
+        // The node believes only a signed refusal: anybody else could make it drop its connection.
+        async Task<IResult> Refuse(int status, string code, string message)
         {
-            return await AuthFailedAsync(
-                registry, nodeId, ip, "unknown_node", "The node is not enrolled.", StatusCodes.Status401Unauthorized);
+            await AuditFailureAsync(registry, nodeId, ip, code);
+            var signature = server.Sign(NodeHandshake.SessionRefusal(origin, server.Id, request, status, code, message));
+            return Results.Json(new NodeDtos.SessionRefusal(code, message, signature), NodeProtocol.Json, statusCode: status);
         }
 
-        if (!challengeValid)
+        var node = await registry.FindAsync(nodeId, context.RequestAborted);
+        if (node is null || node.Status == NodeRegistry.Outdated)
         {
-            return await AuthFailedAsync(registry, nodeId, ip, "invalid_challenge", "The challenge is unknown, used, expired or issued for another node.");
+            return await Refuse(StatusCodes.Status404NotFound, "unknown_node", "This computer is not connected to the server.");
         }
 
         if (!NodeKey.TryParsePublicKey(node.PublicKey, out var key, out _))
         {
-            return await AuthFailedAsync(registry, nodeId, ip, "invalid_signature", "The stored key of the node is unusable.");
+            return await Refuse(StatusCodes.Status403Forbidden, "invalid_signature", "The stored key of the node is unusable.");
         }
 
         using (key)
         {
-            if (!NodeKey.Verify(key, request.Signature!, NodeKey.PurposeToken, Origin(options), nodeId, request.Challenge!))
+            if (!NodeKey.Verify(key, request.Signature!, NodeHandshake.SessionRequest(origin, server.Id, request)))
             {
-                return await AuthFailedAsync(registry, nodeId, ip, "invalid_signature", "The signature does not verify.");
+                return await Refuse(StatusCodes.Status403Forbidden, "invalid_signature", "The signature does not verify.");
             }
         }
 
         if (node.Status != NodeRegistry.Approved)
         {
-            return NodeProtocol.Status(StatusCodes.Status403Forbidden, node.Status);
+            return await Refuse(StatusCodes.Status403Forbidden, NodeRegistry.Revoked, "The key of this computer was revoked.");
         }
 
-        var (token, expiresAt) = await registry.IssueTokenAsync(nodeId, context.RequestAborted);
-        return Results.Json(new NodeDtos.TokenResponse(token, NodeProtocol.FormatTime(expiresAt)), NodeProtocol.Json);
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        if (NodeHandshake.SharedSecret(ephemeral, request.EphemeralKey) is not { } secret)
+        {
+            return BadRequest("ephemeral_key must be a P-256 public key.");
+        }
+
+        var expiresAt = time.GetUtcNow() + NodeSessions.Lifetime;
+        var answer = new NodeDtos.SessionResponse(
+            NodeKey.NewSecret(), NodeHandshake.PublicOf(ephemeral), NodeProtocol.FormatTime(expiresAt), string.Empty);
+        var transcript = NodeHandshake.SessionAnswer(origin, server.Id, request, answer);
+        sessions.Add(new NodeSession(answer.SessionId, nodeId, NodeHandshake.DeriveKeys(secret, transcript), expiresAt));
+        CryptographicOperations.ZeroMemory(secret);
+        return Results.Json(answer with { Signature = server.Sign(transcript) }, NodeProtocol.Json);
     }
 
     private static string Origin(IOptions<AiflowOptions> options) => options.Value.PublicOrigin!;
@@ -173,12 +196,8 @@ public static class NodeEndpoints
     private static IResult BadRequest(string? message) =>
         NodeProtocol.Error(StatusCodes.Status400BadRequest, "bad_request", message ?? "The request body is invalid.");
 
-    private static async Task<IResult> AuthFailedAsync(
-        NodeRegistry registry, string nodeId, string ip, string error, string message, int status = StatusCodes.Status400BadRequest)
-    {
-        await registry.AuditAsync("node.auth_failed", "node:" + nodeId, ip, new { error });
-        return NodeProtocol.Error(status, error, message);
-    }
+    private static Task AuditFailureAsync(NodeRegistry registry, string nodeId, string ip, string error) =>
+        registry.AuditAsync("node.auth_failed", "node:" + nodeId, ip, new { error });
 
     private static async Task<IResult> RateLimitedAsync(
         HttpContext context, NodeRateLimits limits, NodeRegistry registry, string policy, string nodeId, TimeSpan retryAfter)
@@ -196,26 +215,17 @@ public static class NodeEndpoints
     private static async Task<(T? Value, string? Error)> ReadAsync<T>(HttpContext context)
         where T : class
     {
-        if (context.Request.ContentLength > NodeProtocol.MaxBodyBytes)
+        var bytes = context.Request.ContentLength > NodeProtocol.MaxBodyBytes
+            ? null
+            : await BodyReader.ReadLimitedAsync(context.Request.Body, NodeProtocol.MaxBodyBytes, context.RequestAborted);
+        if (bytes is null)
         {
             return (null, "The request body is larger than 16 KB.");
         }
 
-        var buffer = new byte[NodeProtocol.MaxBodyBytes + 1];
-        var length = 0;
-        int read;
-        while ((read = await context.Request.Body.ReadAsync(buffer.AsMemory(length), context.RequestAborted)) > 0)
-        {
-            length += read;
-            if (length > NodeProtocol.MaxBodyBytes)
-            {
-                return (null, "The request body is larger than 16 KB.");
-            }
-        }
-
         try
         {
-            var value = JsonSerializer.Deserialize<T>(buffer.AsSpan(0, length), NodeProtocol.Json);
+            var value = JsonSerializer.Deserialize<T>(bytes, NodeProtocol.Json);
             return value is null ? (null, "The request body must be a JSON object.") : (value, null);
         }
         catch (JsonException)

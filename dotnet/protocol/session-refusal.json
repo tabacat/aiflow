@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "session refusal",
+  "description": "403 (invalid_signature, revoked) or 404 (unknown_node) for POST /node/v2/session. The node believes it only with the signature of the server it is paired with.",
+  "type": "object",
+  "properties": {
+    "error": {
+      "enum": [
+        "invalid_signature",
+        "revoked",
+        "unknown_node"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{11,96}$",
+      "description": "By the key of the server over the transcript session-refusal."
+    }
+  },
+  "required": [
+    "error",
+    "message",
+    "signature"
+  ],
+  "additionalProperties": false
+}

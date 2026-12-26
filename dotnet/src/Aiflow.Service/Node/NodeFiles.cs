@@ -11,8 +11,11 @@ namespace Aiflow.Service.Node;
 /// </summary>
 public static class NodeFiles
 {
-    /// <summary>The states of the node.</summary>
-    public static readonly IReadOnlyList<string> Statuses = ["not_joined", "pending", "approved", "revoked"];
+    /// <summary>
+    /// The states of the node. <c>outdated</c>: it joined before the server had a key; it makes no requests and has to
+    /// join again.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Statuses = ["not_joined", "outdated", "approved", "revoked"];
 
     private static readonly Lock StatusLock = new();
 
@@ -120,9 +123,6 @@ public static class NodeFiles
 
     /// <summary>An unchanged snapshot is sent again after this many seconds.</summary>
     public static double Heartbeat() => EnvSeconds("AIFLOW_NODE_HEARTBEAT", 60);
-
-    /// <summary>A node that waits for approval asks for a token again after this many seconds.</summary>
-    public static double PendingRetry() => EnvSeconds("AIFLOW_NODE_PENDING_RETRY", 60);
 
     /// <summary>The <c>wait</c> of the long poll of the commands, whole seconds up to 30.</summary>
     public static int PollWait() => Math.Max(0, (int)EnvSeconds("AIFLOW_NODE_WAIT", 25, cap: 30));

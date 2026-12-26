@@ -70,7 +70,7 @@ public static class Cli
         ["projects"] = ServiceCommands.Projects,
         ["forget"] = ServiceCommands.Forget,
         ["app"] = ServiceCommands.App,
-        ["node"] = c => Service.Node.NodeCli.Run(c.Args.Str("node_cmd"), c.Args.Str("origin"), c.Args.Str("name"),
+        ["node"] = c => Service.Node.NodeCli.Run(c.Args.Str("node_cmd"), c.Args.Str("origin"), () => PairingCode(c), c.Args.Str("name"),
             c.Args.Flag("new_key"), c.Args.Flag("json"), c.Stdout, c.Stderr, c.Seams.Time),
         ["url"] = ServiceCommands.Url,
         ["update"] = c => UpdateCommand.Run(AsCliContext(c)),
@@ -80,6 +80,23 @@ public static class Cli
         ["session-view"] = c => HostedCommands.SessionView(AsCliContext(c)),
         ["session-events"] = c => HostedCommands.SessionEvents(AsCliContext(c)),
     };
+
+    /// <summary>The code of <c>aiflow node join</c>: the option, else the answer in the terminal, else one line of stdin.</summary>
+    private static string? PairingCode(RootlessContext c)
+    {
+        if (c.Args.Str("code") is { } code)
+        {
+            return code;
+        }
+
+        if (!c.Seams.StdinIsTerminal())
+        {
+            return new StreamReader(c.Stdin, new System.Text.UTF8Encoding(false)).ReadLine();
+        }
+
+        c.Stderr.Write(Lang.L("Код из панели сервера: ", "Code from the panel of the server: "));
+        return Console.In.ReadLine();
+    }
 
     /// <summary>
     /// <c>aiflow --check-db</c>: creates a session store in a temporary folder, writes a row and reads it back; prints

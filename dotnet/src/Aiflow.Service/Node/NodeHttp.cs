@@ -24,7 +24,7 @@ public sealed class NetError(string message, Exception? inner = null) : Exceptio
 public static class NodeHttp
 {
     /// <summary>The version of the node protocol.</summary>
-    public const string Protocol = "1";
+    public const string Protocol = "2";
 
     private static readonly ConcurrentDictionary<(string?, string?), HttpClient> Clients = new();
 
@@ -83,11 +83,33 @@ public static class NodeHttp
     }
 
     /// <summary>
-    /// Sends a request. → (the HTTP status, the parsed JSON, <c>{"raw": …}</c> for a body that is not JSON, or null for
+    /// Sends JSON. → (the HTTP status, the parsed JSON, <c>{"raw": …}</c> for a body that is not JSON, or null for
     /// no body). Any status is an answer; the network, TLS and a timeout throw <see cref="NetError"/>.
     /// </summary>
-    public static (int Code, JsonNode? Data) Request(
-        string method, string origin, string path, JsonNode? body = null, string? token = null, bool compress = false,
+    public static (int Code, JsonNode? Data) Request(string method, string origin, string path, JsonNode body, double timeout = 30)
+    {
+        var (code, data) = Send(method, origin, path, JsonBytes(body), "application/json", [], timeout);
+        return (code, Parse(data));
+    }
+
+    /// <summary>The JSON as it is sent, UTF-8.</summary>
+    public static byte[] JsonBytes(JsonNode body) => Encoding.UTF8.GetBytes(AiflowJson.Line(body));
+
+    /// <summary>The bytes as gzip.</summary>
+    public static byte[] Gzip(byte[] data)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            gzip.Write(data);
+        }
+
+        return buffer.ToArray();
+    }
+
+    /// <summary>Sends a body as it is → the HTTP status and the body of the answer. Throws like <see cref="Request"/>.</summary>
+    public static (int Code, byte[] Body) Send(
+        string method, string origin, string path, byte[] body, string contentType, IEnumerable<KeyValuePair<string, string>> headers,
         double timeout = 30)
     {
         HttpRequestMessage request;
@@ -105,32 +127,13 @@ public static class NodeHttp
         request.Headers.TryAddWithoutValidation("X-Aiflow-Protocol", Protocol);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
         request.Headers.TryAddWithoutValidation("User-Agent", $"aiflow/{BuildInfo.Current}");
-        if (body is not null)
+        foreach (var (name, value) in headers)
         {
-            var data = Encoding.UTF8.GetBytes(AiflowJson.Line(body));
-            if (compress)
-            {
-                using var buffer = new MemoryStream();
-                using (var gzip = new GZipStream(buffer, CompressionLevel.Optimal, leaveOpen: true))
-                {
-                    gzip.Write(data);
-                }
-
-                data = buffer.ToArray();
-            }
-
-            request.Content = new ByteArrayContent(data);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            if (compress)
-            {
-                request.Content.Headers.ContentEncoding.Add("gzip");
-            }
+            request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        if (!string.IsNullOrEmpty(token))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
+        request.Content = new ByteArrayContent(body);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
         try
@@ -139,7 +142,7 @@ public static class NodeHttp
             using var stream = response.Content.ReadAsStream(cts.Token);
             using var raw = new MemoryStream();
             stream.CopyTo(raw);
-            return ((int)response.StatusCode, Parse(raw.ToArray()));
+            return ((int)response.StatusCode, raw.ToArray());
         }
         catch (OperationCanceledException e)
         {
@@ -152,7 +155,7 @@ public static class NodeHttp
         }
     }
 
-    /// <summary>The text of a refusal: <c>HTTP 400: invalid_challenge message</c>, or <c>HTTP 400</c>.</summary>
+    /// <summary>The text of a refusal: <c>HTTP 400: bad_request message</c>, or <c>HTTP 400</c>.</summary>
     public static string ErrorText(int code, JsonNode? data)
     {
         if (data is not JsonObject o)
@@ -238,7 +241,8 @@ public static class NodeHttp
         });
     }
 
-    private static JsonNode? Parse(byte[] raw)
+    /// <summary>The JSON of an answer, <c>{"raw": …}</c> for another text, null for no body.</summary>
+    public static JsonNode? Parse(byte[] raw)
     {
         if (raw.Length == 0)
         {
