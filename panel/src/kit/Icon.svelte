@@ -1,6 +1,6 @@
 <script lang="ts" module>
   export type IconName =
-    | "chat" | "plus" | "warn" | "close" | "chevron" | "folder" | "gear" | "to-rail" | "from-rail" | "list" | "check" | "info";
+    | "chat" | "plus" | "warn" | "close" | "chevron" | "folder" | "gear" | "to-rail" | "from-rail" | "list" | "check" | "info" | "board" | "steps" | "clock" | "more";
 </script>
 
 <script lang="ts">
@@ -39,6 +39,14 @@
     <path d="M8 7.2v4M8 4.8v.1" stroke-width="1.6" />
   {:else if name === "check"}
     <path d="M3.5 8.5l3 3 6-7" stroke-width="1.8" />
+  {:else if name === "board"}
+    <rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 6.2h12M2 9.9h12" />
+  {:else if name === "steps"}
+    <path d="M2 8h3l2-4.5 2.5 9L11.5 8H14" />
+  {:else if name === "clock"}
+    <circle cx="8" cy="8" r="6" /><path d="M8 4.6V8l2.4 1.6" />
+  {:else if name === "more"}
+    <g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></g>
   {/if}
 </svg>
 
