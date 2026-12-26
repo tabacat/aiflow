@@ -12,7 +12,7 @@
   interface Props {
     /** Null: the coordinator of the project. */
     task?: string | null;
-    answers?: "history" | "never" | "error" | "gone";
+    answers?: "history" | "never" | "error" | "gone" | "none";
     /** Only of the panel on the server: what it says about the chat. */
     channel?: "" | "offline" | "blocked" | "off";
   }
@@ -28,7 +28,9 @@
       return state;
     });
     const routes: Routes = { ...service.routes };
-    if (answers !== "history") {
+    if (answers === "none") {
+      routes["POST /api/action"] = () => ({ terminal: null, kind: "none" });
+    } else if (answers !== "history") {
       routes["GET /api/session/*"] = () => (answers === "never" ? new Promise<object>(() => undefined) : json({ error: "no connection" }, answers === "gone" ? 404 : 503));
     }
     service.connections.live.refuses = channel === "blocked";

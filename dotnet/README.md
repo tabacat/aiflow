@@ -199,6 +199,7 @@ Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another v
 | `PUT /node/v2/state` | sealed (AES-256-GCM) | `200 {"ok":true}` (also when `seq` is not newer: ignored); `400 bad_request`, `413 too_large` |
 | `POST /node/v2/commands/poll` `{"wait"}` | sealed | `200 {"commands": [...]}` at once when there are commands, else with an empty list after the wait |
 | `POST /node/v2/commands/{id}/result` `{"ok", "data", "error"}` | sealed | `200 {"ok":true}`; `404 not_found` for an unknown id or a command of another node |
+| `GET /node/v2/live` | sealed (a header in place of the body, and every message) | a WebSocket for the chats; `400 upgrade_required` without an upgrade |
 
 - Connecting a computer: a signed-in user makes a code in the panel (Nodes → "Connect a computer") and enters it on the
   computer. There is no separate approval. The code works once, for 10 minutes; it is only in the memory of the server
@@ -247,6 +248,33 @@ at once when a user issues a command for the node. One answer has at most 20 com
 - `task`, when given, is one task folder name; another value gets `bad_command` from the node.
 - Commands live in memory signals of one process: run one server instance.
 - The cleanup service expires overdue commands and deletes final commands older than 7 days.
+- The commands of a chat (`session_*`) carry the text of the user: their `value` is erased when they are final, and they are
+  deleted 15 minutes after they were created (at the next cleanup). Neither their results nor the audit log have the text.
+- `open_session`, `open_reviewer` and `open_orchestrator` open only a chat; what needs a terminal is refused on the node.
+
+### Chats
+
+The page of the hub shows the chats of the sessions as the local panel does, without attachments and terminals. The code
+is `src/Aiflow.Web/Chats`; the hub keeps no text of a chat, only the open subscriptions in memory.
+
+- The node opens one socket, `GET /node/v2/live`, and keeps it. Its messages are in
+  [`protocol/README.md`](protocol/README.md#chats).
+- A page opens one socket, `GET /api/live`, with its first chat: a signed-in user, and an `Origin` of this server
+  (`Aiflow__PublicOrigin`, or the host of the request). The page sends `chat {sub, project, sid, after}` and
+  `chat_end {sub}`, with `project` = `<node_id>/<key>`. The hub sends `events {sub, events}`, `session {sub, status}`,
+  `gone {sub}` (no such session, or not of this project), `offline {sub}` (the node has no socket; the chat goes on by
+  itself when it has) and `closed {sub, reason}` (`off`: switched off on that computer, `revoked`, `limit`: more than 20
+  chats on one page). The board itself stays a poll of `/api/state`.
+- `GET /api/session/{sid}/history?project=<node_id>/<key>` answers `{sid, status, events}`: `404 unknown_session`,
+  `503 node_offline` or `chats_off`, `504 timeout` (30 s without a next part), `502 history_too_large` (64 MB). A history
+  that opened is an audit entry `chat.open` (`{project, sid}`).
+- Messages, answers and the other steps of a chat are commands (`session_*` of `POST /api/action`).
+- The node decides which session it gives: only one whose project is open to the hub, and none while the setting "Chats
+  through the server" of that computer is off.
+- A page that does not read loses its socket when 32 MB wait for it, and continues after its last event. The end of the
+  sign-in and a sign-out close the socket.
+- A proxy before the hub must pass WebSockets (see "nginx"). Without that the board works, and the chat and the node card
+  name the cause.
 
 ## Panel demo mode (developers)
 
@@ -311,7 +339,8 @@ release `<version>`; its run is never cancelled.
 with a stub project. The node is the build of `src/Aiflow` of the working tree on `PATH`, as the installed app, in an
 image without Python.
 The scenario: a code from `/api/nodes/pairings` → `aiflow node join` with it → the snapshot in `/api/state` →
-`pause` through `/api/action` and the node's queue is paused → `enqueue` and the task is in the snapshot → stop the
+`pause` through `/api/action` and the node's queue is paused → `enqueue` and the task is in the snapshot → the history of a
+prepared session and a new event of it come through the WebSockets (again after the restart below) → stop the
 server, the node keeps making queue passes → start the server, the node reconnects → revoke the node, it reports
 `revoked` and makes no more requests (checked in the nginx access log for 30 s). CI job `e2e` runs it on every PR.
 
@@ -389,6 +418,9 @@ server {
 
     location / {
         proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;                      # these three lines: WebSockets, for the chats
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -397,6 +429,9 @@ server {
 ```
 
 Set `Aiflow__KnownProxies` to the address nginx connects from (for nginx on the host and a published port, the Docker bridge gateway, for example `172.16.0.0/12`). Headers from other addresses are ignored.
+
+The three WebSocket lines are for the chats. An installation from before the chats needs them added once. Both sides send a
+ping every 20 s, so the default `proxy_read_timeout` of 60 s is enough.
 
 ### Authelia OIDC client
 
@@ -446,8 +481,8 @@ not on a plain `http://` local run.
 | `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |
 | `GET /api/nodes/pairings/{id}` | `{"status": "waiting" \| "used" \| "expired", "node"?}`; `node` is the computer that used the code. An unknown id is `expired`. |
 | `POST /api/nodes/{id}/revoke` · `/rename` `{"name"}` | `200` with the node. `404 not_found`; `409 conflict` (already revoked); rename: name trimmed, 1–64 characters, no control characters, else `400 bad_request`. A revoked node's sessions end at once. Audit: `node.revoke` (`{node_id, name}`), `node.rename` (`{node_id, from, to}`) with the user and IP. |
-| `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at"}`; `online` = seen within 90 s. An offline node keeps its last snapshot. |
-| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds` (the remote actions of the registry that the node protocol v2 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 64 KB. |
+| `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at", "live"}`; `online` = seen within 90 s, `live` = its chat socket is open. `chats: true` of a project: its chats can be opened. An offline node keeps its last snapshot. |
+| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds, open_session, open_reviewer, open_orchestrator` and all `session_*` (the remote actions of the registry that the node protocol v2 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 512 KB: a message can have 100 000 characters. |
 | `GET /api/commands/{id}` | `{"id", "status", "project", "action", "task", "created_at", "expires_at", "delivered_at", "issued_by", "result"}`; `result` is `{"ok", "data", "error"}` or `null`. |
 | `GET /api/settings?project=<node_id>/<key>` | `get_settings` through the node, answered like `POST /api/action`. `test_command` and `worktree_setup` are always removed. |
 
