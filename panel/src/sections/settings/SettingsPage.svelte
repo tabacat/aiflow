@@ -45,11 +45,11 @@
   const saved = readJson(SEEN_KEY);
   let seen = $state.raw<unknown[]>(Array.isArray(saved) ? saved : []);
 
+  const cards: Record<string, SettingCard> = $state({});
   function show(id: string): void {
     current = id;
     if (!seen.includes(id)) writeJson(SEEN_KEY, (seen = [...seen, id]));
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior, block: "start" });
+    cards[id]?.reveal();
   }
 
   const shown = $derived(ui.tab === "settings");
@@ -77,7 +77,7 @@
       <span>{T("для всей службы на этом компьютере; настройки проекта — шестерёнка у его названия", "for the whole service on this computer; project settings — the gear next to its name")}</span>
     </header>
     {#each sections as { id, title, fresh, Card, machine } (id)}
-      <SettingCard id="settings-{id}" {title} {fresh} current={id === current}>
+      <SettingCard id="settings-{id}" {title} {fresh} bind:this={cards[id]}>
         <Card />
         {#if machine && settings.error}<span class="error" role="alert">{settings.error}</span>{/if}
       </SettingCard>
