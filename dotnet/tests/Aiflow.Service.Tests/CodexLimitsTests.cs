@@ -87,6 +87,9 @@ public sealed class CodexLimitsTests : ServiceCase
             ["tool"] = tool,
             ["adapter_state"] = new JsonObject { ["rate_limits"] = new JsonObject { [window] = seen } },
         });
+
+        // HostedSessions.All knows a changed record by its write time and length: two writes of a test can have the same of both
+        File.SetLastWriteTimeUtc(HostedSessions.RecordPath(sid), at.UtcDateTime);
     }
 
     private static JsonObject? Codex(JsonNode? limits) =>
