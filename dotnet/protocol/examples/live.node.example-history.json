@@ -1,0 +1,10 @@
+{
+  "type": "history",
+  "id": 7,
+  "status": {"status": "idle", "model": "opus", "queued": [], "live": true},
+  "events": [
+    {"seq": 1, "id": "m1", "kind": "user", "text": "Add a cart to the shop"},
+    {"seq": 4, "id": "t1", "kind": "tool", "name": "Read", "output": "<project>/src/App/Cart.cs"}
+  ],
+  "last": true
+}

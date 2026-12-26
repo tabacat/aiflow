@@ -328,7 +328,7 @@ public sealed class NodeCommandTests : NodeClientCase
     {
         await using var stub = await Server();
 
-        Command(new JsonObject { ["project"] = Key, ["action"] = "open_session", ["task"] = "x" });
+        Command(new JsonObject { ["project"] = Key, ["action"] = "open_folder", ["task"] = "x" });
         Command(new JsonObject { ["project"] = Key, ["action"] = "pause", ["expires_at"] = RemoteState.Zulu(DateTimeOffset.UtcNow.AddSeconds(-5)) });
         Command(new JsonObject { ["project"] = "0123456789", ["action"] = "pause" });
         Command(new JsonObject { ["project"] = Key });

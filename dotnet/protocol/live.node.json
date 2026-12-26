@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "live: node to server",
+  "description": "A text message of the node on the WebSocket GET /node/v1/live. history {id, status, events, last}: a part of a history, status only in the first part, last true in the last one. events {sub, events}: new events of a chat, in order. session {sub, status}: the status of the session, once after chat and then on each change. gone {id} or {sub}: the project has no such session, or it is not open to the server. off {}: chats through the server were switched off on the node; it closes the socket after it. A server ignores a type that it does not know.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": ["history", "events", "session", "gone", "off"]
+    },
+    "id": {
+      "type": "integer",
+      "description": "history, gone: the number of the request."
+    },
+    "sub": {
+      "type": "integer",
+      "description": "events, session, gone: the number of the chat."
+    },
+    "status": {
+      "type": "object",
+      "description": "history, session: the status of the session as the local panel has it, sanitized as the state. Its fields are not fixed by v1."
+    },
+    "events": {
+      "type": "array",
+      "description": "history, events: events of the format aiflow-events/1 (session-events/README.md), sanitized as the state; a tool output over 256 KB is cut.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Grows along the log of the session."
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["seq", "kind"]
+      }
+    },
+    "last": {
+      "type": "boolean",
+      "description": "history: this is the last part."
+    }
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

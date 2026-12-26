@@ -15,7 +15,8 @@
         "rate_limited",
         "invalid_token",
         "not_configured",
-        "unsupported_protocol"
+        "unsupported_protocol",
+        "upgrade_required"
       ]
     },
     "message": {

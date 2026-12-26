@@ -45,6 +45,14 @@ public sealed class NodeCommands(
                 "This action is available only in the local panel.");
         }
 
+        // the shared coordinator belongs to no project of the hub
+        if (root.TryGetProperty("home", out var home) && home.ValueKind is not (JsonValueKind.Null or JsonValueKind.False))
+        {
+            return await RejectAsync(
+                context, project, action, StatusCodes.Status400BadRequest, "local_only",
+                "The shared coordinator is available only in the local panel.");
+        }
+
         if (project is null)
         {
             return await RejectAsync(
@@ -73,6 +81,10 @@ public sealed class NodeCommands(
         JsonElement? value = root.TryGetProperty("value", out var valueElement) && valueElement.ValueKind != JsonValueKind.Null
             ? valueElement
             : null;
+        if (ActionRegistry.Opens(action))
+        {
+            value = OpenValue(root);
+        }
 
         var later = false;
         if (root.TryGetProperty("later", out var laterElement) && laterElement.ValueKind != JsonValueKind.Null)
@@ -155,6 +167,26 @@ public sealed class NodeCommands(
         }
 
         return Results.Json(CommandDtos.VisibleData(command.Action, result.Data) ?? new JsonObject { ["ok"] = true });
+    }
+
+    /// <summary>
+    /// The value of a command that opens a session: a command has no <c>sid</c> and <c>fresh</c> of its own, so these two
+    /// go in <c>value</c>, and the node puts them back.
+    /// </summary>
+    private static JsonElement? OpenValue(JsonElement root)
+    {
+        var value = new JsonObject();
+        if (root.TryGetProperty("sid", out var sid) && sid.ValueKind == JsonValueKind.String)
+        {
+            value["sid"] = sid.GetString();
+        }
+
+        if (root.TryGetProperty("fresh", out var fresh) && fresh.ValueKind == JsonValueKind.True)
+        {
+            value["fresh"] = true;
+        }
+
+        return value.Count > 0 ? JsonSerializer.SerializeToElement(value) : null;
     }
 
     private static bool IsEnqueueValue(JsonElement? value) =>

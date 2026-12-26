@@ -36,6 +36,12 @@ public static class GlobalSettings
     public const string ClaudeUsagePoll = "claude_usage_poll";
 
     /// <summary>
+    /// <c>remote_chats</c>: the users of the server can read and write the chats of the projects of this machine (on by
+    /// default); off: the board only.
+    /// </summary>
+    public const string RemoteChatsKey = "remote_chats";
+
+    /// <summary>
     /// <c>update_channel</c>: <c>stable</c> (the stable releases only, the default) or <c>prerelease</c> (also the
     /// pre-release of master, the higher of the two).
     /// </summary>
@@ -95,7 +101,7 @@ public static class GlobalSettings
     /// <summary>The keys this class owns, in the order of the settings form.</summary>
     public static readonly string[] Keys =
         [UiPort, TickSeconds, SessionOpen, ConsoleKeepTabs, ConsoleCloseFinished, LimitsWarnPercent, LimitsPaceNotify, LimitsOnExhausted,
-            ClaudeUsagePoll, UpdateChannel];
+            ClaudeUsagePoll, UpdateChannel, RemoteChatsKey];
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -120,7 +126,8 @@ public static class GlobalSettings
             Check(TickSeconds, cfg[TickSeconds]) is null ? Number(cfg[TickSeconds])!.Value : DefaultTickSeconds,
             Check(ClaudeUsagePoll, cfg[ClaudeUsagePoll]) is null ? (bool)cfg[ClaudeUsagePoll]! : true,
             Check(UpdateChannel, cfg[UpdateChannel]) is null ? JsonRead.Str(cfg[UpdateChannel]) : StableChannel,
-            Check(ConsoleCloseFinished, cfg[ConsoleCloseFinished]) is null && (bool)cfg[ConsoleCloseFinished]!);
+            Check(ConsoleCloseFinished, cfg[ConsoleCloseFinished]) is null && (bool)cfg[ConsoleCloseFinished]!,
+            Check(RemoteChatsKey, cfg[RemoteChatsKey]) is null ? (bool)cfg[RemoteChatsKey]! : true);
     }
 
     /// <summary>
@@ -132,7 +139,7 @@ public static class GlobalSettings
         SessionOpen => value is JsonValue v && v.TryGetValue<string>(out var s) && SessionOpenValues.Contains(s)
             ? null
             : Lang.L("где открывать сессии: panel или terminal", "where sessions open: panel or terminal"),
-        ConsoleKeepTabs or ConsoleCloseFinished or LimitsPaceNotify or ClaudeUsagePoll =>
+        ConsoleKeepTabs or ConsoleCloseFinished or LimitsPaceNotify or ClaudeUsagePoll or RemoteChatsKey =>
             value is JsonValue b && b.GetValueKind() is JsonValueKind.True or JsonValueKind.False
             ? null
             : Lang.L("нужно true или false", "true or false is needed"),
@@ -442,7 +449,8 @@ public static class GlobalSettings
     /// <param name="ClaudeUsagePoll">The Claude usage endpoint is asked (<c>claude_usage_poll</c>, absent: on).</param>
     /// <param name="UpdateChannel"><c>stable</c> or <c>prerelease</c> (<c>update_channel</c>, absent or invalid: stable).</param>
     /// <param name="ConsoleCloseFinished">The tab of a finished task closes (<c>console_close_finished</c>, absent: off).</param>
+    /// <param name="RemoteChats">The chats go through the server (<c>remote_chats</c>, absent: on).</param>
     public sealed record Values(string SessionOpen, bool ConsoleKeepTabs, int WarnPercent, bool PaceNotify, string OnExhausted,
         bool DesktopNotify, int UiPort = DefaultUiPort, int TickSeconds = DefaultTickSeconds, bool ClaudeUsagePoll = true,
-        string UpdateChannel = StableChannel, bool ConsoleCloseFinished = false);
+        string UpdateChannel = StableChannel, bool ConsoleCloseFinished = false, bool RemoteChats = true);
 }

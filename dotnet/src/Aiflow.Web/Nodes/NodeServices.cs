@@ -1,3 +1,4 @@
+using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 using Aiflow.Server.Modes;
 using Aiflow.Server.State;
@@ -19,6 +20,8 @@ public static class NodeServices
         services.AddSingleton<NodeRateLimits>();
         services.AddScoped<NodeRegistry>();
         services.TryAddSingleton(new CommandTimings());
+        services.TryAddSingleton(new ChatLimits());
+        services.AddSingleton<ChatHub>();
         services.AddSingleton<CommandSignals>();
         services.AddScoped<CommandStore>();
         services.AddScoped<SnapshotStore>();

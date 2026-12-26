@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,7 @@ public enum EnrollOutcome
 }
 
 /// <summary>Nodes, enrollment requests and tokens in the database; also writes the node audit entries.</summary>
-public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
+public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub chats)
 {
     public const string Pending = "pending";
 
@@ -185,7 +186,7 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
         return true;
     }
 
-    /// <summary>Revokes the node and deletes all its tokens in one transaction.</summary>
+    /// <summary>Revokes the node and deletes all its tokens in one transaction, then closes its chat socket.</summary>
     public async Task<bool> RevokeAsync(string nodeId, string actor, string? ip = null, CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -200,6 +201,7 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time)
         await db.SaveChangesAsync(ct);
         await db.Tokens.Where(t => t.NodeId == nodeId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
+        chats.Revoke(nodeId);
         return true;
     }
 

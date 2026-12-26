@@ -4,7 +4,7 @@ namespace Aiflow.Server.Nodes;
 
 /// <summary>
 /// Every 5 minutes: deletes expired tokens and pending requests older than 24 h, drops expired challenges,
-/// expires overdue commands and deletes final commands older than 7 days.
+/// expires overdue commands and deletes final commands older than 7 days (those of the chats after 15 minutes).
 /// </summary>
 public sealed class NodeCleanupService(
     IServiceScopeFactory scopes,

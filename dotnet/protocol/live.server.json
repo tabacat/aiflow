@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "live: server to node",
+  "description": "A text message of the server on the WebSocket GET /node/v1/live. history {id, project, sid}: the whole history of a session. chat {sub, project, sid, after}: the events with a seq above after, then each new one, and the status, until chat_end; the same sub again replaces it. chat_end {sub}: the end of the chat. The node gives a session only when it belongs to the project, and checks that each time. A node ignores a type that it does not know.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": ["history", "chat", "chat_end"]
+    },
+    "id": {
+      "type": "integer",
+      "description": "history: the number of the request; the answer has it."
+    },
+    "sub": {
+      "type": "integer",
+      "description": "chat, chat_end: the number of the chat on this server; each message about the chat has it."
+    },
+    "project": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{10}$",
+      "description": "history, chat: the local project key from the state."
+    },
+    "sid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "history, chat: the id of the session."
+    },
+    "after": {
+      "type": "integer",
+      "description": "chat: the seq of the last event that the server has; 0 for none."
+    }
+  },
+  "required": ["type"],
+  "additionalProperties": false
+}

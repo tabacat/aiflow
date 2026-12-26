@@ -18,7 +18,10 @@ public sealed partial class PanelActions
 {
     private readonly PanelContext _c;
 
-    private PanelActions(PanelContext context) => _c = context;
+    // the actions of a user of the server
+    private readonly bool _remote;
+
+    private PanelActions(PanelContext context, bool remote = false) => (_c, _remote) = (context, remote);
 
     /// <summary>The handlers by action name.</summary>
     public static IReadOnlyDictionary<string, ActionHandler> Handlers(PanelContext context)
@@ -83,6 +86,7 @@ public sealed partial class PanelActions
             ["set_session_open"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.SessionOpen, b),
             ["set_console_keep_tabs"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.ConsoleKeepTabs, b),
             ["set_console_close_finished"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.ConsoleCloseFinished, b),
+            ["set_remote_chats"] = (_, b, _) => machine.SetRemoteChats(b),
             ["set_limits_warn_percent"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.LimitsWarnPercent, b),
             ["set_limits_pace_notify"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.LimitsPaceNotify, b),
             ["set_limits_on_exhausted"] = (_, b, _) => MachineSettingsActions.SetGlobal(GlobalSettings.LimitsOnExhausted, b),
@@ -98,7 +102,43 @@ public sealed partial class PanelActions
         };
         a.AddToolHandlers(handlers);
         a.AddSessionHandlers(handlers);
+        AddRemoteChats(handlers, new PanelActions(context, remote: true));
         return handlers;
+    }
+
+    // the chat actions of a user of the server go to `remote`, which knows the project of a session and opens no terminal
+    private static void AddRemoteChats(Dictionary<string, ActionHandler> handlers, PanelActions remote)
+    {
+        var chats = new Dictionary<string, ActionHandler>(StringComparer.Ordinal)
+        {
+            [ActionRegistry.OpenSession] = (s, b, _) => remote.OpenSession(s!, ChatRequest(b)),
+            [ActionRegistry.OpenOrchestrator] = (s, b, _) => remote.OpenOrchestrator(s!, ChatRequest(b)),
+            [ActionRegistry.OpenReviewer] = (s, b, _) => remote.OpenReviewer(s!, ChatRequest(b)),
+        };
+        remote.AddSessionHandlers(chats);
+        foreach (var (name, chat) in chats)
+        {
+            var local = handlers[name];
+            handlers[name] = (s, b, o) =>
+                ActionTexts.RemoteUser(o) is null ? local(s, b, o)
+                : GlobalSettings.Read().RemoteChats ? chat(s, b, o)
+                : Error(403, "chats_off");
+        }
+    }
+
+    // a command of the server has `sid` and `fresh` in its value; these two and nothing else go where the actions read them
+    private static JsonObject ChatRequest(JsonObject body)
+    {
+        var value = body["value"] as JsonObject;
+        return new JsonObject
+        {
+            ["action"] = body["action"]?.DeepClone(),
+            ["project"] = body["project"]?.DeepClone(),
+            ["id"] = body["id"]?.DeepClone(),
+            ["sid"] = value?["sid"]?.DeepClone(),
+            ["fresh"] = value?["fresh"]?.DeepClone(),
+            ["target"] = "panel",
+        };
     }
 
     /// <summary>The project is hurried, the answer is <c>{ok}</c>.</summary>

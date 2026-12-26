@@ -101,11 +101,11 @@ public static partial class SnapshotReader
         return (new ParsedSnapshot(seq, Encoding.UTF8.GetString(bytes), pluginVersion), null);
     }
 
-    /// <summary>The project keys of a stored snapshot.</summary>
-    public static IEnumerable<string> ProjectKeys(string json)
+    /// <summary>The project keys of a stored snapshot, each with its <c>chats</c>.</summary>
+    public static IReadOnlyDictionary<string, bool> Projects(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var keys = new List<string>();
+        var keys = new Dictionary<string, bool>(StringComparer.Ordinal);
         if (document.RootElement.TryGetProperty("projects", out var projects) && projects.ValueKind == JsonValueKind.Array)
         {
             foreach (var project in projects.EnumerateArray())
@@ -114,7 +114,7 @@ public static partial class SnapshotReader
                     && project.TryGetProperty("key", out var key)
                     && key.ValueKind == JsonValueKind.String)
                 {
-                    keys.Add(key.GetString()!);
+                    keys[key.GetString()!] = project.TryGetProperty("chats", out var chats) && chats.ValueKind == JsonValueKind.True;
                 }
             }
         }

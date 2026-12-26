@@ -162,7 +162,7 @@ public static class NodeCli
 
     /// <summary>
     /// The state of the node, as <c>aiflow node status --json</c> prints it: <c>{node_id, origin, name, status,
-    /// last_ok_at, last_error, last_state_at, seq, last_pass_at, passes, service_running}</c>.
+    /// last_ok_at, last_error, last_state_at, seq, last_pass_at, passes, service_running, chats}</c>.
     /// </summary>
     public static JsonObject Status()
     {
@@ -202,7 +202,20 @@ public static class NodeCli
             ["last_pass_at"] = passes["last_pass_at"]?.DeepClone(),
             ["passes"] = JsonRead.Int(JsonRead.Or(passes["passes"], 0)) ?? 0,
             ["service_running"] = running,
+            ["chats"] = node is null ? null : Chats(st),
         };
+    }
+
+    /// <summary>
+    /// The chat socket: <c>{state, error}</c> with a state of <see cref="NodeChats"/>; <c>off</c> while the switch
+    /// <c>remote_chats</c> of this machine is off.
+    /// </summary>
+    private static JsonObject Chats(JsonObject st)
+    {
+        var stored = st[NodeChats.StatusKey] as JsonObject;
+        return GlobalSettings.Read().RemoteChats
+            ? new JsonObject { ["state"] = JsonRead.AsString(stored?["state"]) ?? NodeChats.Connecting, ["error"] = stored?["error"]?.DeepClone() }
+            : new JsonObject { ["state"] = NodeChats.Off, ["error"] = null };
     }
 
     /// <summary>The last error is newer than the last success.</summary>
@@ -268,6 +281,7 @@ public static class NodeCli
             ["state"] = StateText(s),
             ["name"] = s["name"]?.DeepClone(),
             ["fingerprint"] = FingerprintOf(s),
+            ["chats"] = s["chats"]?.DeepClone(),
         };
     }
 
@@ -315,6 +329,11 @@ public static class NodeCli
         foreach (var key in new[] { "node_id", "name", "last_ok_at", "last_state_at", "seq", "last_pass_at", "passes", "service_running" })
         {
             stdout.Write($"  {key}: {JsonRead.Str(s[key])}\n");
+        }
+
+        if (s["chats"] is JsonObject chats)
+        {
+            stdout.Write($"  chats: {JsonRead.Str(chats["state"])} {JsonRead.AsString(chats["error"])}".TrimEnd() + "\n");
         }
 
         if (JsonRead.Truthy(s["last_error"]))

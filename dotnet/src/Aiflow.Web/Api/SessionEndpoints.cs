@@ -1,5 +1,6 @@
 using Aiflow.Server.Audit;
 using Aiflow.Server.Auth;
+using Aiflow.Server.Chats;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 
@@ -23,10 +24,12 @@ public static class SessionEndpoints
                 tokens.RequestToken!));
         });
 
-        api.MapPost("/logout", async (HttpContext context, AuditLog audit) =>
+        api.MapPost("/logout", async (HttpContext context, AuditLog audit, ChatHub chats) =>
         {
             var user = context.User;
+            var (signIn, _) = await ChatEndpoints.SignInOf(context);
             await context.SignOutAsync(AuthSetup.CookieScheme);
+            chats.EndSignIn(signIn);
             await audit.WriteAsync(context, user, "logout", null);
             return Results.Json(new { });
         });

@@ -44,10 +44,10 @@ public sealed class ActionRegistryTests
         ("forget", LocalOnly, ActionNeed.Store),
         ("probe_project", LocalOnly, ActionNeed.None),
         ("add_project", LocalOnly, ActionNeed.None),
-        ("open_session", LocalOnly, ActionNeed.Init),
-        ("open_orchestrator", LocalOnly, ActionNeed.Init),
+        ("open_session", Remote, ActionNeed.Init),
+        ("open_orchestrator", Remote, ActionNeed.Init),
         ("home_trusted", LocalOnly, ActionNeed.None),
-        ("open_reviewer", LocalOnly, ActionNeed.Init),
+        ("open_reviewer", Remote, ActionNeed.Init),
         ("allow_paths", LocalOnly, ActionNeed.Init),
         ("add_files", LocalOnly, ActionNeed.Init),
         ("set_test_command", LocalOnly, ActionNeed.Init),
@@ -60,6 +60,7 @@ public sealed class ActionRegistryTests
         ("set_session_open", LocalOnly, ActionNeed.None),
         ("set_console_keep_tabs", LocalOnly, ActionNeed.None),
         ("set_console_close_finished", LocalOnly, ActionNeed.None),
+        ("set_remote_chats", LocalOnly, ActionNeed.None),
         ("set_limits_warn_percent", LocalOnly, ActionNeed.None),
         ("set_limits_pace_notify", LocalOnly, ActionNeed.None),
         ("set_limits_on_exhausted", LocalOnly, ActionNeed.None),
@@ -84,24 +85,24 @@ public sealed class ActionRegistryTests
         ("refresh_tool_models", LocalOnly, ActionNeed.None),
         ("tool_login", LocalOnly, ActionNeed.None),
         ("finish_tools_setup", LocalOnly, ActionNeed.None),
-        ("session_send", LocalOnly, ActionNeed.None),
-        ("session_unsend", LocalOnly, ActionNeed.None),
-        ("session_answer", LocalOnly, ActionNeed.None),
-        ("session_interrupt", LocalOnly, ActionNeed.None),
-        ("session_continue", LocalOnly, ActionNeed.None),
-        ("session_window", LocalOnly, ActionNeed.None),
-        ("session_tools", LocalOnly, ActionNeed.None),
-        ("session_models", LocalOnly, ActionNeed.None),
-        ("session_model", LocalOnly, ActionNeed.None),
-        ("session_edit", LocalOnly, ActionNeed.None),
+        ("session_send", Remote, ActionNeed.None),
+        ("session_unsend", Remote, ActionNeed.None),
+        ("session_answer", Remote, ActionNeed.None),
+        ("session_interrupt", Remote, ActionNeed.None),
+        ("session_continue", Remote, ActionNeed.None),
+        ("session_window", Remote, ActionNeed.None),
+        ("session_tools", Remote, ActionNeed.None),
+        ("session_models", Remote, ActionNeed.None),
+        ("session_model", Remote, ActionNeed.None),
+        ("session_edit", Remote, ActionNeed.None),
     ];
 
     [Fact]
     public void Registry_has_every_action_in_order_with_its_rights_and_needs()
     {
-        Assert.Equal(83, ActionRegistry.All.Count);
+        Assert.Equal(84, ActionRegistry.All.Count);
         Assert.Equal(Expected, ActionRegistry.All.Select(a => (a.Name, a.RemoteOk, a.Need)));
-        Assert.Equal(21, ActionRegistry.All.Count(a => a.RemoteOk));
+        Assert.Equal(34, ActionRegistry.All.Count(a => a.RemoteOk));
     }
 
     [Fact]
@@ -111,7 +112,7 @@ public sealed class ActionRegistryTests
         Assert.Equal(ActionNeed.Store, info.Need);
         Assert.True(ActionRegistry.IsRemote("tick"));
         Assert.False(ActionRegistry.IsRemote("TICK"));
-        Assert.False(ActionRegistry.IsRemote("open_session"));
+        Assert.False(ActionRegistry.IsRemote("set_remote_chats"));
         Assert.False(ActionRegistry.IsRemote("delete_task"));
         Assert.False(ActionRegistry.IsRemote(null));
         Assert.False(ActionRegistry.TryGet("tick ", out _));
@@ -131,7 +132,7 @@ public sealed class ActionRegistryTests
         var hub = ActionRegistry.All.Select(a => a.Name).Where(NodeCommands.Accepts).Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(protocol, hub);
-        Assert.Equal(20, hub.Count);
+        Assert.Equal(33, hub.Count);
         Assert.Contains("goal_rounds", hub);
         Assert.Contains("cancel_preview", hub);
         Assert.DoesNotContain("rerun_ci", hub);

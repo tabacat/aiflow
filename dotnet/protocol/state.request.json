@@ -39,6 +39,10 @@
             "type": "string",
             "minLength": 1
           },
+          "chats": {
+            "type": "boolean",
+            "description": "true: the server can ask for the chats of the project over GET /node/v1/live. Absent: it cannot (an older node, or chats through the server are off)."
+          },
           "tasks": {
             "type": "array",
             "items": {

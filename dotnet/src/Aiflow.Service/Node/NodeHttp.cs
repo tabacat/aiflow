@@ -218,7 +218,8 @@ public static class NodeHttp
         return roots;
     }
 
-    private static HttpClient Client()
+    /// <summary>The client with the certificate check of the node, for the requests and for the chat socket.</summary>
+    internal static HttpClient Client()
     {
         var key = (Environment.GetEnvironmentVariable("SSL_CERT_FILE"), Environment.GetEnvironmentVariable("SSL_CERT_DIR"));
         return Clients.GetOrAdd(key, k =>

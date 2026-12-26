@@ -39,16 +39,24 @@ public static partial class RemoteState
     /// <c>&lt;project&gt;</c>, the longest path first, so that a project inside the folder of another one is replaced whole.
     /// </summary>
     public static JsonNode? Sanitize(JsonNode? value, IEnumerable<string> roots, string? home = null) =>
-        Clean(value, PathRules(roots, home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        Cleaner(roots, home)(value);
+
+    /// <summary><see cref="Sanitize(JsonNode?, IEnumerable{string}, string?)"/> for many values with the same roots.</summary>
+    public static Func<JsonNode?, JsonNode?> Cleaner(IEnumerable<string> roots, string? home = null)
+    {
+        var rules = PathRules(roots, home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        return value => Clean(value, rules);
+    }
 
     /// <summary>
     /// The projects the server sees, cleaned: all but the initialized ones with <c>"remote": false</c> in
-    /// <c>.aiflow/config.json</c>.
+    /// <c>.aiflow/config.json</c>. <c>chats</c>: the server can ask for the chats of the project (<c>remote_chats</c>).
     /// </summary>
     public static JsonArray RemoteProjects(IEnumerable<KeyValuePair<string, Store>> stores, Func<string, Store, JsonObject> projectState,
         string? home = null)
     {
         var output = new JsonArray();
+        var chats = GlobalSettings.Read().RemoteChats;
         foreach (var (key, store) in stores)
         {
             if (store.Initialized && Hidden(store))
@@ -56,7 +64,13 @@ public static partial class RemoteState
                 continue;
             }
 
-            output.Add(Sanitize(projectState(key, store), store.Root, home));
+            var state = (JsonObject)Sanitize(projectState(key, store), store.Root, home)!;
+            if (chats && store.Initialized)
+            {
+                state["chats"] = true;
+            }
+
+            output.Add(state);
         }
 
         return output;
@@ -85,14 +99,12 @@ public static partial class RemoteState
         var pairs = new List<(string Text, string Replacement)>();
         foreach (var root in roots)
         {
-            pairs.Add((root, "<project>"));
-            pairs.Add((root.Replace('\\', '/'), "<project>"));
+            pairs.AddRange(Spellings(root).Select(p => (p, "<project>")));
         }
 
         if (home.Length > 1)
         {
-            pairs.Add((home, "~"));
-            pairs.Add((home.Replace('\\', '/'), "~"));
+            pairs.AddRange(Spellings(home).Select(p => (p, "~")));
         }
 
         var options = OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None;
@@ -107,6 +119,19 @@ public static partial class RemoteState
         }
 
         return output;
+    }
+
+    // a path as programs write it; the output of a tool also has the ones of JSON text and of Git Bash
+    private static IEnumerable<string> Spellings(string path)
+    {
+        var slashes = path.Replace('\\', '/');
+        yield return path;
+        yield return slashes;
+        yield return path.Replace("\\", @"\\", StringComparison.Ordinal);
+        if (slashes.Length > 2 && char.IsAsciiLetter(slashes[0]) && slashes[1] == ':' && slashes[2] == '/')
+        {
+            yield return $"/{char.ToLowerInvariant(slashes[0])}{slashes[2..]}";
+        }
     }
 
     private static JsonNode? Clean(JsonNode? value, List<(Regex Rx, string Replacement)> rules, bool folder = false)

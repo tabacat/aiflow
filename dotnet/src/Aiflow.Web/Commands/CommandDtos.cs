@@ -31,6 +31,10 @@ public static class CommandDtos
         (command.Payload is null ? null : JsonSerializer.Deserialize<Payload>(command.Payload, NodeProtocol.Json))
         ?? new Payload(null, null, false);
 
+    /// <summary>The payload that a final command keeps: the value of a chat action is the text of a chat and goes.</summary>
+    public static string? FinalPayload(Command command) =>
+        CommandStore.IsChat(command.Action) ? Serialize(ReadPayload(command) with { Value = null }) : command.Payload;
+
     public static Result? ReadResult(Command command) =>
         command.Result is null ? null : JsonSerializer.Deserialize<Result>(command.Result, NodeProtocol.Json);
 

@@ -533,6 +533,10 @@ public sealed class ServicePanelTests : ServiceCase
 
         public void Poke() => Interlocked.Increment(ref _pokes);
 
+        public void ChatsChanged()
+        {
+        }
+
         public void Close(TimeSpan wait) => Closed.Add(wait);
     }
 

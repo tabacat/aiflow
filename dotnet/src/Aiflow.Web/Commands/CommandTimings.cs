@@ -21,6 +21,9 @@ public sealed class CommandTimings
     /// <summary>Final commands older than this are deleted by the cleanup service.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
 
+    /// <summary>The same for the actions of a chat (<see cref="CommandStore.IsChat"/>): a page asks for their result only shortly after.</summary>
+    public TimeSpan ChatRetention { get; set; } = TimeSpan.FromMinutes(15);
+
     /// <summary>A node seen within this time is online.</summary>
     public TimeSpan OnlineWindow { get; set; } = TimeSpan.FromSeconds(90);
 }

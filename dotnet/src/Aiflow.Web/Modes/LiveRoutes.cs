@@ -179,7 +179,8 @@ public static class LiveRoutes
                     EndChat(sub);
                     var chat = _chats[sub] = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                     var after = JsonRead.Int(message["after"]) ?? 0;
-                    Start(() => ChatAsync(sub, sid, after, chat.Token));
+                    var ended = chat.Token;
+                    Start(() => ChatSubscription.RunAsync(sessions, sub, sid, after, m => SendAsync(LiveJson.Bytes(m), ended), ended));
                     break;
                 case "chat_end" when JsonRead.Int(message!["sub"]) is { } sub:
                     EndChat(sub);
@@ -223,38 +224,6 @@ public static class LiveRoutes
                 chat.Dispose();
             }
         }
-
-        private async Task ChatAsync(long sub, string sid, long after, CancellationToken ended)
-        {
-            if (sessions?.Tail(sid, after) is not { } tail)
-            {
-                await SendAsync(new JsonObject { ["type"] = "gone", ["sub"] = sub }, ended);
-                return;
-            }
-
-            string? last = null;
-            while (true)
-            {
-                // read before the events and sent after them: the holder logs a message first, so a page that learns of a
-                // running turn has its message already
-                var status = sessions.Status(sid);
-                var events = tail.Next();
-                if (events.Count > 0)
-                {
-                    await SendAsync(new JsonObject { ["type"] = "events", ["sub"] = sub, ["events"] = new JsonArray([.. events]) }, ended);
-                }
-
-                if (status?.ToJsonString() is { } text && text != last)
-                {
-                    await SendAsync(new JsonObject { ["type"] = "session", ["sub"] = sub, ["status"] = status }, ended);
-                    last = text;
-                }
-
-                await Task.Delay(Poll, ended);
-            }
-        }
-
-        private Task SendAsync(JsonObject message, CancellationToken ended) => SendAsync(LiveJson.Bytes(message), ended);
 
         // `ended` stops a wait for the turn, never a send that has begun: that would abort the socket
         private async Task SendAsync(byte[] message, CancellationToken ended)
