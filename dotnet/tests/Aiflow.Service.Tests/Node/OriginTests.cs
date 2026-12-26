@@ -50,7 +50,7 @@ public sealed class OriginTests : ServiceCase
     public void Error_text_names_the_status_the_error_and_the_detail()
     {
         Assert.Equal("HTTP 502", NodeHttp.ErrorText(502, null));
-        Assert.Equal("HTTP 400: invalid_challenge expired", NodeHttp.ErrorText(400, Json("""{"error": "invalid_challenge", "message": "expired"}""")));
+        Assert.Equal("HTTP 400: bad_request expired", NodeHttp.ErrorText(400, Json("""{"error": "bad_request", "message": "expired"}""")));
         Assert.Equal("HTTP 500:  <html>", NodeHttp.ErrorText(500, Json("""{"raw": "<html>"}""")));
         Assert.Equal("HTTP 403:", NodeHttp.ErrorText(403, Json("""{"status": "revoked"}""")));
     }
@@ -60,25 +60,21 @@ public sealed class OriginTests : ServiceCase
     {
         await using var stub = await NodeServerStub.StartAsync();
 
-        var (code, data) = NodeHttp.Request("POST", stub.Origin, "/node/v1/challenge", new JsonObject { ["node_id"] = "n" });
-        var (missing, raw) = NodeHttp.Request("GET", stub.Origin, "/nope", token: "t0k");
+        var (code, data) = NodeHttp.Request("POST", stub.Origin, "/nope", new JsonObject { ["node_id"] = "n" });
 
-        Assert.Equal(200, code);
-        Assert.Matches("^[A-Za-z0-9_-]{43}$", JsonRead.Str(data!["challenge"]));
-        Assert.Equal(404, missing);
-        Assert.Equal("not_found", JsonRead.Str(raw!["error"]));
-        var requests = stub.Requests.ToList();
-        Assert.All(requests, r => Assert.Equal("1", r.Headers["x-aiflow-protocol"]));
-        Assert.All(requests, r => Assert.StartsWith("aiflow/", r.Headers["user-agent"], StringComparison.Ordinal));
-        Assert.Equal("""{"node_id": "n"}""", requests[0].Body);
-        Assert.Equal("application/json", requests[0].Headers["content-type"]);
-        Assert.Equal("Bearer t0k", requests[1].Headers["authorization"]);
+        Assert.Equal(404, code);
+        Assert.Equal("not_found", JsonRead.Str(data!["error"]));
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal("2", request.Headers["x-aiflow-protocol"]);
+        Assert.StartsWith("aiflow/", request.Headers["user-agent"], StringComparison.Ordinal);
+        Assert.Equal("""{"node_id": "n"}""", request.Body);
+        Assert.Equal("application/json", request.Headers["content-type"]);
     }
 
     [Fact]
     public void Unreachable_server_is_a_net_error()
     {
-        Assert.Throws<NetError>(() => NodeHttp.Request("POST", "http://127.0.0.1:1", "/node/v1/challenge", new JsonObject(), timeout: 10));
+        Assert.Throws<NetError>(() => NodeHttp.Request("POST", "http://127.0.0.1:1", "/node/v2/pair", new JsonObject(), timeout: 10));
     }
 
     [Theory]
@@ -86,7 +82,7 @@ public sealed class OriginTests : ServiceCase
     [InlineData("hub.example")]
     public void Broken_address_of_a_hand_edited_node_file_is_a_net_error(string origin)
     {
-        Assert.Throws<NetError>(() => NodeHttp.Request("GET", origin, "/node/v1/ping", timeout: 10));
+        Assert.Throws<NetError>(() => NodeHttp.Request("POST", origin, "/node/v2/pair", new JsonObject(), timeout: 10));
     }
 
     [Fact]
@@ -121,16 +117,16 @@ public sealed class TlsTests : ServiceCase
         Environment.SetEnvironmentVariable("SSL_CERT_DIR", null);
         Assert.StartsWith("https://127.0.0.1:", stub.Origin, StringComparison.Ordinal);
 
-        Assert.Throws<NetError>(() => NodeHttp.Request("POST", stub.Origin, "/node/v1/challenge", new JsonObject()));
+        Assert.Throws<NetError>(() => NodeHttp.Request("POST", stub.Origin, "/node/v2/pair", new JsonObject()));
 
         var pem = Path.Combine(Project.Tmp, "root.pem");
         File.WriteAllText(pem, cert.ExportCertificatePem() + "\n");
         Environment.SetEnvironmentVariable("SSL_CERT_FILE", pem);
-        Assert.Equal(200, NodeHttp.Request("POST", stub.Origin, "/node/v1/challenge", new JsonObject()).Code);
+        Assert.Equal(404, NodeHttp.Request("POST", stub.Origin, "/nope", new JsonObject()).Code);
 
         Environment.SetEnvironmentVariable("SSL_CERT_FILE", null);
         Environment.SetEnvironmentVariable("SSL_CERT_DIR", Path.GetDirectoryName(pem));
-        Assert.Equal(200, NodeHttp.Request("POST", stub.Origin, "/node/v1/challenge", new JsonObject()).Code);
+        Assert.Equal(404, NodeHttp.Request("POST", stub.Origin, "/nope", new JsonObject()).Code);
     }
 
     public override void Dispose()

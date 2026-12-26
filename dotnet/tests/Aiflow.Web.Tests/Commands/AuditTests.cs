@@ -79,7 +79,7 @@ public sealed class AuditTests : IDisposable
         Assert.Equal("expired", (await NodeTestHost.UserGetAsync(user, "/api/commands/" + readFirst)).Json.GetProperty("status").GetString());
         await RunCleanupAsync();
         await RunCleanupAsync();
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(token)).Status);
+        Assert.Empty((await _host.PollAsync(token)).Json.GetProperty("commands").EnumerateArray());
         Assert.Equal("expired", (await NodeTestHost.UserGetAsync(user, "/api/commands/" + cleanedUp)).Json.GetProperty("status").GetString());
 
         var expired = _host.Audit("command.expired");
@@ -99,7 +99,7 @@ public sealed class AuditTests : IDisposable
         await _host.PollAsync(token);
 
         _host.Time.Advance(TimeSpan.FromMinutes(11));
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PostResultAsync(token, id, new { ok = true })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PostResultAsync(token, id, new { ok = true })).Status);
 
         var status = await NodeTestHost.UserGetAsync(user, "/api/commands/" + id);
         Assert.Equal("expired", status.Json.GetProperty("status").GetString());

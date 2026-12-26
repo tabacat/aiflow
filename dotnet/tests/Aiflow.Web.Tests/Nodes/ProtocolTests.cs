@@ -15,19 +15,18 @@ public sealed class ProtocolTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("2")]
+    [InlineData("1")]
     [InlineData("0")]
     [InlineData("one")]
     public async Task Missing_or_unknown_protocol_version_gets_426(string? version)
     {
         using var host = new NodeTestHost();
-        foreach (var path in new[] { "/challenge", "/token", "/ping" })
+        foreach (var path in new[] { "/pair", "/session", "/commands/poll" })
         {
-            var request = new HttpRequestMessage(path == "/ping" ? HttpMethod.Get : HttpMethod.Post, NodeProtocol.PathPrefix + path)
+            using var request = new HttpRequestMessage(HttpMethod.Post, NodeProtocol.PathPrefix + path)
             {
-                Content = path == "/ping" ? null : new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
+                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json"),
             };
-            request.Headers.Remove(NodeProtocol.VersionHeader);
             if (version is not null)
             {
                 request.Headers.Add(NodeProtocol.VersionHeader, version);
@@ -39,7 +38,33 @@ public sealed class ProtocolTests
 
             Assert.Equal(HttpStatusCode.UpgradeRequired, response.StatusCode);
             ProtocolSchemas.AssertValid("unsupported-protocol.426", body);
-            Assert.Equal([1], JsonDocument.Parse(body).RootElement.GetProperty("supported").EnumerateArray().Select(x => x.GetInt32()));
+            Assert.Equal([2], JsonDocument.Parse(body).RootElement.GetProperty("supported").EnumerateArray().Select(x => x.GetInt32()));
+        }
+    }
+
+    [Theory]
+    [InlineData("POST", "/node/v1/challenge")]
+    [InlineData("POST", "/node/v1/enroll")]
+    [InlineData("POST", "/node/v1/token")]
+    [InlineData("GET", "/node/v1/ping")]
+    [InlineData("PUT", "/node/v1/state")]
+    [InlineData("GET", "/node/v1/commands?wait=25")]
+    [InlineData("POST", "/node/v1/commands/c1/result")]
+    public async Task Every_path_of_the_first_protocol_asks_to_update_aiflow(string method, string path)
+    {
+        using var host = new NodeTestHost();
+        using var client = host.App.CreateClient();
+        foreach (var version in new[] { "1", "2" })
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), path);
+            request.Headers.Add(NodeProtocol.VersionHeader, version);
+
+            var response = await client.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+
+            Assert.Equal(HttpStatusCode.UpgradeRequired, response.StatusCode);
+            ProtocolSchemas.AssertValid("unsupported-protocol.426", body);
+            Assert.Contains("update aiflow", JsonDocument.Parse(body).RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
         }
     }
 
@@ -72,17 +97,14 @@ public sealed class ProtocolTests
     [Fact]
     public void Request_examples_pass_the_server_validation()
     {
-        var challenge = Read<NodeDtos.ChallengeRequest>("challenge.request.example.json");
-        Assert.Null(challenge.Validate());
-
-        var token = Read<NodeDtos.TokenRequest>("token.request.example.json");
-        Assert.Null(token.Validate());
-
-        var enroll = Read<NodeDtos.EnrollRequest>("enroll.request.example.json");
-        Assert.Null(enroll.Validate());
-        Assert.True(NodeKey.TryParsePublicKey(enroll.PublicKey, out var key, out var nodeId));
+        var pair = Read<NodeDtos.PairRequest>("pair.request.example.json");
+        Assert.Null(pair.Validate());
+        Assert.True(NodeKey.TryParsePublicKey(pair.PublicKey, out var key, out var nodeId));
         key.Dispose();
-        Assert.Equal(token.NodeId, nodeId);
+
+        var session = Read<NodeDtos.SessionRequest>("session.request.example.json");
+        Assert.Null(session.Validate());
+        Assert.Equal(session.NodeId, nodeId);
     }
 
     [Fact]
@@ -91,11 +113,15 @@ public sealed class ProtocolTests
         var now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
         var secret = NodeKey.NewSecret();
 
-        AssertSerializedValid("challenge.response", new NodeDtos.ChallengeResponse(secret, NodeProtocol.FormatTime(now)));
-        AssertSerializedValid("token.response", new NodeDtos.TokenResponse(secret, NodeProtocol.FormatTime(now)));
-        AssertSerializedValid("enroll.response", new NodeDtos.EnrollResponse(secret, "pending"));
-        AssertSerializedValid("node-status.403", new NodeProtocol.StatusBody("revoked"));
-        AssertSerializedValid("node-status.409", new NodeProtocol.StatusBody("approved"));
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        using var node = new TestNode();
+        var signature = NodeKey.Sign(node.Key, [1]);
+
+        AssertSerializedValid("pair.response", new NodeDtos.PairResponse(node.Pem, node.NodeId, secret));
+        AssertSerializedValid("pair-refusal", new NodeDtos.PairRefusal("revoked", "x", secret));
+        AssertSerializedValid(
+            "session.response", new NodeDtos.SessionResponse(secret, NodeHandshake.PublicOf(ephemeral), NodeProtocol.FormatTime(now), signature));
+        AssertSerializedValid("session-refusal", new NodeDtos.SessionRefusal("unknown_node", "x", signature));
         AssertSerializedValid("error", new NodeProtocol.ErrorBody("rate_limited", "x"));
         AssertSerializedValid("unsupported-protocol.426", new NodeProtocol.UnsupportedBody("unsupported_protocol", "x", NodeProtocol.Supported));
     }
@@ -103,12 +129,12 @@ public sealed class ProtocolTests
     [Fact]
     public void Validator_reports_violations()
     {
-        var schema = ProtocolSchemas.Load("token.response");
-        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse("{\"token\":\"short\",\"expires_at\":\"2026-12-07T12:00:00Z\"}")));
-        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse($"{{\"token\":\"{NodeKey.NewSecret()}\"}}")));
-        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse($"{{\"token\":\"{NodeKey.NewSecret()}\",\"expires_at\":\"2026-12-07T12:00:00+01:00\"}}")));
-        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse($"{{\"token\":\"{NodeKey.NewSecret()}\",\"expires_at\":\"2026-12-07T12:00:00Z\",\"x\":1}}")));
-        Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("unsupported-protocol.426"), Parse("{\"error\":\"unsupported_protocol\",\"supported\":[2]}")));
+        var schema = ProtocolSchemas.Load("pair-refusal");
+        var mac = NodeKey.NewSecret();
+        Assert.Empty(ProtocolSchemas.Validate(schema, Parse($"{{\"error\":\"revoked\",\"message\":\"x\",\"mac\":\"{mac}\"}}")));
+        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse("{\"error\":\"revoked\",\"message\":\"x\",\"mac\":\"short\"}")));
+        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse("{\"error\":\"revoked\",\"message\":\"x\"}")));
+        Assert.NotEmpty(ProtocolSchemas.Validate(schema, Parse($"{{\"error\":\"revoked\",\"message\":\"x\",\"mac\":\"{mac}\",\"x\":1}}")));
         Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("error"), Parse("{\"error\":\"busy\",\"message\":\"x\"}")));
     }
 
@@ -117,9 +143,9 @@ public sealed class ProtocolTests
     {
         Assert.Equal(
             [
-                "challenge.request.json", "challenge.response.json", "command-result.request.json", "commands.response.json",
-                "enroll.request.json", "enroll.response.json", "error.json", "node-status.403.json", "node-status.409.json",
-                "state.request.json", "token.request.json", "token.response.json", "unsupported-protocol.426.json",
+                "accepted.response.json", "command-result.request.json", "commands-poll.request.json", "commands.response.json",
+                "error.json", "pair-refusal.json", "pair.request.json", "pair.response.json", "session-refusal.json",
+                "session.request.json", "session.response.json", "state.request.json", "unsupported-protocol.426.json",
             ],
             Directory.GetFiles(ProtocolSchemas.Dir, "*.json").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
     }
@@ -153,8 +179,8 @@ public sealed class ProtocolTests
     [Fact]
     public void Schemas_refuse_the_bad_bodies()
     {
-        var enroll = ProtocolSchemas.Load("enroll.request");
-        var good = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(ProtocolSchemas.ExamplesDir, "enroll.request.example.json")))!.AsObject();
+        var pair = ProtocolSchemas.Load("pair.request");
+        var good = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(ProtocolSchemas.ExamplesDir, "pair.request.example.json")))!.AsObject();
         JsonElement With(string key, System.Text.Json.Nodes.JsonNode value)
         {
             var copy = good.DeepClone().AsObject();
@@ -162,19 +188,18 @@ public sealed class ProtocolTests
             return Parse(copy.ToJsonString());
         }
 
-        Assert.Empty(ProtocolSchemas.Validate(enroll, Parse(good.ToJsonString())));
-        Assert.NotEmpty(ProtocolSchemas.Validate(enroll, With("surprise", 1)));
-        Assert.NotEmpty(ProtocolSchemas.Validate(enroll, With("name", new string('x', 65))));
-        Assert.NotEmpty(ProtocolSchemas.Validate(enroll, With("name", string.Empty)));
-        Assert.NotEmpty(ProtocolSchemas.Validate(enroll, With("challenge", "short")));
+        Assert.Empty(ProtocolSchemas.Validate(pair, Parse(good.ToJsonString())));
+        Assert.NotEmpty(ProtocolSchemas.Validate(pair, With("surprise", 1)));
+        Assert.NotEmpty(ProtocolSchemas.Validate(pair, With("name", new string('x', 65))));
+        Assert.NotEmpty(ProtocolSchemas.Validate(pair, With("name", string.Empty)));
+        Assert.NotEmpty(ProtocolSchemas.Validate(pair, With("nonce", "short")));
         Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("error"), Parse("""{"error": "made_up", "message": "x"}""")));
-        var challenge = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(ProtocolSchemas.ExamplesDir, "challenge.response.example.json")))!.AsObject();
-        challenge["expires_at"] = "2026-12-07T10:00:00+03:00";
-        Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("challenge.response"), Parse(challenge.ToJsonString())));
+        var session = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(ProtocolSchemas.ExamplesDir, "session.response.example.json")))!.AsObject();
+        session["expires_at"] = "2026-12-07T10:00:00+03:00";
+        Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("session.response"), Parse(session.ToJsonString())));
         var unsupported = ProtocolSchemas.Load("unsupported-protocol.426");
-        Assert.NotEmpty(ProtocolSchemas.Validate(unsupported, Parse("""{"error": "unsupported_protocol", "supported": [2]}""")));
+        Assert.NotEmpty(ProtocolSchemas.Validate(unsupported, Parse("""{"error": "unsupported_protocol", "supported": [1]}""")));
         Assert.NotEmpty(ProtocolSchemas.Validate(unsupported, Parse("""{"error": "unsupported_protocol", "supported": []}""")));
-        Assert.NotEmpty(ProtocolSchemas.Validate(ProtocolSchemas.Load("node-status.403"), Parse("""{"status": "approved"}""")));
     }
 
     private static readonly HashSet<string> Allowed =

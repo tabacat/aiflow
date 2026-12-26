@@ -17,7 +17,7 @@ namespace Aiflow.Server.Tests;
 /// Starts the app on a fresh temporary SQLite database, deleted on dispose.
 /// OIDC uses a static configuration of a fake provider (no network). Test-only endpoints:
 /// <c>/test/signin?user=&amp;groups=a,b</c> signs in through the real cookie scheme;
-/// <c>/node/v1/test-probe</c> tells whether the request has an authenticated user.
+/// <c>/node/v2/test-probe</c> tells whether the request has an authenticated user.
 /// </summary>
 public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
 {
@@ -135,7 +135,7 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
             next(app);
 
             // After the app pipeline (authentication, authorization, endpoints): sees what the app would set.
-            app.Map("/node/v1/test-probe", b => b.Run(context =>
+            app.Map("/node/v2/test-probe", b => b.Run(context =>
                 context.Response.WriteAsync(context.User.Identity?.IsAuthenticated == true ? "authenticated" : "anonymous")));
         };
     }

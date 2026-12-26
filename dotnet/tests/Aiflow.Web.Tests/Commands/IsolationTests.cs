@@ -27,7 +27,7 @@ public sealed class IsolationTests : IDisposable
         Assert.Equal(HttpStatusCode.Accepted, queued.Status);
         var id = queued.Json.GetProperty("command").GetString()!;
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PollAsync(tokenB)).Status);
+        Assert.Empty((await _host.PollAsync(tokenB)).Json.GetProperty("commands").EnumerateArray());
 
         var foreign = await _host.PostResultAsync(tokenB, id, new { ok = true });
         Assert.Equal(HttpStatusCode.NotFound, foreign.Status);

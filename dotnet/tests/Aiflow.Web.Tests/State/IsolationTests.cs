@@ -28,8 +28,8 @@ public sealed class IsolationTests : IDisposable
     {
         var tokenA = await _host.ApprovedTokenAsync(_a);
         var tokenB = await _host.ApprovedTokenAsync(_b);
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateAsync(tokenA, new { seq = 5, projects = new[] { new { key = "proj", title = "A" } } })).Status);
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateAsync(tokenB, new { seq = 1, projects = new[] { new { key = "proj", title = "B" } } })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateAsync(tokenA, new { seq = 5, projects = new[] { new { key = "proj", title = "A" } } })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateAsync(tokenB, new { seq = 1, projects = new[] { new { key = "proj", title = "B" } } })).Status);
         var user = await _host.UserAsync();
 
         Assert.Equal(

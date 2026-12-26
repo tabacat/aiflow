@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -26,7 +25,7 @@ public sealed class ManualTime : TimeProvider
     public void Advance(TimeSpan by) => Now += by;
 }
 
-/// <summary>A node with a fresh P-256 key, signing like the plugin does.</summary>
+/// <summary>A node with a fresh P-256 key, signing like aiflow does.</summary>
 public sealed class TestNode : IDisposable
 {
     public TestNode(string name = "test-node")
@@ -45,11 +44,31 @@ public sealed class TestNode : IDisposable
 
     public string Name { get; }
 
-    public string Sign(string purpose, string challenge, string origin = NodeTestHost.Origin, string? nodeId = null) =>
-        Base64Url.EncodeToString(Key.SignData(
-            Encoding.UTF8.GetBytes(NodeKey.SigningString(purpose, origin, nodeId ?? NodeId, challenge)),
-            HashAlgorithmName.SHA256,
-            DSASignatureFormat.Rfc3279DerSequence));
+    /// <summary>A signed <c>pair</c> request with its MAC; <paramref name="change"/> runs before the signature.</summary>
+    public NodeDtos.PairRequest PairRequest(
+        string code, string origin = NodeTestHost.Origin, Func<NodeDtos.PairRequest, NodeDtos.PairRequest>? change = null)
+    {
+        var secret = PairingCode.Derive(PairingCode.Normalize(code)!);
+        var r = new NodeDtos.PairRequest
+        {
+            PairingId = secret.Id,
+            Origin = origin,
+            PublicKey = Pem,
+            Name = Name,
+            PluginVersion = "0.2.196",
+            Nonce = NodeKey.NewSecret(),
+        };
+        r = change?.Invoke(r) ?? r;
+        r = r with { Signature = NodeKey.Sign(Key, NodeHandshake.PairSigned(r)) };
+        return r with { Mac = secret.Mac(NodeHandshake.PairRequest(r)) };
+    }
+
+    /// <summary>A signed <c>session</c> request to the server with the key id <paramref name="serverId"/>.</summary>
+    public NodeDtos.SessionRequest SessionRequest(ECDiffieHellman ephemeral, string serverId, string origin = NodeTestHost.Origin)
+    {
+        var r = new NodeDtos.SessionRequest { NodeId = NodeId, EphemeralKey = NodeHandshake.PublicOf(ephemeral) };
+        return r with { Signature = NodeKey.Sign(Key, NodeHandshake.SessionRequest(origin, serverId, r)) };
+    }
 
     public void Dispose() => Key.Dispose();
 }
@@ -100,6 +119,7 @@ public sealed class NodeTestHost : IDisposable
     public const string Origin = "https://aiflow.example.com";
 
     private readonly AiflowFactory _factory = new();
+    private readonly Dictionary<string, SessionKeys> _keys = new(StringComparer.Ordinal);
 
     public NodeTestHost(
         string? publicOrigin = Origin, Action<CommandTimings>? timings = null, Action<IWebHostBuilder>? configure = null)
@@ -116,7 +136,7 @@ public sealed class NodeTestHost : IDisposable
             });
         });
         Client = App.CreateClient();
-        Client.DefaultRequestHeaders.Add(NodeProtocol.VersionHeader, "1");
+        Client.DefaultRequestHeaders.Add(NodeProtocol.VersionHeader, "2");
     }
 
     public ManualTime Time { get; } = new();
@@ -135,7 +155,7 @@ public sealed class NodeTestHost : IDisposable
 
     public async Task<Reply> PostAsync(string path, object body, HttpClient? client = null)
     {
-        var response = await (client ?? Client).PostAsJsonAsync(NodeProtocol.PathPrefix + path, body);
+        var response = await (client ?? Client).PostAsJsonAsync(NodeProtocol.PathPrefix + path, body, NodeProtocol.Json);
         return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(), response);
     }
 
@@ -145,46 +165,64 @@ public sealed class NodeTestHost : IDisposable
         return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(), response);
     }
 
-    public async Task<string> ChallengeAsync(string nodeId)
+    public ServerKey Server => App.Services.GetRequiredService<ServerKey>();
+
+    public PairingCodes Codes => App.Services.GetRequiredService<PairingCodes>();
+
+    /// <summary>A new one-time code of the user.</summary>
+    public string NewCode(string user = "user:test")
     {
-        var reply = await PostAsync("/challenge", new { node_id = nodeId });
+        Assert.True(Codes.TryCreate(user, out var code, out _));
+        return code;
+    }
+
+    public Task<Reply> PairAsync(TestNode node, string? code = null) => PostAsync("/pair", node.PairRequest(code ?? NewCode()));
+
+    /// <summary>Pairs the node; the answer must have the right MAC and the key of the server.</summary>
+    public async Task ConnectAsync(TestNode node)
+    {
+        var code = NewCode();
+        var request = node.PairRequest(code);
+        var reply = await PostAsync("/pair", request);
         Assert.Equal(HttpStatusCode.OK, reply.Status);
-        ProtocolSchemas.AssertValid("challenge.response", reply.Body);
-        return reply.Json.GetProperty("challenge").GetString()!;
+        ProtocolSchemas.AssertValid("pair.response", reply.Body);
+        var answer = JsonSerializer.Deserialize<NodeDtos.PairResponse>(reply.Body, NodeProtocol.Json)!;
+        Assert.Equal((Server.PublicPem, node.NodeId), (answer.ServerKey, answer.NodeId));
+        Assert.True(PairingCode.Derive(code).Verify(NodeHandshake.PairAnswer(request, answer.ServerKey, answer.NodeId), answer.Mac));
     }
 
-    public async Task<Reply> EnrollAsync(TestNode node, string? challenge = null, string? signature = null, string? name = null)
+    /// <summary>The <c>session</c> request of the node, without a look at the answer.</summary>
+    public async Task<Reply> SessionAsync(TestNode node)
     {
-        challenge ??= await ChallengeAsync(node.NodeId);
-        return await PostAsync("/enroll", new
-        {
-            public_key = node.Pem,
-            name = name ?? node.Name,
-            plugin_version = "0.2.196",
-            challenge,
-            signature = signature ?? node.Sign(NodeKey.PurposeEnroll, challenge),
-        });
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        return await PostAsync("/session", node.SessionRequest(ephemeral, Server.Id));
     }
 
-    public async Task<Reply> TokenAsync(TestNode node, string? challenge = null, string? signature = null)
+    /// <summary>A new session of a paired node → its id; the host keeps its keys for the sealed requests.</summary>
+    public async Task<string> OpenSessionAsync(TestNode node)
     {
-        challenge ??= await ChallengeAsync(node.NodeId);
-        return await PostAsync("/token", new
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        var request = node.SessionRequest(ephemeral, Server.Id);
+        var reply = await PostAsync("/session", request);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        ProtocolSchemas.AssertValid("session.response", reply.Body);
+        var answer = JsonSerializer.Deserialize<NodeDtos.SessionResponse>(reply.Body, NodeProtocol.Json)!;
+        var transcript = NodeHandshake.SessionAnswer(Origin, Server.Id, request, answer);
+        Assert.True(NodeKey.TryParsePublicKey(Server.PublicPem, out var key, out _));
+        using (key)
         {
-            node_id = node.NodeId,
-            challenge,
-            signature = signature ?? node.Sign(NodeKey.PurposeToken, challenge),
-        });
+            Assert.True(NodeKey.Verify(key, answer.Signature, transcript));
+        }
+
+        _keys[answer.SessionId] = NodeHandshake.DeriveKeys(NodeHandshake.SharedSecret(ephemeral, answer.EphemeralKey)!, transcript);
+        return answer.SessionId;
     }
 
-    /// <summary>Enrolls and approves the node, then returns a fresh token.</summary>
+    /// <summary>Pairs the node and opens a session: the id of the session is the "token" of the helpers below.</summary>
     public async Task<string> ApprovedTokenAsync(TestNode node)
     {
-        Assert.Equal(HttpStatusCode.Accepted, (await EnrollAsync(node)).Status);
-        Assert.True(await WithRegistryAsync(r => r.ApproveAsync(node.NodeId, "user:test")));
-        var reply = await TokenAsync(node);
-        Assert.Equal(HttpStatusCode.OK, reply.Status);
-        return reply.Json.GetProperty("token").GetString()!;
+        await ConnectAsync(node);
+        return await OpenSessionAsync(node);
     }
 
     public async Task<T> WithRegistryAsync<T>(Func<NodeRegistry, Task<T>> action)
@@ -199,30 +237,48 @@ public sealed class NodeTestHost : IDisposable
         return action(scope.ServiceProvider.GetRequiredService<AiflowDbContext>());
     }
 
-    public Task<Reply> PingAsync(string? token)
+    /// <summary>The smallest request of a session: a poll that does not wait.</summary>
+    public Task<Reply> PingAsync(string token) => PollAsync(token);
+
+    /// <summary>
+    /// A sealed request of the session. The body of a 200 is the opened answer. The named arguments change what is sent
+    /// after the body was sealed for the real values.
+    /// </summary>
+    public async Task<Reply> NodeSendAsync(
+        HttpMethod method, string path, string token, byte[] body, string? requestId = null, string? sendPath = null,
+        string? sendId = null, Func<byte[], byte[]>? change = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, NodeProtocol.PathPrefix + "/ping");
-        if (token is not null)
+        requestId ??= NodeKey.NewSecret();
+        path = NodeProtocol.PathPrefix + path;
+        var keys = _keys.GetValueOrDefault(token) ?? new SessionKeys(new byte[32], new byte[32]);
+        var bytes = keys.SealRequest(method.Method, path, token, requestId, body);
+        using var request = new HttpRequestMessage(method, sendPath is null ? path : NodeProtocol.PathPrefix + sendPath)
         {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            Content = new ByteArrayContent(change?.Invoke(bytes) ?? bytes),
+        };
+        request.Content.Headers.ContentType = new(SealedRequests.ContentType);
+        request.Headers.Add(SealedRequests.SessionHeader, token);
+        request.Headers.Add(SealedRequests.RequestHeader, sendId ?? requestId);
+        var response = await Client.SendAsync(request);
+        var answer = await response.Content.ReadAsByteArrayAsync();
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            return new Reply(response.StatusCode, Encoding.UTF8.GetString(answer), response);
         }
 
-        return SendAsync(request);
-    }
-
-    /// <summary>A node request with the bearer token.</summary>
-    public Task<Reply> NodeSendAsync(HttpMethod method, string path, string token, HttpContent? content = null)
-    {
-        var request = new HttpRequestMessage(method, NodeProtocol.PathPrefix + path) { Content = content };
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        return SendAsync(request);
+        Assert.Equal(SealedRequests.ContentType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Null(keys.OpenAnswer(method.Method, path, token, requestId, 201, answer));
+        Assert.Null(keys.OpenAnswer(method.Method, path, token, NodeKey.NewSecret(), 200, answer));
+        var opened = keys.OpenAnswer(method.Method, path, token, requestId, 200, answer);
+        Assert.NotNull(opened);
+        return new Reply(response.StatusCode, Encoding.UTF8.GetString(opened), response);
     }
 
     public Task<Reply> PutStateAsync(string token, object snapshot) =>
-        NodeSendAsync(HttpMethod.Put, "/state", token, JsonContent.Create(snapshot));
+        NodeSendAsync(HttpMethod.Put, "/state", token, JsonSerializer.SerializeToUtf8Bytes(snapshot));
 
-    /// <summary><c>PUT /state</c> with raw bytes, optionally gzip-compressed with <c>Content-Encoding: gzip</c>.</summary>
-    public Task<Reply> PutStateRawAsync(string token, byte[] body, bool gzip = false, string? encoding = null)
+    /// <summary><c>PUT /state</c> with raw bytes, optionally gzip-compressed inside the seal.</summary>
+    public Task<Reply> PutStateRawAsync(string token, byte[] body, bool gzip = false)
     {
         if (gzip)
         {
@@ -233,31 +289,24 @@ public sealed class NodeTestHost : IDisposable
             }
 
             body = output.ToArray();
-            encoding ??= "gzip";
         }
 
-        var content = new ByteArrayContent(body);
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
-        if (encoding is not null)
-        {
-            content.Headers.ContentEncoding.Add(encoding);
-        }
-
-        return NodeSendAsync(HttpMethod.Put, "/state", token, content);
+        return NodeSendAsync(HttpMethod.Put, "/state", token, body);
     }
 
+    /// <summary>A poll; <paramref name="wait"/> is written into the JSON as it is, null leaves it out.</summary>
     public Task<Reply> PollAsync(string token, string? wait = "0") =>
-        NodeSendAsync(HttpMethod.Get, "/commands" + (wait is null ? string.Empty : "?wait=" + wait), token);
+        NodeSendAsync(HttpMethod.Post, "/commands/poll", token, Encoding.UTF8.GetBytes(wait is null ? "{}" : $"{{\"wait\":{wait}}}"));
 
     public Task<Reply> PostResultAsync(string token, string commandId, object result) =>
-        NodeSendAsync(HttpMethod.Post, $"/commands/{commandId}/result", token, JsonContent.Create(result));
+        NodeSendAsync(HttpMethod.Post, $"/commands/{commandId}/result", token, JsonSerializer.SerializeToUtf8Bytes(result));
 
-    /// <summary>An approved node with a token and a snapshot (<c>seq</c> 1) of the given projects.</summary>
+    /// <summary>A paired node with a session and a snapshot (<c>seq</c> 1) of the given projects.</summary>
     public async Task<string> NodeWithProjectsAsync(TestNode node, params string[] keys)
     {
         var token = await ApprovedTokenAsync(node);
         var reply = await PutStateAsync(token, new { seq = 1, projects = keys.Select(k => new { key = k, title = k }) });
-        Assert.Equal(HttpStatusCode.NoContent, reply.Status);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
         return token;
     }
 
