@@ -20,7 +20,6 @@ export const nodes = (): NodesAnswer => ({
       id: "n3", name: null, fingerprint: "77c2 1b4e a690 23dd", status: "outdated", created_at: ago(60 * DAY), approved_at: ago(60 * DAY - 4), approved_by: "alex",
       last_seen: ago(2 * DAY), online: false, plugin_version: "0.9.1",
     },
-    { id: "n4", name: "old-desktop", fingerprint: "e05b 6612 9f8a 4c71", status: "revoked", created_at: ago(90 * DAY), approved_at: ago(90 * DAY - 5), approved_by: "alex", last_seen: ago(31 * DAY), online: false, plugin_version: "0.8.0" },
   ],
 });
 

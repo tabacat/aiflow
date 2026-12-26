@@ -9,7 +9,7 @@ export interface ServerNode {
   fingerprint: string;
   name: string | null;
   /** `outdated`: joined before the servers had codes, it has to connect again. */
-  status: "approved" | "outdated" | "revoked" | (string & {});
+  status: "approved" | "outdated" | (string & {});
   created_at: string;
   approved_at?: string | null;
   approved_by?: string | null;

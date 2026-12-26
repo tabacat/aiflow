@@ -3,7 +3,7 @@ import type { NewPairing, PairingState, ServerNode } from "./types.ts";
 
 const POLL_MS = 2000;
 const TICK_MS = 1000;
-/** What a code can live at most. A wrong clock of this computer must not show more. */
+/** What a new code lives. */
 const LIFE_S = 600;
 
 /** One window "Connect a computer": asks the server for a code and watches its use until the window closes. */
@@ -11,9 +11,13 @@ export class Pairing {
   status = $state<"loading" | "waiting" | "expired" | "failed">("loading");
   made = $state.raw<NewPairing | null>(null);
   error = $state("");
-  #now = $state(Date.now());
-  /** The seconds that are left. Only the server decides that the code has expired. */
-  readonly left = $derived(this.made ? Math.min(LIFE_S, Math.max(0, Math.round((Date.parse(this.made.expires_at) - this.#now) / 1000))) : 0);
+  #madeAt = 0;
+  #now = $state(0);
+  /**
+   * The seconds that are left, counted from the arrival of the code: the clock of this computer can differ from the clock of
+   * the server, and then `expires_at` holds the countdown still or shortens it. Only the server decides that the code has expired.
+   */
+  readonly left = $derived(this.made ? Math.max(0, LIFE_S - Math.round((this.#now - this.#madeAt) / 1000)) : 0);
 
   readonly #api: Api;
   readonly #onused: (node: ServerNode | undefined) => void;
@@ -36,7 +40,7 @@ export class Pairing {
     try {
       const made = await this.#api.post<NewPairing>("/api/nodes/pairings");
       if (round !== this.#round) return;
-      this.#now = Date.now();
+      this.#now = this.#madeAt = Date.now();
       this.made = made;
       this.status = "waiting";
       this.#tick = setInterval(() => (this.#now = Date.now()), TICK_MS);
