@@ -100,7 +100,7 @@ public abstract class ChatCase : IAsyncLifetime
 
     protected CookiesByName Cookies { get; } = new();
 
-    protected string Token { get; private set; } = string.Empty;
+    protected string Token { get; set; } = string.Empty;
 
     protected HttpClient User { get; private set; } = null!;
 

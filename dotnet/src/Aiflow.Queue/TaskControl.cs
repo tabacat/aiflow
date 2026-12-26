@@ -562,7 +562,16 @@ public static partial class TaskControl
                 path = Path.Combine(folder, $"{stem} ({n}){ext}");
             }
 
-            File.WriteAllBytes(path, data);
+            try
+            {
+                File.WriteAllBytes(path, data);
+            }
+            catch (IOException)
+            {
+                File.Delete(path); // a full disk leaves a part of the file
+                throw;
+            }
+
             saved.Add(path);
         }
 

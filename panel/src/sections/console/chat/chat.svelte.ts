@@ -6,7 +6,7 @@ import type { Connection } from "../../../lib/connections.ts";
 import { T } from "../../../lib/lang.svelte.ts";
 import type { Panel } from "../../../lib/panel.svelte.ts";
 import { findProject } from "../../../lib/tasks.ts";
-import type { ActionResult, SessionFile, SessionModels, SessionRequest, SessionTools } from "../../../lib/types.ts";
+import type { ActionResult, SessionFile, SessionModels, SessionRequest, SessionTools, UploadedFile } from "../../../lib/types.ts";
 import { getPreviews } from "../../preview/index.ts";
 import { openLink } from "../links.ts";
 import { readUrl } from "../read-url.ts";
@@ -15,6 +15,7 @@ import { answerValue, draftText, emptyDraft, isWithdrawn, pick, questionsOf, ste
 import { contextInfo } from "./context.ts";
 import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
 import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
+import { fitting, MAX_FILES, uploadError, UPLOADS_MS } from "./upload.ts";
 import type { AnswerEvent, AskEvent, History, QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
 
 const HISTORY_RETRY_MS = 3000;
@@ -41,6 +42,8 @@ export class Chat {
   text = $state("");
   files = $state.raw<File[]>([]);
   sending = $state(false);
+  /** On the server: the file number `at` of `of` is on its way there. */
+  uploading = $state.raw<{ at: number; of: number } | null>(null);
   /** The user has opened the chat: its message field takes the focus, once. */
   wantsFocus = $state(false);
   /** The id of the message that is being taken back. */
@@ -74,8 +77,6 @@ export class Chat {
   readonly pending = $derived(this.cutOff ? null : this.phase === "ready" || this.phase === "error" ? pendingAsk(this.events, this.status) : null);
   readonly context = $derived(contextInfo(this.events, this.status, this.wantedWindow));
 
-  /** The server takes no files. */
-  readonly canAttach: boolean;
   readonly #panel: Panel;
   readonly #project: string;
   readonly #task: string | null;
@@ -97,10 +98,19 @@ export class Chat {
   /** `onmoved`: the user has moved the chat to another CLI, and the new session `sid` goes on with it. */
   constructor(panel: Panel, project: string, task: string | null, onmoved?: (sid: string) => void) {
     this.#panel = panel;
-    this.canAttach = !panel.server;
     this.#project = project;
     this.#task = task;
     this.#onmoved = onmoved ?? ((sid) => this.bind(sid, true));
+  }
+
+  /** The page is on the server: a message has the limits of the server. */
+  get onServer(): boolean {
+    return this.#panel.server;
+  }
+
+  /** On the server only a computer that can take the files of a message says so. */
+  get canAttach(): boolean {
+    return !this.onServer || !!findProject(this.#panel.store.state, this.#project)?.chat_files;
   }
 
   get running(): boolean {
@@ -158,6 +168,7 @@ export class Chat {
       } else for (const ask of this.#asks) this.#toField(ask); // the question stays in the old session
       this.#drafts = {};
       this.sending = false;
+      this.uploading = null;
       this.unsending = null;
       this.editing = null;
       this.editSaving = false;
@@ -412,22 +423,55 @@ export class Chat {
       else await this.answer(ask);
       return;
     }
+    // a message that came back can have more than the limit together with the files of the next one
+    if (this.onServer && files.length > MAX_FILES)
+      return toastError(T(`В сообщении не больше ${MAX_FILES} файлов: уберите лишние`, `A message takes at most ${MAX_FILES} files: remove some`));
     this.sending = true;
     // at once, not after the answer: with a key pressed meanwhile the sent text would stay in the field, and go a second time
     this.text = "";
     this.files = [];
-    let contents: SessionFile[];
+    let contents: SessionFile[] | UploadedFile[] | null = null;
     try {
-      contents = await Promise.all(files.map(readFile));
+      contents = this.onServer ? await this.#upload(sid, files) : await Promise.all(files.map(readFile));
     } catch (error) {
-      if (this.sid === sid) this.sending = false;
-      this.#giveBack(sid, text, files);
-      return toastError(T("Файл не прочитан: ", "The file was not read: ") + (error as Error).message);
+      toastError(T("Файл не прочитан: ", "The file was not read: ") + (error as Error).message);
     }
-    if (this.sid !== sid) return this.#giveBack(sid, text, files);
+    if (this.sid === sid) this.uploading = null;
+    if (!contents || this.sid !== sid) {
+      if (this.sid === sid) this.sending = false;
+      return this.#giveBack(sid, text, files);
+    }
     const value = { sid, text, ...(this.#task ? { task: this.#task } : {}), ...(contents.length ? { files: contents } : {}) };
     const sent = await this.#act({ action: "session_send", value }, T("Сообщение не ушло: ", "The message was not sent: "));
     if (!sent) this.#giveBack(sid, text, files);
+  }
+
+  /**
+   * The files go to the server one after another, before the message. Null: one of them did not get there, and the user knows
+   * why, or the chat has another session now. Throws when the browser cannot read a file.
+   */
+  async #upload(sid: string, files: File[]): Promise<UploadedFile[] | null> {
+    const uploaded: UploadedFile[] = [];
+    const limit = AbortSignal.timeout(UPLOADS_MS);
+    for (const file of files) {
+      this.uploading = { at: uploaded.length + 1, of: files.length };
+      const content = await file.arrayBuffer();
+      try {
+        uploaded.push({ id: await this.#panel.api.upload(this.#project, content, limit), name: file.name });
+      } catch (error) {
+        if (!isSilent(error)) toastError(T(`Сообщение не ушло, файл ${file.name}: `, `The message was not sent, file ${file.name}: `) + uploadError(error));
+        return null;
+      }
+      if (this.sid !== sid) return null;
+    }
+    return uploaded;
+  }
+
+  /** Files for the message. What is over the limits of the server is left out, and the user is told. */
+  attach(picked: File[]): void {
+    const { files, refused } = this.onServer ? fitting(picked, this.files.length) : { files: picked, refused: "" };
+    this.files = [...this.files, ...files];
+    if (refused) toastError(refused);
   }
 
   /** A message that was not sent returns into the field, before what is written there now. Into another session only where `bind` takes the text along. */

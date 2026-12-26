@@ -14,7 +14,8 @@ namespace Aiflow.Server.Chats;
 
 /// <summary>
 /// The routes of the chats on the hub: <c>GET /node/v2/live</c>, the socket that a node opens; <c>GET /api/live</c>, the
-/// one socket of a page; <c>GET /api/session/{sid}/history</c>. The hub checks the user, the origin and that an approved
+/// one socket of a page; <c>GET /api/session/{sid}/history</c>; <c>POST /api/files</c> and <c>POST /node/v2/files/{id}</c>,
+/// the way of an attached file through <see cref="ChatFiles"/>. The hub checks the user, the origin and that an approved
 /// node has the project; whether the session belongs to the project only the node knows, and it checks that each time.
 /// </summary>
 public static class ChatEndpoints
@@ -30,6 +31,8 @@ public static class ChatEndpoints
     public static RouteGroupBuilder MapNodeChatEndpoint(this RouteGroupBuilder node)
     {
         node.MapGet("/live", NodeAsync).SealedSocket();
+        node.MapPost("/files/{id}", FileAsync).Sealed(0);
+        node.MapPost("/files/{id}/taken", Taken).Sealed(0);
         return node;
     }
 
@@ -38,7 +41,50 @@ public static class ChatEndpoints
     {
         api.MapGet("/live", PageAsync);
         api.MapGet("/session/{sid}/history", HistoryAsync);
+        api.MapPost("/files", UploadAsync);
         return api;
+    }
+
+    // the raw bytes of one file, without its name: a proxy writes the address of a request to its log
+    private static async Task<IResult> UploadAsync(HttpContext context, string? project, ChatFiles files, SnapshotStore snapshots)
+    {
+        var ct = context.RequestAborted;
+        var (nodeId, key) = Split(project);
+        if (await snapshots.ChatsOfAsync(nodeId, key, ct) is not { } chats)
+        {
+            return ApiError.Result(
+                StatusCodes.Status404NotFound, "unknown_project", "No approved node has this project in its last snapshot.");
+        }
+
+        if (!chats)
+        {
+            return Off();
+        }
+
+        var data = context.Request.ContentLength > ChatLimits.MaxFile
+            ? null
+            : await BodyReader.ReadLimitedAsync(context.Request.Body, ChatLimits.MaxFile, ct);
+        if (data is null)
+        {
+            return ApiError.Result(StatusCodes.Status413PayloadTooLarge, "too_large", "A file can have at most 10 MB.");
+        }
+
+        return files.Save(nodeId, key, data) is { } id
+            ? Results.Json(new { file = id })
+            : ApiError.Result(
+                StatusCodes.Status507InsufficientStorage, "storage_full",
+                "The server has no room for more files now. Try again in some minutes.");
+    }
+
+    private static async Task<IResult> FileAsync(HttpContext context, string id, ChatFiles files) =>
+        await files.ReadAsync(NodeCall.Of(context).NodeId, id, context.RequestAborted) is { } data
+            ? SealedRequests.AnswerBytes(data)
+            : NodeProtocol.Error(StatusCodes.Status404NotFound, "not_found", "No such file for this node.");
+
+    private static IResult Taken(HttpContext context, string id, ChatFiles files)
+    {
+        files.Taken(NodeCall.Of(context).NodeId, id);
+        return SealedRequests.Accepted();
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Server.Audit;
 using Aiflow.Server.Auth;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 using Aiflow.Server.State;
 
@@ -16,6 +17,7 @@ public sealed class NodeCommands(
     SnapshotStore snapshots,
     CommandSignals signals,
     CommandTimings timings,
+    ChatFiles files,
     AuditLog audit) : IActionTarget
 {
     /// <summary>Top-level keys of <c>get_settings</c> data that never leave the server.</summary>
@@ -105,7 +107,15 @@ public sealed class NodeCommands(
                 "enqueue needs value with non-empty strings title and text.");
         }
 
-        return await IssueAsync(context, project, action, task, value, later);
+        IReadOnlyList<string> attached = [];
+        if (action == ActionRegistry.SessionSend && !CommandDtos.TryFileIds(value, out attached))
+        {
+            return await RejectAsync(
+                context, project, action, StatusCodes.Status400BadRequest, "bad_request",
+                $"files must have at most {ChatLimits.MaxFiles} items {{id, name}}.");
+        }
+
+        return await IssueAsync(context, project, action, task, value, later, attached);
     }
 
     public async Task<IResult> SettingsAsync(HttpContext context, string? project, bool refresh, CancellationToken ct)
@@ -115,7 +125,7 @@ public sealed class NodeCommands(
             return BadRequest("project is required.");
         }
 
-        return await IssueAsync(context, project, ActionRegistry.GetSettings, null, null, false);
+        return await IssueAsync(context, project, ActionRegistry.GetSettings, null, null, false, []);
     }
 
     private async Task<IResult> RejectAsync(
@@ -127,7 +137,7 @@ public sealed class NodeCommands(
 
     /// <summary>Creates a command for a node, wakes the node and waits for the result.</summary>
     private async Task<IResult> IssueAsync(
-        HttpContext context, string project, string action, string? task, JsonElement? value, bool later)
+        HttpContext context, string project, string action, string? task, JsonElement? value, bool later, IReadOnlyList<string> attached)
     {
         var ct = context.RequestAborted;
         var slash = project.IndexOf('/', StringComparison.Ordinal);
@@ -140,6 +150,14 @@ public sealed class NodeCommands(
             return await RejectAsync(
                 context, project, action, StatusCodes.Status404NotFound, "unknown_project",
                 "No approved node has this project in its last snapshot.");
+        }
+
+        // the term of the files starts again: it is longer than the life of the command
+        if (!files.Renew(nodeId, projectKey, attached))
+        {
+            return await RejectAsync(
+                context, project, action, StatusCodes.Status410Gone, "file_gone",
+                "An attached file is not on the server any more. Send the message again.");
         }
 
         var id = Guid.NewGuid();

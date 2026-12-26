@@ -95,6 +95,9 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
   `accepted.response`. A stale `seq` is ignored. The node is online while its last request is under 90 s old.
 - `POST /node/v2/commands/poll` — `commands-poll.request` (`wait` ≤ 30) → `commands.response`, empty after the wait.
 - `POST /node/v2/commands/<id>/result` — `command-result.request` (1 MB) → `accepted.response`.
+- `POST /node/v2/files/<id>` — empty → the bytes of an attached file as they are, at most 10 MB; 404 `not_found` (no such
+  file for this node, or past its term). See "Files of a message".
+- `POST /node/v2/files/<id>/taken` — empty → `accepted.response`, also when the file is gone already.
 - Refusals are plain (`error.json`), and the node trusts none of them. 401 `unknown_session` (a restart of the server, the
   end of the session, a revoked node): the node makes a new session and tries once more. 400 `invalid_seal`, 409
   `repeated_request`, 413 `too_large`, 404 `not_found` (no such command for this node), 400 `bad_request`.
@@ -117,8 +120,23 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
 - `open_session`, `open_reviewer` and `open_orchestrator` take `value = {sid, fresh}`, both optional, and open only
   a chat: `{kind: "chat", sid, …}`, or `{kind: "none"}` when the task has no session yet. A session that needs a
   terminal is refused with a text. `session_*` take `value = {sid, …}`; the session must belong to the project.
-  `session_send` with `files` is refused, and `session_unsend` answers without the text of the message.
+  `session_unsend` answers without the text of the message.
+- In `session_send` and `session_edit` a line `Attached: ~/…` or `Attached: <project>/…` becomes the full path again when
+  it is an attached file of a task of the project or of a session. Any other text stays as it is.
 - While chats through the server are off on the node, all of these get `chats_off`.
+
+## Files of a message
+
+`value.files` of `session_send` is a list of at most 20 `{id, name}`. The contents go their own way, so a command, the
+database and the audit of the server never have them. The server sends `files` only to a project with `chat_files: true`.
+
+- The node makes all its checks of the action first. Then it asks for each file with `POST /node/v2/files/<id>`. Reading does
+  not delete, so a lost answer can be asked for again.
+- When it has all files, it saves them, says `taken` for each, and sends the message with one line `Attached: <path>` for each
+  file. A `taken` that fails stops nothing: the server also deletes the files when the command is final, and after 30 minutes.
+- A file that does not come or has over 10 MB: nothing is saved or sent. All files of a message have 5 minutes, and never
+  later than 30 s before `expires_at`.
+- The `error` of such a command has the number of the file, never its name or a path: the server keeps it.
 
 ## Chats
 

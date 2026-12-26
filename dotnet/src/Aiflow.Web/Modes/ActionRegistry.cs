@@ -34,6 +34,8 @@ public static class ActionRegistry
 
     public const string OpenReviewer = "open_reviewer";
 
+    public const string SessionSend = "session_send";
+
     public static readonly IReadOnlyList<ActionInfo> All =
     [
         new("tick", true, ActionNeed.None),
@@ -111,7 +113,7 @@ public static class ActionRegistry
         new("tool_login", false, ActionNeed.None),
         new("finish_tools_setup", false, ActionNeed.None),
         // a session in a holder, found by its sid (also a session of the home folder): send, answer, stop, continue
-        new("session_send", true, ActionNeed.None),
+        new(SessionSend, true, ActionNeed.None),
         new("session_unsend", true, ActionNeed.None),
         new("session_answer", true, ActionNeed.None),
         new("session_interrupt", true, ActionNeed.None),

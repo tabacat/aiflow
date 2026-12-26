@@ -60,6 +60,9 @@ public class NodeServerStub : IAsyncDisposable
     /// <summary>The commands that a poll gives away (and removes).</summary>
     public ConcurrentQueue<JsonObject> Commands { get; } = new();
 
+    /// <summary>The files that wait for the node, by id; <c>taken</c> removes one.</summary>
+    public ConcurrentDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The results of the commands.</summary>
     public ConcurrentQueue<JsonNode?> Results { get; } = new();
 
@@ -162,6 +165,7 @@ public class NodeServerStub : IAsyncDisposable
         int status;
         JsonNode? answer;
         var plain = true;
+        byte[]? file = null;
         if (Forge?.Invoke(method, path) is { } forged)
         {
             (status, answer) = forged;
@@ -169,6 +173,22 @@ public class NodeServerStub : IAsyncDisposable
         else if (isSealed && session is null)
         {
             (status, answer) = Error(401, "unknown_session");
+        }
+        else if (session is not null && path.Split('/') is ["", "node", "v2", "files", var id, .. var rest])
+        {
+            if (rest is ["taken"])
+            {
+                Files.TryRemove(id, out _);
+                (status, answer, plain) = (200, new JsonObject { ["ok"] = true }, false);
+            }
+            else if (Files.TryGetValue(id, out file))
+            {
+                (status, answer, plain) = (200, null, false);
+            }
+            else
+            {
+                (status, answer) = Error(404, "not_found");
+            }
         }
         else if (session is not null)
         {
@@ -198,7 +218,7 @@ public class NodeServerStub : IAsyncDisposable
         }
 
         context.Response.StatusCode = status;
-        var bytes = Encoding.UTF8.GetBytes(answer?.ToJsonString() ?? string.Empty);
+        var bytes = file ?? Encoding.UTF8.GetBytes(answer?.ToJsonString() ?? string.Empty);
         context.Response.ContentType = plain ? "application/json" : SealedRequests.ContentType;
         await context.Response.Body.WriteAsync(
             plain ? bytes : session!.Keys.SealAnswer(method, path, session.Id, requestId, status, bytes));

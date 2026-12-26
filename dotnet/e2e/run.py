@@ -14,6 +14,7 @@ share containers, ports, networks or images. Exit code 0: every step passed.
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.cookiejar
 import ipaddress
 import json
@@ -62,6 +63,10 @@ JOINED: str | None = None  # the container that joined the test network
 
 class StepFailed(Exception):
     pass
+
+
+class ActionRefused(StepFailed):
+    """The node ran the action and answered with an error."""
 
 
 def log(text: str) -> None:
@@ -182,6 +187,16 @@ class Api:
             parsed = raw.decode("utf-8", "replace")[:300]
         return status, parsed
 
+    def upload(self, project: str, data: bytes) -> str:
+        """The id of a file for a message of the project. The body is the raw file, as the panel sends it."""
+        url = f"{BASE}/api/files?project={urllib.parse.quote(project, safe='')}"
+        headers = {"Content-Type": "application/octet-stream", "X-Aiflow-Token": self.token or ""}
+        try:
+            with self.opener.open(urllib.request.Request(url, data=data, method="POST", headers=headers), timeout=120) as r:
+                return json.loads(r.read())["file"]
+        except urllib.error.HTTPError as e:
+            raise StepFailed(f"POST /api/files answered {e.code}: {e.read()[:300]!r}") from e
+
     def text(self, path: str) -> tuple[str, str]:
         """The content type and the whole text of a page or a file; anything but 200 fails the step."""
         try:
@@ -201,6 +216,8 @@ class Api:
         status, data = self.call("POST", "/api/action", {"project": project, "action": action, **fields}, timeout=40)
         if status == 200:
             return data
+        if status == 400 and isinstance(data, dict):
+            raise ActionRefused(f"action {action} answered {status}: {data}")
         if status == 202 and isinstance(data, dict) and data.get("command"):
             command = data["command"]
 
@@ -213,7 +230,7 @@ class Api:
             c = wait_for(f"command {action} ({command}) to finish", done, 120, 2)
             result = c.get("result") or {}
             if c["status"] != "done" or not result.get("ok"):
-                raise StepFailed(f"action {action} ended as {c['status']}: {result}")
+                raise ActionRefused(f"action {action} ended as {c['status']}: {result}")
             return result.get("data") or {"ok": True}
         raise StepFailed(f"action {action} answered {status}: {data}")
 
@@ -324,6 +341,27 @@ def expect_events(message: dict, *expected: tuple[int, str]) -> None:
     got = [(e.get("seq"), e.get("text")) for e in message.get("events") or []]
     if got != list(expected):
         raise StepFailed(f"events of the chat: {got}, expected {list(expected)}")
+
+
+def send_file(api: Api, key: str) -> None:
+    """A file just under the limit of 10 MB goes through nginx to the disk of the node, and leaves the server.
+
+    The node image has no agent, so the message itself cannot reach one: only the file is checked."""
+    data = os.urandom(10 * 1024 * 1024 - 1000)
+    file = api.upload(key, data)
+    message = {"sid": CHAT, "text": "look at this", "files": [{"id": file, "name": "trace.bin"}]}
+    try:
+        api.action(key, "session_send", value=message)
+    except ActionRefused as e:
+        log(f"no agent took the message, as expected: {e}")
+    saved = compose("exec", "-T", "node", "sh", "-c", 'sha256sum "$HOME/.aiflow/sessions/files/$1"/*', "sh", CHAT).stdout.split()
+    if len(saved) != 2 or saved[0] != hashlib.sha256(data).hexdigest():
+        raise StepFailed(f"the node should have one file with the bytes of the upload: {saved}")
+    message["text"] = "once more"
+    status, answer = api.call("POST", "/api/action", {"project": key, "action": "session_send", "value": message})
+    if status != 410:
+        raise StepFailed(f"the server should have no file after the node took it, but it answered {status}: {answer}")
+    log(f"a file of {len(data)} bytes is on the disk of the node and not on the server")
 
 
 def node_requests() -> int:
@@ -474,7 +512,7 @@ def scenario() -> None:
     wait_for(f"task {task_id} in the snapshot", task_in_snapshot, 60)
     log(f"task {task_id} is in the snapshot")
 
-    step(6, "a chat of a session: its history and a new event over the WebSockets")
+    step(6, "a chat of a session: its history, a new event over the WebSockets, and a file of a message")
     wait_for("the chat socket of the node", lambda: ((api.project(node_id) or {}).get("node") or {}).get("live"), 60)
     write_session(CHAT)
     write_event(CHAT, 1, "hello")
@@ -487,6 +525,7 @@ def scenario() -> None:
     expect_events(page.next("events"), (3, "live"))
     page.close()
     log("the history and the new event came through nginx")
+    send_file(api, key)
 
     step(7, "stop the server: the node keeps running queue passes")
     stopped_at = api.server_now()

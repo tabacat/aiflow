@@ -46,7 +46,10 @@ public static class SealedRequests
     public static SocketSeal SocketOf(NodeCall call) => call.Session.Keys.Socket(call.Session.Id, call.RequestId, server: true);
 
     /// <summary>200 with the sealed JSON of <paramref name="value"/>.</summary>
-    public static IResult Answer(object value) => new SealedAnswer(value);
+    public static IResult Answer(object value) => AnswerBytes(JsonSerializer.SerializeToUtf8Bytes(value, NodeProtocol.Json));
+
+    /// <summary>200 with these sealed bytes as they are: a file.</summary>
+    public static IResult AnswerBytes(byte[] plaintext) => new SealedAnswer(plaintext);
 
     /// <summary>The answer to a request that needs none: also sealed, so that nobody else can say it.</summary>
     public static IResult Accepted() => Answer(new { ok = true });
@@ -115,14 +118,14 @@ public static class SealedRequests
     public static IResult UnknownSession() =>
         NodeProtocol.Error(StatusCodes.Status401Unauthorized, "unknown_session", "The session is unknown or over: make a new one.");
 
-    private sealed class SealedAnswer(object value) : IResult
+    private sealed class SealedAnswer(byte[] plaintext) : IResult
     {
         public async Task ExecuteAsync(HttpContext context)
         {
             var call = NodeCall.Of(context);
             var body = call.Session.Keys.SealAnswer(
                 context.Request.Method, context.Request.Path.Value!, call.Session.Id, call.RequestId, StatusCodes.Status200OK,
-                JsonSerializer.SerializeToUtf8Bytes(value, NodeProtocol.Json));
+                plaintext);
             context.Response.ContentType = ContentType;
             context.Response.ContentLength = body.Length;
             await context.Response.Body.WriteAsync(body, context.RequestAborted);

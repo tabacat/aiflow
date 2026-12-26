@@ -69,6 +69,9 @@ public sealed class PanelContext
     /// <summary>The seams of the hosted sessions the session actions reach (the home folder, the holder channel); null: the real ones.</summary>
     public Aiflow.Tools.Sessions.HostedSeams? HostedSeams { get; init; }
 
+    /// <summary>The files of the messages from the server; the ones of a panel without a node never come.</summary>
+    public RemoteFiles RemoteFiles { get; init; } = new();
+
     private Action? WakeOne { get; }
 
     /// <summary>A pass of the loop now.</summary>

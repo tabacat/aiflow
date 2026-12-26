@@ -88,14 +88,171 @@ test("the tabs come back after a reload", async () => {
   expect(service.calls.some(({ route }) => /terminals|panel-log/.test(route))).toBe(false);
 });
 
-test("no button and no paste for files, and no terminal", async () => {
+test("no terminal", async () => {
   await openTask();
-  expect(screen.queryByRole("button", { name: "Attach a file" })).toBeNull();
-  await fireEvent.paste(field(), { clipboardData: { files: [new File(["x"], "a.png", { type: "image/png" })], getData: () => "" } });
-  expect(getConsoles(service.panel).tabs[0]!.chat!.files).toEqual([]);
   openProjectChat(service.panel, KEY);
   await settle(1);
   expect(screen.queryByRole("button", { name: "Open in an external terminal" })).toBeNull();
+});
+
+describe("files", () => {
+  const model = () => getConsoles(service.panel).tabs[0]!.chat!;
+  const names = () => model().files.map(({ name }) => name);
+  const png = (name = "a.png") => new File(["x"], name, { type: "image/png" });
+  const sized = (name: string, size: number) => Object.defineProperty(new File(["x"], name), "size", { value: size });
+  const MB = 1024 * 1024;
+  const paste = (text = "") => fireEvent.paste(field(), { clipboardData: { files: [png()], getData: () => text } });
+  const button = (name: string) => screen.queryByRole("button", { name });
+  const press = (name: string) => fireEvent.click(button(name)!);
+  /** Picks the files, writes a text and sends both. */
+  async function send(...files: File[]) {
+    model().attach(files);
+    await fireEvent.input(field(), { target: { value: "look" } });
+    await press("Send");
+    await settle(100);
+  }
+
+  test("a computer of an earlier version: no button, and a paste brings nothing", async () => {
+    delete service.state.projects.find(({ key }) => key === KEY)!.chat_files;
+    await openTask();
+    expect(button("Attach a file")).toBeNull();
+    await paste();
+    expect(names()).toEqual([]);
+  });
+
+  test("a pasted picture is attached, a text beside it wins", async () => {
+    await openTask();
+    expect(button("Attach a file")).toBeTruthy();
+    await paste("copied text");
+    expect(names()).toEqual([]);
+    await paste();
+    expect(names()).toEqual(["a.png"]);
+  });
+
+  test("a file over 10 MB and the 21st one stay out by name, the others are attached", async () => {
+    await openTask();
+    model().attach([sized("video.mp4", 10 * MB + 1), sized("full.zip", 10 * MB)]);
+    expect([names(), toasts.text]).toEqual([["full.zip"], "Over 10 MB, not attached: video.mp4"]);
+    model().attach(Array.from({ length: 21 }, (_, i) => png(`${i + 2}.png`)));
+    expect([names().length, toasts.text]).toEqual([20, "A message takes at most 20 files, not attached: 21.png, 22.png"]);
+  });
+
+  test("they go to the server one after another, then the command with their ids", async () => {
+    await openTask();
+    let second = (_: Response) => undefined as void;
+    service.upload = (count) => (count === 2 ? new Promise((resolve) => (second = resolve)) : json({ file: `f${count}` }));
+    await send(new File(["abc"], "a.txt"), new File([], "empty.txt"), png("c.png"));
+
+    expect([field().value, names()]).toEqual(["", []]);
+    expect(screen.getByText("Sending files: 2 of 3…")).toBeTruthy();
+    expect(service.uploads).toHaveLength(2);
+    expect(service.actions.some(({ action }) => action === "session_send")).toBe(false);
+    second(json({ file: "f2" }));
+    await settle(100);
+
+    expect(service.uploads.map(({ url }) => url)).toEqual(Array(3).fill(`/api/files?project=${encodeURIComponent(KEY)}`));
+    expect(service.uploads.map(({ bytes }) => bytes)).toEqual([[97, 98, 99], [], [120]]);
+    expect(service.actions.at(-1)).toEqual({ action: "session_send", project: KEY, value: {
+      sid: "s1", text: "look", task: TASK, files: [{ id: "f1", name: "a.txt" }, { id: "f2", name: "empty.txt" }, { id: "f3", name: "c.png" }],
+    } });
+    expect(screen.queryByText(/Sending files/)).toBeNull();
+  });
+
+  test.each([
+    ["the proxy", () => new Response("<html>413</html>", { status: 413 }), /proxy of the server does not take files of this size.*client_max_body_size 11m;/],
+    ["a lost connection", () => Promise.reject(new TypeError("Failed to fetch")), /connection to the server broke.*client_max_body_size 11m;/],
+    ["the time", () => Promise.reject(new DOMException("", "TimeoutError")), /in 20 minutes/],
+    ["the size", () => json({ error: "too_large", message: "…" }, 413), /: the file has over 10 MB/],
+    ["a full store", () => json({ error: "storage_full", message: "…" }, 507), /no room for files now/],
+    ["the switch", () => json({ error: "chats_off", message: "…" }, 503), /are off on this computer/],
+    ["another refusal", () => json({ error: "unknown_project", message: "No such project" }, 404), /No such project/],
+  ])("a failed upload stops the rest and gives all back: %s", async (_, refusal, text) => {
+    await openTask();
+    service.upload = (count) => (count === 2 ? refusal() : json({ file: `f${count}` }));
+    await send(png("a.png"), png("b.png"), png("c.png"));
+    expect([field().value, names(), model().sending]).toEqual(["look", ["a.png", "b.png", "c.png"], false]);
+    expect(toasts.text).toMatch(text);
+    expect(toasts.text).toContain("b.png");
+    expect(service.uploads).toHaveLength(2);
+    expect(service.actions.some(({ action }) => action === "session_send")).toBe(false);
+
+    service.upload = (count) => json({ file: `f${count}` });
+    await press("Send");
+    await settle(100);
+    expect(service.actions.at(-1)).toMatchObject({ value: { files: [{ id: "f3" }, { id: "f4" }, { id: "f5" }] } });
+  });
+
+  test("a message that expired comes back with its files", async () => {
+    await openTask();
+    service.action = () => json({ queued: true, command: "k1" }, 202);
+    await send(png());
+    service.command = { status: "expired" };
+    await settle(2000);
+    expect([field().value, names()]).toEqual(["look", ["a.png"]]);
+  });
+
+  test("another session during the upload: nothing is sent, and the files of a task do not go along", async () => {
+    await openTask();
+    let first = (_: Response) => undefined as void;
+    service.upload = () => new Promise((resolve) => (first = resolve));
+    await send(png("a.png"), png("b.png"));
+    model().bind("c1");
+    first(json({ file: "f1" }));
+    await settle(100);
+    expect(service.uploads).toHaveLength(1);
+    expect(service.actions.some(({ action }) => action === "session_send")).toBe(false);
+    expect([field().value, names(), model().uploading]).toEqual(["", [], null]);
+  });
+
+  describe("the button that pastes a picture", () => {
+    const clipboard = (read?: () => Promise<unknown>) => vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { read } }));
+    const touch = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const item = (type: string) => ({ types: ["text/plain", type], getType: async () => new Blob(["x"], { type }) });
+
+    test("a tap attaches the picture of the clipboard, or says why not", async () => {
+      touch();
+      const read = vi.fn<() => Promise<unknown>>(async () => [item("text/html"), item("image/jpeg")]);
+      clipboard(read);
+      await openTask();
+      await press("Paste a picture");
+      await settle();
+      expect(model().files.map(({ name, type }) => [name, type])).toEqual([["image.jpeg", "image/jpeg"]]);
+      read.mockResolvedValue([item("text/html")]);
+      await press("Paste a picture");
+      await settle();
+      expect(toasts.text).toBe("The clipboard has no picture");
+      read.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
+      await press("Paste a picture");
+      await settle();
+      expect(toasts.text).toMatch(/did not let the page read the clipboard/);
+      expect(names()).toHaveLength(1);
+    });
+
+    test.each([
+      ["a mouse", () => clipboard(async () => [])],
+      ["a browser that cannot do it", () => { touch(); clipboard(); }],
+      ["an earlier computer", () => { touch(); clipboard(async () => []); delete service.state.projects.find(({ key }) => key === KEY)!.chat_files; }],
+    ])("is not there with %s", async (_, prepare) => {
+      prepare();
+      await openTask();
+      expect(field()).toBeTruthy();
+      expect(button("Paste a picture")).toBeNull();
+    });
+
+    test("is not there in the local panel, which takes a file over 10 MB", async () => {
+      touch();
+      clipboard(async () => []);
+      make("local");
+      await open();
+      openSession(service.panel, "shop-api", TASK);
+      await settle(1);
+      expect(button("Attach a file")).toBeTruthy();
+      expect(button("Paste a picture")).toBeNull();
+      await send(sized("video.mp4", 10 * MB + 1));
+      expect(service.actions.at(-1)).toMatchObject({ value: { files: [{ name: "video.mp4", data: "eA==" }] } });
+      expect(service.uploads).toEqual([]);
+    });
+  });
 });
 
 test("a session that is not a chat stays in the local panel", async () => {

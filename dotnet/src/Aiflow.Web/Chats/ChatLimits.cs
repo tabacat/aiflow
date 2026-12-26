@@ -12,6 +12,21 @@ public sealed class ChatLimits
     /// <summary>The largest history of a session. The node stops sending after it, and the hub answers with an error.</summary>
     public const long MaxHistory = 64L * 1024 * 1024;
 
+    /// <summary>The largest file of a message; nginx passes it with <c>client_max_body_size 11m</c>.</summary>
+    public const int MaxFile = 10 * 1024 * 1024;
+
+    /// <summary>The most files of one message.</summary>
+    public const int MaxFiles = 20;
+
+    /// <summary>The longest name of a file.</summary>
+    public const int MaxFileName = 255;
+
+    /// <summary>The size of all files that wait for their nodes.</summary>
+    public long MaxStored { get; set; } = 500L * 1024 * 1024;
+
+    /// <summary>How long a file waits: from the upload, and again from the creation of its command.</summary>
+    public TimeSpan FileTerm { get; set; } = TimeSpan.FromMinutes(30);
+
     /// <summary>How long a history can stay without its next part (real time).</summary>
     public TimeSpan HistoryWait { get; set; } = TimeSpan.FromSeconds(30);
 
