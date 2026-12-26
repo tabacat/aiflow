@@ -2,6 +2,7 @@
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import { findProject } from "../../lib/tasks.ts";
+  import type { Project, ProjectGroup } from "../../lib/types.ts";
   import { sortProjects } from "../../lib/ui.svelte.ts";
   import GroupRow from "./list/GroupRow.svelte";
   import ListRow from "./list/ListRow.svelte";
@@ -26,7 +27,8 @@
   /** The rows while a drag or a rename goes on: a row that moves in the document would end it. */
   let held = $state.raw<Row[] | null>(null);
   const rows = $derived(held ?? live);
-  const drop = $derived(dragged && over ? dropOf(groups, dragged, over, (key) => !!findProject(store.state, key)) : null);
+  const drop = $derived(dragged && over ? dropOf(groups, projects, dragged, over) : null);
+  const source = $derived(dragged ? findProject(store.state, dragged) : undefined);
   const inGroup = $derived(groups.some((group) => group.keys.includes(dragged)));
 
   const dropOn = (kind: "project" | "group", id: string) =>
@@ -41,12 +43,12 @@
     return dropProject ? { kind: "project", key: dropProject } : dropGroup ? { kind: "group", id: dropGroup } : { kind: "leave" };
   }
 
-  function start(event: DragEvent, key: string): void {
-    if (!board.canGroup || renaming) return event.preventDefault();
+  function start(event: DragEvent, project: Project): void {
+    if (!board.canGroup(project) || renaming) return event.preventDefault();
     event.dataTransfer!.effectAllowed = "move";
-    event.dataTransfer!.setData("text/plain", key);
+    event.dataTransfer!.setData("text/plain", project.name);
     held = live;
-    dragged = key;
+    dragged = project.key;
   }
 
   function ondragover(event: DragEvent): void {
@@ -61,9 +63,10 @@
     if (!dragged) return;
     event.preventDefault();
     over = targetOf(event.target as Element);
-    const request = board.canGroup ? drop?.request : undefined;
+    const request = drop?.request;
+    const project = source;
     end();
-    if (request) void board.changeGroups(request);
+    if (request) void board.changeGroups(request, project);
   }
 
   function end(): void {
@@ -72,37 +75,37 @@
     held = null;
   }
 
-  function rename(id: string): void {
-    if (!board.canGroup || dragged) return;
+  function rename(id: string, project: Project | undefined): void {
+    if (!board.canGroup(project) || dragged) return;
     held = live;
     renaming = id;
   }
 
   /** Also when the field leaves the page: then the name is already decided. */
-  function renamed(id: string, before: string, name: string | null): void {
+  function renamed({ id, name: before }: ProjectGroup, project: Project | undefined, name: string | null): void {
     if (renaming !== id) return;
     renaming = "";
     held = null;
     const value = name?.trim();
-    if (value && value !== before) void board.changeGroups({ op: "rename", id, value });
+    if (value && value !== before) void board.changeGroups({ op: "rename", id, value }, project);
   }
 </script>
 
 <svelte:document {ondragover} {ondrop} ondragend={end} />
 
-<ListRow name={T("Все проекты", "All projects")} selected={!ui.project && !ui.group} {counts} drop={leaving} onpick={() => ui.select(null)} data-drop-leave={board.canGroup ? "" : undefined}
+<ListRow name={T("Все проекты", "All projects")} selected={!ui.project && !ui.group} {counts} drop={leaving} onpick={() => ui.select(null)} data-drop-leave={board.canGroup(source) ? "" : undefined}
   summary={projects.length ? allSummary(counts) : { tone: "none", text: T("проектов нет", "no projects") }} />
 {#each rows as row (row.kind === "group" ? `group ${row.group.id}` : row.project.key)}
   {#if row.kind === "group"}
     {const { group } = $derived(row)}
-    <GroupRow {group} projects={row.projects} drop={dropOn("group", group.id)} renaming={renaming === group.id} onrename={() => rename(group.id)} onrenamed={(name) => renamed(group.id, group.name, name)} />
+    <GroupRow {group} projects={row.projects} drop={dropOn("group", group.id)} renaming={renaming === group.id} onrename={() => rename(group.id, row.projects[0])} onrenamed={(name) => renamed(group, row.projects[0], name)} />
   {:else}
     {const { key } = $derived(row.project)}
-    <ProjectRow project={row.project} place={row.place} dragged={dragged === key} drop={dropOn("project", key)} ondrag={board.canGroup ? (event) => start(event, key) : null} />
+    <ProjectRow project={row.project} place={row.place} dragged={dragged === key} drop={dropOn("project", key)} ondrag={board.canGroup(row.project) ? (event) => start(event, row.project) : null} />
   {/if}
 {/each}
-{#if dragged && inGroup}
-  <div class={{ drop: leaving }} data-drop-leave title={leaving?.tip}>{T(`Перетащите сюда, чтобы убрать ${dragged} из группы`, `Drag here to take ${dragged} out of the group`)}</div>
+{#if source && inGroup}
+  <div class={{ drop: leaving }} data-drop-leave title={leaving?.tip}>{T(`Перетащите сюда, чтобы убрать ${source.name} из группы`, `Drag here to take ${source.name} out of the group`)}</div>
 {/if}
 
 <style>

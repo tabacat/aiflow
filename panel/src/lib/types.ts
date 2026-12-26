@@ -12,6 +12,9 @@ export interface PanelState {
   /** Local panel: the server that this node reports to. */
   node?: NodeLink | null;
   limits?: Limits | null;
+  /** Only the server: the limits of each computer that sends them. */
+  node_limits?: NodeLimits[];
+  /** On the server the ids and the keys begin with the computer, as the keys of the projects do. */
   project_groups?: ProjectGroup[];
   projects: Project[];
 }
@@ -51,6 +54,15 @@ export interface Limits {
   holds?: LimitHold[];
 }
 
+/** What one computer has sent about its limits. */
+export interface NodeLimits {
+  node: { id: string; name?: string | null; online: boolean };
+  /** A project of the computer, for the commands to it. Null: it has none on the server. */
+  project: string | null;
+  received_at: string;
+  limits: Limits;
+}
+
 /** The use of a subscription reached a threshold of the user: its agents start no new turn until the user allows it. */
 export interface LimitHold {
   /** The id of the provider. */
@@ -77,6 +89,8 @@ export interface LimitProvider {
   status: string;
   reason: string | null;
   note: string | null;
+  /** The fingerprint of the account: the same one is the same subscription. Null: not known. */
+  account?: string | null;
   fetched_at: string | null;
   state: string | null;
   windows: LimitWindow[];
@@ -154,6 +168,8 @@ export interface ProjectNode {
   online?: boolean;
   /** The live channel for the chats is open. */
   live?: boolean;
+  /** The computer sends its groups of projects, and they can be changed from here. */
+  groups?: boolean;
   last_seen?: string | null;
   plugin_version?: string | null;
 }
@@ -449,6 +465,9 @@ export interface ActionRequest {
   /** `project_groups`: what to do and with which project. */
   op?: "join" | "leave" | "rename" | "collapse";
   key?: string;
+  /** `allow_limit`: the subscription and its windows. */
+  provider?: string;
+  windows?: string[];
   /** `project_groups`: where to, a group id or a project key. A session: "panel" opens it in a console of the panel, not in a window of the system. */
   target?: string;
   /** `rerun_script`: which script of the step. */
@@ -541,6 +560,8 @@ export interface ActionResult {
   cancelled?: string[];
   /** `project_groups`: all the groups after the change. */
   project_groups?: ProjectGroup[];
+  /** `allow_limit`: the limits after the permission. */
+  limits?: Limits | null;
 }
 
 /** GET /api/commands/{id}: an action that the server gave to a node. */

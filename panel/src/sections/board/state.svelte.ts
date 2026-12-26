@@ -306,18 +306,22 @@ export class BoardState {
     }
   }
 
-  /** The user can group projects: the panel has groups and a connection. */
-  get canGroup(): boolean {
+  /** The user can group this project: its computer has groups, and there is a connection. On the local panel all are of one computer. */
+  canGroup(project?: Project): boolean {
     const { store } = this.#panel;
-    return this.access.groups && Array.isArray(store.state?.project_groups) && !store.trouble;
+    return this.accessOf(project).groups && Array.isArray(store.state?.project_groups) && !store.trouble;
   }
 
-  async changeGroups(request: Pick<ActionRequest, "op" | "id" | "key" | "target" | "value">): Promise<void> {
-    if (!this.canGroup) return; // also a name that was typed when the connection went away
+  /** `project`: one that the change is about. On the server it names the computer. */
+  async changeGroups(request: Pick<ActionRequest, "op" | "id" | "key" | "target" | "value">, project?: Project): Promise<void> {
+    if (!this.canGroup(project)) return; // also a name that was typed when the connection went away
     const { api, store } = this.#panel;
     try {
-      const { project_groups } = await api.action({ action: "project_groups", ...request });
-      if (store.state && project_groups) store.state = { ...store.state, project_groups };
+      const { project_groups } = await api.action({ action: "project_groups", ...request, ...(project?.node && { project: project.key }) });
+      if (!store.state || !project_groups) return;
+      const own = project?.node && `${project.node.id}/`;
+      const others = own ? (store.state.project_groups ?? []).filter(({ id }) => !id.startsWith(own)) : [];
+      store.state = { ...store.state, project_groups: [...others, ...project_groups] };
     } catch (error) {
       if (!isSilent(error)) toastError(T("Группы не изменились: ", "The groups did not change: ") + (error as Error).message);
     }

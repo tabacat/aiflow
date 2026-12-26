@@ -35,6 +35,12 @@ export function currentSession(task: Task | undefined): SessionStep | null {
 export const projectName = (project: Project): string =>
   project.node ? `${project.node.name || project.node.id} / ${project.name}` : project.name;
 
+/** On the server: the user has more than one computer, so the page names the one that a limit or a group belongs to. */
+export function severalComputers(state: PanelState | null): boolean {
+  const nodes = [...(state?.projects ?? []).map((project) => project.node?.id), ...(state?.node_limits ?? []).map(({ node }) => node.id)];
+  return new Set(nodes.filter(Boolean)).size > 1;
+}
+
 /** How many tasks wait for the user: the count on the tab and on the icon of the app. */
 export const waitingCount = (state: PanelState | null): number =>
   state?.projects.reduce((sum, project) => sum + (project.tasks ?? []).filter((task) => task.needs).length, 0) ?? 0;

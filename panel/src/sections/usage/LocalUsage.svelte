@@ -10,7 +10,7 @@
   import { readText, writeText } from "../../lib/storage.ts";
   import { findProject, projectName } from "../../lib/tasks.ts";
   import type { Usage } from "../../lib/types.ts";
-  import { ProviderCards } from "../limits/index.ts";
+  import { ProviderCards, subscriptionsOf } from "../limits/index.ts";
   import { usageColumns } from "./columns.ts";
   import { cents, longTokens, projectModels, sum, unpricedText, type Period, type UsageReport } from "./usage.ts";
 
@@ -21,7 +21,7 @@
   let period = $state<Period>(PERIODS.find((value) => value === readText(STORED)) ?? "week");
   const report = new Polled<UsageReport>(api, () => (ui.tab === "usage" && store.state ? `/api/usage?period=${period}&project=${encodeURIComponent(ui.project)}` : null));
 
-  const limits = $derived(store.state?.limits);
+  const subscriptions = $derived(subscriptionsOf(store.state));
   const project = $derived(ui.project ? findProject(store.state, ui.project) : undefined);
   const rows = $derived(report.data?.rows ?? []);
   const totals = $derived(report.data?.totals);
@@ -76,10 +76,10 @@
     {#if report.data}<span class="at">{T("обновлено в ", "updated at ")}{clock(report.at)}</span>{/if}
   </div>
 
-  {#if limits !== undefined}
+  {#if subscriptions}
     <section>
       <h2>{T("Лимиты", "Limits")}</h2>
-      <ProviderCards {limits} />
+      <ProviderCards {subscriptions} />
     </section>
   {/if}
 

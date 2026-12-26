@@ -61,6 +61,16 @@ public sealed class NodeCommands(
                 context, project, action, StatusCodes.Status400BadRequest, "bad_request", "project must be a string.");
         }
 
+        if (ActionRegistry.OfComputer(action))
+        {
+            // the id of a group is no task: it goes only in the value
+            return TryComputerValue(root, project, out var fields)
+                ? await IssueAsync(context, project, action, null, fields, false, [])
+                : await RejectAsync(
+                    context, project, action, StatusCodes.Status400BadRequest, "bad_request",
+                    "key, target and id must be of the computer of the project.");
+        }
+
         string? task = null;
         if (root.TryGetProperty("id", out var idElement))
         {
@@ -179,12 +189,12 @@ public sealed class NodeCommands(
         if (!result.Ok)
         {
             // the node's answer stays in the refusal: the window marks its fields from it
-            var refusal = CommandDtos.VisibleData(command.Action, result.Data) as JsonObject ?? [];
+            var refusal = CommandDtos.VisibleData(command, result.Data) as JsonObject ?? [];
             refusal["error"] = result.Error ?? "failed";
             return Results.Json(refusal, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        return Results.Json(CommandDtos.VisibleData(command.Action, result.Data) ?? new JsonObject { ["ok"] = true });
+        return Results.Json(CommandDtos.VisibleData(command, result.Data) ?? new JsonObject { ["ok"] = true });
     }
 
     /// <summary>
@@ -205,6 +215,47 @@ public sealed class NodeCommands(
         }
 
         return value.Count > 0 ? JsonSerializer.SerializeToElement(value) : null;
+    }
+
+    /// <summary>
+    /// The value of an action of a whole computer: the fields of the request, the names of its projects and groups without the
+    /// prefix of the node. False when one of them is of another computer.
+    /// </summary>
+    private static bool TryComputerValue(JsonElement root, string project, out JsonElement? value)
+    {
+        value = null;
+        var prefix = project[..(project.IndexOf('/', StringComparison.Ordinal) + 1)];
+        var fields = new JsonObject();
+        foreach (var name in new[] { "op", "value", "provider", "windows" })
+        {
+            if (root.TryGetProperty(name, out var field))
+            {
+                fields[name] = JsonSerializer.SerializeToNode(field);
+            }
+        }
+
+        foreach (var name in new[] { "key", "target", "id" })
+        {
+            if (!TryString(root, name, out var full))
+            {
+                return false;
+            }
+
+            if (full is null)
+            {
+                continue;
+            }
+
+            if (prefix.Length == 0 || !full.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            fields[name] = full[prefix.Length..];
+        }
+
+        value = JsonSerializer.SerializeToElement(fields);
+        return true;
     }
 
     private static bool IsEnqueueValue(JsonElement? value) =>

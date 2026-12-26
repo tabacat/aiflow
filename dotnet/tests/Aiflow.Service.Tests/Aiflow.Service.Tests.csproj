@@ -15,6 +15,11 @@
     <ProjectReference Include="..\Aiflow.FakeOpencode\Aiflow.FakeOpencode.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The snapshot of the node is checked against the schema of the protocol. -->
+    <None Include="..\..\protocol\**" LinkBase="protocol" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Aiflow.Web.Tests\Nodes\ProtocolSchemas.cs" Link="Node\ProtocolSchemas.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

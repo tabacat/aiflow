@@ -8,7 +8,8 @@ namespace Aiflow.Service.Limits;
 /// <summary>
 /// The usage windows of the Codex subscription. Codex itself tells them: <c>aiflow-holder codex-limits</c> asks its
 /// <c>app-server</c> without a conversation, with the login of Codex, and prints
-/// <c>{state, plan, windows: {&lt;window&gt;: {percent, resets_at}}}</c>. Between two reads the running Codex sessions get
+/// <c>{state, plan, account_id, user_id, windows: {&lt;window&gt;: {percent, resets_at}}}</c>; of the two ids only the
+/// fingerprint is kept (<see cref="SubscriptionAccount"/>). Between two reads the running Codex sessions get
 /// updates, which their holders keep in <c>adapter_state.rate_limits</c>, each window with the time <c>at</c> of its own.
 /// </summary>
 public static class CodexUsage
@@ -38,7 +39,7 @@ public static class CodexUsage
     };
 
     /// <summary>What Codex told at <paramref name="At"/>. The windows are all that the plan has.</summary>
-    public sealed record Answer(string State, string? Plan, IReadOnlyList<LimitWindowData> Windows, DateTimeOffset At);
+    public sealed record Answer(string State, string? Plan, IReadOnlyList<LimitWindowData> Windows, DateTimeOffset At, string? Account = null);
 
     /// <summary>A window that a session saw at <paramref name="At"/>.</summary>
     public sealed record Seen(LimitWindowData Window, DateTimeOffset At);
@@ -106,7 +107,8 @@ public static class CodexUsage
             windows.Add(window);
         }
 
-        return new Answer(Ok, plan, windows, at);
+        return new Answer(Ok, plan, windows, at,
+            SubscriptionAccount.Of(Subscriptions.Codex, JsonRead.AsString(json["account_id"]), JsonRead.AsString(json["user_id"])));
     }
 
     /// <summary>The newest value of each window in the <paramref name="records"/> of the Codex sessions, the reviewers too.</summary>

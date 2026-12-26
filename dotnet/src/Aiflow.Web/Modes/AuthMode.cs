@@ -40,13 +40,13 @@ public abstract class AuthMode
 
     /// <summary>
     /// <c>/api/state</c> has <c>limits</c> (the usage limits of the subscriptions, <see cref="Panel.IPanelLimits"/>): the
-    /// panel of the service only. The hub and the one-project panel have none.
+    /// panel of the service only. The one-project panel has none, the hub has <c>node_limits</c> (<see cref="NodeProjects"/>).
     /// </summary>
     public virtual bool StateHasLimits => false;
 
     /// <summary>
-    /// <c>/api/state</c> has <c>project_groups</c> (the groups of projects of this machine): the local panel only. The hub
-    /// shows the projects of nodes, not machine groups.
+    /// <c>/api/state</c> has the <c>project_groups</c> of this machine: the local panel only. The hub has those of its nodes
+    /// (<see cref="NodeProjects"/>).
     /// </summary>
     public virtual bool StateHasGroups => false;
 

@@ -136,7 +136,8 @@ describe("the table of the server", () => {
   test("the server is not asked for a report; a closed project stays closed after a snapshot and a new visit", async () => {
     const panel = await openSection(UsagePage, {}, { mode: "server", tab: "usage", state });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Limits")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Limits" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: "Claude" })[0]!.closest("section")!.textContent).toContain("office, laptop");
     await press(/analytics/);
     await nextState(panel);
     expect(button(/analytics/).getAttribute("aria-expanded")).toBe("false");

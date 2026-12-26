@@ -65,14 +65,14 @@ public sealed class ActionRegistryTests
         ("set_limits_pace_notify", LocalOnly, ActionNeed.None),
         ("set_limits_on_exhausted", LocalOnly, ActionNeed.None),
         ("set_limits_approval", LocalOnly, ActionNeed.None),
-        ("allow_limit", LocalOnly, ActionNeed.None),
+        ("allow_limit", Remote, ActionNeed.None),
         ("set_claude_usage_poll", LocalOnly, ActionNeed.None),
         ("set_update_channel", LocalOnly, ActionNeed.None),
         ("set_opencode_key", LocalOnly, ActionNeed.None),
         ("refresh_limits", LocalOnly, ActionNeed.None),
         ("get_machine_settings", LocalOnly, ActionNeed.None),
         ("goal_rounds", Remote, ActionNeed.Init),
-        ("project_groups", LocalOnly, ActionNeed.None),
+        ("project_groups", Remote, ActionNeed.None),
         ("get_default_config", LocalOnly, ActionNeed.None),
         ("set_default_config", LocalOnly, ActionNeed.None),
         ("set_ui_port", LocalOnly, ActionNeed.None),
@@ -102,7 +102,7 @@ public sealed class ActionRegistryTests
     {
         Assert.Equal(84, ActionRegistry.All.Count);
         Assert.Equal(Expected, ActionRegistry.All.Select(a => (a.Name, a.RemoteOk, a.Need)));
-        Assert.Equal(34, ActionRegistry.All.Count(a => a.RemoteOk));
+        Assert.Equal(36, ActionRegistry.All.Count(a => a.RemoteOk));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class ActionRegistryTests
         var hub = ActionRegistry.All.Select(a => a.Name).Where(NodeCommands.Accepts).Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(protocol, hub);
-        Assert.Equal(33, hub.Count);
+        Assert.Equal(35, hub.Count);
         Assert.Contains("goal_rounds", hub);
         Assert.Contains("cancel_preview", hub);
         Assert.DoesNotContain("rerun_ci", hub);
