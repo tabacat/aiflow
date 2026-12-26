@@ -22,16 +22,16 @@
   const { actions } = panel;
   const board = boardOf(panel);
 
-  const card = $derived(stepCard(task, board.access));
+  const card = $derived(stepCard(task, board.accessOf(project)));
   const ref = $derived(refOf(project.key, task.id));
   const text = $derived(describe(task, look));
   const spent = $derived([card.openTip, card.spent].filter(Boolean).join("\n"));
   const checks = $derived(!isEnded(task) && [AWAITING_REVIEW, REVIEW].includes(shownStep(task)) ? prChip(task) : null);
   const scripts = $derived(scriptsChip(task));
-  const buttons = $derived(task.needs ? waitActions(task, board.access) : []);
+  const buttons = $derived(task.needs ? waitActions(task, board.accessOf(project)) : []);
   const paused = $derived(!!task.hold && !isClosed(task));
   const opened = $derived(openedSession(panel, project.key, task.id));
-  const ring = $derived(opened && card.own.some((one) => one.key === opened) ? "opened" : card.session && headSession(task, board.access)?.key !== opened ? "preview" : "");
+  const ring = $derived(opened && card.own.some((one) => one.key === opened) ? "opened" : card.session && headSession(task, board.accessOf(project))?.key !== opened ? "preview" : "");
   const wide = $derived(!["merged", "ok"].includes(look.kind));
 
   const open = (session: string) => openSession(panel, project.key, task.id, session);

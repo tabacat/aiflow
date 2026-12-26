@@ -18,6 +18,8 @@ export interface MachineSettings {
   claude_usage_poll?: boolean;
   update_channel?: Channel;
   opencode_key_set: boolean;
+  /** The panel on the server has the chats of this computer. An older service does not have the option. */
+  remote_chats?: boolean;
 }
 
 export type Channel = "stable" | "prerelease";

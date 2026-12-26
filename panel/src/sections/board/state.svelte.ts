@@ -8,7 +8,7 @@ import { T } from "../../lib/lang.svelte.ts";
 import { type Panel, perPanel } from "../../lib/panel.svelte.ts";
 import { readJson, writeJson } from "../../lib/storage.ts";
 import { findProject, isEnded } from "../../lib/tasks.ts";
-import type { ActionRequest, PanelState } from "../../lib/types.ts";
+import type { ActionRequest, PanelState, Project } from "../../lib/types.ts";
 import { openProjectChat } from "../console/index.ts";
 import { type Access, accessOf } from "./model/access.ts";
 import { afterMerge, type CiTarget } from "./model/ci.ts";
@@ -46,6 +46,7 @@ const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.fi
 const roundKey = (goal: Ref, round: number): string => `${goal}#${round}`;
 
 export class BoardState {
+  /** What does not depend on a project. */
   readonly access: Access;
   readonly #panel: Panel;
 
@@ -76,6 +77,10 @@ export class BoardState {
     this.#panel = panel;
     this.access = accessOf(panel.mode);
     panel.store.subscribe((state) => this.#follow(state));
+  }
+
+  accessOf(project: Project | undefined): Access {
+    return accessOf(this.#panel.mode, project);
   }
 
   /** What was open for a task that is gone closes. A dialog stays: its action reports the error. */
@@ -178,9 +183,9 @@ export class BoardState {
     return true;
   }
 
-  /** The local panel has a chat for it, the server a form. */
+  /** In the chat of the project; without one in a form. */
   giveTask(project: string): void {
-    if (this.access.sessions) openProjectChat(this.#panel, project);
+    if (this.accessOf(findProject(this.#panel.store.state, project)).sessions) openProjectChat(this.#panel, project);
     else this.dialog = { kind: "enqueue", project };
   }
 

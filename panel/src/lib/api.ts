@@ -96,11 +96,12 @@ export class Api {
     const { status, data } = await this.request<R & ActionResult>("POST", "/api/action", request);
     if (status !== 202 || !data.queued || !data.command) return data;
     queued?.();
-    return (await this.#commandResult(data.command)) as R;
+    return (await this.#commandResult(data.command, request.action.startsWith("session_"))) as R;
   }
 
-  async #commandResult(id: string): Promise<ActionResult> {
-    toast(T("Команда в очереди", "Command queued"));
+  /** `quiet`: the chat shows by itself that its message is on the way. */
+  async #commandResult(id: string, quiet: boolean): Promise<ActionResult> {
+    if (!quiet) toast(T("Команда в очереди", "Command queued"));
     let delivered = false;
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, COMMAND_POLL_MS));
@@ -116,7 +117,7 @@ export class Api {
       if (command.status === "failed" || (command.status === "done" && result?.ok === false))
         throw new ApiError(result?.data?.message || result?.error || T("команда не выполнена", "the command failed"), 0, result?.data ?? {});
       if (command.status === "done") return result?.data ?? {};
-      if (command.status === "delivered" && !delivered) {
+      if (command.status === "delivered" && !delivered && !quiet) {
         delivered = true;
         toast(T("Команда доставлена", "Command delivered"));
       }

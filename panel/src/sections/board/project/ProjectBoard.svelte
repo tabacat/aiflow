@@ -25,7 +25,7 @@
 <div class="rows">
   {#if !project.tasks?.length}
     <div class="empty">
-      {board.access.sessions
+      {board.accessOf(project).sessions
         ? T("Задач нет. Нажмите «Дать задачу» и напишите в открывшемся чате, что сделать.", "No tasks. Press “Give a task” and write in the chat that opens what to do.")
         : T("Задач нет. Нажмите «Дать задачу» и заполните форму.", "No tasks. Press “Give a task” and fill in the form.")}
     </div>

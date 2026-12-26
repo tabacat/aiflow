@@ -1,7 +1,7 @@
 // What the user sees and has chosen: the tab, the selected project, the layout of the panels. Sections and the frame share it;
 // a section changes the frame only through this object. Every choice is kept in localStorage.
 import { innerWidth } from "svelte/reactivity/window";
-import { activate, type DockNode, expand, panelsOf, readLayout, show, type Side, type Stack, stackOf, without } from "../kit/dock.ts";
+import { activate, type DockNode, expand, move, panelsOf, readLayout, show, type Side, type Stack, stackOf, without } from "../kit/dock.ts";
 import { lang } from "./lang.svelte.ts";
 import { readJson, readText, writeJson, writeText } from "./storage.ts";
 import type { Mode, PanelState, Project } from "./types.ts";
@@ -19,7 +19,7 @@ export type ProjectSort = (typeof PROJECT_SORTS)[number];
 
 /** A session as a panel: with a place of its own in the layout, or inside "Tabs" while the layout does not have its id. */
 export type SessionPanelId = `console:${string}`;
-/** The panels that the user docks around the board. The server has no "tabs" and no sessions. */
+/** The panels that the user docks around the board. */
 export type PanelId = "projects" | "steps" | "tabs" | SessionPanelId;
 const SESSION = "console:";
 export const sessionPanelId = (tab: string): SessionPanelId => `${SESSION}${tab}`;
@@ -57,25 +57,29 @@ function readWidths(): Partial<Record<ColumnKind, number>> {
   return widths;
 }
 
+/** Below this width a chat takes the whole page. */
+export const PHONE = 640;
+
 /** The projects on the left, the steps and the tabs as tabs of one stack on the right. */
-const makeLayout = (server: boolean, right: Partial<Stack> = {}): DockNode => ({
+const makeLayout = (right: Partial<Stack> = {}): DockNode => ({
   kind: "split", dir: "row", items: [
     { kind: "stack", panels: ["projects"], active: "projects" },
     { kind: "centre" },
-    { kind: "stack", panels: server ? ["steps"] : ["steps", "tabs"], active: "steps", ...right },
+    { kind: "stack", panels: ["steps", "tabs"], active: "steps", ...right },
   ],
 });
 
-function readSavedLayout(server: boolean): DockNode | null {
+function readSavedLayout(): DockNode | null {
   const saved = readJson(LAYOUT_KEY) as { v?: unknown; layout?: unknown } | null;
-  const { tabs, ...rest } = SIDES;
   if (saved?.v !== LAYOUT_VERSION) return null;
-  return server ? readLayout(saved.layout, rest) : readLayout(saved.layout, { ...rest, tabs }, isSession);
+  const layout = readLayout(saved.layout, SIDES, isSession);
+  // An earlier page of the server had no tabs: they come to the steps, as in a new layout.
+  if (!layout || JSON.stringify(saved.layout).includes('"tabs"')) return layout;
+  return show(move(layout, ["tabs"], { to: "stack", panel: "steps" }), "steps");
 }
 
 export class Ui {
   readonly tabs: TabName[];
-  readonly #server: boolean;
   tab = $state<TabName>("tasks");
 
   /** The selection on the left: a project, a group or (both empty) all projects. */
@@ -85,7 +89,7 @@ export class Ui {
   scoped = $state(true);
   projectSort = $state<ProjectSort>("name");
 
-  #layout: DockNode = $state.raw(makeLayout(false));
+  #layout: DockNode = $state.raw(makeLayout());
   /** The layout is in localStorage. Without it the console section knows which panel was on top. */
   #layoutSaved: boolean;
   /** The panel on top of the column of a narrow window. */
@@ -98,6 +102,8 @@ export class Ui {
   consoles = $state(0);
   /** The column of a narrow window is open over the page (only while it does not stand beside it). */
   drawer = $state(false);
+  /** On a phone: the chat that the user has opened or picked takes the whole page, in place of the drawer. */
+  chatPage = $state(false);
   /** The user drags a border of the panels. */
   resizing = $state(false);
   readonly widths: Partial<Record<ColumnKind, number>> = $state(readWidths());
@@ -111,11 +117,10 @@ export class Ui {
     this.tab = this.#toTab(hash.slice(1)) ?? this.#toTab(readText("aiflow.tab")) ?? "tasks";
     const sort = readText("aiflow.projSort") as ProjectSort;
     if (PROJECT_SORTS.includes(sort)) this.projectSort = sort;
-    this.#server = mode === "server";
-    const saved = readSavedLayout(this.#server);
+    const saved = readSavedLayout();
     this.#layoutSaved = !!saved;
     // The first start with dockable panels takes over the right column of the earlier page.
-    this.#layout = saved ?? makeLayout(this.#server, { size: this.widths.con ?? this.widths.steps, collapsed: readText("aiflow.stepsRail") === "1" || undefined });
+    this.#layout = saved ?? makeLayout({ size: this.widths.con ?? this.widths.steps, collapsed: readText("aiflow.stepsRail") === "1" || undefined });
   }
 
   #toTab(name: string | null): TabName | undefined {
@@ -134,6 +139,10 @@ export class Ui {
   /** The window has room for the layout of the user. */
   get docked(): boolean {
     return this.width >= WIDE;
+  }
+
+  get phone(): boolean {
+    return this.width < PHONE;
   }
 
   /** The steps and the tabs stand beside the page; otherwise they are in a drawer that slides over it. */
@@ -185,14 +194,14 @@ export class Ui {
   }
 
   get defaultLayout(): DockNode {
-    return makeLayout(this.#server);
+    return makeLayout();
   }
 
   /** The column of a narrow window. Without a size it takes the whole width. */
   get column(): Stack {
     const kind = this.columnKind;
     return {
-      kind: "stack", panels: this.#server ? ["steps"] : ["steps", "tabs"], active: this.#column,
+      kind: "stack", panels: ["steps", "tabs"], active: this.#column,
       size: this.console && this.expanded ? undefined : clampColumn(this.widths[kind] ?? COLUMN_WIDTH[kind], this.width, kind),
     };
   }

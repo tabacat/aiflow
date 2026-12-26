@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fixture } from "../fixtures/index.ts";
-import { collapse, move, panelsOf, stackOf } from "../kit/dock.ts";
+import { collapse, move, stackOf } from "../kit/dock.ts";
 import { toHex } from "./desktop.ts";
 import { cacheHit, duration, money, number, rowMoney, shortModel, time, tokens } from "./format.ts";
 import { pl, plRu, setLang, T } from "./lang.svelte.ts";
@@ -124,12 +124,11 @@ describe("the layout of the panels", () => {
       return ui;
     }
 
-    test("its place comes back after a load, but not on the server", () => {
+    test("its place comes back after a load", () => {
       const { layout } = place([one, two]);
       const ui = new Ui("local");
       expect(ui.layout).toEqual(layout);
       expect([ui.places, ui.isPlaced(one)]).toEqual([[one, two], true]);
-      expect(panelsOf(new Ui("server").layout)).toEqual(["projects", "steps"]);
     });
 
     test("a tab that closed leaves the layout, and the default one has none", () => {

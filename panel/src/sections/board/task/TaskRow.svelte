@@ -30,9 +30,9 @@
   const ref = $derived(refOf(project.key, task.id));
   const look = $derived(lookOf(deps, project, task));
   const working = $derived(look.kind === "run" && task.session?.state === "working");
-  const session = $derived(headSession(task, board.access));
+  const session = $derived(headSession(task, board.accessOf(project)));
   /** An open task without a session opens the console too: the session appears there when it starts. */
-  const opens = $derived(board.access.sessions && (!!session || !!task.session?.id || (!isClosed(task) && task.state !== "answered")));
+  const opens = $derived(board.accessOf(project).sessions && (!!session || !!task.session?.id || (!isClosed(task) && task.state !== "answered")));
   const step = $derived(stepNumber(task));
   const held = $derived(deps.held(ref));
   const goal = $derived(round || (task.goal ? T(`цель ${task.goal} · круг ${task.goal_round || 1}`, `goal ${task.goal} · round ${task.goal_round || 1}`) : ""));

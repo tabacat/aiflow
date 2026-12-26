@@ -291,6 +291,27 @@ describe("the server of this computer", () => {
     expect(screen.getByText("https://hub.example.com")).toBeTruthy();
   });
 
+  test("the chats go through the server until the user switches them off", async () => {
+    await open({}, { state: linked({ status: "approved", state: "connected", chats: { state: "live" } }) });
+    const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Chats through the server" });
+    expect(box().checked).toBe(true);
+    expect(screen.getByText("The channel for the chats is open.")).toBeTruthy();
+    await fireEvent.click(box());
+    await settle();
+    expect(actions("set_remote_chats")).toEqual([{ action: "set_remote_chats", value: false }]);
+    expect(box().checked).toBe(false);
+    expect(screen.queryByText("The channel for the chats is open.")).toBeNull();
+  });
+
+  test.each<[NonNullable<NodeLink["chats"]>, RegExp]>([
+    [{ state: "proxy" }, /proxy_set_header Upgrade \$http_upgrade/],
+    [{ state: "old_server" }, /older aiflow without chats/],
+    [{ state: "error", error: "refused" }, /did not open: refused/],
+  ])("the channel for the chats: %o", async (chats, text) => {
+    await open({}, { state: linked({ status: "approved", state: "connected", chats }) });
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
   test("the typed address survives a snapshot and another language", async () => {
     const panel = await open();
     const input = address()!;

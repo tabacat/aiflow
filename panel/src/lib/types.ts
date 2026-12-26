@@ -24,6 +24,17 @@ export interface NodeLink {
   error?: boolean;
   /** Of the key of this computer: the owner of the server compares it. */
   fingerprint?: string | null;
+  /** The live channel for the chats of the panel on the server. An older service does not have it. */
+  chats?: ChatLink | null;
+}
+
+export interface ChatLink {
+  /**
+   * `proxy`: the proxy of the server lets no WebSocket through. `old_server`: the server has no such channel. `off`: the user has
+   * switched it off.
+   */
+  state: "live" | "connecting" | "proxy" | "old_server" | "error" | "off";
+  error?: string | null;
 }
 
 export interface ProjectGroup {
@@ -107,6 +118,8 @@ export interface Project {
   sessions_loading?: boolean;
   /** On the server: the node of the project. */
   node?: ProjectNode | null;
+  /** On the server: the computer gives its chats to the server. */
+  chats?: boolean;
   version?: string;
   lang?: string;
   repo?: string | null;
@@ -137,6 +150,8 @@ export interface ProjectNode {
   id: string;
   name?: string | null;
   online?: boolean;
+  /** The live channel for the chats is open. */
+  live?: boolean;
   last_seen?: string | null;
   plugin_version?: string | null;
 }
@@ -374,7 +389,7 @@ export interface Stats {
   cycles: unknown[];
 }
 
-/** What the service sends in the WebSocket of the page, GET /api/live. `sub`: the number that the page gave to a chat. */
+/** What the service sends in the WebSocket of the page, GET /api/live; the server only sends what belongs to a chat. `sub`: the number that the page gave to a chat. */
 export type LiveMessage =
   | { type: "state"; rev: number; state: PanelState }
   | StatePatch
@@ -383,7 +398,11 @@ export type LiveMessage =
   | { type: "error"; message: string }
   | { type: "events"; sub: number; events: unknown[] }
   | { type: "session"; sub: number; status: unknown }
-  | { type: "gone"; sub: number };
+  | { type: "gone"; sub: number }
+  /** Only the server: the computer is not connected. The chat goes on by itself when it is, starting with `session`. */
+  | { type: "offline"; sub: number }
+  /** Only the server: the chat gets no more events. */
+  | { type: "closed"; sub: number; reason: string };
 
 /** What has changed between two rows with the same name. */
 export interface RowPatch {

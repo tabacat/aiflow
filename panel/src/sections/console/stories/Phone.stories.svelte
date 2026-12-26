@@ -11,4 +11,9 @@
 <Story name="Chat of a task" />
 <Story name="Coordinator" args={{ task: null }} />
 <Story name="Loading" args={{ answers: "never" }} />
-<Story name="No connection to the computer" args={{ answers: "error" }} />
+<Story name="No connection to the service" args={{ answers: "error" }} />
+<Story name="No such session" args={{ answers: "gone" }} />
+<Story name="No session yet" args={{ task: "push-settings" }} />
+<Story name="Server, the computer is offline" args={{ channel: "offline" }} />
+<Story name="Server, the proxy lets no WebSocket through" args={{ channel: "blocked" }} />
+<Story name="Server, the chats are off" args={{ channel: "off" }} />

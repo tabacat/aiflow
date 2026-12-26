@@ -8,13 +8,16 @@
   import TabBody from "./TabBody.svelte";
   import type { Tab } from "./tab.svelte.ts";
 
-  /** One chat over the whole page of a phone: its own short header in place of the bars of the dock. `onback`: to the board. */
+  /**
+   * One chat over the whole page of a phone: its own short header in place of the bars of the dock. It stands in the place of the drawer.
+   * `onback`: to the board.
+   */
   let { tab, onback }: { tab: Tab; onback: () => void } = $props();
   const consoles = getConsoles(getPanel());
   const info = $derived(tabInfo(tab));
 </script>
 
-<section class="screen" aria-label={tabName(tab)} data-console>
+<section class="screen" aria-label={tabName(tab)} data-console data-drawer>
   <header>
     <button type="button" class="back" onclick={onback} aria-label={T("Назад к доске", "Back to the board")}>
       <svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
@@ -28,7 +31,7 @@
       <button type="button" class="fresh" disabled={tab.busy || !!tab.chat?.running} onclick={() => consoles.startFresh(tab)}>{T("Новая сессия", "New session")}</button>
     {/if}
   </header>
-  <div class="place"><TabBody {tab} shown /></div>
+  <div class={["place", { chat: tab.kind === "chat" }]}><TabBody {tab} shown /></div>
 </section>
 
 <style>
@@ -45,10 +48,6 @@
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; }
   .second { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-  /* The button of the list starts under the name, and a long step gets shorter before the state does. */
-  .second :global(.open) { margin-left: -8px; min-width: 0; overflow: hidden; }
-  .second :global(:is(.count, .role)) { display: none; }
-  .second :global(.label) { overflow: hidden; text-overflow: ellipsis; }
   .state { flex: none; font-weight: 600; }
   .run { color: var(--w-run); }
   .wait { color: var(--w-wait); }
@@ -56,9 +55,7 @@
   .fresh { flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 13px; }
   .fresh:disabled { opacity: .45; }
   .place { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-  /* A finger needs more room than a pointer. Text under 16 px makes the browser of an iPhone zoom into the field. */
-  .place :global(.box) { margin-inline: 8px; font-size: 16px; }
-  .place :global(.square) { width: 40px; height: 40px; }
-  .place :global(.hint) { visibility: hidden; }
-  .place :global(.footer .sid) { display: none; }
+  /* A task without a session yet has the words of a terminal: see ConsolePanel. */
+  .place { background: var(--term-bg); color: var(--term-ink); }
+  .chat { background: var(--surface); color: var(--ink); }
 </style>

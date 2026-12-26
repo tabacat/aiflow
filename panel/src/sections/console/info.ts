@@ -3,6 +3,7 @@ import { T } from "../../lib/lang.svelte.ts";
 import { projectName } from "../../lib/tasks.ts";
 import type { SessionStep, Task } from "../../lib/types.ts";
 import type { Chat } from "./chat/chat.svelte.ts";
+import type { Channel } from "./chat/trouble.ts";
 import { blockers, HOME, itemLabel, itemRole, roleName, taskRole } from "./session.ts";
 import type { Tab } from "./tab.svelte.ts";
 
@@ -26,8 +27,14 @@ const waitsForTurn = () => T("ждёт хода", "idle");
 const running = () => T("идёт", "running");
 const waitsForAnswer = () => T("ждёт ответа", "waiting for your answer");
 
-function chatState({ phase, status }: Chat): Omit<TabInfo, "role"> {
+const CHANNEL: Record<Exclude<Channel, "">, () => string> = {
+  offline: () => T("компьютер не на связи", "computer offline"), blocked: () => T("нет связи", "disconnected"), off: () => T("чаты выключены", "chats are off"),
+  revoked: () => T("компьютер отключён", "computer removed"), limit: () => T("не обновляется", "not updated"), large: () => T("не открывается", "does not open"),
+};
+
+function chatState({ phase, status, channel }: Chat): Omit<TabInfo, "role"> {
   if (phase === "gone") return { word: T("сессии нет", "no session"), tone: "fail" };
+  if (channel) return { word: CHANNEL[channel](), tone: "fail" };
   if (phase === "error") return { word: T("нет связи", "disconnected"), tone: "fail" };
   if (phase !== "ready") return { word: T("подключение…", "connecting…"), tone: "" };
   switch (status?.status) {

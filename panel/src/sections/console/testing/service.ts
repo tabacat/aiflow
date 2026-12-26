@@ -16,7 +16,7 @@ export interface Call {
 }
 
 export class Service {
-  state: PanelState = fixture("console");
+  state: PanelState;
   /** Null: the service does not answer. */
   terminals: TerminalInfo[] | null = [];
   /** By the id of the session; without one the answer is 404. */
@@ -27,10 +27,14 @@ export class Service {
   /** The answer to an action; it can also be an error or a promise. */
   action: (body: Body) => object | Promise<object> = () => ({});
 
+  /** The server: what `GET /api/commands/*` says of a queued action. */
+  command: object = { status: "queued" };
+
   /** The service closes a terminal only after this. */
   closing: Promise<void> | null = null;
 
   constructor(options: Partial<PanelOptions> = {}) {
+    this.state = fixture("console", options.mode);
     this.panel = fakePanel({}, { connections: this.connections, transport: this.#answer, ...options });
   }
 
@@ -47,6 +51,7 @@ export class Service {
       const answer = await this.action(body);
       return answer instanceof Response ? answer : json(answer);
     }
+    if (route.startsWith("GET /api/commands/")) return json(this.command);
     if (route.startsWith("DELETE /api/terminal/")) {
       await this.closing;
       const id = decodeURIComponent(route.split("/").at(-1)!);

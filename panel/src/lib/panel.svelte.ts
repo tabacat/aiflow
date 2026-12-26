@@ -7,7 +7,8 @@ import { Api } from "./api.ts";
 import { browserConnections, type Connections } from "./connections.ts";
 import type { DesktopBridge } from "./desktop.ts";
 import { T } from "./lang.svelte.ts";
-import { Live } from "./live.ts";
+import { HubChats } from "./hub-chats.ts";
+import { type ChatChannel, Live } from "./live.ts";
 import { Store } from "./store.svelte.ts";
 import { lastMerged } from "./tasks.ts";
 import type { Mode, PanelState } from "./types.ts";
@@ -37,8 +38,10 @@ export class Panel {
   readonly desktop: DesktopBridge | undefined;
   readonly api: Api;
   readonly connections: Connections;
-  /** The socket to the service; the server has none. */
+  /** The socket to the service; on the server the store polls. */
   readonly live: Live | null;
+  /** The new events of the open chats. */
+  readonly chats: ChatChannel;
   readonly store: Store;
   readonly actions: Actions;
   readonly ui: Ui;
@@ -56,6 +59,7 @@ export class Panel {
     this.api = new Api({ mode, token, transport, onSignedOut: reload, onStaleToken: () => this.#staleToken() });
     this.connections = { ...browserConnections, ...connections };
     this.live = mode === "local" ? new Live(this.connections, token, this.api) : null;
+    this.chats = this.live ?? new HubChats(this.connections, this.api);
     this.store = new Store(this.api, this.live);
     this.actions = new Actions(this.api, this.store);
     this.ui = new Ui(mode, hash);

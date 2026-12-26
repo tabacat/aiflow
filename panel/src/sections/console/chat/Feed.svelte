@@ -191,7 +191,7 @@
             limit={i === queued.length - 1 ? chat.status?.limit : null} sending={chat.sending} onsendnow={chat.readOnly ? undefined : () => void chat.resume()} />
         </div>
       {/each}
-      {#if chat.phase === "error"}{@render pill(T("Нет связи со службой — переподключаюсь…", "No connection to the service — reconnecting…"), "error")}{/if}
+      {#if chat.trouble}{@render pill(chat.trouble, "error")}{:else if chat.phase === "error"}{@render pill(T("Нет связи со службой — переподключаюсь…", "No connection to the service — reconnecting…"), "error")}{/if}
       {@render children?.()}
     {/if}
   </div>
