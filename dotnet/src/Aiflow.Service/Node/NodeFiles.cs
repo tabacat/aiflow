@@ -130,6 +130,13 @@ public static class NodeFiles
     /// <summary>The first pause after a failure; it doubles up to 60 s.</summary>
     public static double RetryStart() => EnvSeconds("AIFLOW_NODE_RETRY", 5);
 
+    /// <summary>
+    /// The pause before the chat socket is tried again: 1, 2, 5, then 30 s; an hour (<paramref name="slow"/>) for a
+    /// server that does not have it. <c>AIFLOW_NODE_CHAT_RETRY</c> replaces all of them.
+    /// </summary>
+    public static TimeSpan ChatRetry(int attempt, bool slow) =>
+        TimeSpan.FromSeconds(EnvSeconds("AIFLOW_NODE_CHAT_RETRY", slow ? 3600 : attempt switch { 0 => 1, 1 => 2, 2 => 5, _ => 30 }));
+
     /// <summary>The first <paramref name="max"/> code points of the text (not UTF-16 units).</summary>
     public static string Cut(string text, int max)
     {

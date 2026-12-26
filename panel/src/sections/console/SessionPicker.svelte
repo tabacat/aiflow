@@ -88,4 +88,10 @@
   .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .faint { color: var(--faint); }
   .state { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+  /* On a phone the button starts under the name, and a long step gets shorter before the state does. */
+  @media (max-width: 639.98px) {
+    .open { margin-left: -8px; overflow: hidden; }
+    .open :is(.count, .role) { display: none; }
+    .label { overflow: hidden; text-overflow: ellipsis; }
+  }
 </style>

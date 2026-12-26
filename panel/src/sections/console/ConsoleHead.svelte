@@ -15,7 +15,7 @@
   let { consoles, tab, size }: { consoles: Consoles; tab: Tab; size: () => { width: number; height: number } } = $props();
   const panel = getPanel();
   const { ui } = panel;
-  const previews = panel.terminal ? null : getPreviews(panel);
+  const previews = panel.terminal || panel.server ? null : getPreviews(panel);
   const info = $derived(tabInfo(tab));
   const role = $derived(headRole(tab, info));
   const isTerminal = $derived(tab.kind !== "chat");
@@ -62,11 +62,11 @@
     {/if}
     {#if tab.conn === "error"}
       {@render button(T("Переподключиться", "Reconnect"), undefined, () => void tab.connect())}
-    {:else if tab.state === "exited" && !tab.busy}
+    {:else if tab.state === "exited" && !tab.busy && !panel.server}
       {@render button(T("Продолжить", "Continue"), T("Открыть эту сессию в терминале и продолжить", "Open this session in the terminal and continue"), () => consoles.openAgain(tab))}
     {/if}
     <!-- A task has this in its menu on the board. The shared coordinator opens only in the panel. -->
-    {#if !tab.task && tab.project !== HOME && tab.state !== "none"}
+    {#if !panel.server && !tab.task && tab.project !== HOME && tab.state !== "none"}
       {@render icon("external", T("Открыть во внешнем терминале", "Open in an external terminal"), openOutside)}
     {/if}
     {#if consoles.window}

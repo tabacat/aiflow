@@ -59,4 +59,5 @@
   .bar i { display: block; height: 100%; background: var(--ctx-msg); }
   .warn { color: var(--w-wait); }
   .warn .bar i { background: var(--wait-ring); }
+  @media (max-width: 639.98px) { .sid { display: none; } }
 </style>

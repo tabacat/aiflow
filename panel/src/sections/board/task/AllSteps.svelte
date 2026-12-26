@@ -18,9 +18,9 @@
   const board = boardOf(panel);
 
   const ref = $derived(refOf(project.key, task.id));
-  const rows = $derived(stepRows(task, look, board.access));
+  const rows = $derived(stepRows(task, look, board.accessOf(project)));
   const opened = $derived(openedSession(panel, project.key, task.id));
-  const elsewhere = $derived(opensOtherStep(task, opened, board.access));
+  const elsewhere = $derived(opensOtherStep(task, opened, board.accessOf(project)));
   const number = $derived(isEnded(task) ? null : stepNumber(task));
 
   function open(session: string): void {

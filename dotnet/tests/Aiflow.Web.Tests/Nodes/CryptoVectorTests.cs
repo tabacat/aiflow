@@ -95,6 +95,16 @@ public sealed class CryptoVectorTests
         // an answer is no request: each direction has its key
         Assert.Null(keys.OpenRequest(method, path, session, request, answer));
         Assert.Null(keys.OpenRequest(method, path, session, request, []));
+        foreach (var (own, other, name) in new[] { (false, true, "node_messages"), (true, false, "server_messages") })
+        {
+            var messages = s.GetProperty(name).EnumerateArray().Select(m => Base64Url.DecodeFromChars(m.GetString()!)).ToList();
+            var reader = keys.Socket(session, request, server: other);
+            Assert.Equal(["{\"type\":\"a\"}", "{\"type\":\"b\"}"], messages.Select(m => Encoding.UTF8.GetString(reader.Open(m)!)));
+            Assert.Null(keys.Socket(session, request, server: other).Open(messages[1])); // not its place
+            Assert.Null(keys.Socket(session, request, server: own).Open(messages[0])); // not its direction
+            Assert.Null(keys.Socket(session, session, server: other).Open(messages[0])); // not its socket
+        }
+
         sent[SessionKeys.NonceBytes] ^= 1;
         Assert.Null(keys.OpenRequest(method, path, session, request, sent));
     }

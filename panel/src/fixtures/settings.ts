@@ -19,7 +19,7 @@ export function settingsActions(): Handlers {
   const change = (id: unknown, changes: object) => (tools = { ...tools, tools: tools.tools.map((tool) => (tool.id === id ? { ...tool, ...changes } : tool)) });
   return {
     get_machine_settings: () => machine,
-    ...Object.fromEntries(["tick_seconds", "update_channel", "session_open", "console_keep_tabs", "console_close_finished", "limits_warn_percent", "limits_pace_notify", "claude_usage_poll", "limits_on_exhausted"].map((key) => [`set_${key}`, set(key)])),
+    ...Object.fromEntries(["tick_seconds", "update_channel", "session_open", "console_keep_tabs", "console_close_finished", "limits_warn_percent", "limits_pace_notify", "claude_usage_poll", "limits_on_exhausted", "remote_chats"].map((key) => [`set_${key}`, set(key)])),
     set_limits_approval: ({ provider, window, percent }) => {
       const all = machine.limits_approval as Record<string, Record<string, unknown>> | undefined;
       machine.limits_approval = { ...all, [String(provider)]: { ...all?.[String(provider)], [String(window)]: percent } };

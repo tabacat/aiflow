@@ -1,5 +1,5 @@
 // The one WebSocket of the page to the service of the local panel: the state of the board, first whole and then only what
-// has changed, and the events of every open chat. The server has no such socket: there the store polls.
+// has changed, and the events of every open chat. On the server the store polls, and the chats have a socket of their own: hub-chats.ts.
 import { isSilent, type Api } from "./api.ts";
 import type { Connection, Connections, Socket } from "./connections.ts";
 import { parseJson } from "./storage.ts";
@@ -28,6 +28,18 @@ export interface ChatListener {
   session(status: unknown): void;
   /** The service has no such session. */
   gone(): void;
+  /**
+   * Only on the server: why nothing comes now. The chat goes on by itself. `offline`: the computer is not connected.
+   * `blocked`: the server answers, but its proxy lets no WebSocket through. An empty string: it works again.
+   */
+  trouble?(why: "" | "offline" | "blocked"): void;
+  /** Only on the server: the end. `off`: the computer does not give its chats any more. */
+  closed?(reason: string): void;
+}
+
+/** Where the new events of the chats come from. `project`: its key; the service of the local panel does not need it. */
+export interface ChatChannel {
+  chat(sid: string, after: () => number, listener: ChatListener, project: string): Connection;
 }
 
 function withFields<T extends object>(old: T, { set, unset = [] }: Pick<RowPatch, "set" | "unset">): T {
@@ -57,7 +69,7 @@ export function applyPatch(state: PanelState, patch: StatePatch): PanelState {
   return next;
 }
 
-export class Live {
+export class Live implements ChatChannel {
   /** Who shows the state: the store. */
   board: Board = { state: () => undefined, failed: () => undefined, next: () => undefined };
 

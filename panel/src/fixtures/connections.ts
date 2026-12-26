@@ -5,12 +5,18 @@ import type { LiveMessage, PanelState } from "../lib/types.ts";
 /** The events of one chat, from the moment when the page asked for them. */
 export interface FakeChat {
   sid: string;
+  /** On the server: `<node>/<key>`. */
+  project?: string | undefined;
   /** The page has the events up to this one. */
   after: number;
   open: boolean;
   events(...events: object[]): void;
   session(status: object): void;
   gone(): void;
+  /** On the server: its computer is not connected. */
+  offline(): void;
+  /** On the server: the chat ends. */
+  closed(reason: string): void;
 }
 
 export interface FakeSocket {
@@ -32,13 +38,16 @@ const LOADING_MS = 1_000;
 /**
  * The service at the other end of the socket of the page. Its state is the answer of `GET /api/state` of the panel's own
  * transport, so a story or a test says it in one place for both modes: a failure of the network breaks the socket, an error
- * becomes `error`, and without an answer nothing comes. The chats get what the test sends.
+ * becomes `error`, and without an answer nothing comes. The chats get what the test sends. The socket of the server (a path without a token)
+ * has only chats.
  */
 export class FakeLive {
   transport: typeof fetch = () => Promise.reject(new TypeError("no transport"));
   /** Each subscription of a chat, also those that have ended. */
   readonly chats: FakeChat[] = [];
   readonly sockets: FakeSocket[] = [];
+  /** The proxy of the server lets no WebSocket through. */
+  refuses = false;
 
   get openChats(): FakeChat[] {
     return this.chats.filter((chat) => chat.open);
@@ -62,7 +71,7 @@ export class FakeLive {
 type PageMessage =
   | { type: "state"; visible: boolean }
   | { type: "refresh"; id: number }
-  | { type: "chat"; sub: number; sid: string; after: number }
+  | { type: "chat"; sub: number; sid: string; after: number; project?: string }
   | { type: "chat_end"; sub: number };
 
 class LiveEnd implements FakeSocket {
@@ -84,7 +93,8 @@ class LiveEnd implements FakeSocket {
     this.path = path;
     this.#listener = listener;
     this.#live = live;
-    void this.#build();
+    if (path.includes("?")) void this.#build();
+    else setTimeout(() => (live.refuses ? this.drop() : this.accept()));
   }
 
   accept(): void {
@@ -122,12 +132,14 @@ class LiveEnd implements FakeSocket {
     } else if (message.type === "chat_end") this.#endChat(message.sub);
     else {
       this.#endChat(message.sub);
-      const { sub, sid, after } = message;
+      const { sub, sid, after, project } = message;
       const chat: FakeChat = {
-        sid, after, open: true,
+        sid, project, after, open: true,
         events: (...events) => { if (chat.open) this.#say({ type: "events", sub, events: structuredClone(events) }); },
         session: (status) => { if (chat.open) this.#say({ type: "session", sub, status }); },
         gone: () => { if (chat.open) this.#say({ type: "gone", sub }); },
+        offline: () => { if (chat.open) this.#say({ type: "offline", sub }); },
+        closed: (reason) => { if (chat.open) this.#say({ type: "closed", sub, reason }); },
       };
       this.#chats.set(sub, chat);
       this.#live.chats.push(chat);

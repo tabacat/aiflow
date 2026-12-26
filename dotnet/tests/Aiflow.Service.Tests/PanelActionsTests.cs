@@ -15,6 +15,9 @@ public sealed class PanelActionsTests : PanelCase
         "tick", "pause", "resume", "retry", "approve", "undo", "cancel", "cancel_preview", "hold", "unhold", "amend", "after", "set_description",
         "set_explorer", "set_reviewer_model", "enqueue", "get_settings", "rerun_ci", "goal_rounds",
         "get_project_config", "set_project_config",
+        "open_session", "open_reviewer", "open_orchestrator",
+        "session_send", "session_unsend", "session_answer", "session_interrupt", "session_continue", "session_window", "session_tools",
+        "session_models", "session_model", "session_edit",
     ];
 
     private static JsonObject Checks(params (string Name, string Status, int? Run)[] jobs) => new()
@@ -1297,7 +1300,11 @@ public sealed class PanelActionsTests : PanelCase
 
         var open = RemoteState.State(stores, State, 5, Clock);
         Assert.Equal(("2026-03-01T10:00:00Z", 5L), (JsonRead.Str(open["now"]), (long)open["seq"]!));
-        Assert.Equal($$"""[{"key":"{{Key}}"}]""", open["projects"]!.ToJsonString());
+        Assert.Equal($$"""[{"key":"{{Key}}","chats":true}]""", open["projects"]!.ToJsonString());
+
+        // the server offers no chats of a machine where they are switched off
+        Assert.Null(GlobalSettings.Set(GlobalSettings.RemoteChatsKey, false));
+        Assert.Equal($$"""[{"key":"{{Key}}"}]""", RemoteState.State(stores, State, 5, Clock)["projects"]!.ToJsonString());
 
         Store.SetConfig("remote", false);
         Assert.Empty((JsonArray)RemoteState.State(stores, State, 6, Clock)["projects"]!);

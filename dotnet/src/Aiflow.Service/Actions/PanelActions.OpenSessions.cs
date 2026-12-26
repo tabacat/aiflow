@@ -214,8 +214,10 @@ public sealed partial class PanelActions
         ? followSetting && _c.Terminals is not null && GlobalSettings.Read().SessionOpen == "panel"
         : JsonRead.AsString(body["target"]) == "panel";
 
-    private ITerminalHost Terminals() =>
-        _c.Terminals ?? throw new AiflowError(L("эта панель не открывает консоли", "this panel opens no consoles"));
+    private ITerminalHost Terminals() => _remote
+        ? throw new AiflowError(L("эта сессия открывается только в локальной панели, на компьютере проекта",
+            "this session opens only in the local panel, on the computer of the project"))
+        : _c.Terminals ?? throw new AiflowError(L("эта панель не открывает консоли", "this panel opens no consoles"));
 
     // the aiflow coordinator: one chat in the home folder for every project, only in a terminal of the panel
     private (int, JsonObject) OpenHomeCoordinator(JsonObject body)

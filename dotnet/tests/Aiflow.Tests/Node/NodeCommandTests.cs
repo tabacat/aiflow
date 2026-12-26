@@ -142,7 +142,7 @@ public sealed class StatusTests : CliCase
         Assert.Equal(0, code);
         var s = (JsonObject)JsonNode.Parse(output)!;
         Assert.Equal(
-            ["node_id", "origin", "name", "status", "last_ok_at", "last_error", "last_state_at", "seq", "last_pass_at", "passes", "service_running"],
+            ["node_id", "origin", "name", "status", "last_ok_at", "last_error", "last_state_at", "seq", "last_pass_at", "passes", "service_running", "chats"],
             s.Select(p => p.Key));
         Assert.Equal(("approved", 12L, 4L, "2026-03-01T09:59:00Z", false),
             (JsonRead.Str(s["status"]), JsonRead.Int(s["seq"]), JsonRead.Int(s["passes"]), JsonRead.Str(s["last_pass_at"]), (bool)s["service_running"]!));
@@ -166,6 +166,7 @@ public sealed class StatusTests : CliCase
             + "  last_pass_at: None\n"
             + "  passes: 0\n"
             + "  service_running: False\n"
+            + "  chats: connecting\n"
             + "  last_error: 2026-03-01T09:45:00Z HTTP 502\n",
             output);
     }

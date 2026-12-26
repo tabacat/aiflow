@@ -42,7 +42,7 @@ interface Saved {
   mode?: string;
 }
 
-function readSaved(): Saved & { tabs: (Partial<SavedTab> & { project: string })[] } {
+function readSaved(): Omit<Saved, "tabs"> & { tabs: (Partial<SavedTab> & { project: string })[] } {
   const value = readJson(KEY);
   const saved: Saved = value && typeof value === "object" ? value : {};
   const tabs = Array.isArray(saved.tabs) ? saved.tabs : [];
@@ -102,7 +102,7 @@ export class Consoles implements TabOwner {
 
   constructor(panel: Panel) {
     this.panel = panel;
-    this.log = new ConsoleLog(panel.api, panel.terminal);
+    this.log = new ConsoleLog(panel.server ? null : panel.api, panel.terminal);
     this.window = panel.terminal ? new DetachedWindow(panel, this) : null;
   }
 
@@ -133,7 +133,8 @@ export class Consoles implements TabOwner {
     const { store, connections } = this.panel;
     const stop = new AbortController();
     const { signal } = stop;
-    this.#windows = new Windows(connections, (message) => (this.window ? this.window.receive(message) : this.#receive(message)));
+    // The server has no terminals, and only they have windows.
+    if (!this.panel.server) this.#windows = new Windows(connections, (message) => (this.window ? this.window.receive(message) : this.#receive(message)));
     const unsubscribe = store.subscribe(() => this.#tick());
     const endEffects = $effect.root(() => this.#effects());
     const claim = () => {
@@ -224,8 +225,11 @@ export class Consoles implements TabOwner {
 
   /** The user pressed the title of the tab. */
   select(tab: Tab): void {
+    const { ui, server } = this.panel;
     this.activate(tab);
-    if (!this.window) getPreviews(this.panel).picked(tab);
+    ui.chatPage = ui.phone;
+    tab.chat?.again();
+    if (!this.window && !server) getPreviews(this.panel).picked(tab);
   }
 
   /** The user opened or picked this tab: it comes on screen where it stands. */
@@ -248,6 +252,7 @@ export class Consoles implements TabOwner {
   /** Takes the tab away, with its place in the dock; its terminal in the service stays. */
   #remove(tab: Tab): void {
     if (!this.tabs.includes(tab)) return;
+    if (this.top === tab) this.panel.ui.chatPage = false; // its neighbour does not take the page of a phone by itself
     const { inside } = this;
     const next = this.top === tab ? inside.filter((other) => other !== tab)[Math.max(0, inside.indexOf(tab) - 1)] : undefined;
     this.#setTabs(this.tabs.filter((other) => other !== tab));
@@ -313,6 +318,7 @@ export class Consoles implements TabOwner {
     const tab = this.get(tabKey(project, task));
     if (tab?.busy) return this.show(tab);
     const review = item.kind === "reviewer";
+    if (this.panel.server && !item.chat) return toast(T("Эта сессия открывается только в локальной панели", "This session opens only in the local panel"));
     if (item.chat) {
       if (tab?.kind === "chat" && tab.sid === item.sid) return this.show(tab);
       if (tab?.terminal) await tab.detach();
@@ -485,8 +491,11 @@ export class Consoles implements TabOwner {
 
   /** The tabs of the last time, and the consoles of the service that are not among them. */
   async #restore(): Promise<void> {
+    const { server } = this.panel;
     const saved = readSaved();
-    const answer = await listTerminals(this.panel);
+    // The server has only chats: what else is saved for its address is of no use.
+    const own = server ? saved.tabs.filter((tab) => tab.project !== HOME && (tab.kind === "chat" || tab.kind === "none")) : saved.tabs;
+    const answer = server ? null : await listTerminals(this.panel);
     let list = answer ?? [];
     let held = new Set<string>();
     if (answer) {
@@ -495,7 +504,7 @@ export class Consoles implements TabOwner {
     }
     const heldKeys = new Set(list.filter((info) => held.has(info.id)).map((info) => tabKey(info.project, info.task)));
     list = list.filter((info) => !heldKeys.has(tabKey(info.project, info.task)));
-    for (const one of saved.tabs) if (!heldKeys.has(tabKey(one.project, one.task))) this.#restoreTab(one, answer);
+    for (const one of own) if (!heldKeys.has(tabKey(one.project, one.task))) this.#restoreTab(one, answer);
     for (const info of list) this.#restoreInfo(info, list);
     this.#setTabs(pinnedFirst(this.tabs));
 
@@ -555,7 +564,7 @@ export class Consoles implements TabOwner {
       } else if (tab.revive) this.#revive(tab);
       else if (!tab.task) continue;
       else if (tab.state !== "none") void this.#follow(tab);
-      else if (tab.taskData?.session?.id) void this.open("open_session", tab.project, tab.task, null, true);
+      else if (tab.taskData?.session?.id && (!this.panel.server || (tab.projectData?.chats && sessionItems(tab.taskData).some((item) => item.chat)))) void this.open("open_session", tab.project, tab.task, null, true);
     }
     void this.#closeFinished();
   }

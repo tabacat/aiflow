@@ -144,8 +144,9 @@ public sealed class ProtocolTests
         Assert.Equal(
             [
                 "accepted.response.json", "command-result.request.json", "commands-poll.request.json", "commands.response.json",
-                "error.json", "pair-refusal.json", "pair.request.json", "pair.response.json", "session-refusal.json",
-                "session.request.json", "session.response.json", "state.request.json", "unsupported-protocol.426.json",
+                "error.json", "live.node.json", "live.server.json", "pair-refusal.json", "pair.request.json", "pair.response.json",
+                "session-refusal.json", "session.request.json", "session.response.json", "state.request.json",
+                "unsupported-protocol.426.json",
             ],
             Directory.GetFiles(ProtocolSchemas.Dir, "*.json").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
     }

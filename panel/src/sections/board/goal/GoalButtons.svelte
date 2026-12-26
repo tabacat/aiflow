@@ -17,7 +17,7 @@
 </script>
 
 {#if goal.goal_info.state === "human"}
-  {#if board.access.sessions && goal.session?.id}
+  {#if board.accessOf(project).sessions && goal.session?.id}
     <Button size="s" variant="primary" title={T("Ответ даётся в консоли сессии цели", "The answer is given in the goal session's console")} onclick={() => openSession(panel, project.key, goal.id)}>{T("Ответить", "Answer")}</Button>
   {/if}
   <Button size="s" disabled={busy} onclick={() => (board.dialog = { kind: "rounds", ...target })}>{T("Ещё круги…", "More rounds…")}</Button>

@@ -15,7 +15,7 @@
   const board = boardOf(panel);
   const ref = $derived(refOf(project.key, goal.id));
   const now = $derived(currentRound(goal));
-  const canOpen = $derived(board.access.sessions && !!goal.session?.id);
+  const canOpen = $derived(board.accessOf(project).sessions && !!goal.session?.id);
 
   function open(): void {
     board.closePopup();

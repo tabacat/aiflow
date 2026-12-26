@@ -3,6 +3,7 @@ using Aiflow.Core;
 using Aiflow.Server.Api;
 using Aiflow.Server.Audit;
 using Aiflow.Server.Auth;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 using Aiflow.Server.Data;
 using Aiflow.Server.Nodes;
@@ -23,8 +24,8 @@ namespace Aiflow.Server.Modes;
 /// </summary>
 public sealed class OidcAuth : AuthMode
 {
-    /// <summary>A <c>POST /api/action</c> body is capped at 64 KB.</summary>
-    public const int MaxActionBytes = 64 * 1024;
+    /// <summary>A <c>POST /api/action</c> body is capped at 512 KB: a chat message can have 100 000 characters.</summary>
+    public const int MaxActionBytes = 512 * 1024;
 
     private readonly AiflowOptions _aiflow;
     private readonly OidcOptions _oidc;
@@ -142,6 +143,7 @@ public sealed class OidcAuth : AuthMode
         app.UseForwardedHeaders();
         // /node/v1/* and a node request without a supported X-Aiflow-Protocol header: 426 before anything else.
         app.UseNodeProtocolVersion();
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = JsonSocket.Ping, KeepAliveTimeout = JsonSocket.Ping });
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -155,9 +157,10 @@ public sealed class OidcAuth : AuthMode
     public override void MapRoutes(WebApplication app, RouteGroupBuilder api)
     {
         app.MapHealthChecks("/healthz");
-        app.MapNodeEndpoints().MapStateEndpoints().MapCommandEndpoints();
+        app.MapNodeEndpoints().MapStateEndpoints().MapCommandEndpoints().MapNodeChatEndpoint();
 
         api.MapSessionEndpoints();
+        api.MapChatEndpoints();
         api.MapAuditEndpoints();
         api.MapHubEndpoints();
         api.MapNodeAdminEndpoints();

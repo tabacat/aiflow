@@ -1,14 +1,17 @@
-// Only on the local panel: the server has no consoles. The frame does not mount this section there, and the functions do nothing.
+// The sessions of the tasks and of the coordinators. On the server only as chats, and only of the projects whose computer gives them.
 import type { DockPanel } from "../../kit/Dock.svelte";
 import type { MenuItem } from "../../kit/MenuList.svelte";
 import { T } from "../../lib/lang.svelte.ts";
 import type { Panel } from "../../lib/panel.svelte.ts";
 import { type SessionPanelId, sessionPanelId } from "../../lib/ui.svelte.ts";
+import { findProject } from "../../lib/tasks.ts";
 import { getConsoles } from "./consoles.svelte.ts";
 import { tabInfo, tabName, tabStep } from "./info.ts";
 import { HOME, itemOf, sessionItems, tabKey } from "./session.ts";
 import type { Tab } from "./tab.svelte.ts";
 
+/** One chat over the whole page of a phone. */
+export { default as ChatScreen } from "./ChatScreen.svelte";
 /** What "Tabs" says without a session in it. */
 export { default as ConsoleEmpty } from "./ConsoleEmpty.svelte";
 /** One session: its header and its terminal or chat. */
@@ -48,27 +51,30 @@ export const placeName = (id: SessionPanelId): string => (id === sessionPanelId(
 // Each of these makes the console visible: also from "Current steps", from the collapsed column and in a narrow window.
 // Only the user calls them (a tab that comes back does not go this way), so the desktop app counts them as openings.
 
+/** The sessions of this project open in the panel. */
+const offersChats = (panel: Panel, project: string): boolean => !panel.server || !!findProject(panel.store.state, project)?.chats;
+
 /** Shows a session of a task: `session` is the `key` of an item of `session_steps`; without it, the current one. */
 export function openSession(panel: Panel, project: string, task: string, session?: string): void {
-  if (panel.server) return;
+  if (!offersChats(panel, project)) return;
   panel.desktop?.projectOpened?.(project);
   getConsoles(panel).openTask(project, task, session);
 }
 
 /** Shows the chat of the coordinator of a project. */
 export function openProjectChat(panel: Panel, project: string): void {
-  if (panel.server) return;
+  if (!offersChats(panel, project)) return;
   panel.desktop?.projectOpened?.(project);
   void getConsoles(panel).open("open_orchestrator", project, null);
 }
 
-/** Shows the chat of the shared coordinator. */
+/** Shows the chat of the shared coordinator: the server has none. */
 export function openCoordinator(panel: Panel): void {
   if (!panel.server) void getConsoles(panel).open("open_orchestrator", HOME, null);
 }
 
 /** The `key` of the session that the tab of the task shows, or "". Reactive. */
 export function openedSession(panel: Panel, project: string, task: string): string {
-  const tab = panel.server ? undefined : getConsoles(panel).get(tabKey(project, task));
+  const tab = getConsoles(panel).get(tabKey(project, task));
   return tab ? (itemOf(sessionItems(tab.taskData), tab.kind, tab.sid)?.key ?? "") : "";
 }

@@ -32,14 +32,22 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
 
     public const string Expired = "expired";
 
-    /// <summary>The largest number of commands in one answer of <c>GET /node/v1/commands</c>.</summary>
+    /// <summary>The largest number of commands in one answer of <c>POST /node/v2/commands/poll</c>.</summary>
     public const int MaxBatch = 20;
 
     public const string ServerActor = "server";
 
+    private const string ChatPrefix = "session_";
+
     private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// An action of a chat: its value can have the text of the user. The value is erased when the command is final, and
+    /// the command is deleted after <see cref="CommandTimings.ChatRetention"/>.
+    /// </summary>
+    public static bool IsChat(string action) => action.StartsWith(ChatPrefix, StringComparison.Ordinal);
 
     public async Task<Command> CreateAsync(
         Guid id, string nodeId, string projectKey, string action, string? task, JsonElement? value, bool later,
@@ -104,7 +112,7 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
     public async Task<ResultOutcome> StoreResultAsync(
         string nodeId, Guid id, bool ok, JsonElement? data, string? error, string? ip, CancellationToken ct = default)
     {
-        if (!await db.Commands.AnyAsync(c => c.Id == id && c.NodeId == nodeId, ct))
+        if (await db.Commands.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.NodeId == nodeId, ct) is not { } command)
         {
             return ResultOutcome.NotFound;
         }
@@ -114,11 +122,13 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
         var status = ok ? Done : error == Expired ? Expired : Failed;
         var result = CommandDtos.Serialize(new CommandDtos.Result(ok, data, error));
         var actor = "node:" + nodeId;
+        var payload = CommandDtos.FinalPayload(command);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var changed = await db.Commands
             .Where(c => c.Id == id && (c.Status == Queued || c.Status == Delivered))
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status).SetProperty(c => c.Result, result), ct);
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(c => c.Status, status).SetProperty(c => c.Result, result).SetProperty(c => c.Payload, payload), ct);
         if (changed == 1)
         {
             AddAudit("command.result", actor, ip, new { command = id, ok, error });
@@ -166,13 +176,15 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
             query = query.Where(c => c.Id == single);
         }
 
-        var ids = await query.Select(c => c.Id).ToListAsync(ct);
+        var overdue = await query.ToListAsync(ct);
         var count = 0;
-        foreach (var id in ids)
+        foreach (var command in overdue)
         {
+            var id = command.Id;
+            var payload = CommandDtos.FinalPayload(command);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var changed = await Overdue(now).Where(c => c.Id == id)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, Expired), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, Expired).SetProperty(c => c.Payload, payload), ct);
             if (changed == 1)
             {
                 AddAudit("command.expired", ServerActor, null, new { command = id });
@@ -186,13 +198,18 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
         return count;
     }
 
-    /// <summary>Expires overdue commands and deletes final ones older than <see cref="CommandTimings.Retention"/>.</summary>
+    /// <summary>
+    /// Expires overdue commands and deletes final ones older than <see cref="CommandTimings.Retention"/>, those of the
+    /// chats older than <see cref="CommandTimings.ChatRetention"/>.
+    /// </summary>
     public async Task<(int Expired, int Deleted)> CleanupAsync(CancellationToken ct = default)
     {
         var expired = await ExpireOverdueAsync(ct: ct);
         var cutoff = Now - timings.Retention;
+        var chatCutoff = Now - timings.ChatRetention;
         var deleted = await db.Commands
-            .Where(c => (c.Status == Done || c.Status == Failed || c.Status == Expired) && c.CreatedAt <= cutoff)
+            .Where(c => (c.Status == Done || c.Status == Failed || c.Status == Expired)
+                && (c.CreatedAt <= cutoff || (c.CreatedAt <= chatCutoff && c.Action.StartsWith(ChatPrefix))))
             .ExecuteDeleteAsync(ct);
         return (expired, deleted);
     }

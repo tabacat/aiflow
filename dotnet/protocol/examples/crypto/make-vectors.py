@@ -127,6 +127,12 @@ def seal(key, associated, body):
     return b64(nonce + AESGCM(key).encrypt(nonce, body.encode(), associated))
 
 
+def messages(key):
+    """Two messages of one side of a WebSocket that was opened with the same session and request id."""
+    return [seal(key, transcript("sealed-message", where[2], where[3], str(number)), body)
+            for number, body in enumerate(['{"type":"a"}', '{"type":"b"}'])]
+
+
 write("vectors.json", {
     "pairing_code": {"typed": "7k3m-9qxo vltr-b2hz", "normalized": code, "pairing_id": pairing_id, "mac_key": b64(mac_key)},
     "pair": {"request": pair, "response": pair_answer, "refusal_status": 403, "refusal": pair_refusal},
@@ -154,6 +160,8 @@ write("vectors.json", {
         "status": 200,
         "answer_body": answer_body,
         "answer": seal(to_node, transcript("sealed-answer", *where, "200"), answer_body),
+        "node_messages": messages(to_server),
+        "server_messages": messages(to_node),
     },
 })
 write("../pair.request.example.json", pair)

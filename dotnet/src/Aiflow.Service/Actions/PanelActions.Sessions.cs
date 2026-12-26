@@ -30,6 +30,11 @@ public sealed partial class PanelActions
         {
             var text = JsonRead.AsString(v["text"]) ?? string.Empty;
             var items = v["files"] as JsonArray ?? [];
+            if (_remote && items.Count > 0)
+            {
+                return Error(400, L("файлы можно приложить только в локальной панели", "files can be attached only in the local panel"));
+            }
+
             if ((text.Trim().Length == 0 && items.Count == 0) || text.Length > MaxMessage)
             {
                 return Error(400, L("нужен текст сообщения", "the text of the message is needed"));
@@ -72,7 +77,13 @@ public sealed partial class PanelActions
         handlers["session_unsend"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>
         {
             var (text, error) = cli.Unsend(sid, JsonRead.AsString(v["id"]) ?? string.Empty);
-            return text is null ? Error(409, error ?? string.Empty) : Ok(new JsonObject { ["sid"] = sid, ["text"] = text });
+            if (text is null)
+            {
+                return Error(409, error ?? string.Empty);
+            }
+
+            // the server stores the answers of the commands: no text of a chat goes there, the page has it in the message
+            return Ok(_remote ? new JsonObject { ["sid"] = sid } : new JsonObject { ["sid"] = sid, ["text"] = text });
         });
         handlers["session_answer"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>
         {
@@ -283,7 +294,7 @@ public sealed partial class PanelActions
         }
 
         var seams = _c.HostedSeams;
-        if (HostedSessions.Read(sid, seams?.Home) is not { } record)
+        if (HostedSessions.Read(sid, seams?.Home) is not { } record || (_remote && !SessionAccess.Owns(store!.Root, record)))
         {
             return Error(404, L($"нет сессии {sid}", $"there is no session {sid}"));
         }

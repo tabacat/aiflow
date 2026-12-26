@@ -91,6 +91,9 @@ public sealed partial class ServiceHost : IEventSink
         Wake.Set();
     }
 
+    /// <summary>The user switched the chats through the server on or off.</summary>
+    public void RemoteChatsChanged() => _node?.ChatsChanged();
+
     /// <summary>The keys of the hurried projects, sorted; the set is emptied.</summary>
     public List<string> TakeUrgent()
     {

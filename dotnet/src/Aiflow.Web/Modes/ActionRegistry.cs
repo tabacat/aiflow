@@ -28,6 +28,12 @@ public static class ActionRegistry
 
     public const string Enqueue = "enqueue";
 
+    public const string OpenSession = "open_session";
+
+    public const string OpenOrchestrator = "open_orchestrator";
+
+    public const string OpenReviewer = "open_reviewer";
+
     public static readonly IReadOnlyList<ActionInfo> All =
     [
         new("tick", true, ActionNeed.None),
@@ -63,10 +69,10 @@ public static class ActionRegistry
         new("forget", false, ActionNeed.Store),
         new("probe_project", false, ActionNeed.None),
         new("add_project", false, ActionNeed.None),
-        new("open_session", false, ActionNeed.Init),
-        new("open_orchestrator", false, ActionNeed.Init),
+        new(OpenSession, true, ActionNeed.Init),
+        new(OpenOrchestrator, true, ActionNeed.Init),
         new("home_trusted", false, ActionNeed.None),
-        new("open_reviewer", false, ActionNeed.Init),
+        new(OpenReviewer, true, ActionNeed.Init),
         new("allow_paths", false, ActionNeed.Init),
         new("add_files", false, ActionNeed.Init),
         new("set_test_command", false, ActionNeed.Init),
@@ -79,6 +85,7 @@ public static class ActionRegistry
         new("set_session_open", false, ActionNeed.None),
         new("set_console_keep_tabs", false, ActionNeed.None),
         new("set_console_close_finished", false, ActionNeed.None),
+        new("set_remote_chats", false, ActionNeed.None),
         new("set_limits_warn_percent", false, ActionNeed.None),
         new("set_limits_pace_notify", false, ActionNeed.None),
         new("set_limits_on_exhausted", false, ActionNeed.None),
@@ -104,16 +111,16 @@ public static class ActionRegistry
         new("tool_login", false, ActionNeed.None),
         new("finish_tools_setup", false, ActionNeed.None),
         // a session in a holder, found by its sid (also a session of the home folder): send, answer, stop, continue
-        new("session_send", false, ActionNeed.None),
-        new("session_unsend", false, ActionNeed.None),
-        new("session_answer", false, ActionNeed.None),
-        new("session_interrupt", false, ActionNeed.None),
-        new("session_continue", false, ActionNeed.None),
-        new("session_window", false, ActionNeed.None),
-        new("session_tools", false, ActionNeed.None),
-        new("session_models", false, ActionNeed.None),
-        new("session_model", false, ActionNeed.None),
-        new("session_edit", false, ActionNeed.None),
+        new("session_send", true, ActionNeed.None),
+        new("session_unsend", true, ActionNeed.None),
+        new("session_answer", true, ActionNeed.None),
+        new("session_interrupt", true, ActionNeed.None),
+        new("session_continue", true, ActionNeed.None),
+        new("session_window", true, ActionNeed.None),
+        new("session_tools", true, ActionNeed.None),
+        new("session_models", true, ActionNeed.None),
+        new("session_model", true, ActionNeed.None),
+        new("session_edit", true, ActionNeed.None),
     ];
 
     private static readonly Dictionary<string, ActionInfo> ByName = All.ToDictionary(a => a.Name, StringComparer.Ordinal);
@@ -124,6 +131,9 @@ public static class ActionRegistry
         info = null;
         return name is not null && ByName.TryGetValue(name, out info);
     }
+
+    /// <summary>The action opens a session: of a task, of its reviewer or of the coordinator.</summary>
+    public static bool Opens(string? name) => name is OpenSession or OpenOrchestrator or OpenReviewer;
 
     /// <summary>The action is known and a remote user may send it.</summary>
     public static bool IsRemote(string? name) => TryGet(name, out var info) && info.RemoteOk;

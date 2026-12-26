@@ -138,7 +138,7 @@ public sealed class LocalActions(IReadOnlyDictionary<string, ActionHandler> hand
 
     /// <summary>
     /// <c>open_orchestrator</c> with <c>home</c>: the aiflow coordinator of the home folder, which belongs to no project.
-    /// The local panel only: <c>open_orchestrator</c> is not open to the server.
+    /// The local panel only: an action of the server always names a project.
     /// </summary>
     private static bool HomeCoordinator(ActionInfo? entry, JsonObject request) =>
         entry?.Name == "open_orchestrator" && JsonRead.Truthy(request["home"]);

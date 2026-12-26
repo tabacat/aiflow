@@ -4,7 +4,7 @@ namespace Aiflow.Server.Nodes;
 
 /// <summary>
 /// Every 5 minutes: drops expired pairing codes and sessions, expires overdue commands and deletes final commands older
-/// than 7 days.
+/// than 7 days (those of the chats after 15 minutes).
 /// </summary>
 public sealed class NodeCleanupService(
     IServiceScopeFactory scopes,

@@ -22,8 +22,8 @@ export type FixtureName = keyof typeof CAPTURED;
 
 /** The second node has been off for three hours. */
 const NODES = (): ProjectNode[] => [
-  { id: "n1", name: "office", online: true, last_seen: new Date().toISOString(), plugin_version: "3.4.0" },
-  { id: "n2", name: "laptop", online: false, last_seen: new Date(Date.now() - 3 * 3_600_000).toISOString(), plugin_version: "3.3.2" },
+  { id: "n1", name: "office", online: true, live: true, last_seen: new Date().toISOString(), plugin_version: "3.4.0" },
+  { id: "n2", name: "laptop", online: false, live: false, last_seen: new Date(Date.now() - 3 * 3_600_000).toISOString(), plugin_version: "3.3.2" },
 ];
 
 /** A copy whose dates are as far from the present as they were from the moment of the capture. */
@@ -47,6 +47,7 @@ export function fixture(name: FixtureName, mode: Mode = "local"): PanelState {
   state.projects.forEach((project, index) => {
     project.node = nodes[index % nodes.length]!;
     project.key = `${project.node.id}/${project.key}`;
+    project.chats = true;
     delete project.root;
   });
   return state;
@@ -97,11 +98,11 @@ const silent: Connections = {
   channel: (): Channel => ({ post: () => undefined, close: () => undefined }),
 };
 
-/** The socket of the page (`/api/live`) is always a fake one, over `GET /api/state` of the transport of this panel. */
+/** The socket of the page (`/api/live`) is always a fake one, over `GET /api/state` of the transport of this panel; on the server it has only chats. */
 export function fakePanel(routes: Routes, { connections, transport = fakeTransport(routes), ...options }: Partial<PanelOptions> = {}): Panel {
   const given = { ...silent, ...connections };
   const live = connections instanceof FakeConnections ? connections.live : new FakeLive();
   live.transport = transport;
-  const socket: Connections["socket"] = (path, listener) => (path.startsWith("/api/live?") ? live.socket(path, listener) : given.socket(path, listener));
+  const socket: Connections["socket"] = (path, listener) => (path.split("?")[0] === "/api/live" ? live.socket(path, listener) : given.socket(path, listener));
   return new Panel({ mode: "local", token: "token", reload: () => undefined, transport, connections: { ...given, socket }, ...options });
 }

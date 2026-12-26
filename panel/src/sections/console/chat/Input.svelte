@@ -20,13 +20,17 @@
     box?.querySelector("textarea")?.focus();
   });
   const none = $derived(chat.phase === "none");
+  const closed = $derived(none || chat.cutOff);
+  /** The keyboard of a phone has no Shift+Enter: there Enter is a new line, and the button sends. */
+  const touch = matchMedia("(pointer: coarse)").matches;
   const placeholder = $derived(none ? T("Сессии ещё нет — писать можно, когда она начнётся", "No session yet — you can write once it starts")
+    : chat.cutOff ? T("Здесь этот чат сейчас недоступен", "This chat is not available here now")
     : chat.pending ? T("Свой ответ на вопрос сессии…", "Your own answer to the session's question…")
     : chat.ended ? T("Сообщение продолжит сессию…", "A message continues the session…")
     : T("Сообщение в сессию…", "Message to the session…"));
 
   function keydown(event: KeyboardEvent) {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    if (event.key !== "Enter" || touch || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     void chat.send();
   }
@@ -35,6 +39,7 @@
     event.currentTarget.value = ""; // the same file can be picked again
   }
   function paste(event: ClipboardEvent) {
+    if (!chat.canAttach) return;
     const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
     // office programs put a picture of the copied text next to the text: the user wants the text
     if (!images.length || event.clipboardData!.getData("text/plain")) return;
@@ -56,12 +61,14 @@
         {/each}
       </div>
     {/if}
-    <Field lines={2} disabled={none} {placeholder} aria-label={T("Сообщение в сессию", "Message to the session")} bind:value={chat.text} onkeydown={keydown}
+    <Field lines={2} disabled={closed} {placeholder} aria-label={T("Сообщение в сессию", "Message to the session")} bind:value={chat.text} onkeydown={keydown}
       onpaste={paste} />
     <div class="row">
-      <button type="button" class="square attach" disabled={none} onclick={() => picker?.click()} aria-label={T("Приложить файл", "Attach a file")}
-        title={T("Приложить файл", "Attach a file")}><Glyph name="attach" /></button>
-      <input type="file" multiple hidden bind:this={picker} onchange={addFiles} />
+      {#if chat.canAttach}
+        <button type="button" class="square attach" disabled={closed} onclick={() => picker?.click()} aria-label={T("Приложить файл", "Attach a file")}
+          title={T("Приложить файл", "Attach a file")}><Glyph name="attach" /></button>
+        <input type="file" multiple hidden bind:this={picker} onchange={addFiles} />
+      {/if}
       <span class="hint">{T("Enter — отправить · Shift+Enter — новая строка", "Enter — send · Shift+Enter — new line")}</span>
       {#if chat.ended && !chat.text.trim() && !chat.files.length}
         <Button size="s" disabled={chat.sending} onclick={() => void chat.resume()}>{T("Продолжить сессию", "Continue the session")}</Button>
@@ -70,7 +77,7 @@
         <button type="button" class="square stop" onclick={() => void chat.interrupt()} aria-label={T("Остановить ход", "Stop the turn")}
           title={T("Остановить ход", "Stop the turn")}><i></i></button>
       {/if}
-      <button type="button" class="square send" disabled={none || chat.sending || (!chat.text.trim() && !chat.files.length)} onclick={() => void chat.send()}
+      <button type="button" class="square send" disabled={closed || chat.sending || (!chat.text.trim() && !chat.files.length)} onclick={() => void chat.send()}
         aria-label={T("Отправить", "Send")} title={T("Отправить", "Send")}><Glyph name="send" /></button>
     </div>
   </div>
@@ -96,4 +103,12 @@
   .stop:hover { background: var(--surface-2); }
   .stop i { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); }
   .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 170px; overflow-y: auto; padding: 1px 6px; }
+  @media (pointer: coarse) { .hint { visibility: hidden; } }
+  /* A finger needs more room than a pointer. Text under 16 px makes the browser of an iPhone zoom into the field. */
+  @media (max-width: 639.98px) {
+    .box { margin-inline: 8px; }
+    .box:not(.ended) { font-size: 16px; }
+    .square { width: 40px; height: 40px; }
+    .hint { visibility: hidden; }
+  }
 </style>

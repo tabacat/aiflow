@@ -75,7 +75,7 @@ public sealed class PanelNodeTests : PanelCase
 
         Assert.Equal($"сервер {stub.Origin}: подключена", NodeCli.StatusLine());
         var info = NodeCli.PanelInfo()!;
-        Assert.Equal(["origin", "status", "error", "text", "state", "name", "fingerprint"], info.Select(p => p.Key));
+        Assert.Equal(["origin", "status", "error", "text", "state", "name", "fingerprint", "chats"], info.Select(p => p.Key));
         Assert.False((bool)info["error"]!);
 
         Clock.Now += TimeSpan.FromMinutes(1);

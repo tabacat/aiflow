@@ -27,8 +27,8 @@
   const word = $derived(goalWord(goal));
   const card = $derived(goalCard(project, goal));
   const open = $derived(board.isGoalOpen(goal, ref));
-  const session = $derived(headSession(goal, board.access));
-  const hasSession = $derived(board.access.sessions && !!goal.session?.id);
+  const session = $derived(headSession(goal, board.accessOf(project)));
+  const hasSession = $derived(board.accessOf(project).sessions && !!goal.session?.id);
 </script>
 
 {#snippet name()}<span class="name">{card.name}</span>{#if card.when}<span class="when">{card.when}</span>{/if}{/snippet}
