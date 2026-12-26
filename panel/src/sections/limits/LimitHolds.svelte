@@ -1,18 +1,21 @@
 <script lang="ts">
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import Button from "../../kit/Button.svelte";
   import { T } from "../../lib/lang.svelte.ts";
-  import type { LimitHold, LimitHoldWindow } from "../../lib/types.ts";
+  import type { LimitHoldWindow } from "../../lib/types.ts";
   import { percent, resetTime, windowLabel } from "./limits.ts";
+  import type { ShownHold } from "./subscriptions.ts";
 
   /** The subscriptions whose use reached the threshold of the user: their agents wait for the button. */
   interface Props {
-    holds: LimitHold[];
-    /** Allows the windows that the user sees here, not the ones that came since. → the error text, or null. */
-    allow: (provider: string, windows: string[]) => Promise<string | null>;
+    holds: ShownHold[];
+    /** Allows the windows of the hold that the user sees here, not the ones that came since. → the error text, or null. */
+    allow: (hold: ShownHold) => Promise<string | null>;
   }
   let { holds, allow }: Props = $props();
-  let busy = $state("");
-  let failed = $state<{ provider: string; text: string } | null>(null);
+  const busy = new SvelteSet<string>();
+  const failed = new SvelteMap<string, string>();
+  const title = ({ name, computer }: ShownHold): string => (computer ? `${name} (${computer})` : name);
 
   function reached(window: LimitHoldWindow): string {
     const [used, threshold] = [percent(window.used_percent), percent(window.threshold_percent)];
@@ -27,25 +30,30 @@
     return T(`Ждут задачи: ${count}. Задачи на других подписках идут.`, `Tasks waiting: ${count}. Tasks on other subscriptions go on.`);
   }
 
-  async function press(hold: LimitHold): Promise<void> {
-    if (busy) return;
-    busy = hold.provider;
-    failed = null;
-    const text = await allow(hold.provider, hold.windows.map(({ id }) => id));
-    if (text) failed = { provider: hold.provider, text };
-    busy = "";
+  function tip({ blocked }: ShownHold): string {
+    if (blocked === "offline") return T("Компьютер офлайн: разрешить можно, когда он вернётся", "The computer is offline: allow the work when it is back");
+    if (blocked === "no_project") return T("У этого компьютера нет проектов на сервере: разрешите в его локальной панели", "This computer has no projects on the server: allow the work in its local panel");
+    return T("Эти пороги не сработают снова до сброса своих окон", "These thresholds do not stop the work again until their windows reset");
+  }
+
+  async function press(hold: ShownHold): Promise<void> {
+    if (busy.has(hold.key)) return;
+    busy.add(hold.key);
+    failed.delete(hold.key);
+    const text = await allow(hold);
+    if (text) failed.set(hold.key, text);
+    busy.delete(hold.key);
   }
 </script>
 
-{#each holds as hold (hold.provider)}
-  <section aria-label={T(`${hold.name}: пауза по лимиту`, `${hold.name}: paused at the limit`)}>
-    <h3>{T(`${hold.name} ждёт разрешения`, `${hold.name} waits for your permission`)}</h3>
+{#each holds as hold (hold.key)}
+  <section aria-label={T(`${title(hold)}: пауза по лимиту`, `${title(hold)}: paused at the limit`)}>
+    <h3>{T(`${title(hold)} ждёт разрешения`, `${title(hold)} waits for your permission`)}</h3>
     {#each hold.windows as window (window.id)}<p>{reached(window)}</p>{/each}
     <p class="muted">{waiting(hold.waiting)}</p>
-    {#if failed?.provider === hold.provider}<p class="error" role="alert">{failed.text}</p>{/if}
-    <Button variant="primary" size="s" disabled={busy !== ""} onclick={() => press(hold)}
-      title={T("Эти пороги не сработают снова до сброса своих окон", "These thresholds do not stop the work again until their windows reset")}>
-      {busy === hold.provider ? T("Разрешаю…", "Allowing…") : T("Разрешить работу", "Allow the work")}
+    {#if failed.has(hold.key)}<p class="error" role="alert">{failed.get(hold.key)}</p>{/if}
+    <Button variant="primary" size="s" disabled={busy.has(hold.key) || !!hold.blocked} onclick={() => press(hold)} title={tip(hold)}>
+      {busy.has(hold.key) ? T("Разрешаю…", "Allowing…") : T("Разрешить работу", "Allow the work")}
     </Button>
   </section>
 {/each}

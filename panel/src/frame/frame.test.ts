@@ -54,7 +54,7 @@ test("each mode has its tabs, and arrows move between them", async () => {
   expect(tabs()).toEqual(["Tasks", "Usage", "Events", "Nodes", "Audit log", "Settings"]);
 });
 
-test("the permission at a limit is given below the projects, only on the local panel, and the new state comes at once", async () => {
+test("the permission at a limit is given below the projects, and the new state comes at once", async () => {
   const held = fixture("board");
   held.limits!.holds = [{ provider: "claude", name: "Claude", at: held.now, waiting: 1, windows: [{ id: "week", used_percent: 85, threshold_percent: 80, resets_at: held.now }] }];
   let sent: unknown;
@@ -67,9 +67,20 @@ test("the permission at a limit is given below the projects, only on the local p
   await vi.advanceTimersByTimeAsync(0);
   expect(sent).toEqual({ action: "allow_limit", provider: "claude", windows: ["week"] });
   expect(screen.queryByRole("button", { name: "Allow the work" })).toBeNull();
-  cleanup();
-  await open({ "GET /api/state": () => ({ ...fixture("board", "server"), limits: held.limits }) }, { mode: "server" });
-  expect(screen.queryByRole("button", { name: "Allow the work" })).toBeNull();
+});
+
+test("on the server the permission goes to the computer that waits, and its answer is shown before the next snapshot", async () => {
+  const held = fixture("board", "server");
+  const [office, laptop] = held.node_limits!;
+  for (const told of [office!, laptop!])
+    told.limits.holds = [{ provider: "claude", name: "Claude", at: held.now, waiting: 1, windows: [{ id: "week", used_percent: 85, threshold_percent: 80, resets_at: held.now }] }];
+  const sent: Record<string, unknown>[] = [];
+  await open({ "GET /api/state": () => held, ...fakeActions({ allow_limit: () => ({ ok: true, limits: { ...office!.limits, holds: [] } }) }, sent) }, { mode: "server" });
+  await fireEvent.click(within(screen.getByRole("region", { name: "Claude (office): paused at the limit" })).getByRole("button"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual([{ action: "allow_limit", provider: "claude", windows: ["week"], project: office!.project }]);
+  expect(screen.getAllByRole("button", { name: "Allow the work" })).toHaveLength(1);
+  expect(screen.getByRole("region", { name: "Claude (laptop): paused at the limit" })).toBeTruthy();
 });
 
 test("a tab that was open keeps its page when another one shows", async () => {

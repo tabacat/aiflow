@@ -75,7 +75,7 @@
 
 <style>
   .column { position: relative; display: flex; flex-direction: column; height: 620px; max-width: 100%; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
-  .top { padding-top: 6px; background: var(--tabs-bg); border-bottom: 1px solid var(--rule); }
+  .top { flex: none; }
   .session { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .session[hidden] { display: none; }
   .rail { width: 40px; display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--surface); }

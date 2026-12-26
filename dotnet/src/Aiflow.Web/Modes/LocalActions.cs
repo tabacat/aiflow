@@ -35,7 +35,8 @@ public sealed class LocalActions(IReadOnlyDictionary<string, ActionHandler> hand
     /// codes: <c>bad_command</c> (400) for a body that is not an object, an unknown action, an action without a handler or
     /// an <c>id</c> that is not one name (<see cref="TaskStates.IsTaskFolder"/>), <c>local_only</c> (403) for an action of
     /// this machine only, <c>unknown_project</c> (404) when the project is not named, not initialized or closed to the
-    /// server (<c>"remote": false</c>), also for an action that needs no project.
+    /// server (<c>"remote": false</c>), also for an action that needs no project; an action of the whole computer
+    /// (<see cref="ActionRegistry.OfComputer"/>) takes a project that is not initialized too.
     /// </summary>
     public (int Status, JsonObject Body) Run(JsonNode? body, string origin = Panel)
     {
@@ -71,7 +72,8 @@ public sealed class LocalActions(IReadOnlyDictionary<string, ActionHandler> hand
             if (remote)
             {
                 // the server always names the project, and the project must be open to it
-                if (!projects.TryGetStore(key, out var named) || !named.Initialized || Closed(named))
+                if (!projects.TryGetStore(key, out var named)
+                    || (named.Initialized ? Closed(named) : !ActionRegistry.OfComputer(name)))
                 {
                     return Error(404, "unknown_project");
                 }

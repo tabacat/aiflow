@@ -102,8 +102,31 @@ public sealed partial class PanelActions
         };
         a.AddToolHandlers(handlers);
         a.AddSessionHandlers(handlers);
-        AddRemoteChats(handlers, new PanelActions(context, remote: true));
+        var remote = new PanelActions(context, remote: true);
+        AddRemoteChats(handlers, remote);
+        AddRemoteMachine(handlers, ActionRegistry.Groups, remote.ProjectGroupsAction);
+        AddRemoteMachine(handlers, ActionRegistry.AllowLimit, machine.AllowLimit);
         return handlers;
+    }
+
+    // an action of the whole computer: a command of the server has the fields of the local request in its value
+    private static void AddRemoteMachine(Dictionary<string, ActionHandler> handlers, string name, Func<JsonObject, (int, JsonObject)> remote)
+    {
+        var local = handlers[name];
+        handlers[name] = (s, b, o) => ActionTexts.RemoteUser(o) is null ? local(s, b, o) : remote(MachineRequest(b));
+    }
+
+    private static JsonObject MachineRequest(JsonObject body)
+    {
+        var request = new JsonObject();
+        foreach (var (key, value) in body["value"] as JsonObject ?? [])
+        {
+            request[key] = value?.DeepClone();
+        }
+
+        request["action"] = body["action"]?.DeepClone();
+        request["project"] = body["project"]?.DeepClone();
+        return request;
     }
 
     // the chat actions of a user of the server go to `remote`, which knows the project of a session and opens no terminal

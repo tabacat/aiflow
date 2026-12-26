@@ -17,7 +17,7 @@ public sealed class PanelActionsTests : PanelCase
         "get_project_config", "set_project_config",
         "open_session", "open_reviewer", "open_orchestrator",
         "session_send", "session_unsend", "session_answer", "session_interrupt", "session_continue", "session_window", "session_tools",
-        "session_models", "session_model", "session_edit",
+        "session_models", "session_model", "session_edit", "project_groups", "allow_limit",
     ];
 
     private static JsonObject Checks(params (string Name, string Status, int? Run)[] jobs) => new()

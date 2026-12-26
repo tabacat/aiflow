@@ -112,7 +112,7 @@
     approved_at ? T("подключена ", "connected ") + fullTime(approved_at) + (approved_by ? T(", ", " by ") + approved_by : "") : "";
 
   const columns = $derived(
-    [T("Имя", "Name"), T("Отпечаток ключа", "Key fingerprint"), T("Статус", "Status"), T("В сети", "Online"), T("Версия плагина", "Plugin version"), T("Создана, подключена", "Created, connected"), ""]
+    [T("Имя", "Name"), T("Отпечаток ключа", "Key fingerprint"), T("Статус", "Status"), T("В сети", "Online"), T("Версия клиента", "Client version"), T("Создана, подключена", "Created, connected"), ""]
       .map((label) => ({ label })),
   );
 </script>

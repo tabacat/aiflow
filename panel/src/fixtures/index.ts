@@ -2,7 +2,7 @@
 import type { Channel, Connections, Socket } from "../lib/connections.ts";
 import { lang } from "../lib/lang.svelte.ts";
 import { Panel, type PanelOptions } from "../lib/panel.svelte.ts";
-import type { Mode, PanelState, ProjectNode } from "../lib/types.ts";
+import type { Limits, Mode, PanelState, ProjectNode } from "../lib/types.ts";
 import type { History } from "../sections/console/chat/types.ts";
 import * as answers from "./answers.ts";
 import board from "./board.ts";
@@ -22,8 +22,8 @@ export type FixtureName = keyof typeof CAPTURED;
 
 /** The second node has been off for three hours. */
 const NODES = (): ProjectNode[] => [
-  { id: "n1", name: "office", online: true, live: true, last_seen: new Date().toISOString(), plugin_version: "3.4.0" },
-  { id: "n2", name: "laptop", online: false, live: false, last_seen: new Date(Date.now() - 3 * 3_600_000).toISOString(), plugin_version: "3.3.2" },
+  { id: "n1", name: "office", online: true, live: true, groups: true, last_seen: new Date().toISOString(), plugin_version: "3.4.0" },
+  { id: "n2", name: "laptop", online: false, live: false, groups: true, last_seen: new Date(Date.now() - 3 * 3_600_000).toISOString(), plugin_version: "3.3.2" },
 ];
 
 /** A copy whose dates are as far from the present as they were from the moment of the capture. */
@@ -34,15 +34,23 @@ function moveDates<V>(value: V, by: number): V {
   return value;
 }
 
-/** A captured state as if it came now. The demo has no server: its state is the local one without the local parts. */
+/** The computers share the first subscription; the laptop has an older value of it, and another account of the others. */
+const nodeLimits = (limits: Limits, node: ProjectNode): Limits => ({
+  ...limits,
+  providers: limits.providers.map((provider, index) => ({
+    ...provider, account: index ? `${provider.id}-${node.id}` : provider.id, fetched_at: node.online ? provider.fetched_at : node.last_seen!,
+  })),
+});
+
+/** A captured state as if it came now. The demo has no server: its state is the local one, with its parts given to two computers. */
 export function fixture(name: FixtureName, mode: Mode = "local"): PanelState {
   const captured = CAPTURED[name];
   const state = moveDates(captured, Date.now() - Date.parse(captured.now));
   state.lang = lang();
   if (mode === "local") return state;
+  const { limits, project_groups: groups = [] } = state;
   delete state.node;
   delete state.limits;
-  delete state.project_groups;
   const nodes = NODES();
   state.projects.forEach((project, index) => {
     project.node = nodes[index % nodes.length]!;
@@ -50,6 +58,14 @@ export function fixture(name: FixtureName, mode: Mode = "local"): PanelState {
     project.chats = project.chat_files = true;
     delete project.root;
   });
+  // A group is of one computer: here each one has the projects of the group that it has itself.
+  state.project_groups = nodes.flatMap(({ id }) => groups
+    .map((group) => ({ ...group, id: `${id}/${group.id}`, keys: group.keys.map((key) => `${id}/${key}`).filter((key) => state.projects.some((project) => project.key === key)) }))
+    .filter(({ keys }) => keys.length > 1));
+  state.node_limits = limits ? nodes.map((node) => ({
+    node: { id: node.id, name: node.name!, online: !!node.online }, project: state.projects.find((project) => project.node === node)?.key ?? null,
+    received_at: node.last_seen!, limits: nodeLimits(limits, node),
+  })) : [];
   return state;
 }
 

@@ -13,7 +13,7 @@ namespace Aiflow.Service.Node;
 /// <summary>The node client as the service sees it: a poke after a queue pass, and a stop.</summary>
 public interface INodeClient
 {
-    /// <summary>A queue pass ended, the snapshot may have changed.</summary>
+    /// <summary>The snapshot may have changed (a queue pass ended, the groups or a pause at a limit changed): send it if so.</summary>
     void Poke();
 
     /// <summary>The user switched the chats through the server on or off: the snapshot and the socket follow at once.</summary>
@@ -50,6 +50,9 @@ public sealed class NodeClient : INodeClient
     /// <summary>The files are here at least so many seconds before their command expires, or the message is not sent.</summary>
     public const double FilesMargin = 30;
 
+    // what the clock alone changes in the limits, and the time of a read that may have brought the same use
+    private static readonly HashSet<string> ClockLimits = new(StringComparer.Ordinal) { "elapsed", "target_percent", "runs_out_at", "fetched_at" };
+
     private const int FileAttempts = 3;
 
     private const double TakenTimeout = 10;
@@ -57,6 +60,7 @@ public sealed class NodeClient : INodeClient
     private readonly Func<IEnumerable<KeyValuePair<string, Store>>> _stores;
     private readonly Func<JsonObject, string, (int Status, JsonObject Body)> _run;
     private readonly Func<string, Store, JsonObject> _projectState;
+    private readonly Func<JsonNode?>? _limits;
     private readonly TimeProvider _clock;
     private readonly Action<string> _log;
     private readonly ManualResetEventSlim _stop = new();
@@ -82,8 +86,10 @@ public sealed class NodeClient : INodeClient
     /// <param name="clock">"Now" of the session, the snapshot and the retries.</param>
     /// <param name="log">One line of the service log (without the time stamp).</param>
     /// <param name="files">What the actions of <paramref name="run"/> get the files of a message from; the client serves it.</param>
+    /// <param name="limits">The usage limits of the service for the snapshot; null: it has none.</param>
     public NodeClient(Func<IEnumerable<KeyValuePair<string, Store>>> stores, Func<JsonObject, string, (int Status, JsonObject Body)> run,
-        Func<string, Store, JsonObject> projectState, TimeProvider clock, Action<string> log, RemoteFiles? files = null)
+        Func<string, Store, JsonObject> projectState, TimeProvider clock, Action<string> log, RemoteFiles? files = null,
+        Func<JsonNode?>? limits = null)
     {
         if (files is not null)
         {
@@ -93,6 +99,7 @@ public sealed class NodeClient : INodeClient
         _stores = stores;
         _run = run;
         _projectState = projectState;
+        _limits = limits;
         _clock = clock;
         _log = log;
         _seen = LoadSeen();
@@ -109,13 +116,17 @@ public sealed class NodeClient : INodeClient
             cache: host.StateCache, log: host.LogLine);
         var files = new RemoteFiles();
         var actions = PanelHost.ActionsOf(projects, host, null, host.Seams, files: files);
-        return new NodeClient(projects.Stores, actions.Run, projects.ProjectState, host.Seams.Clock, host.LogLine, files).Start();
+        return new NodeClient(projects.Stores, actions.Run, projects.ProjectState, host.Seams.Clock, host.LogLine, files,
+            () => host.Limits.Limits()).Start();
     }
 
-    /// <summary>SHA-256 of the snapshot without <c>now</c> (at any depth) and <c>seq</c>, keys sorted.</summary>
+    /// <summary>
+    /// SHA-256 of the snapshot without <c>now</c> (at any depth), <c>seq</c> and, in <c>limits</c>, what changes without a
+    /// change of the use; keys sorted.
+    /// </summary>
     public static string SnapshotHash(JsonNode? snapshot)
     {
-        var text = Canonical(snapshot)?.ToJsonString() ?? "null";
+        var text = Canonical(snapshot, inLimits: false)?.ToJsonString() ?? "null";
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
@@ -226,12 +237,12 @@ public sealed class NodeClient : INodeClient
         return new JsonObject { ["ok"] = false, ["data"] = data, ["error"] = error };
     }
 
-    private static JsonNode? Canonical(JsonNode? value) => value switch
+    private static JsonNode? Canonical(JsonNode? value, bool inLimits, bool top = true) => value switch
     {
-        JsonObject o => new JsonObject(o.Where(kv => kv.Key is not ("now" or "seq"))
+        JsonObject o => new JsonObject(o.Where(kv => kv.Key is not ("now" or "seq") && !(inLimits && ClockLimits.Contains(kv.Key)))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
-            .Select(kv => KeyValuePair.Create(kv.Key, Canonical(kv.Value)))),
-        JsonArray a => new JsonArray([.. a.Select(Canonical)]),
+            .Select(kv => KeyValuePair.Create(kv.Key, Canonical(kv.Value, inLimits || (top && kv.Key == "limits"), top: false)))),
+        JsonArray a => new JsonArray([.. a.Select(x => Canonical(x, inLimits, top: false))]),
         _ => value?.DeepClone(),
     };
 
@@ -500,7 +511,21 @@ public sealed class NodeClient : INodeClient
     }
 
     /// <summary>The state of the projects for the server.</summary>
-    public JsonObject Snapshot(long seq = 0) => RemoteState.State(_stores(), _projectState, seq, _clock);
+    public JsonObject Snapshot(long seq = 0) => RemoteState.State(_stores(), _projectState, seq, _clock, limits: Limits());
+
+    private JsonNode? Limits()
+    {
+        try
+        {
+            return _limits?.Invoke();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // the projects go to the server also without the limits; the type only, a text may carry a request
+            LogOnce("limits", e.GetType().Name);
+            return null;
+        }
+    }
 
     private void StateLoop()
     {
