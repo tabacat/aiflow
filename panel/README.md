@@ -102,7 +102,14 @@ Good to know:
   or a session with a place of its own, that stands in the centre in place of the board; it is not a part of the layout.
 - Local mode: the page has one WebSocket to the service, `panel.live` (`src/lib/live.ts`). It brings the state, first whole and then as patches, and the
   new events of every open chat, on screen or not. Do not add a request that stays open: a browser has six connections for one address, and the
-  chats and the actions need them. On the server `panel.live` is null, and the store polls `/api/state`.
+  chats and the actions need them.
+- On the server `panel.live` is null, and the store polls `/api/state`. The chats have one WebSocket of their own to the hub, `HubChats`
+  (`src/lib/hub-chats.ts`): it opens with the first chat and closes with the last. A chat uses `panel.chats`, the one of both that the mode has, and learns
+  from it why it does not go on (`src/sections/console/chat/trouble.ts`): the computer is away, the proxy lets no WebSocket through, the chats are off.
+- What the server offers of a project comes from `accessOf(mode, project)` (`src/sections/board/model/access.ts`): chats only while the project has `chats`,
+  never terminals, windows of their own, the coordinator of aiflow or attachments (`canAttach` of a chat).
+- `ui.phone` is a window below 640 px. There `ui.chatPage` is the chat that covers the page (`ChatScreen`), in both modes; the drawer keeps the strip with
+  the tabs. The rules for a phone are media queries inside the parts of the chat.
 - `ui.preview` is true while the preview of a task stands in the place of the board. `ui.beside` says whether steps and tabs stand on the page and not in the
   drawer: from 1440 px, and next to the preview from 861 px. Use it, not a media query. The list of projects goes below 1200 px while the preview is open.
 - The preview never opens without the user: a press on the button, the chat of the designer, a link in the chat. Its frames stay loaded while the

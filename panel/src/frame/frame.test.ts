@@ -145,7 +145,7 @@ describe("states without a board", () => {
 describe("the panels", () => {
   const saved = () => localStorage.getItem("aiflow.dock");
 
-  test("a layout survives a reload; the server has it without the tabs", async () => {
+  test("a layout survives a reload, also on the server", async () => {
     const { ui } = await open();
     expect(shown()).toEqual(["projects", "steps"]);
     expect(saved()).toBeNull(); // the user has not changed anything
@@ -159,8 +159,15 @@ describe("the panels", () => {
     expect(shown()).toEqual(["projects", "steps", "tabs"]);
     cleanup();
     await open({}, { mode: "server" });
+    expect(shown()).toEqual(["projects", "steps", "tabs"]);
+  });
+
+  test("a layout of an earlier server without the tabs: they come to the steps", async () => {
+    const layout: DockNode = { kind: "split", dir: "row", items: [{ kind: "stack", panels: ["steps"], active: "steps" }, { kind: "centre" }, { kind: "stack", panels: ["projects"], active: "projects" }] };
+    localStorage.setItem("aiflow.dock", JSON.stringify({ v: 1, layout }));
+    const { ui } = await open({}, { mode: "server" });
     expect(shown()).toEqual(["projects", "steps"]);
-    expect(screen.queryByRole("tab", { name: /^Tabs/ })).toBeNull();
+    expect(ui.layout).toMatchObject({ items: [{ panels: ["steps", "tabs"], active: "steps" }, { kind: "centre" }, { panels: ["projects"] }] });
   });
 
   test("the expanded tabs take the place of the board and come back to their own; the saved layout stays", async () => {

@@ -326,7 +326,7 @@ message it first looks at `aiflow status --active`. The `notify` setting in `.ai
 
 aiflow-server shows the projects of several machines in one web panel and sends actions to them. Each
 machine's service is a node: it sends the server a snapshot of its projects and runs the server's
-commands. The node client runs as two threads inside the service, so queue passes never wait for the
+commands. The node client runs as three threads inside the service, so queue passes never wait for the
 network. The protocol is in `protocol/README.md`.
 
 ```bash
@@ -358,8 +358,8 @@ to turn it off: for a server with your own certificate authority, set `SSL_CERT_
 
 `aiflow node status --json` prints `node_id`, `origin`, `name`, `status` (`not_joined`, `outdated`,
 `approved`, `revoked`), `last_ok_at`, `last_error` (`{at, message}` or `null`), `last_state_at`, `seq`,
-`last_pass_at`, `passes` (project passes since the service start, failed ones included) and
-`service_running`. The files are in `~/.aiflow/node/` (`AIFLOW_HOME` moves `~/.aiflow`): `key.pem` (only
+`last_pass_at`, `passes` (project passes since the service start, failed ones included),
+`service_running` and `chats` (`{state, error}` of the chat socket: `live`, `connecting`, `proxy`, `old_server`, `error`, `off`). The files are in `~/.aiflow/node/` (`AIFLOW_HOME` moves `~/.aiflow`): `key.pem` (only
 the user can read it), `node.json`, `status.json`, `passes.json`, `seen.json`.
 
 What the server gets and may do:
@@ -369,6 +369,11 @@ What the server gets and may do:
 - Commands: pause, resume, retry, approve, undo, cancel, hold (pause a task), unhold, amend, after, a new
   task, the description, the search agent and the reviewer model of a project. Queue events name the server user (`remote: <user>`).
   Terminal windows, allowed paths, the test command and the interface language stay local.
+- The chats of the sessions of its projects: the history, new events, and what the user writes there. They go over one
+  WebSocket that the computer opens, with paths replaced as in the snapshot. The server stores no text of a chat; a message
+  stays there only until the computer has taken it. Attachments and terminals stay local. “Chats through the server” in the
+  card “aiflow server” of the settings turns this off (`remote_chats` in `~/.aiflow/config.json`, on by default). A proxy before
+  the server has to pass WebSockets; the card says when it does not.
 - `"remote": false` in a project's `.aiflow/config.json` hides the project from the server.
 
 A headless node needs only `git` and the app (`install.sh`, see “Installation”): no Claude Code, `gh` or browser.
@@ -391,6 +396,7 @@ Intervals, in seconds (the service reads them at start; tests shorten them):
 | `AIFLOW_NODE_HEARTBEAT` | 60 | A snapshot at least this often, also without changes (the server marks a node offline after 90 s without requests) |
 | `AIFLOW_NODE_WAIT` | 25 | Long-poll wait for commands, at most 30 |
 | `AIFLOW_NODE_RETRY` | 5 | First pause after a network error; it doubles up to 60 |
+| `AIFLOW_NODE_CHAT_RETRY` | — | The pause before the chat socket is opened again, in place of 1, 2, 5, then 30 |
 
 ### Interface language
 

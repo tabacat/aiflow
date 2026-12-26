@@ -80,7 +80,7 @@
       {/if}
       <div class="buttons">
         <Button variant="primary" onclick={() => board.giveTask(project.key)}
-          title={board.access.sessions ? T("Открыть чат с координатором проекта: просто напишите там, что сделать", "Open the chat with the project coordinator: just write there what to do") : undefined}>
+          title={board.accessOf(project).sessions ? T("Открыть чат с координатором проекта: просто напишите там, что сделать", "Open the chat with the project coordinator: just write there what to do") : undefined}>
           {T("Дать задачу", "Give a task")}
         </Button>
         {#if queue.red && board.access.redBase}

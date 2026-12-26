@@ -12,7 +12,7 @@ public sealed class CommandTimings
     /// <summary>How long <c>POST /api/action</c> waits for the result before it answers <c>202</c> (real time).</summary>
     public TimeSpan ActionWait { get; set; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>The longest long-poll of <c>GET /node/v1/commands</c> (real time).</summary>
+    /// <summary>The longest long-poll of <c>POST /node/v2/commands/poll</c> (real time).</summary>
     public TimeSpan MaxPoll { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The long-poll when the node does not pass <c>wait</c>.</summary>
@@ -20,6 +20,9 @@ public sealed class CommandTimings
 
     /// <summary>Final commands older than this are deleted by the cleanup service.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>The same for the actions of a chat (<see cref="CommandStore.IsChat"/>): a page asks for their result only shortly after.</summary>
+    public TimeSpan ChatRetention { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>A node seen within this time is online.</summary>
     public TimeSpan OnlineWindow { get; set; } = TimeSpan.FromSeconds(90);

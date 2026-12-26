@@ -14,6 +14,14 @@ internal sealed class MachineSettingsActions(PanelContext context)
     internal static (int, JsonObject) SetGlobal(string key, JsonObject body) =>
         GlobalSettings.Set(key, body["value"]) is { } error ? Error(400, error) : Ok(new JsonObject { [key] = body["value"]?.DeepClone() });
 
+    /// <summary><c>set_remote_chats</c>: the node client follows at once, not after the next pass of the queue.</summary>
+    internal (int, JsonObject) SetRemoteChats(JsonObject body)
+    {
+        var reply = SetGlobal(GlobalSettings.RemoteChatsKey, body);
+        _c.Host?.RemoteChatsChanged();
+        return reply;
+    }
+
     /// <summary>
     /// <c>set_opencode_key</c>: stores the opencode Go key in its own file (an empty string deletes it) and fetches the
     /// usage at once. The key is never echoed.
@@ -106,6 +114,7 @@ internal sealed class MachineSettingsActions(PanelContext context)
         output[GlobalSettings.LimitsApprovalKey] = GlobalSettings.ReadApproval();
         output[GlobalSettings.ClaudeUsagePoll] = global.ClaudeUsagePoll;
         output[GlobalSettings.UpdateChannel] = global.UpdateChannel;
+        output[GlobalSettings.RemoteChatsKey] = global.RemoteChats;
         output["opencode_key_set"] = GlobalSettings.KeySet();
         return output;
     }

@@ -5,6 +5,7 @@ import { ApiError, isSilent } from "../../../lib/api.ts";
 import type { Connection } from "../../../lib/connections.ts";
 import { T } from "../../../lib/lang.svelte.ts";
 import type { Panel } from "../../../lib/panel.svelte.ts";
+import { findProject } from "../../../lib/tasks.ts";
 import type { ActionResult, SessionFile, SessionModels, SessionRequest, SessionTools } from "../../../lib/types.ts";
 import { getPreviews } from "../../preview/index.ts";
 import { openLink } from "../links.ts";
@@ -13,6 +14,7 @@ import { HOME } from "../session.ts";
 import { answerValue, draftText, emptyDraft, isWithdrawn, pick, questionsOf, stepOf, writeOwn, type Draft } from "./answers.ts";
 import { contextInfo } from "./context.ts";
 import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
+import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
 import type { AnswerEvent, AskEvent, History, QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
 
 const HISTORY_RETRY_MS = 3000;
@@ -26,6 +28,8 @@ export class Chat {
   readOnly = $state(false);
   /** `none`: the task has no session yet. `stopped`: the tab shows a terminal now. */
   phase = $state<"none" | "loading" | "ready" | "error" | "gone" | "stopped">("none");
+  /** On the server: why nothing new comes. */
+  channel = $state<Channel>("");
   status = $state.raw<SessionStatus | null>(null);
   /** In the order of their first arrival; a later event with the same key replaces the earlier one. */
   events = $state.raw<SessionEvent[]>([]);
@@ -65,9 +69,13 @@ export class Chat {
   #own = $state.raw<SessionTools["tools"][number] | null>(null);
 
   #drafts = $state<Record<string, Draft>>({});
-  readonly pending = $derived(this.phase === "ready" || this.phase === "error" ? pendingAsk(this.events, this.status) : null);
+  /** On the server: this chat has ended here, and only opening it once more can help. What it has stays on screen. */
+  readonly cutOff = $derived(isEnd(this.channel));
+  readonly pending = $derived(this.cutOff ? null : this.phase === "ready" || this.phase === "error" ? pendingAsk(this.events, this.status) : null);
   readonly context = $derived(contextInfo(this.events, this.status, this.wantedWindow));
 
+  /** The server takes no files. */
+  readonly canAttach: boolean;
   readonly #panel: Panel;
   readonly #project: string;
   readonly #task: string | null;
@@ -89,17 +97,23 @@ export class Chat {
   /** `onmoved`: the user has moved the chat to another CLI, and the new session `sid` goes on with it. */
   constructor(panel: Panel, project: string, task: string | null, onmoved?: (sid: string) => void) {
     this.#panel = panel;
+    this.canAttach = !panel.server;
     this.#project = project;
     this.#task = task;
     this.#onmoved = onmoved ?? ((sid) => this.bind(sid, true));
   }
 
   get running(): boolean {
-    return this.phase === "ready" && this.status?.status === "running";
+    return this.phase === "ready" && !this.cutOff && this.status?.status === "running";
   }
 
   get ended(): boolean {
-    return this.phase === "ready" && (this.status?.status === "stopped" || this.status?.status === "failed");
+    return this.phase === "ready" && !this.cutOff && (this.status?.status === "stopped" || this.status?.status === "failed");
+  }
+
+  /** What the user has to know about `channel`; an empty string: nothing. */
+  get trouble(): string {
+    return troubleText(this.channel, findProject(this.#panel.store.state, this.#project), this.sending);
   }
 
   /** A turn runs, a question waits or the context is compacted: the model changes only between turns. */
@@ -110,7 +124,7 @@ export class Chat {
 
   /** A loaded chat that the user can write to. */
   get ownsModel(): boolean {
-    return !this.readOnly && !!this.status && (this.phase === "ready" || this.phase === "error");
+    return !this.readOnly && !this.cutOff && !!this.status && (this.phase === "ready" || this.phase === "error");
   }
 
   /** What the user has written or picked here and not sent. */
@@ -152,6 +166,7 @@ export class Chat {
     Object.assign(this, { earlier: [], loadingEarlier: false, staleClosed: null });
     Object.assign(this, { modelOpen: false, models: null, modelsError: "", modelSaving: false, pickedHarness: null });
     this.#tools = this.#own = null;
+    this.channel = "";
     Object.assign(this, { sid, events: [], status: null, contextOpen: false, wantedWindow: null, phase: sid ? "loading" : "none" });
     this.#at.clear();
     this.#seq = 0;
@@ -168,6 +183,11 @@ export class Chat {
     this.phase = "stopped";
   }
 
+  /** The user has opened the chat once more: one that has ended here loads again and goes on, when it can. */
+  again(): void {
+    if (this.cutOff && this.phase !== "stopped") void this.#load();
+  }
+
   /** The chat has one connection: the next one or the end cuts it. */
   #cut(): void {
     this.#run++;
@@ -181,23 +201,31 @@ export class Chat {
     this.#retry = setTimeout(() => void this.#load(), ms);
   }
 
+  /** The server finds the session by its project. */
+  #history(sid: string): Promise<History> {
+    const project = this.#panel.server ? `?project=${encodeURIComponent(this.#project)}` : "";
+    return this.#panel.api.get<History>(`/api/session/${encodeURIComponent(sid)}/history${project}`);
+  }
+
   async #load(): Promise<void> {
     this.#cut();
     const run = this.#run;
     let history: History;
     try {
-      history = await this.#panel.api.get<History>(`/api/session/${encodeURIComponent(this.sid!)}/history`);
+      history = await this.#history(this.sid!);
     } catch (error) {
       if (this.#run !== run) return;
       const status = error instanceof ApiError ? error.status : 0;
-      this.phase = status === 404 ? "gone" : "error";
-      if (status !== 403 && status !== 404) this.#later(HISTORY_RETRY_MS); // with an old token no attempt helps
+      this.channel = this.#panel.server && error instanceof ApiError ? channelOf(error.data.error) : "";
+      this.phase = status === 404 ? "gone" : this.cutOff && this.status ? "ready" : "error";
+      if (status !== 403 && status !== 404 && !this.cutOff) this.#later(HISTORY_RETRY_MS); // with an old token no attempt helps
       return;
     }
     if (this.#run !== run) return;
     this.#apply(history.events ?? []);
     if (history.status) this.status = history.status;
     this.phase = "ready";
+    this.channel = "";
     this.#keepDrafts();
     this.#follow();
     if (!this.earlier.length) void this.showEarlier();
@@ -211,7 +239,7 @@ export class Chat {
     const until = (oldest ? oldest.startedAt : this.status?.started_at) ?? "";
     const bound = this.#bound;
     this.loadingEarlier = true;
-    const history = await this.#panel.api.get<History>(`/api/session/${encodeURIComponent(sid)}/history`).catch(() => null);
+    const history = await this.#history(sid).catch(() => null);
     if (this.#bound !== bound) return;
     this.loadingEarlier = false;
     if (!history) return;
@@ -220,7 +248,7 @@ export class Chat {
   }
 
   #follow(): void {
-    this.#news = this.#panel.live?.chat(this.sid!, () => this.#seq, {
+    this.#news = this.#panel.chats.chat(this.sid!, () => this.#seq, {
       events: (events) => {
         this.#apply(events as SessionEvent[]);
         this.#keepDrafts();
@@ -233,7 +261,14 @@ export class Chat {
         this.#cut();
         this.phase = "gone";
       },
-    }) ?? null;
+      trouble: (why) => {
+        this.channel = why;
+      },
+      closed: (reason) => {
+        this.#cut();
+        this.channel = endOf(reason);
+      },
+    }, this.#project);
   }
 
   /** An event that was here already comes again after a new connection. */
@@ -286,7 +321,7 @@ export class Chat {
 
   /** An address of a process of the task opens in the preview. `outside`: in the browser in any case. */
   openLink(href: string, outside = false): void {
-    const inPreview = !outside && !this.#panel.terminal && !!this.#task && getPreviews(this.#panel).openLink(this.#project, this.#task, href);
+    const inPreview = !outside && !this.#panel.terminal && !this.#panel.server && !!this.#task && getPreviews(this.#panel).openLink(this.#project, this.#task, href);
     if (!inPreview) openLink(this.#panel, href);
   }
 
@@ -363,7 +398,7 @@ export class Chat {
    */
   async send(): Promise<void> {
     const { text, files, sid } = this;
-    if (this.sending || this.modelSaving || !sid || (!text.trim() && !files.length)) return;
+    if (this.sending || this.cutOff || this.modelSaving || !sid || (!text.trim() && !files.length)) return;
     const ask = this.pending;
     if (ask && questionsOf(ask).length > 1) {
       const questions = questionsOf(ask);

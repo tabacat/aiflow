@@ -23,7 +23,7 @@ public sealed class ActionValidationTests : IDisposable
     [InlineData("delete_task")]
     [InlineData("set_test_command")]
     [InlineData("TICK")]
-    [InlineData("open_session")]
+    [InlineData("open_folder")]
     [InlineData("rerun_ci")]
     public async Task Action_outside_the_remote_list_is_local_only(string action)
     {
@@ -108,7 +108,7 @@ public sealed class ActionValidationTests : IDisposable
             HttpStatusCode.BadRequest,
             (await NodeTestHost.ActionAsync(user, new { project = Project, action = "tick", later = "yes" })).Status);
 
-        var big = await user.PostAsJsonAsync("/api/action", new { project = Project, action = "tick", value = new string('x', 70 * 1024) });
+        var big = await user.PostAsJsonAsync("/api/action", new { project = Project, action = "tick", value = new string('x', 600 * 1024) });
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.StatusCode);
         Assert.Equal(0, CommandCount);
     }

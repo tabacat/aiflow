@@ -71,6 +71,6 @@ public sealed class NodeFilesFromEarlierInstallTests : NodeClientCase
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"ok":true,"data":{"id":"add-a-dark-theme"},"error":null}"""), result));
         Assert.Equal("/node/v2/commands/cmd-1/result", stub.Requests.Last(r => r.Path.EndsWith("/result", StringComparison.Ordinal)).Path);
         Assert.Empty(Store.Tasks());
-        Assert.Empty(Logged);
+        Assert.DoesNotContain(Logged, l => !l.StartsWith("node: chats:", StringComparison.Ordinal)); // the stub has no chat address
     }
 }

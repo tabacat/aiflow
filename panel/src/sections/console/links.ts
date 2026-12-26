@@ -4,8 +4,12 @@ import type { Panel } from "../../lib/panel.svelte.ts";
 
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 
-/** The service opens it in the browser of the system: a window of the desktop app would open it in itself. */
+/**
+ * The service opens it in the browser of the system: a window of the desktop app would open it in itself. The panel on the server is in the
+ * browser of the user already.
+ */
 async function openOutside(panel: Panel, href: string): Promise<void> {
+  if (panel.server) return void window.open(href, "_blank", "noopener");
   try {
     await panel.api.action({ action: "open_url", value: href });
   } catch (error) {

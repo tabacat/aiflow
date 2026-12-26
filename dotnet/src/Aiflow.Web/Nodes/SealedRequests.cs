@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Text.Json;
 using Aiflow.Server.Commands;
 
@@ -22,12 +23,27 @@ public static class SealedRequests
 
     public const string RequestHeader = "X-Aiflow-Request";
 
+    /// <summary>The seal of a request for a WebSocket, which has no body: base64url of an empty sealed body.</summary>
+    public const string SealHeader = "X-Aiflow-Seal";
+
     public const string ContentType = "application/octet-stream";
 
     /// <summary>The body of the endpoint is sealed and has at most <paramref name="maxBytes"/> of plaintext.</summary>
     public static RouteHandlerBuilder Sealed(this RouteHandlerBuilder endpoint, int maxBytes) =>
         endpoint.AddEndpointFilter(async (invocation, next) =>
-            await OpenAsync(invocation.HttpContext, maxBytes) is { } refusal ? refusal : await next(invocation));
+            await OpenAsync(invocation.HttpContext, maxBytes, BodyAsync) is { } refusal ? refusal : await next(invocation));
+
+    /// <summary>
+    /// The endpoint takes a WebSocket that a session opens: <see cref="SealHeader"/> stands for the body. The messages are
+    /// sealed with <see cref="SocketOf"/>.
+    /// </summary>
+    public static RouteHandlerBuilder SealedSocket(this RouteHandlerBuilder endpoint) =>
+        endpoint.AddEndpointFilter(async (invocation, next) =>
+            invocation.HttpContext.WebSockets.IsWebSocketRequest
+            && await OpenAsync(invocation.HttpContext, 0, SealAsync) is { } refusal ? refusal : await next(invocation));
+
+    /// <summary>The seal of the server for the messages of the socket.</summary>
+    public static SocketSeal SocketOf(NodeCall call) => call.Session.Keys.Socket(call.Session.Id, call.RequestId, server: true);
 
     /// <summary>200 with the sealed JSON of <paramref name="value"/>.</summary>
     public static IResult Answer(object value) => new SealedAnswer(value);
@@ -35,7 +51,7 @@ public static class SealedRequests
     /// <summary>The answer to a request that needs none: also sealed, so that nobody else can say it.</summary>
     public static IResult Accepted() => Answer(new { ok = true });
 
-    private static async Task<IResult?> OpenAsync(HttpContext context, int maxBytes)
+    private static async Task<IResult?> OpenAsync(HttpContext context, int maxBytes, Func<HttpContext, int, Task<byte[]?>> read)
     {
         var request = context.Request;
         var services = context.RequestServices;
@@ -51,9 +67,7 @@ public static class SealedRequests
             return NodeProtocol.Error(StatusCodes.Status400BadRequest, "bad_request", $"{RequestHeader} must be 43 base64url characters.");
         }
 
-        var limit = maxBytes + SessionKeys.Overhead;
-        var bytes = request.ContentLength > limit ? null : await BodyReader.ReadLimitedAsync(request.Body, limit, context.RequestAborted);
-        if (bytes is null)
+        if (await read(context, maxBytes + SessionKeys.Overhead) is not { } bytes)
         {
             var error = BodyError.TooLarge(maxBytes);
             return NodeProtocol.Error(error.Status, error.Code, error.Message);
@@ -77,6 +91,24 @@ public static class SealedRequests
 
         context.Features.Set(new NodeCall(session, requestId, body));
         return null;
+    }
+
+    private static async Task<byte[]?> BodyAsync(HttpContext context, int limit) =>
+        context.Request.ContentLength > limit
+            ? null
+            : await BodyReader.ReadLimitedAsync(context.Request.Body, limit, context.RequestAborted);
+
+    // a header that is no base64url gives a seal that does not open
+    private static Task<byte[]?> SealAsync(HttpContext context, int limit)
+    {
+        try
+        {
+            return Task.FromResult<byte[]?>(Base64Url.DecodeFromChars(context.Request.Headers[SealHeader].ToString()));
+        }
+        catch (FormatException)
+        {
+            return Task.FromResult<byte[]?>([]);
+        }
     }
 
     /// <summary>401: the node makes a new session and tries once more.</summary>

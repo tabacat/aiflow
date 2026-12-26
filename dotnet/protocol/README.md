@@ -12,17 +12,17 @@ the owner of the server itself reads everything the node sends.
 ## Files
 
 - `<message>.<kind>.json` — JSON Schema (draft 2020-12) of one message. `kind` is `request`, `response` or the HTTP
-  status of a non-200 shape. `pair-refusal.json`, `session-refusal.json` and `error.json` are the refusals. The schemas
-  of the sealed messages describe the plaintext.
+  status of a non-200 shape; for `live` it is the side that sends the message, `server` or `node`. `pair-refusal.json`,
+  `session-refusal.json` and `error.json` are the refusals. The schemas of the sealed messages describe the plaintext.
 - `examples/<schema name>.example.json` (or `.example-<case>.json`) — valid examples of each schema.
 - `examples/crypto/vectors.json` — test vectors for everything below: the code, the MACs, the signatures, the keys of a
   session and sealed bodies. `make-vectors.py` beside it makes them without the code of aiflow.
 - Schemas use only the keywords `type, properties, required, additionalProperties, const, enum,
   pattern, minLength, maxLength, format, items, minItems, contains, title, description, $schema, $id`.
   All objects have `additionalProperties: false`: the schema describes v2 exactly. Clients ignore
-  unknown fields in responses; a new field in v2 comes with a schema update. The one exception is a
-  project of `state.request` (and its tasks and events): it is the project object of the local panel,
-  and v2 fixes only the fields its schema names.
+  unknown fields in responses; a new field in v2 comes with a schema update. The exceptions are a
+  project of `state.request` (and its tasks and events) and the `status` and `events` of `live.node`:
+  they are objects of the local panel, and v2 fixes only the fields that the schema names.
 
 ## Basics
 
@@ -114,6 +114,38 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
   `data.fields` names the option, nothing is written.
 - The result (`data` and `error`) is cleaned like the snapshot directly before each sending, also a stored result
   that is sent again: no path of a project or of the home folder, none of the keys that the snapshot leaves out.
+- `open_session`, `open_reviewer` and `open_orchestrator` take `value = {sid, fresh}`, both optional, and open only
+  a chat: `{kind: "chat", sid, …}`, or `{kind: "none"}` when the task has no session yet. A session that needs a
+  terminal is refused with a text. `session_*` take `value = {sid, …}`; the session must belong to the project.
+  `session_send` with `files` is refused, and `session_unsend` answers without the text of the message.
+- While chats through the server are off on the node, all of these get `chats_off`.
+
+## Chats
+
+The node opens one WebSocket, `GET /node/v2/live`, and keeps it open. The request has the headers of a sealed request and,
+in place of a body, `X-Aiflow-Seal`: base64url of an empty body sealed as `sealed-request`. The refusals are those of the
+sealed requests; without an upgrade 400 `upgrade_required`.
+
+Each message is one JSON object, `live.server.json` from the server and `live.node.json` from the node. It goes as one binary
+message, sealed as a body with the key of its direction. The associated data:
+
+| label | fields |
+| --- | --- |
+| `sealed-message` | session id, request id, number of the message in its direction, from 0 |
+
+A message that does not open ends the socket, so nothing between the two can add, repeat, drop or reorder a message
+unseen. The socket keeps the keys of its session also after the hour of the session.
+
+- The server asks for a history (`history`) or follows a session (`chat` … `chat_end`). It asks only for a project with
+  `chats: true` in the last state. The node checks each time that the session belongs to the project, that the project
+  is open to the server and that chats are not switched off; else it answers `gone`.
+- What the node sends is cleaned like the snapshot. A tool `output` over 256 KB is cut, with a mark. Histories and events
+  go in parts of about 1 MB; a message has at most 16 MB, a history at most 64 MB.
+- Both sides ping every 20 s. A node that lost its socket connects again after 1, 2, 5, then every 30 s; after a 404 (a
+  server without this address) every hour. A new socket of a node replaces its old one. The server then sends each
+  open `chat` again with the `seq` of the last event it has, so nothing is lost and nothing comes twice.
+- `off` is the last message of a node whose user switched the chats off. A revoked node loses its socket at once.
+- The server stores nothing of it. A proxy before the server must pass the headers `Upgrade` and `Connection`.
 
 ## Limits
 

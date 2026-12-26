@@ -1,9 +1,12 @@
-// What the board offers in each mode. The server only passes actions to a node: it has no sessions, files or folders.
-import type { Mode } from "../../../lib/types.ts";
+// What the board offers in each mode. The server only passes actions to a node: it has no terminals, files or folders. It has the chats of
+// the projects whose computer gives them.
+import type { Mode, Project } from "../../../lib/types.ts";
 
 export interface Access {
-  /** The console and the terminal of a session, and the chat of a project. */
+  /** The sessions of the tasks in the panel, and the chat of the project. */
   sessions: boolean;
+  /** A session in a terminal outside the panel. */
+  terminals: boolean;
   /** Groups of projects. */
   groups: boolean;
   /** Adding a project to the panel and removing it. */
@@ -20,7 +23,8 @@ export interface Access {
   runs: boolean;
 }
 
-export function accessOf(mode: Mode): Access {
+/** Without a project: what does not depend on it. */
+export function accessOf(mode: Mode, project?: Project): Access {
   const local = mode === "local";
-  return { sessions: local, groups: local, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local };
+  return { sessions: local || !!project?.chats, terminals: local, groups: local, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local };
 }

@@ -13,6 +13,7 @@ share containers, ports, networks or images. Exit code 0: every step passed.
 """
 from __future__ import annotations
 
+import base64
 import http.cookiejar
 import ipaddress
 import json
@@ -20,6 +21,7 @@ import os
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
@@ -43,6 +45,7 @@ SUBNET_POOL = ipaddress.ip_network("10.213.0.0/16")  # the /24 of the test netwo
 ORIGIN = "https://aiflow.test"  # what the node signs; equals Aiflow__PublicOrigin of the server
 NODE_NAME = "e2e-node"
 USER = "e2e"
+CHAT = "opencode-0000e2e0"  # the session that write_session() prepares
 NET: dict[str, str] = {}  # E2E_SUBNET, E2E_SERVER_IP, E2E_NODE_IP for docker-compose.yml
 
 
@@ -225,6 +228,104 @@ class Api:
         return self.expect("GET", "/api/state")["now"]
 
 
+class PageSocket:
+    """The WebSocket of a page to /api/live through nginx: JSON text messages, without extensions."""
+
+    def __init__(self, api: Api):
+        url = urllib.parse.urlsplit(BASE)
+        raw = socket.create_connection((url.hostname, url.port or 443), timeout=30)
+        self.sock = api.ctx.wrap_socket(raw, server_hostname=url.hostname)
+        self.data = b""
+        cookies = "; ".join(f"{c.name}={c.value}" for c in api.jar)
+        self.sock.sendall("\r\n".join([
+            "GET /api/live HTTP/1.1", f"Host: {url.netloc}", f"Origin: {ORIGIN}", f"Cookie: {cookies}", "Connection: Upgrade",
+            "Upgrade: websocket", "Sec-WebSocket-Version: 13",
+            "Sec-WebSocket-Key: " + base64.b64encode(os.urandom(16)).decode(), "", ""]).encode())
+        while b"\r\n\r\n" not in self.data:
+            self._read()
+        head, self.data = self.data.split(b"\r\n\r\n", 1)
+        if not head.startswith(b"HTTP/1.1 101 "):
+            raise StepFailed(f"GET /api/live was not upgraded: {head.decode('utf-8', 'replace')[:300]}")
+
+    def _read(self) -> None:
+        part = self.sock.recv(65536)
+        if not part:
+            raise StepFailed("the server closed the page socket")
+        self.data += part
+
+    def _take(self, count: int) -> bytes:
+        while len(self.data) < count:
+            self._read()
+        part, self.data = self.data[:count], self.data[count:]
+        return part
+
+    def _frame(self, opcode: int, payload: bytes) -> None:
+        mask = os.urandom(4)
+        size = struct.pack("!B", 0x80 | len(payload)) if len(payload) < 126 else struct.pack("!BH", 0x80 | 126, len(payload))
+        self.sock.sendall(bytes([0x80 | opcode]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def send(self, message: dict) -> None:
+        self._frame(1, json.dumps(message).encode("utf-8"))
+
+    def next(self, kind: str, timeout: float = 30) -> dict:
+        """The next message of the type `kind`; the ones before it are skipped."""
+        deadline = time.monotonic() + timeout
+        text = b""
+        while True:
+            self.sock.settimeout(max(0.1, deadline - time.monotonic()))
+            try:
+                first, size = self._take(2)
+                if size == 126:
+                    size = struct.unpack("!H", self._take(2))[0]
+                elif size == 127:
+                    size = struct.unpack("!Q", self._take(8))[0]
+                payload = self._take(size)
+            except TimeoutError as e:
+                raise StepFailed(f"no message `{kind}` on the page socket in {timeout:.0f} s") from e
+            opcode = first & 15
+            if opcode == 8:
+                raise StepFailed("the server closed the page socket")
+            if opcode == 9:
+                self._frame(10, payload)
+            elif opcode in (0, 1):
+                text += payload
+                if first & 0x80:
+                    message, text = json.loads(text), b""
+                    if message.get("type") == kind:
+                        return message
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+def write_session(sid: str) -> None:
+    """A session of the stub project that nobody runs: its record and an empty log, as the service keeps them."""
+    record = {"sid": sid, "tool": "opencode", "runner": "holder", "format": "aiflow-events/1", "root": "/work/webshop",
+              "cwd": "/work/webshop", "status": "idle"}
+    compose("exec", "-T", "node", "sh", "-c",
+            'dir="$HOME/.aiflow/sessions/hosted"; mkdir -p "$dir"; printf "%s" "$2" > "$dir/$1.json"; : > "$dir/$1.jsonl"',
+            "sh", sid, json.dumps(record))
+
+
+def write_event(sid: str, seq: int, text: str) -> None:
+    """One more event at the end of the log of the session."""
+    event = {"v": 1, "seq": seq, "at": "2026-12-01T10:00:00Z", "turn": 1, "kind": "text", "id": f"p{seq}", "text": text}
+    compose("exec", "-T", "node", "sh", "-c", 'printf "%s\\n" "$2" >> "$HOME/.aiflow/sessions/hosted/$1.jsonl"',
+            "sh", sid, json.dumps(event))
+
+
+def follow(api: Api, key: str, sid: str, after: int) -> PageSocket:
+    page = PageSocket(api)
+    page.send({"type": "chat", "sub": 1, "project": key, "sid": sid, "after": after})
+    return page
+
+
+def expect_events(message: dict, *expected: tuple[int, str]) -> None:
+    got = [(e.get("seq"), e.get("text")) for e in message.get("events") or []]
+    if got != list(expected):
+        raise StepFailed(f"events of the chat: {got}, expected {list(expected)}")
+
+
 def node_requests() -> int:
     """How many /node/v2/ requests the node made so far, by the nginx access log."""
     log_text = compose("exec", "-T", "proxy", "cat", "/var/log/nginx/e2e-access.log").stdout
@@ -373,7 +474,21 @@ def scenario() -> None:
     wait_for(f"task {task_id} in the snapshot", task_in_snapshot, 60)
     log(f"task {task_id} is in the snapshot")
 
-    step(6, "stop the server: the node keeps running queue passes")
+    step(6, "a chat of a session: its history and a new event over the WebSockets")
+    wait_for("the chat socket of the node", lambda: ((api.project(node_id) or {}).get("node") or {}).get("live"), 60)
+    write_session(CHAT)
+    write_event(CHAT, 1, "hello")
+    write_event(CHAT, 2, "see /work/webshop/README.md")
+    history = api.expect("GET", f"/api/session/{CHAT}/history?project={urllib.parse.quote(key, safe='')}")
+    expect_events(history, (1, "hello"), (2, "see <project>/README.md"))
+    page = follow(api, key, CHAT, after=2)
+    page.next("session")  # the node follows the log now: the next event is a live one
+    write_event(CHAT, 3, "live")
+    expect_events(page.next("events"), (3, "live"))
+    page.close()
+    log("the history and the new event came through nginx")
+
+    step(7, "stop the server: the node keeps running queue passes")
     stopped_at = api.server_now()
     before = node_json("node", "status", "--json")
     compose("stop", "server")
@@ -392,7 +507,7 @@ def scenario() -> None:
     wait_for("two more queue passes on the node while the server is stopped", passes_advanced, 90, 2)
     log("the node made queue passes without the server")
 
-    step(7, "start the server: the node reconnects")
+    step(8, "start the server: the node reconnects")
     compose("start", "server")
     wait_for("GET /healthz after the server start", healthy, 120, 2)
 
@@ -404,7 +519,15 @@ def scenario() -> None:
     wait_for("a new snapshot from the node after the server start", reconnected, 150, 2)
     log("the node reconnected and sent a new snapshot")
 
-    step(8, "revoke the node: the node gets revoked and stops connecting")
+    wait_for("the chat socket of the node after the server start",
+             lambda: ((api.project(node_id) or {}).get("node") or {}).get("live"), 60)
+    write_event(CHAT, 4, "after the restart")
+    page = follow(api, key, CHAT, after=3)
+    expect_events(page.next("events"), (4, "after the restart"))
+    page.close()
+    log("the chat goes on after the restart")
+
+    step(9, "revoke the node: the node gets revoked and stops connecting")
     revoked = api.expect("POST", f"/api/nodes/{node_id}/revoke")
     if revoked.get("status") != "revoked":
         raise StepFailed(f"revoke answered {revoked}")

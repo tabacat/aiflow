@@ -15,7 +15,8 @@
         "not_found",
         "too_large",
         "rate_limited",
-        "not_configured"
+        "not_configured",
+        "upgrade_required"
       ]
     },
     "message": {

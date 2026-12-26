@@ -135,10 +135,14 @@ public sealed class SessionKeys(byte[] toServer, byte[] toNode)
     public byte[]? OpenAnswer(string method, string path, string session, string request, int status, ReadOnlySpan<byte> body) =>
         Open(toNode, AnswerData(method, path, session, request, status), body);
 
+    /// <summary>The seal of one WebSocket that was opened with this session and request id, for one of its two sides.</summary>
+    public SocketSeal Socket(string session, string request, bool server) =>
+        new(server ? toNode : toServer, server ? toServer : toNode, session, request);
+
     private static byte[] AnswerData(string method, string path, string session, string request, int status) =>
         NodeHandshake.Transcript("sealed-answer", method, path, session, request, NodeHandshake.Number(status));
 
-    private static byte[] Seal(byte[] key, byte[] associated, ReadOnlySpan<byte> body)
+    internal static byte[] Seal(byte[] key, byte[] associated, ReadOnlySpan<byte> body)
     {
         var output = new byte[body.Length + Overhead];
         var nonce = output.AsSpan(0, NonceBytes);
@@ -149,7 +153,7 @@ public sealed class SessionKeys(byte[] toServer, byte[] toNode)
     }
 
     /// <summary>The body, or <c>null</c> when it was not sealed with this key for this request.</summary>
-    private static byte[]? Open(byte[] key, byte[] associated, ReadOnlySpan<byte> sealedBody)
+    internal static byte[]? Open(byte[] key, byte[] associated, ReadOnlySpan<byte> sealedBody)
     {
         if (sealedBody.Length < Overhead)
         {
@@ -168,4 +172,24 @@ public sealed class SessionKeys(byte[] toServer, byte[] toNode)
             return null;
         }
     }
+}
+
+/// <summary>
+/// Seals the messages of one side of a WebSocket and opens those of the other. The associated data has the number of the
+/// message in its direction, so a message that was added, repeated, left out or moved does not open. One caller for
+/// each direction at a time.
+/// </summary>
+public sealed class SocketSeal(byte[] own, byte[] other, string session, string request)
+{
+    private long _sent;
+    private long _received;
+
+    /// <summary>The next message of this side.</summary>
+    public byte[] Seal(ReadOnlySpan<byte> message) => SessionKeys.Seal(own, Data(_sent++), message);
+
+    /// <summary>The next message of the other side, or <c>null</c> when it is not that one.</summary>
+    public byte[]? Open(ReadOnlySpan<byte> message) => SessionKeys.Open(other, Data(_received++), message);
+
+    private byte[] Data(long number) =>
+        NodeHandshake.Transcript("sealed-message", session, request, number.ToString(CultureInfo.InvariantCulture));
 }

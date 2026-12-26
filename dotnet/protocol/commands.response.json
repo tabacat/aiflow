@@ -22,14 +22,16 @@
           "action": {
             "type": "string",
             "enum": ["tick", "pause", "resume", "retry", "approve", "undo", "cancel", "cancel_preview", "hold", "unhold", "amend", "after",
-                     "set_description", "set_explorer", "set_reviewer_model", "enqueue", "get_settings", "get_project_config", "set_project_config", "goal_rounds"],
+                     "set_description", "set_explorer", "set_reviewer_model", "enqueue", "get_settings", "get_project_config", "set_project_config", "goal_rounds",
+                     "open_session", "open_reviewer", "open_orchestrator", "session_send", "session_unsend", "session_answer", "session_interrupt",
+                     "session_continue", "session_window", "session_tools", "session_models", "session_model", "session_edit"],
             "description": "Actions a node runs for the server. Any other action gets the result error local_only."
           },
           "task": {
             "description": "Task id, or null for project actions."
           },
           "value": {
-            "description": "Action argument or null: amend text, after dependency, setting value; for enqueue {title, text} and optionally kind (task or goal) and goal_rounds; for goal_rounds the number of rounds to add."
+            "description": "Action argument or null: amend text, after dependency, setting value; for enqueue {title, text} and optionally kind (task or goal) and goal_rounds; for goal_rounds the number of rounds to add; for open_session, open_reviewer and open_orchestrator {sid, fresh}, both optional; for session_* an object with sid."
           },
           "later": {
             "type": "boolean",

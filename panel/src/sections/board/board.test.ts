@@ -184,6 +184,18 @@ describe("the two modes", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  test("server: a computer that gives its chats has the sessions and the chat of the project, but no terminal", async () => {
+    const session = { id: "s1", role: "worker", state: "working" } as Task["session"];
+    await open([webshop([makeTask("a", { session })], { chats: true, node: { id: "n1", name: "office", online: true } })], { mode: "server" });
+    await click(rowOf("a").querySelector<HTMLElement>("[data-head]")!);
+    expect(openSession).toHaveBeenCalledWith(expect.anything(), "shop", "a", undefined);
+    await click(button("Task actions a"));
+    expect(screen.queryByRole("menuitem", { name: "In an external terminal" })).toBeNull();
+    await click(button("Give a task"));
+    expect(openProjectChat).toHaveBeenCalledWith(expect.anything(), "shop");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   test("server: no session, folder or removal, and a form gives the task", async () => {
     const { sent } = await open([webshop([makeTask("a", { session: { id: "s1", role: "worker", state: "working" } as Task["session"] })], { node: { id: "n1", name: "office", online: true } as Project["node"] })], { mode: "server" });
     expect(rowOf("a").querySelector("[data-head]")).toBeNull();

@@ -14,7 +14,7 @@
   import { AuditPage } from "../sections/audit/index.ts";
   import { BoardWindows, CurrentSteps, openAddProject, stepCounts } from "../sections/board/index.ts";
   import {
-    ConsoleEmpty, ConsolePanel, ConsoleRail, ConsoleTabs, ConsoleWindow, ConsoleWindows, Dot, getConsoles, openProjectChat, openSession, placeName, sessionPanel, tabDot, tabInfo,
+    ChatScreen, ConsoleEmpty, ConsolePanel, ConsoleRail, ConsoleTabs, ConsoleWindow, ConsoleWindows, Dot, getConsoles, openProjectChat, openSession, placeName, sessionPanel, tabDot, tabInfo,
   } from "../sections/console/index.ts";
   import { EventsPage } from "../sections/events/index.ts";
   import { NodesPage } from "../sections/nodes/index.ts";
@@ -56,7 +56,7 @@
   const detached = !!panel.terminal || panel.preview !== null;
   // Before the header and the dock read `ui.preview`: what they read first is what they follow.
   if (!server && !detached) getPreviews(panel);
-  const consoles = server || detached ? null : getConsoles(panel);
+  const consoles = detached ? null : getConsoles(panel);
 
   let dock = $state<Dock>();
   /** The height of the strip with the tabs. */
@@ -84,6 +84,13 @@
     }),
     ...sessions,
   } satisfies Partial<Record<PanelId, DockPanel>>);
+  /** On a phone: the chat that takes the whole page, in place of the drawer with the tabs. */
+  const phone = $derived(ui.phone && ui.chatPage && ui.drawer && ui.console && (consoles?.top?.kind === "chat" || consoles?.top?.kind === "none") ? consoles.top : null);
+  function leavePhone(): void {
+    ui.chatPage = false;
+    closeDrawer();
+  }
+
   /** The page follows the session whose title the user has pressed. */
   function select(id: string): void {
     const tab = consoles?.byPanel(id);
@@ -134,6 +141,7 @@
   });
 
   async function openDrawer(): Promise<void> {
+    ui.chatPage = false;
     ui.drawer = true;
     await tick();
     page?.querySelector<HTMLElement>("[data-drawer] [role=tab][aria-selected=true]")?.focus();
@@ -167,7 +175,7 @@
 {/snippet}
 {#snippet sessionBody(id: string)}
   {const tab = $derived(consoles?.byPanel(id))}
-  {#if tab}<ConsolePanel {tab} shown={consoles!.isShown(tab)} />{:else}<div class="waits">{T("подключение…", "connecting…")}</div>{/if}
+  {#if tab && tab === phone}<!-- it is on the page of the phone -->{:else if tab}<ConsolePanel {tab} shown={consoles!.isShown(tab)} />{:else}<div class="waits">{T("подключение…", "connecting…")}</div>{/if}
 {/snippet}
 {#snippet sessionMark(id: string)}
   {const tab = $derived(consoles?.byPanel(id))}
@@ -198,11 +206,13 @@
         bind:side={() => (ui.docked ? undefined : ui.column), (side) => side && (ui.column = side)} over={!ui.beside} open={ui.drawer} onclose={closeDrawer} bind:busy={ui.resizing}
         onhome={consoles?.putInside} onselect={select} />
     </main>
+    <!-- By the key: another tab is another screen, and one that goes keeps its tab to the end. -->
+    {#each phone ? [phone] : [] as tab (tab.key)}<ChatScreen {tab} onback={leavePhone} />{/each}
     <BoardWindows />
     <ProjectSettingsWindow />
     <SettingsWindows />
   {/if}
-  {#if !server && panel.preview === null}<ConsoleWindows />{/if}
+  {#if panel.preview === null}<ConsoleWindows />{/if}
 </div>
 <Toast />
 

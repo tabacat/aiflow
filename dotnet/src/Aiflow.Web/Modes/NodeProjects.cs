@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 using Aiflow.Server.Data;
 using Aiflow.Server.Nodes;
@@ -8,9 +9,9 @@ namespace Aiflow.Server.Modes;
 
 /// <summary>
 /// The projects of the hub: those of every approved node with a snapshot, keyed <c>&lt;node_id&gt;/&lt;project_key&gt;</c>,
-/// each with its <c>node</c> object. Nodes go by name, then by id.
+/// each with its <c>node</c> object (<c>live</c>: the node has its chat socket). Nodes go by name, then by id.
 /// </summary>
-public sealed class NodeProjects(AiflowDbContext db, TimeProvider time, CommandTimings timings) : IProjectSource
+public sealed class NodeProjects(AiflowDbContext db, TimeProvider time, CommandTimings timings, ChatHub chats) : IProjectSource
 {
     public async Task<IReadOnlyList<JsonObject>> ProjectsAsync(CancellationToken ct)
     {
@@ -29,6 +30,7 @@ public sealed class NodeProjects(AiflowDbContext db, TimeProvider time, CommandT
                 ["id"] = row.NodeId,
                 ["name"] = row.Name,
                 ["online"] = lastSeen is { } at && now.UtcDateTime - at <= timings.OnlineWindow,
+                ["live"] = chats.IsLive(row.NodeId),
                 ["last_seen"] = lastSeen is { } last ? CommandDtos.Time(last) : null,
                 ["plugin_version"] = row.PluginVersion,
                 ["snapshot_at"] = CommandDtos.Time(row.ReceivedAt),

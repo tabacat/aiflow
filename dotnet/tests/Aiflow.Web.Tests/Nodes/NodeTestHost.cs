@@ -88,11 +88,14 @@ public sealed class CookiesByName : DelegatingHandler
 {
     private readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);
 
+    /// <summary>The value of the <c>Cookie</c> header.</summary>
+    public string Header => string.Join("; ", _cookies.Select(c => $"{c.Key}={c.Value}"));
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (_cookies.Count > 0)
         {
-            request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(c => $"{c.Key}={c.Value}")));
+            request.Headers.Add("Cookie", Header);
         }
 
         var response = await base.SendAsync(request, cancellationToken);
@@ -225,6 +228,9 @@ public sealed class NodeTestHost : IDisposable
         return await OpenSessionAsync(node);
     }
 
+    /// <summary>The keys of a session that this host opened.</summary>
+    public SessionKeys KeysOf(string token) => _keys[token];
+
     public async Task<T> WithRegistryAsync<T>(Func<NodeRegistry, Task<T>> action)
     {
         await using var scope = App.Services.CreateAsyncScope();
@@ -311,12 +317,16 @@ public sealed class NodeTestHost : IDisposable
     }
 
     /// <summary>A client on <c>https://localhost</c> (the cookies are Secure) that does not follow redirects.</summary>
-    public HttpClient HttpsClient() => App.CreateDefaultClient(new Uri("https://localhost"), new CookiesByName());
+    public HttpClient HttpsClient(CookiesByName? cookies = null) =>
+        App.CreateDefaultClient(new Uri("https://localhost"), cookies ?? new CookiesByName());
 
-    /// <summary>A signed-in user of the allowed group, with the antiforgery header set on every request.</summary>
-    public async Task<HttpClient> UserAsync(string user = "alice", bool antiforgery = true)
+    /// <summary>
+    /// A signed-in user of the allowed group, with the antiforgery header set on every request. The cookies go to
+    /// <paramref name="cookies"/>, for a request that does not go through the client (a WebSocket).
+    /// </summary>
+    public async Task<HttpClient> UserAsync(string user = "alice", bool antiforgery = true, CookiesByName? cookies = null)
     {
-        var client = HttpsClient();
+        var client = HttpsClient(cookies);
         (await client.GetAsync($"/test/signin?user={Uri.EscapeDataString(user)}&groups=aiflow")).EnsureSuccessStatusCode();
         var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
         if (antiforgery)

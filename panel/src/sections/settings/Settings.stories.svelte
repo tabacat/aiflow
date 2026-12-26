@@ -18,7 +18,8 @@
 <!-- The toolbar's mode "Server" shows only the version. -->
 <Story name="Page" />
 <Story name="Every state of a tool" args={{ mode: "local", routes: () => settingsRoutes({ get_tools: () => answer("toolsStates") }) }} />
-<Story name="Connected to a server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "approved", state: "connected", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
+<Story name="Connected to a server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "approved", state: "connected", fingerprint: "3f9a 41c7 08be 6d52", chats: { state: "live" } }) }} />
+<Story name="Connected, the proxy lets no WebSocket through" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "approved", state: "connected", fingerprint: "3f9a 41c7 08be 6d52", chats: { state: "proxy" } }) }} />
 <Story name="Revoked by the server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "revoked", state: "the server revoked this node", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
 <Story name="Has to connect again" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "outdated", state: "connect again with a code from the panel of the server", fingerprint: "3f9a 41c7 08be 6d52" }) }} />
 <Story name="Loading" args={{ mode: "local", routes: () => ({ ...settingsRoutes({ get_machine_settings: never, get_tools: never }), "GET /api/version": never }) }} />

@@ -36,12 +36,19 @@ public sealed class SnapshotStore(AiflowDbContext db, TimeProvider time)
     }
 
     /// <summary>True when the node is approved and its last snapshot has the project.</summary>
-    public async Task<bool> HasProjectAsync(string nodeId, string projectKey, CancellationToken ct = default)
+    public async Task<bool> HasProjectAsync(string nodeId, string projectKey, CancellationToken ct = default) =>
+        await ChatsOfAsync(nodeId, projectKey, ct) is not null;
+
+    /// <summary>
+    /// Whether the node gives the chats of the project (<c>chats: true</c> in its last snapshot); null: the node is not
+    /// approved, or its last snapshot does not have the project.
+    /// </summary>
+    public async Task<bool?> ChatsOfAsync(string nodeId, string projectKey, CancellationToken ct = default)
     {
         var json = await db.Snapshots.AsNoTracking()
             .Where(s => s.NodeId == nodeId && s.Node!.Status == NodeRegistry.Approved)
             .Select(s => s.Json)
             .FirstOrDefaultAsync(ct);
-        return json is not null && SnapshotReader.ProjectKeys(json).Contains(projectKey, StringComparer.Ordinal);
+        return json is not null && SnapshotReader.Projects(json).TryGetValue(projectKey, out var chats) ? chats : null;
     }
 }

@@ -16,6 +16,9 @@ public interface INodeClient
     /// <summary>A queue pass ended, the snapshot may have changed.</summary>
     void Poke();
 
+    /// <summary>The user switched the chats through the server on or off: the snapshot and the socket follow at once.</summary>
+    void ChatsChanged();
+
     /// <summary>The node joined a server: the threads read the new settings now, not at the next check.</summary>
     void Joined();
 
@@ -27,9 +30,10 @@ public interface INodeClient
 /// The threads of the server node in the service. <c>node-state</c> sends the snapshot of the projects
 /// (<see cref="RemoteState.State"/>) when it changed or the heartbeat is due; <c>node-commands</c>
 /// long-polls the commands of the server, runs them as actions of the service and posts the results
-/// (<c>seen.json</c> keeps them, so that a redelivered command is not run twice). Without <c>node.json</c> the threads
-/// only wait for a join; an outdated, revoked or unknown node makes no requests until it joins again. Every request goes in
-/// a session (<see cref="GetSession"/>) that both sides proved with their keys; only a sealed answer is believed.
+/// (<c>seen.json</c> keeps them, so that a redelivered command is not run twice); <c>node-chats</c> gives the chats of the
+/// sessions over a socket (<see cref="NodeChats"/>). Without <c>node.json</c> the threads only wait for a join; an
+/// outdated, revoked or unknown node makes no requests until it joins again. Every request goes in a session
+/// (<see cref="GetSession"/>) that both sides proved with their keys; only a sealed answer is believed.
 /// The threads wait on events, never sleep, and never die: a failure is one log line and a retry with backoff.
 /// </summary>
 public sealed class NodeClient : INodeClient
@@ -51,6 +55,8 @@ public sealed class NodeClient : INodeClient
     private readonly Lock _lock = new();
     private readonly Dictionary<string, string> _logged = new(StringComparer.Ordinal);
     private readonly List<Thread> _threads = [];
+    private readonly NodeChats _chats;
+    private readonly CancellationTokenSource _chatsEnd = new();
     private Ident? _ident;
     private volatile bool _rejoined;
     private volatile int _joins; // grows with each new ident: the loops start afresh
@@ -72,6 +78,7 @@ public sealed class NodeClient : INodeClient
         _clock = clock;
         _log = log;
         _seen = LoadSeen();
+        _chats = new NodeChats(this, stores, new Sessions.SessionFeed(), log);
     }
 
     /// <summary>
@@ -97,19 +104,28 @@ public sealed class NodeClient : INodeClient
     public void Poke() => _changed.Set();
 
     /// <inheritdoc/>
+    public void ChatsChanged()
+    {
+        _changed.Set();
+        _chats.Wake();
+    }
+
+    /// <inheritdoc/>
     public void Joined()
     {
         // without the lock: a request to a dead server may hold it
         _rejoined = true;
         _joined.Set();
         _changed.Set();
+        _chats.Wake();
     }
 
-    /// <summary>Starts the threads <c>node-state</c> and <c>node-commands</c>.</summary>
+    /// <summary>Starts the threads <c>node-state</c>, <c>node-commands</c> and <c>node-chats</c>.</summary>
     public NodeClient Start()
     {
         _threads.Add(new Thread(StateLoop) { IsBackground = true, Name = "node-state" });
         _threads.Add(new Thread(CommandsLoop) { IsBackground = true, Name = "node-commands" });
+        _threads.Add(new Thread(() => _chats.RunAsync(_chatsEnd.Token).GetAwaiter().GetResult()) { IsBackground = true, Name = "node-chats" });
         foreach (var thread in _threads)
         {
             thread.Start();
@@ -123,6 +139,7 @@ public sealed class NodeClient : INodeClient
     {
         _stop.Set();
         _changed.Set();
+        _chatsEnd.Cancel();
         _joined.Set();
         if (wait > TimeSpan.Zero)
         {

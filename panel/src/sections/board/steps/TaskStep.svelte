@@ -34,7 +34,7 @@
   const checks = $derived([AWAITING_REVIEW, REVIEW].includes(task.stage) ? prChip(task) : null);
   const scripts = $derived(scriptsChip(task));
   const text = $derived(describe(task, live.look));
-  const buttons = $derived(waits ? waitActions(task, board.access) : []);
+  const buttons = $derived(waits ? waitActions(task, board.accessOf(project)) : []);
   const main = $derived(buttons.filter((one) => one !== "open"));
   const questions = $derived(questionsOf(task));
   const limit = $derived(limitLine(task));
@@ -55,7 +55,7 @@
 </script>
 
 <StepCard {live} {showProject} name={stepNames()[task.stage] ?? ""} when={stepSince(task)} tip={T("Показать задачу на доске", "Show the task on the board")}
-  onopen={board.access.sessions && task.session?.id ? () => openSession(panel, project.key, task.id) : undefined}
+  onopen={board.accessOf(project).sessions && task.session?.id ? () => openSession(panel, project.key, task.id) : undefined}
   openTip={T("Открыть сессию задачи в консоли", "Open the session of the task in the console")}>
   {#snippet aside()}
     {#if checks}<CheckChip view={checks} target={{ kind: "pr", project: project.key, task: task.id }} />{/if}

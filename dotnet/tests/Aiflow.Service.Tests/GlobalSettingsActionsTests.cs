@@ -11,6 +11,7 @@ public sealed class GlobalSettingsActionsTests : PanelCase
     [InlineData("set_session_open", "\"terminal\"", "\"window\"")]
     [InlineData("set_console_keep_tabs", "false", "\"no\"")]
     [InlineData("set_console_close_finished", "true", "\"yes\"")]
+    [InlineData("set_remote_chats", "false", "\"off\"")]
     [InlineData("set_limits_warn_percent", "80", "85")]
     [InlineData("set_limits_pace_notify", "false", "0")]
     [InlineData("set_limits_on_exhausted", "\"ask\"", "\"stop\"")]
@@ -138,9 +139,10 @@ public sealed class GlobalSettingsActionsTests : PanelCase
             Assert.True((bool)body["claude_usage_poll"]!); // on by default
             Assert.Equal("stable", JsonRead.AsString(body["update_channel"])); // stable by default
             Assert.False((bool)body["console_close_finished"]!); // off by default
+            Assert.True((bool)body["remote_chats"]!); // on by default
             Assert.Equal((8765, 45), ((int)body["ui_port"]!, (int)body["tick_seconds"]!));
             Assert.Empty((JsonObject)body["limits_approval"]!); // no threshold: no agent waits
-            Assert.Equal(12, body.Count);
+            Assert.Equal(13, body.Count);
             Assert.DoesNotContain("sk-secret-2", AiflowJson.Line(body), StringComparison.Ordinal);
         }
     }

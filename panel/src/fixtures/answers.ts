@@ -7065,7 +7065,8 @@ export const machine = {
  },
  "claude_usage_poll": true,
  "update_channel": "stable",
- "opencode_key_set": true
+ "opencode_key_set": true,
+ "remote_chats": true
 } satisfies MachineSettings as MachineSettings;
 
 export const tools = {

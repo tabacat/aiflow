@@ -33,8 +33,8 @@ export type MenuAction = "reviewer" | "terminal" | "paths" | "after" | "files" |
 /** The items of the row menu by groups. `terminal`: the id of the session that a terminal can open. */
 export function menuActions(task: Task, access: Access, terminal: string): MenuAction[][] {
   const sessions: MenuAction[] = [];
-  if (access.sessions && task.reviewer_session) sessions.push("reviewer");
-  if (access.sessions && terminal) sessions.push("terminal");
+  if (access.terminals && task.reviewer_session) sessions.push("reviewer");
+  if (access.terminals && terminal) sessions.push("terminal");
   if (isClosed(task)) return [sessions].filter((group) => group.length);
   const change: MenuAction[] = [];
   if (task.asks_paths && access.paths) change.push("paths");

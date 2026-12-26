@@ -367,20 +367,22 @@ describe("the console on the page", () => {
     expect(screen.getByText(/not started yet/)).toBeTruthy();
   });
 
-  test("the server has no console and opens no connection", async () => {
+  test("the server opens nothing of a project that does not give its chats, and no connection", async () => {
     service = new Service({ mode: "server" });
+    for (const project of service.state.projects) delete project.chats;
+    const { key } = service.state.projects[0]!;
     render(Frame, { panel: service.panel });
     await settle(500);
     expect(document.querySelector("[data-console]")?.textContent ?? "").toBe("");
     expect(screen.queryByRole("tablist", { name: "Consoles" })).toBeNull();
-    openSession(service.panel, "shop-api", "cache-cart-totals");
-    openProjectChat(service.panel, "shop-api");
+    openSession(service.panel, key, "cache-cart-totals");
+    openProjectChat(service.panel, key);
     openCoordinator(service.panel);
     await settle(3000);
-    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("");
+    expect(openedSession(service.panel, key, "cache-cart-totals")).toBe("");
     expect(service.calls.filter((call) => call.route.startsWith("POST "))).toEqual([]);
     expect(service.connections.channels).toBe(0);
-    expect(service.connections.sockets).toHaveLength(0);
+    expect([...service.connections.sockets, ...service.connections.live.sockets]).toHaveLength(0);
     expect(service.calls.some((call) => ["GET /api/terminals", "POST /api/panel-log"].includes(call.route))).toBe(false);
   });
 });

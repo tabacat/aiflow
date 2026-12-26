@@ -134,6 +134,7 @@ public static class DemoFixture
         ["session_open"] = "panel",
         ["console_keep_tabs"] = true,
         ["console_close_finished"] = false,
+        ["remote_chats"] = true,
         ["limits_warn_percent"] = 90,
         ["limits_pace_notify"] = true,
         ["limits_on_exhausted"] = "pause",

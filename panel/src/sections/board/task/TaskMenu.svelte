@@ -13,7 +13,7 @@
   const board = boardOf(panel);
 
   const target = $derived({ project: project.key, id: task.id });
-  const terminal = $derived(terminalSession(task, board.access));
+  const terminal = $derived(terminalSession(task, board.accessOf(project)));
 
   /** The browser asks for the files first; without a choice there is no window. */
   function pickFiles(): void {
@@ -85,7 +85,7 @@
     }
   }
 
-  const items = $derived(menuActions(task, board.access, terminal).flatMap((group, index): MenuItem[] => [...(index ? ["separator" as const] : []), ...group.map(item)]));
+  const items = $derived(menuActions(task, board.accessOf(project), terminal).flatMap((group, index): MenuItem[] => [...(index ? ["separator" as const] : []), ...group.map(item)]));
 </script>
 
 {#if items.length}<Menu {items} label={T(`Действия задачи ${task.id}`, `Task actions ${task.id}`)} />{/if}
