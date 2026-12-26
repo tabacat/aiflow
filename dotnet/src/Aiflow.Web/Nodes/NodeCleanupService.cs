@@ -1,9 +1,10 @@
+using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 
 namespace Aiflow.Server.Nodes;
 
 /// <summary>
-/// Every 5 minutes: drops expired pairing codes and sessions, expires overdue commands and deletes final commands older
+/// Every 5 minutes: drops expired pairing codes, sessions and chat files, expires overdue commands and deletes final commands older
 /// than 7 days (those of the chats after 15 minutes).
 /// </summary>
 public sealed class NodeCleanupService(
@@ -11,6 +12,7 @@ public sealed class NodeCleanupService(
     PairingCodes codes,
     NodeSessions sessions,
     NodeRateLimits limits,
+    ChatFiles files,
     TimeProvider time,
     ILogger<NodeCleanupService> logger) : BackgroundService
 {
@@ -37,6 +39,7 @@ public sealed class NodeCleanupService(
         codes.Purge();
         sessions.Purge();
         limits.Purge();
+        files.Purge();
         await using var scope = scopes.CreateAsyncScope();
         var (expired, deleted) = await scope.ServiceProvider.GetRequiredService<CommandStore>().CleanupAsync(ct);
         if (expired > 0 || deleted > 0)

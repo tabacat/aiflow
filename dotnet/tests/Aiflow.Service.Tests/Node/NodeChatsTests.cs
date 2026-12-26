@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Server.Modes;
+using Aiflow.Service.Actions;
 using Aiflow.Service.Node;
 using Aiflow.Testing;
 using Aiflow.Tools.Sessions;
@@ -15,6 +16,7 @@ public sealed class NodeChatsTests : NodeClientCase
     private const string Sid = "opencode-0000abcd";
 
     private readonly List<JsonObject> _channel = [];
+    private Action? _atSend; // when the message goes to the agent
     private readonly string? _retry = Environment.GetEnvironmentVariable("AIFLOW_NODE_CHAT_RETRY");
 
     public NodeChatsTests()
@@ -33,6 +35,8 @@ public sealed class NodeChatsTests : NodeClientCase
                     {
                         _channel.Add(command);
                     }
+
+                    _atSend?.Invoke();
 
                     return new JsonObject { ["ok"] = true };
                 },
@@ -294,6 +298,142 @@ public sealed class NodeChatsTests : NodeClientCase
 
         Assert.All(stub.Results, r => Assert.True((bool)r!["ok"]!, r.ToJsonString()));
         Assert.Single(_channel);
+    }
+
+    private string SavedIn => Path.Combine(Home, "sessions", "files", Sid);
+
+    private string[] Saved() => Directory.Exists(SavedIn) ? Directory.GetFiles(SavedIn) : [];
+
+    private static JsonObject WithFiles(string project, string text, params (string Id, string Name)[] files) => new()
+    {
+        ["id"] = "c1",
+        ["project"] = project,
+        ["action"] = "session_send",
+        ["issued_by"] = "alice",
+        ["value"] = new JsonObject
+        {
+            ["sid"] = Sid,
+            ["text"] = text,
+            ["files"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name })]),
+        },
+    };
+
+    [Fact]
+    public async Task Files_arrive_with_their_bytes_and_leave_the_hub_before_the_message_is_sent()
+    {
+        Session(Sid, Root);
+        var (hub, _, project) = await ConnectedAsync();
+        await using var _ = hub;
+        Assert.True((bool)(await StateAsync(hub, _ => true))["chat_files"]!);
+        var big = new byte[10 * 1024 * 1024];
+        new Random(1).NextBytes(big);
+        var (a, b) = (await hub.UploadAsync(project, big), await hub.UploadAsync(project, []));
+        await hub.DownAsync(); // the files outlive a restart of the hub
+        await hub.UpAsync();
+        await LiveAsync(hub, true);
+        int? waiting = null;
+        _atSend = () => waiting = hub.Waiting().Length;
+
+        var (status, body) = await hub.PostAsync("/api/action", WithFiles(project, "look", (a, "shot.png"), (b, "..\\empty.txt")));
+
+        Assert.True(status == HttpStatusCode.OK, body?.ToJsonString());
+        Assert.Equal(0, waiting);
+        var lines = JsonRead.Str(Assert.Single(_channel)["text"]).Split('\n');
+        Assert.Equal(["look", ""], lines[..2]);
+        var paths = lines[2..].Select(l => l["Attached: ".Length..]).ToList();
+        Assert.All(paths, p => Assert.Equal(SavedIn, Path.GetDirectoryName(p)));
+        Assert.Equal(["shot.png", "empty.txt"], paths.Select(Path.GetFileName));
+        Assert.Equal(big, await File.ReadAllBytesAsync(paths[0]));
+        Assert.Empty(await File.ReadAllBytesAsync(paths[1]));
+        Assert.DoesNotContain("shot", hub.Stored(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)] // the first file is on the disk, the second one has no place
+    [InlineData(false)] // the bytes of the second file are not right
+    public async Task A_message_that_fails_names_only_the_number_of_the_file_and_leaves_nothing(bool atSaving)
+    {
+        Session(Sid, Root);
+        var (hub, _, project) = await ConnectedAsync();
+        await using var _ = hub;
+        var (a, b) = (await hub.UploadAsync(project, [1]), await hub.UploadAsync(project, [2]));
+        if (atSaving)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SavedIn)!);
+            await File.WriteAllTextAsync(SavedIn, "in the way of the folder");
+        }
+        else
+        {
+            await File.WriteAllBytesAsync(Assert.Single(hub.Waiting(), f => Path.GetFileName(f) == b), new byte[(10 * 1024 * 1024) + 1]);
+        }
+
+        var (status, body) = await hub.PostAsync("/api/action", WithFiles(project, "look", (a, "shot.png"), (b, "salary.txt")));
+
+        Assert.NotEqual(HttpStatusCode.OK, status);
+        Assert.Equal(
+            atSaving ? "файл 1 из 2 не сохранён на компьютере: сообщение не отправлено" : "файл 2 из 2 не получен с сервера: сообщение не отправлено",
+            JsonRead.Str(body!["error"]));
+        Assert.Empty(_channel);
+        Assert.Empty(Saved());
+        Assert.Empty(hub.Waiting());
+        foreach (var secret in new[] { "shot", "salary", Path.GetFileName(Root), "look" })
+        {
+            Assert.DoesNotContain(secret, hub.Stored(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_lost_answer_is_asked_for_again_a_lost_taken_stops_nothing_and_a_redelivery_sends_once()
+    {
+        Session(Sid, Root);
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        var id = new string('a', 43);
+        stub.Files[id] = [1, 2, 3];
+        var broken = 0;
+        stub.Forge = (_, path) => path.EndsWith("/taken", StringComparison.Ordinal)
+            || (path.EndsWith(id, StringComparison.Ordinal) && Interlocked.Increment(ref broken) == 1) ? (502, null) : null;
+        Client();
+
+        for (var i = 1; i <= 2; i++)
+        {
+            stub.Commands.Enqueue(WithFiles(Key, "", (id, "a.png")));
+            Wait(() => stub.Results.Count == i ? stub.Results : null);
+        }
+
+        Assert.All(stub.Results, r => Assert.True((bool)r!["ok"]!, r.ToJsonString()));
+        var file = Assert.Single(Saved());
+        Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(file));
+        Assert.Equal("Attached: " + file, JsonRead.Str(Assert.Single(_channel)["text"]));
+        Assert.Equal(2, stub.RequestsTo("/node/v2/files/" + id).Count());
+        Assert.Single(stub.RequestsTo($"/node/v2/files/{id}/taken"));
+    }
+
+    [Fact]
+    public async Task A_missing_file_sends_and_saves_nothing_and_no_file_is_asked_for_near_the_end_of_the_command()
+    {
+        Session(Sid, Root);
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        var client = Client(start: false);
+        var (here, gone) = (new string('a', 43), new string('b', 43));
+        stub.Files[here] = [1];
+        JsonObject Run(int seconds)
+        {
+            var command = WithFiles(Key, "look", (here, "a.png"), (gone, "b.png"));
+            command["expires_at"] = RemoteState.Zulu(DateTimeOffset.UtcNow.AddSeconds(seconds));
+            return client.Execute(command);
+        }
+
+        Assert.Equal("файл 1 из 2 не получен с сервера: сообщение не отправлено", JsonRead.Str(Run(25)["error"]));
+        Assert.Empty(stub.RequestsTo("/node/v2/files/" + here));
+
+        Assert.Equal("файл 2 из 2 не получен с сервера: сообщение не отправлено", JsonRead.Str(Run(600)["error"]));
+        Assert.Single(stub.RequestsTo("/node/v2/files/" + gone)); // the server knows that there is none
+        Assert.True(stub.Files.ContainsKey(here));
+        Assert.Empty(Saved());
+        Assert.Empty(_channel);
+        Assert.DoesNotContain(gone, string.Join('\n', Logged), StringComparison.Ordinal);
     }
 
     [Theory]

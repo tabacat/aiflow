@@ -54,7 +54,8 @@ public abstract class NodeClientCase : ServiceCase
     protected NodeClient Client(bool start = true, Func<JsonObject, string, (int Status, JsonObject Body)>? run = null)
     {
         var projects = new LocalProjects(() => Roots, TimeProvider.System);
-        var actions = PanelHost.ActionsOf(projects, null, null, Seams);
+        var files = new RemoteFiles();
+        var actions = PanelHost.ActionsOf(projects, null, null, Seams, files: files);
         var client = new NodeClient(projects.Stores, run ?? actions.Run, projects.ProjectState, TimeProvider.System, line =>
         {
             lock (Logged)
@@ -66,7 +67,7 @@ public abstract class NodeClientCase : ServiceCase
             {
                 throw new IOException("the log is on a full disk");
             }
-        });
+        }, files);
         _clients.Add(client);
         return start ? client.Start() : client;
     }

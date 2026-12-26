@@ -1,13 +1,15 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Queue;
 using Aiflow.Server.Modes;
+using Aiflow.Service.Actions;
 using Aiflow.Tools.Sessions;
 
 namespace Aiflow.Service.Tests;
 
 /// <summary>
 /// The chat actions of a user of the server: only for the sessions of the named project, only while chats through the
-/// server are on, and never with a terminal, a window or a file.
+/// server are on, and never with a terminal or a window; the files of a message come only after all checks.
 /// </summary>
 public sealed class RemoteChatActionsTests : PanelCase
 {
@@ -186,7 +188,124 @@ public sealed class RemoteChatActionsTests : PanelCase
     }
 
     [Fact]
-    public void Files_are_refused_and_a_message_that_is_taken_back_stays_out_of_the_answer()
+    public void A_refused_message_asks_the_server_for_no_file()
+    {
+        const string reviewer = "opencode-00000004";
+        Session(Sid, Root);
+        Session("opencode-00000001", Path.Combine(Project.Tmp, "other"));
+        Session("opencode-00000002", Home);
+        Session(reviewer, Root);
+        HostedSessions.Update(reviewer, r =>
+        {
+            r["launch_fixed"] = true;
+            r["launch"] = new JsonObject { ["argv"] = new JsonArray("opencode") };
+        });
+        var asked = new List<string>();
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [Root], Clock), null, null, Seams, files: new RemoteFiles
+        {
+            Fetch = id =>
+            {
+                asked.Add(id);
+                return [1];
+            },
+        });
+        (int Status, JsonObject Body) Send(string sid, string? project = null, JsonNode? files = null)
+        {
+            var value = Value(sid);
+            value["files"] = files ?? new JsonArray(new JsonObject { ["id"] = new string('a', 43), ["name"] = "a.png" });
+            return Run("session_send", new JsonObject { ["project"] = project ?? Key, ["value"] = value }, Bob, actions);
+        }
+
+        Assert.Equal(404, Send("opencode-00000001").Status);
+        Assert.Equal(404, Send("opencode-00000002").Status);
+        Assert.Equal(409, Send(reviewer).Status);
+        Assert.NotEqual(200, Send("opencode-00000002", "~home").Status);
+        foreach (var wrong in new JsonNode[]
+                 {
+                     "a.png",
+                     new JsonArray(new JsonObject { ["name"] = "a.png", ["data"] = "AAAA" }),
+                     new JsonArray(new JsonObject { ["id"] = "../a", ["name"] = "a.png" }),
+                     new JsonArray([.. Enumerable.Range(0, 21).Select(_ => (JsonNode)new JsonObject { ["id"] = new string('a', 43), ["name"] = "a" })]),
+                 })
+        {
+            Assert.Equal(400, Send(Sid, files: wrong).Status);
+        }
+
+        Assert.Null(GlobalSettings.Set(GlobalSettings.RemoteChatsKey, false));
+        Assert.Equal(403, Send(Sid).Status);
+        Assert.Null(GlobalSettings.Set(GlobalSettings.RemoteChatsKey, true));
+        Store.SetConfig("remote", false);
+        Assert.Equal(404, Send(Sid).Status);
+        Assert.Empty(asked);
+
+        Store.SetConfig("remote", true);
+        Assert.Equal(200, Send(Sid).Status);
+        Assert.Single(asked);
+        Assert.Single(_channel);
+    }
+
+    [Fact]
+    public void Paths_of_attached_files_are_full_again_and_every_other_line_stays()
+    {
+        Session(Sid, Root);
+        Add("a");
+        string Attached(string folder, string name)
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, name);
+            File.WriteAllText(path, "x");
+            return path;
+        }
+
+        var files = new[]
+        {
+            Attached(TaskControl.TaskFilesDir(Store, "a"), "a shot (2).png"), Attached(Path.Combine(Home, "sessions", "files", Sid), "b.txt"),
+        };
+        var secret = Attached(Path.Combine(Root, "src"), "key.pem");
+        string Line(string path) => "Attached: " + path;
+        string Seen(string text) => JsonRead.Str(RemoteState.Sanitize(text, Root));
+
+        // what the page got when the message was taken back
+        var full = string.Join('\n', ["look", "", .. files.Select(Line)]);
+        Assert.NotEqual(full, Seen(full));
+        var other = string.Join('\n', "", Seen(Line(secret)), Seen(Line(files[0] + ".gone")), "see " + Seen(Line(files[0])), "Attached: ~");
+
+        foreach (var action in new[] { "session_send", "session_edit" })
+        {
+            _channel.Clear();
+            HostedSessions.Update(Sid, r => r["edit"] = new JsonObject { ["turn"] = 1 });
+            var value = Value(Sid);
+            value["text"] = Seen(full) + other;
+            Assert.Equal(200, Chat(action, value).Status);
+            Assert.Equal(full + other, _channel.Select(c => JsonRead.AsString(c["text"])).OfType<string>().Single());
+        }
+    }
+
+    [Fact]
+    public void A_path_below_the_home_folder_is_full_again_only_for_a_file_of_a_session()
+    {
+        var sessions = Path.Combine(Home, "sessions", "files");
+        var (file, other) = (Path.Combine(sessions, Sid, "b.txt"), Path.Combine(Home, "other", "b.txt"));
+        foreach (var path in new[] { file, other })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+
+        // the folder of the user is given: that of the machine may not contain the folders of the test
+        string Full(string path)
+        {
+            var seen = JsonRead.Str(RemoteState.Sanitize("Attached: " + path, Root, Home));
+            Assert.StartsWith("Attached: ~", seen, StringComparison.Ordinal);
+            return RemoteFiles.FullPaths(seen, Store, sessions, Home);
+        }
+
+        Assert.Equal("Attached: " + file, Full(file));
+        Assert.StartsWith("Attached: ~", Full(other), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_message_that_is_taken_back_stays_out_of_the_answer()
     {
         Session(Sid, Root);
         HostedSessions.Update(Sid, r =>
@@ -197,11 +316,6 @@ public sealed class RemoteChatActionsTests : PanelCase
 
         var (status, body) = Chat("session_unsend", new JsonObject { ["sid"] = Sid, ["id"] = "m1" });
         Assert.Equal((200, true, false), (status, body.ContainsKey("sid"), body.ToJsonString().Contains("secret", StringComparison.Ordinal)));
-
-        var value = Value(Sid);
-        value["files"] = new JsonArray(new JsonObject { ["name"] = "a.png", ["data"] = "AAAA" });
-        Assert.Equal(400, Chat("session_send", value).Status);
-        Assert.Empty(_channel);
         Assert.Empty(HolderStart.Pending(HostedSessions.Read(Sid)!));
     }
 }

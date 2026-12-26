@@ -1,0 +1,28 @@
+{
+  "commands": [
+    {
+      "id": "3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "project": "3f9a1c07be",
+      "action": "session_send",
+      "task": null,
+      "value": {
+        "sid": "claude-0000abcd",
+        "text": "The total is wrong on this page",
+        "files": [
+          {
+            "id": "q7Zt0mXc3bVn5KjH8gFd2sAa1pOi9uYt6rEw4qLkJhG",
+            "name": "cart.png"
+          },
+          {
+            "id": "B1nM2vC3xZ4lK5jH6gF7dS8aP9oI0uY1tR2eW3qQ4wE",
+            "name": "server.log"
+          }
+        ]
+      },
+      "later": false,
+      "created_at": "2026-12-08T10:02:00Z",
+      "expires_at": "2026-12-08T10:12:00Z",
+      "issued_by": "admin"
+    }
+  ]
+}

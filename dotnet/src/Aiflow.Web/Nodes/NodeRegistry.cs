@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Aiflow.Server.Nodes;
 
 /// <summary>The nodes in the database; also writes the node audit entries.</summary>
-public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub chats)
+public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub chats, ChatFiles files)
 {
     public const string Approved = "approved";
 
@@ -97,7 +97,7 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub 
         return true;
     }
 
-    /// <summary>Revokes the node and closes its chat socket; the caller ends its sessions.</summary>
+    /// <summary>Revokes the node, closes its chat socket and removes the files that wait for it; the caller ends its sessions.</summary>
     public async Task<bool> RevokeAsync(string nodeId, string actor, string? ip = null, CancellationToken ct = default)
     {
         var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == nodeId, ct);
@@ -110,6 +110,7 @@ public sealed class NodeRegistry(AiflowDbContext db, TimeProvider time, ChatHub 
         AddAudit("node.revoke", actor, ip, new { node_id = nodeId, name = node.Name });
         await db.SaveChangesAsync(ct);
         chats.Revoke(nodeId);
+        files.RemoveNode(nodeId);
         return true;
     }
 

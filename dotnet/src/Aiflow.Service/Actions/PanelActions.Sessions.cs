@@ -2,7 +2,9 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
 using Aiflow.Queue;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Modes;
+using Aiflow.Server.Nodes;
 using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
 using static Aiflow.Service.Actions.ActionReplies;
@@ -30,9 +32,9 @@ public sealed partial class PanelActions
         {
             var text = JsonRead.AsString(v["text"]) ?? string.Empty;
             var items = v["files"] as JsonArray ?? [];
-            if (_remote && items.Count > 0)
+            if (_remote && v["files"] is not (null or JsonArray { Count: 0 }))
             {
-                return Error(400, L("файлы можно приложить только в локальной панели", "files can be attached only in the local panel"));
+                return SendWithRemoteFiles(cli, s!, b, sid, v);
             }
 
             if ((text.Trim().Length == 0 && items.Count == 0) || text.Length > MaxMessage)
@@ -66,12 +68,10 @@ public sealed partial class PanelActions
                     return Error(400, e.Message);
                 }
 
-                // the session reads the files by their full path, like the attachments of a task
-                text = (text.Trim().Length > 0 ? text.TrimEnd() + "\n\n" : string.Empty)
-                    + string.Join("\n", saved.Select(p => "Attached: " + p));
+                text = WithFiles(text, saved);
             }
 
-            var (sent, error) = cli.Send(sid, text, "panel");
+            var (sent, error) = cli.Send(sid, _remote ? FullPaths(text, s!) : text, "panel");
             return sent is null ? Error(409, error) : Ok(new JsonObject { ["sid"] = sid });
         });
         handlers["session_unsend"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>
@@ -166,9 +166,102 @@ public sealed partial class PanelActions
                 return Error(400, L("нужен номер хода", "the number of the turn is needed"));
             }
 
-            var (sent, error) = cli.Edit(sid, turn, text);
+            var (sent, error) = cli.Edit(sid, turn, _remote ? FullPaths(text, s!) : text);
             return sent is null ? Error(409, error) : Ok(new JsonObject { ["sid"] = sid });
         });
+    }
+
+    // the session reads the files by their full path, like the attachments of a task
+    private static string WithFiles(string text, IEnumerable<string> paths) =>
+        (text.Trim().Length > 0 ? text.TrimEnd() + "\n\n" : string.Empty) + string.Join("\n", paths.Select(p => "Attached: " + p));
+
+    // the page of the server has the paths of attached files cleaned; the agent needs the full ones
+    private string FullPaths(string text, Store store) => RemoteFiles.FullPaths(text, store, SessionFiles);
+
+    // The files of a message from the server: {id, name}, their bytes come from the server. The server keeps the error of a
+    // command in its database and its audit, so every error here has only the number of the file: no name, no path and no
+    // text of an exception.
+    private (int, JsonObject) SendWithRemoteFiles(HolderCli cli, Store store, JsonObject body, string sid, JsonObject value)
+    {
+        var text = JsonRead.AsString(value["text"]) ?? string.Empty;
+        if (text.Length > MaxMessage)
+        {
+            return Error(400, L("нужен текст сообщения", "the text of the message is needed"));
+        }
+
+        var items = (value["files"] as JsonArray ?? []).Select(FileOf).OfType<(string Id, string Name)>().ToList();
+        if (items.Count == 0 || items.Count != (value["files"] as JsonArray)!.Count || items.Count > ChatLimits.MaxFiles)
+        {
+            return Error(400, L("неверный список файлов", "the list of files is not valid"));
+        }
+
+        static string Which(int index, int count) => L($"файл {index + 1} из {count}", $"file {index + 1} of {count}");
+
+        var data = new List<byte[]>();
+        foreach (var (id, _) in items)
+        {
+            if (_c.RemoteFiles.Fetch(id) is not { Length: <= RemoteFiles.MaxFile } bytes)
+            {
+                return Error(409, L($"{Which(data.Count, items.Count)} не получен с сервера: сообщение не отправлено",
+                    $"{Which(data.Count, items.Count)} did not come from the server: the message was not sent"));
+            }
+
+            data.Add(bytes);
+        }
+
+        var saved = new List<string>();
+        try
+        {
+            var folder = FilesFolder(body, sid, JsonRead.AsString(value["task"]));
+            foreach (var ((_, name), bytes) in items.Zip(data))
+            {
+                saved.AddRange(TaskControl.SaveFiles(folder, [(name, bytes)]));
+            }
+        }
+        catch (Exception)
+        {
+            DeleteSaved(saved);
+            return Error(409, L($"{Which(saved.Count, items.Count)} не сохранён на компьютере: сообщение не отправлено",
+                $"{Which(saved.Count, items.Count)} was not saved on the computer: the message was not sent"));
+        }
+
+        items.ForEach(item => _c.RemoteFiles.Taken(item.Id));
+
+        string? sent;
+        try
+        {
+            (sent, _) = cli.Send(sid, WithFiles(FullPaths(text, store), saved), "panel");
+        }
+        catch (Exception)
+        {
+            sent = null;
+        }
+
+        return sent is null
+            ? Error(409, L("файлы получены, но сессия не приняла сообщение", "the files came, but the session did not take the message"))
+            : Ok(new JsonObject { ["sid"] = sid });
+    }
+
+    private static (string Id, string Name)? FileOf(JsonNode? item) =>
+        item is JsonObject { Count: 2 } file && JsonRead.AsString(file["id"]) is { } id && NodeDtos.IsId43(id)
+        && JsonRead.AsString(file["name"]) is { Length: > 0 and <= ChatLimits.MaxFileName } name
+            ? (id, name)
+            : null;
+
+    // the page sends the files again with the next try
+    private static void DeleteSaved(List<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // it stays beside the other files of the session
+            }
+        }
     }
 
     // the CLI of a session in a holder: only the CLIs of the catalogue have one
@@ -280,8 +373,10 @@ public sealed partial class PanelActions
             return TaskControl.TaskFilesDir(store, tid);
         }
 
-        return Path.Combine(_c.HostedSeams?.Home ?? AiflowPaths.Home(), "sessions", "files", sid);
+        return Path.Combine(SessionFiles, sid);
     }
+
+    private string SessionFiles => Path.Combine(_c.HostedSeams?.Home ?? AiflowPaths.Home(), "sessions", "files");
 
     // the holder session of value.sid and its CLI; 400 for a bad request, 404 for no such session
     private (int, JsonObject) SessionAction(Store? store, JsonObject body, Func<HolderCli, string, JsonObject, (int, JsonObject)> act)

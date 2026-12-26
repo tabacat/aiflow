@@ -74,18 +74,20 @@ public sealed class PanelHost(ServiceHost host) : IDisposable
     /// The actions of a panel: the handlers of <see cref="PanelActions"/> over <paramref name="projects"/>; the service
     /// panel hurries its projects, forgets them in its registry and is told which tasks the user took up.
     /// <paramref name="terminals"/>: the terminals of the panel (<c>target: "panel"</c>); null: sessions open only in an
-    /// external terminal.
+    /// external terminal. <paramref name="files"/>: how a message from the server gets its files (the node client).
     /// </summary>
     public static LocalActions ActionsOf(LocalProjects projects, ServiceHost? host, Action? wake, ServiceSeams seams,
-        ITerminalHost? terminals = null)
+        ITerminalHost? terminals = null, RemoteFiles? files = null)
     {
+        files ??= new RemoteFiles();
         var context = host is null
-            ? new PanelContext(seams, projects, wake: wake, terminals: terminals) { HostedSeams = seams.Hosted }
+            ? new PanelContext(seams, projects, wake: wake, terminals: terminals) { HostedSeams = seams.Hosted, RemoteFiles = files }
             : new PanelContext(seams, projects, host, terminals: terminals)
             {
                 Forget = root => host.State.Client.Forget(root),
                 Register = root => host.State.Client.Register(root),
                 HostedSeams = seams.Hosted,
+                RemoteFiles = files,
             };
         return new LocalActions(PanelActions.Handlers(context), projects, host is null ? null : host.Toasts.Handled);
     }

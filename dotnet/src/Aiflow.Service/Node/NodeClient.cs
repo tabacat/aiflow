@@ -44,6 +44,16 @@ public sealed class NodeClient : INodeClient
     /// <summary>The most results of commands kept in <c>seen.json</c>.</summary>
     public const int SeenMax = 1000;
 
+    /// <summary>The time for all files of one message, in seconds.</summary>
+    public const double FilesTime = 300;
+
+    /// <summary>The files are here at least so many seconds before their command expires, or the message is not sent.</summary>
+    public const double FilesMargin = 30;
+
+    private const int FileAttempts = 3;
+
+    private const double TakenTimeout = 10;
+
     private readonly Func<IEnumerable<KeyValuePair<string, Store>>> _stores;
     private readonly Func<JsonObject, string, (int Status, JsonObject Body)> _run;
     private readonly Func<string, Store, JsonObject> _projectState;
@@ -63,15 +73,23 @@ public sealed class NodeClient : INodeClient
     private Session? _session;
     private Ident? _blocked; // the ident the server gives no session to (revoked, unknown)
     private OrderedDictionary<string, JsonNode?> _seen;
+    private long _filesStart; // when the command that runs now started
+    private double _filesTime; // and how many seconds its files have from then on
 
     /// <param name="stores">The projects of the service by key.</param>
     /// <param name="run">The actions of the service: (body, origin) → (HTTP status, answer).</param>
     /// <param name="projectState">The state of one project for the snapshot.</param>
     /// <param name="clock">"Now" of the session, the snapshot and the retries.</param>
     /// <param name="log">One line of the service log (without the time stamp).</param>
+    /// <param name="files">What the actions of <paramref name="run"/> get the files of a message from; the client serves it.</param>
     public NodeClient(Func<IEnumerable<KeyValuePair<string, Store>>> stores, Func<JsonObject, string, (int Status, JsonObject Body)> run,
-        Func<string, Store, JsonObject> projectState, TimeProvider clock, Action<string> log)
+        Func<string, Store, JsonObject> projectState, TimeProvider clock, Action<string> log, RemoteFiles? files = null)
     {
+        if (files is not null)
+        {
+            (files.Fetch, files.Taken) = (FetchFile, FileTaken);
+        }
+
         _stores = stores;
         _run = run;
         _projectState = projectState;
@@ -89,8 +107,9 @@ public sealed class NodeClient : INodeClient
     {
         var projects = new LocalProjects(() => host.State.Client.Projects(), host.Seams.Clock, sessions: host.Sessions,
             cache: host.StateCache, log: host.LogLine);
-        var actions = PanelHost.ActionsOf(projects, host, null, host.Seams);
-        return new NodeClient(projects.Stores, actions.Run, projects.ProjectState, host.Seams.Clock, host.LogLine).Start();
+        var files = new RemoteFiles();
+        var actions = PanelHost.ActionsOf(projects, host, null, host.Seams, files: files);
+        return new NodeClient(projects.Stores, actions.Run, projects.ProjectState, host.Seams.Clock, host.LogLine, files).Start();
     }
 
     /// <summary>SHA-256 of the snapshot without <c>now</c> (at any depth) and <c>seq</c>, keys sorted.</summary>
@@ -163,10 +182,14 @@ public sealed class NodeClient : INodeClient
     /// <summary>Runs one command of the server as an action of the service → <c>{ok, data, error}</c>.</summary>
     public JsonObject Execute(JsonObject cmd)
     {
-        if (NodeFiles.ParseZulu(cmd["expires_at"]) is { } exp && exp < Now())
+        var expires = NodeFiles.ParseZulu(cmd["expires_at"]);
+        if (expires < Now())
         {
             return new JsonObject { ["ok"] = false, ["data"] = null, ["error"] = "expired" };
         }
+
+        _filesStart = _clock.GetTimestamp();
+        _filesTime = Math.Min(FilesTime, (expires ?? double.PositiveInfinity) - FilesMargin - Now());
 
         if (JsonRead.AsString(cmd["action"]) is not { Length: > 0 } action)
         {
@@ -378,6 +401,13 @@ public sealed class NodeClient : INodeClient
     /// </summary>
     public JsonNode? Call(Ident ident, string method, string path, byte[] body, double timeout = 30)
     {
+        var (code, answer) = Exchange(ident, method, path, body, timeout);
+        return code == 200 ? NodeHttp.Parse(answer) : throw new AiflowError(NodeHttp.ErrorText(code, NodeHttp.Parse(answer)));
+    }
+
+    // the status and the body of the answer; that of a 200 is opened, and one that the server did not seal throws
+    private (int Code, byte[] Answer) Exchange(Ident ident, string method, string path, byte[] body, double timeout)
+    {
         var session = GetSession(ident);
         var (code, id, answer) = Send(session, method, path, body, timeout);
         if (code == 401)
@@ -388,12 +418,76 @@ public sealed class NodeClient : INodeClient
 
         if (code != 200)
         {
-            throw new AiflowError(NodeHttp.ErrorText(code, NodeHttp.Parse(answer)));
+            return (code, answer);
         }
 
         return session.Keys.OpenAnswer(method, NodeProtocol.PathPrefix + path, session.Id, id, code, answer) is { } opened
-            ? NodeHttp.Parse(opened)
+            ? (code, opened)
             : throw NotConfirmed();
+    }
+
+    // what is left of the time for the files of the command that runs now
+    private double FilesLeft() => _filesTime - _clock.GetElapsedTime(_filesStart).TotalSeconds;
+
+    // Reading does not delete the file on the server, so a request that failed is made again. The reason of a failure goes
+    // only into the log of this machine, without the id: whoever has the id could name the file in a command.
+    private byte[]? FetchFile(string id)
+    {
+        for (var attempt = 1; attempt <= FileAttempts; attempt++)
+        {
+            string failure;
+            try
+            {
+                if (FilesLeft() is not (> 0 and var left) || Ready() is not { } ident)
+                {
+                    return null;
+                }
+
+                var (code, answer) = Exchange(ident, "POST", $"/files/{id}", [], left);
+                if (code == 200)
+                {
+                    return answer;
+                }
+
+                failure = $"HTTP {code}";
+                if (code == 404)
+                {
+                    attempt = FileAttempts;
+                }
+            }
+            catch (BlockedException)
+            {
+                return null;
+            }
+            catch (Exception e)
+            {
+                failure = e.Message;
+            }
+
+            Try(() => _log($"node: files: {failure}"));
+            if (attempt < FileAttempts)
+            {
+                _stop.Wait(Seconds(Math.Min(NodeFiles.RetryStart(), FilesLeft())));
+            }
+        }
+
+        return null;
+    }
+
+    // the server deletes the file at once; without that it does so when the command is final
+    private void FileTaken(string id)
+    {
+        try
+        {
+            if (FilesLeft() is > 0 and var left && Ready() is { } ident)
+            {
+                Exchange(ident, "POST", $"/files/{id}/taken", [], Math.Min(TakenTimeout, left));
+            }
+        }
+        catch (Exception e)
+        {
+            Try(() => _log($"node: files: {e.Message}"));
+        }
     }
 
     private static (int Code, string Id, byte[] Answer) Send(Session session, string method, string path, byte[] body, double timeout)

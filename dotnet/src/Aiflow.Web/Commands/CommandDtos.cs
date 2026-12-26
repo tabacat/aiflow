@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Data;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Nodes;
@@ -34,6 +35,39 @@ public static class CommandDtos
     /// <summary>The payload that a final command keeps: the value of a chat action is the text of a chat and goes.</summary>
     public static string? FinalPayload(Command command) =>
         CommandStore.IsChat(command.Action) ? Serialize(ReadPayload(command) with { Value = null }) : command.Payload;
+
+    /// <summary>The ids of the files of a message; none for any other command and for a final one.</summary>
+    public static IReadOnlyList<string> FileIds(Command command) =>
+        command.Action == ActionRegistry.SessionSend && TryFileIds(ReadPayload(command).Value, out var ids) ? ids : [];
+
+    /// <summary>
+    /// The ids in <c>files</c> of the value of <c>session_send</c>: at most <see cref="ChatLimits.MaxFiles"/> objects
+    /// <c>{id, name}</c> with nothing else in them. False for another form; no <c>files</c> is an empty list.
+    /// </summary>
+    public static bool TryFileIds(JsonElement? value, out IReadOnlyList<string> ids)
+    {
+        ids = [];
+        if (value is not { ValueKind: JsonValueKind.Object } v || !v.TryGetProperty("files", out var files)
+            || files.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() > ChatLimits.MaxFiles || !files.EnumerateArray().All(IsFile))
+        {
+            return false;
+        }
+
+        ids = [.. files.EnumerateArray().Select(f => f.GetProperty("id").GetString()!)];
+        return true;
+    }
+
+    private static bool IsFile(JsonElement file) =>
+        file.ValueKind == JsonValueKind.Object
+        && file.EnumerateObject().Count() == 2
+        && file.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && NodeDtos.IsId43(id.GetString())
+        && file.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+        && name.GetString() is { Length: > 0 and <= ChatLimits.MaxFileName };
 
     public static Result? ReadResult(Command command) =>
         command.Result is null ? null : JsonSerializer.Deserialize<Result>(command.Result, NodeProtocol.Json);

@@ -1300,7 +1300,7 @@ public sealed class PanelActionsTests : PanelCase
 
         var open = RemoteState.State(stores, State, 5, Clock);
         Assert.Equal(("2026-03-01T10:00:00Z", 5L), (JsonRead.Str(open["now"]), (long)open["seq"]!));
-        Assert.Equal($$"""[{"key":"{{Key}}","chats":true}]""", open["projects"]!.ToJsonString());
+        Assert.Equal($$"""[{"key":"{{Key}}","chats":true,"chat_files":true}]""", open["projects"]!.ToJsonString());
 
         // the server offers no chats of a machine where they are switched off
         Assert.Null(GlobalSettings.Set(GlobalSettings.RemoteChatsKey, false));

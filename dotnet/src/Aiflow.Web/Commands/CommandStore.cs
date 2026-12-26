@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Aiflow.Server.Chats;
 using Aiflow.Server.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +21,7 @@ public enum ResultOutcome
 /// Commands in the database: creation, delivery, results and expiry, each with its audit entry in the same
 /// transaction. State changes are conditional updates, so parallel requests never apply one change twice.
 /// </summary>
-public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandTimings timings)
+public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandTimings timings, ChatFiles files)
 {
     public const string Queued = "queued";
 
@@ -134,6 +135,7 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
             AddAudit("command.result", actor, ip, new { command = id, ok, error });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            RemoveFiles(command);
             return ResultOutcome.Stored;
         }
 
@@ -193,10 +195,17 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
             }
 
             await transaction.CommitAsync(ct);
+            if (changed == 1)
+            {
+                RemoveFiles(command);
+            }
         }
 
         return count;
     }
+
+    // after the commit: until then the node can still ask for the files
+    private void RemoveFiles(Command command) => files.Remove(command.NodeId, command.Project, CommandDtos.FileIds(command));
 
     /// <summary>
     /// Expires overdue commands and deletes final ones older than <see cref="CommandTimings.Retention"/>, those of the
