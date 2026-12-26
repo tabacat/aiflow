@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pair response",
+  "description": "200 for POST /node/v2/pair. The node keeps server_key only when the MAC is right. The same node gets the same result again for the same code until the code expires.",
+  "type": "object",
+  "properties": {
+    "server_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^-----BEGIN PUBLIC KEY-----",
+      "description": "SPKI PEM of the P-256 key of the server."
+    },
+    "node_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "By the key of the code over the transcript pair-answer."
+    }
+  },
+  "required": [
+    "server_key",
+    "node_id",
+    "mac"
+  ],
+  "additionalProperties": false
+}

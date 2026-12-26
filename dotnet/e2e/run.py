@@ -226,10 +226,10 @@ class Api:
 
 
 def node_requests() -> int:
-    """How many /node/v1/ requests the node made so far, by the nginx access log."""
+    """How many /node/v2/ requests the node made so far, by the nginx access log."""
     log_text = compose("exec", "-T", "proxy", "cat", "/var/log/nginx/e2e-access.log").stdout
     node_ip = NET["E2E_NODE_IP"]
-    return sum(1 for line in log_text.splitlines() if line.startswith(node_ip + " ") and "/node/v1/" in line)
+    return sum(1 for line in log_text.splitlines() if line.startswith(node_ip + " ") and "/node/v2/" in line)
 
 
 def start_services() -> None:
@@ -318,28 +318,33 @@ def scenario() -> None:
     api.token = session["token"]
     check_panel(api)
 
-    step(1, "aiflow node join")
-    p = node_cli("node", "join", ORIGIN, "--name", NODE_NAME, check=False)
+    step(1, "a one-time code from the server, and aiflow node join with it")
+    pairing = api.expect("POST", "/api/nodes/pairings")
+    if pairing.get("origin") != ORIGIN or not re.fullmatch(r"(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}", pairing.get("code") or ""):
+        raise StepFailed(f"POST /api/nodes/pairings answered no code for {ORIGIN}: {sorted(pairing)}")
+    state = api.expect("GET", f"/api/nodes/pairings/{pairing['id']}")
+    if state != {"status": "waiting"}:
+        raise StepFailed(f"a new code should wait: {state}")
+    p = node_cli("node", "join", ORIGIN, "--code", pairing["code"], "--name", NODE_NAME, check=False)
     if p.returncode != 0:
         raise StepFailed(f"aiflow node join exited {p.returncode}:\n{p.stdout}{p.stderr}")
     node_id = next((line.split(":", 1)[1].strip() for line in p.stdout.splitlines() if line.startswith("node_id:")), "")
     if not node_id:
         raise StepFailed(f"aiflow node join printed no node_id:\n{p.stdout}")
-    status = node_json("node", "status", "--json")
-    if status.get("status") != "pending" or status.get("node_id") != node_id:
-        raise StepFailed(f"node status after join should be pending for {node_id}: {status}")
-    log(f"node {node_id} waits for approval")
 
-    step(2, "approve the node through /api/nodes/<id>/approve")
-    nodes = api.expect("GET", "/api/nodes")["nodes"]
-    mine = next((n for n in nodes if n["id"] == node_id), None)
-    if not mine or mine["status"] != "pending" or mine["name"] != NODE_NAME:
-        raise StepFailed(f"GET /api/nodes should list {node_id} as a pending request named {NODE_NAME}: {nodes}")
-    approved = api.expect("POST", f"/api/nodes/{node_id}/approve")
-    if approved.get("status") != "approved":
-        raise StepFailed(f"approve answered {approved}")
-    wait_for("node status approved on the node",
-             lambda: node_json("node", "status", "--json").get("status") == "approved", 60)
+    step(2, "both sides are connected at once, and the code is used")
+    status = node_json("node", "status", "--json")
+    if status.get("status") != "approved" or status.get("node_id") != node_id:
+        raise StepFailed(f"node status after join should be approved for {node_id}: {status}")
+    state = api.expect("GET", f"/api/nodes/pairings/{pairing['id']}")
+    mine = state.get("node") or {}
+    if state.get("status") != "used" or (mine.get("id"), mine.get("name"), mine.get("status")) != (node_id, NODE_NAME, "approved"):
+        raise StepFailed(f"the code should be used by {node_id} named {NODE_NAME}: {state}")
+    again = node_cli("node", "join", ORIGIN, "--code", pairing["code"], "--new-key", check=False)
+    if again.returncode == 0:
+        raise StepFailed("a second computer joined with the used code")
+    if node_json("node", "status", "--json").get("node_id") != node_id:
+        raise StepFailed("a refused join changed the node")
 
     step(3, "the snapshot appears in /api/state")
     project = wait_for("the node's project in GET /api/state", lambda: api.project(node_id), 60)
@@ -413,7 +418,7 @@ def scenario() -> None:
     time.sleep(30)
     later = node_requests()
     if later != count:
-        raise StepFailed(f"the revoked node still connects: {later - count} /node/v1/ requests in 30 s")
+        raise StepFailed(f"the revoked node still connects: {later - count} /node/v2/ requests in 30 s")
     log("the revoked node makes no more requests")
 
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "command result request",
-  "description": "POST /node/v1/commands/<id>/result with 'Authorization: Bearer'. 204 on success. The result of one command; the node keeps the last 1000 results and sends the same one again when the command is delivered again.",
+  "description": "Plaintext of POST /node/v2/commands/<id>/result, at most 1 MB. 200 accepted.response. The result of one command; the node keeps the last 1000 results and sends the same one again when the command is delivered again.",
   "type": "object",
   "properties": {
     "ok": {

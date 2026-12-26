@@ -238,23 +238,44 @@ describe("the server of this computer", () => {
   const address = () => screen.queryByLabelText<HTMLInputElement>("Server address");
   const linked = (node: Partial<NodeLink>) => () => ({ ...fixture("board"), lang: "en" as const, node: { origin: "https://hub.example.com", ...node } as NodeLink });
 
-  test.each([["approved", "Connected to the server"], ["pending", "Request sent: waits for approval on the server"]])("connect: %s", async (status, text) => {
-    await open({ node_join: () => ({ status }) });
+  const code = () => field("Code from the server");
+  const CODE = "7KQ2-M9XD-4TRB-W3HE";
+  const fill = async () => {
     await type(address()!, " https://hub.example.com ");
+    await type(code(), ` ${CODE} `);
+  };
+
+  test("connect with the address and the code", async () => {
+    await open({ node_join: () => ({ status: "approved" }) });
+    await fill();
     await press("Connect");
-    expect(actions("node_join")).toEqual([{ action: "node_join", value: "https://hub.example.com" }]);
-    expect(toasts.text).toBe(text);
-    expect(address()!.value).toBe("");
+    expect(actions("node_join")).toEqual([{ action: "node_join", value: "https://hub.example.com", code: CODE }]);
+    expect(toasts.text).toBe("Connected to the server");
+    expect([address()!.value, code().value]).toEqual(["", ""]);
   });
 
-  test("an empty address is not sent; a failed connection keeps the typed one", async () => {
-    await open({ node_join: refuse("no answer") });
-    await press("Connect");
-    expect(actions("node_join")).toEqual([]);
+  test("Connect needs both fields; a refusal is shown in the form, keeps what was typed and goes away with the next try", async () => {
+    let works = false;
+    await open({ node_join: () => (works ? { status: "approved" } : refuse("The server did not confirm the code")()) });
+    expect(button("Connect").disabled).toBe(true);
     await type(address()!, "https://hub.example.com");
+    expect(button("Connect").disabled).toBe(true);
+    await fill();
     await press("Connect");
-    expect(toasts.text).toBe("Failed: no answer");
+    expect(screen.getByRole("alert").textContent).toBe("The server did not confirm the code");
+    expect(code().value.trim()).toBe(CODE);
+    works = true;
+    await press("Connect");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("an outdated computer is asked to connect again: the address is there, only the code is missing", async () => {
+    await open({}, { state: linked({ status: "outdated", state: "connect again" }) });
+    expect(screen.getByText(/Connect the computer again/)).toBeTruthy();
     expect(address()!.value).toBe("https://hub.example.com");
+    await type(code(), CODE);
+    await press("Connect");
+    expect(actions("node_join")).toEqual([{ action: "node_join", value: "https://hub.example.com", code: CODE }]);
   });
 
   test("a connected computer has no form but its fingerprint, and disconnects after a question", async () => {
@@ -279,7 +300,7 @@ describe("the server of this computer", () => {
     expect(button("Disconnect")).toBeTruthy();
   });
 
-  test.each([{ status: "approved", error: false, failed: false }, { status: "pending", error: false, failed: false }, { status: "revoked", error: false, failed: true }])(
+  test.each([{ status: "approved", error: false, failed: false }, { status: "outdated", error: false, failed: true }, { status: "revoked", error: false, failed: true }])(
     "$status without an error: marked as failed is $failed", async ({ failed, ...node }) => {
       await open({}, { state: linked(node) });
       expect(link().classList.contains("failed")).toBe(failed);

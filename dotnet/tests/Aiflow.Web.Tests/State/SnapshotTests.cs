@@ -29,11 +29,11 @@ public sealed class SnapshotTests : IDisposable
         var token = await _host.ApprovedTokenAsync(_node);
 
         var plain = """{"seq":1,"projects":[{"key":"p1","title":"one"}]}""";
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateRawAsync(token, Encoding.UTF8.GetBytes(plain))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateRawAsync(token, Encoding.UTF8.GetBytes(plain))).Status);
         Assert.Equal((1L, plain), Stored());
 
         var zipped = """{"seq":2,"projects":[],"plugin_version":"0.3.0"}""";
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateRawAsync(token, Encoding.UTF8.GetBytes(zipped), gzip: true)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateRawAsync(token, Encoding.UTF8.GetBytes(zipped), gzip: true)).Status);
         Assert.Equal((2L, zipped), Stored());
         Assert.Equal("0.3.0", _host.WithDb(db => db.Nodes.Single(n => n.Id == _node.NodeId).PluginVersion));
     }
@@ -45,8 +45,8 @@ public sealed class SnapshotTests : IDisposable
         await _host.PutStateAsync(token, new { seq = 5, projects = new[] { new { key = "a" } } });
         var stored = Stored();
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateAsync(token, new { seq = 5, projects = new[] { new { key = "b" } } })).Status);
-        Assert.Equal(HttpStatusCode.NoContent, (await _host.PutStateAsync(token, new { seq = 4, plugin_version = "0.4.0", projects = new[] { new { key = "c" } } })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateAsync(token, new { seq = 5, projects = new[] { new { key = "b" } } })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _host.PutStateAsync(token, new { seq = 4, plugin_version = "0.4.0", projects = new[] { new { key = "c" } } })).Status);
         Assert.Equal(stored, Stored());
         Assert.Equal("0.4.0", _host.WithDb(db => db.Nodes.Single(n => n.Id == _node.NodeId).PluginVersion));
 
@@ -88,16 +88,6 @@ public sealed class SnapshotTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
         Assert.Equal("bad_request", reply.Error);
-    }
-
-    [Fact]
-    public async Task Unsupported_encoding_is_415()
-    {
-        var token = await _host.ApprovedTokenAsync(_node);
-
-        var reply = await _host.PutStateRawAsync(token, Encoding.UTF8.GetBytes("""{"seq":1,"projects":[]}"""), encoding: "br");
-
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, reply.Status);
     }
 
     [Fact]
@@ -147,7 +137,10 @@ public sealed class SnapshotTests : IDisposable
     {
         var token = await _host.ApprovedTokenAsync(_node);
         DateTime? LastSeen() => _host.WithDb(db => db.Nodes.Single(n => n.Id == _node.NodeId).LastSeenAt);
+        Assert.Null(LastSeen());
+        await _host.PingAsync(token);
         var start = LastSeen();
+        Assert.Equal(_host.Time.Now.UtcDateTime, start);
 
         _host.Time.Advance(TimeSpan.FromSeconds(5));
         await _host.PingAsync(token);

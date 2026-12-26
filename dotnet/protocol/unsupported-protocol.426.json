@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "unsupported protocol 426",
-  "description": "426 when the X-Aiflow-Protocol header is missing or not supported.",
+  "description": "426 for every path under /node/v1/, and when the X-Aiflow-Protocol header is missing or not supported.",
   "type": "object",
   "properties": {
     "error": {
@@ -11,7 +11,7 @@
       "type": "array",
       "items": { "type": "integer" },
       "minItems": 1,
-      "contains": { "const": 1 }
+      "contains": { "const": 2 }
     },
     "message": {
       "type": "string"

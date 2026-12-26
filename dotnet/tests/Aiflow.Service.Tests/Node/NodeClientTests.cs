@@ -16,7 +16,6 @@ public abstract class NodeClientCase : ServiceCase
     private static readonly Dictionary<string, string> Fast = new(StringComparer.Ordinal)
     {
         ["AIFLOW_NODE_HEARTBEAT"] = "60",
-        ["AIFLOW_NODE_PENDING_RETRY"] = "0.3",
         ["AIFLOW_NODE_WAIT"] = "1",
         ["AIFLOW_NODE_RETRY"] = "0.2",
     };
@@ -75,8 +74,8 @@ public abstract class NodeClientCase : ServiceCase
     /// <summary><c>aiflow node join</c> of the box; → the node id.</summary>
     protected string Join(NodeServerStub stub)
     {
-        var r = NodeCli.Enroll(stub.Origin, "box", false, Clock);
-        Assert.Equal(0, r.Code);
+        var r = NodeCli.Pair(stub.Origin, stub.NewCode(), "box", false, Clock);
+        Assert.True(r.Joined, r.Message);
         return r.NodeId;
     }
 
@@ -112,63 +111,45 @@ public abstract class NodeClientCase : ServiceCase
     }
 }
 
-/// <summary>The token: reused, renewed near its end and after a 401; pending, revoked and an unknown node.</summary>
-public sealed class NodeTokenTests : NodeClientCase
+/// <summary>The session: reused, renewed near its end and after a 401; revoked, unknown and outdated nodes; forged answers.</summary>
+public sealed class NodeSessionTests : NodeClientCase
 {
-    private static string Token(NodeClient c, NodeClient.Ident ident, bool force = false) => c.GetToken(ident, force);
+    private const string NotConfirmed = "сервер не подтвердил свой ключ";
+
+    private static byte[] Body => NodeHttp.JsonBytes(new JsonObject { ["wait"] = 0 });
+
+    private static JsonNode? Poll(NodeClient c, NodeClient.Ident ident) => c.Call(ident, "POST", "/commands/poll", Body);
+
+    private static string LastError() => JsonRead.Str(Status()["last_error"]?["message"]);
 
     [Fact]
-    public async Task Token_is_reused_then_renewed_near_its_end_and_after_401()
+    public async Task Session_is_reused_then_renewed_near_its_end_and_after_401()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Join(stub);
         var c = Client(start: false);
         var ident = c.Ready()!;
 
-        Token(c, ident);
-        Token(c, ident);
-        Assert.Equal(1, stub.TokensIssued);
-        stub.TokenTtl = TimeSpan.FromSeconds(300); // less than 10 minutes: renewed at every call
-        Token(c, ident, force: true);
-        Token(c, ident);
-        Assert.Equal(3, stub.TokensIssued);
-        stub.TokenTtl = TimeSpan.FromHours(1);
-        Token(c, ident, force: true);
-        stub.ClearTokens(); // the server forgot the token: 401 → one new token and a retry
+        var first = c.GetSession(ident);
+        Assert.Same(first, c.GetSession(ident));
+        Assert.Equal(1, stub.SessionsIssued);
+        stub.SessionTtl = TimeSpan.FromSeconds(300); // less than 10 minutes: renewed at every call
+        c.GetSession(ident, first);
+        c.GetSession(ident);
+        Assert.Equal(3, stub.SessionsIssued);
+        stub.SessionTtl = TimeSpan.FromHours(1);
+        c.GetSession(ident);
+        stub.ClearSessions(); // a restart of the server: 401 → one new session and a retry
 
-        var (code, _) = c.Authed(ident, "PUT", "/node/v1/state", c.Snapshot(1), compress: true);
+        Assert.NotNull(Poll(c, ident));
 
-        Assert.Equal(204, code);
-        Assert.Equal(5, stub.TokensIssued);
-    }
-
-    [Fact]
-    public async Task Pending_node_asks_again_after_the_interval()
-    {
-        await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
-        var nid = Join(stub);
-        var c = Client(start: false);
-        var ident = c.Ready()!;
-        stub.Nodes[nid].Status = "pending";
-
-        Assert.Equal("pending", Assert.Throws<NodeClient.BlockedException>(() => Token(c, ident)).Status);
-
-        Assert.Null(c.Ready());
-        Assert.Equal("pending", JsonRead.Str(Status()["status"]));
-        Thread.Sleep(400);
-        Assert.NotNull(c.Ready());
-        stub.Nodes[nid].Status = "approved";
-        Assert.NotEmpty(Token(c, ident));
-        Assert.Equal("approved", JsonRead.Str(NodeCli.Status()["status"]));
+        Assert.Equal(5, stub.SessionsIssued);
     }
 
     [Fact]
     public async Task Revoked_node_makes_no_requests_until_a_new_join()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         var nid = Join(stub);
         stub.Nodes[nid].Status = "revoked";
 
@@ -181,25 +162,102 @@ public sealed class NodeTokenTests : NodeClientCase
         Assert.Equal(seen, stub.Requests.Count);
         Assert.Null(Client(start: false).Ready()); // also after a restart of the service
         Assert.Equal("revoked", JsonRead.Str(NodeCli.Status()["status"]));
-        Assert.Equal("сервер отозвал ноду: нужен новый aiflow node join", JsonRead.Str(Status()["last_error"]!["message"]));
+        Assert.Equal("сервер отозвал этот компьютер: подключите его заново с новым кодом", LastError());
+
+        Assert.NotEqual(nid, Join(stub));
+        Wait(() => stub.States.FirstOrDefault());
     }
 
     [Fact]
     public async Task Unknown_node_is_told_to_join_again()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Join(stub);
         var c = Client(start: false);
         var ident = c.Ready()!;
         stub.Nodes.Clear();
 
-        Assert.Equal("not_joined", Assert.Throws<NodeClient.BlockedException>(() => Token(c, ident)).Status);
+        Assert.Equal("not_joined", Assert.Throws<NodeClient.BlockedException>(() => c.GetSession(ident)).Status);
 
-        var status = NodeCli.Status();
-        Assert.Equal("not_joined", JsonRead.Str(status["status"]));
-        Assert.Contains("aiflow node join", JsonRead.Str(status["last_error"]!["message"]), StringComparison.Ordinal);
+        Assert.Equal("not_joined", JsonRead.Str(NodeCli.Status()["status"]));
+        Assert.Contains("новым кодом", LastError(), StringComparison.Ordinal);
         Assert.Null(c.Ready());
+    }
+
+    [Fact]
+    public async Task Node_of_an_earlier_version_makes_no_requests()
+    {
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        var node = (JsonObject)AiflowJson.Read(NodeFiles.FileOf("node.json"))!;
+        node.Remove("server_key");
+        AiflowJson.Write(NodeFiles.FileOf("node.json"), node);
+        var seen = stub.Requests.Count;
+
+        Client();
+        Thread.Sleep(600);
+
+        Assert.Equal(seen, stub.Requests.Count);
+        Assert.Equal("outdated", JsonRead.Str(NodeCli.Status()["status"]));
+    }
+
+    [Theory]
+    [InlineData(403, "revoked", null)]
+    [InlineData(404, "unknown_node", null)]
+    [InlineData(403, "revoked", "AAAAAAAAAAAAAAAA")]
+    public async Task Forged_refusal_does_not_end_the_connection(int status, string error, string? signature)
+    {
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        stub.Forge = (_, path) => path == "/node/v2/session"
+            ? (status, new JsonObject { ["error"] = error, ["message"] = "x", ["signature"] = signature })
+            : null;
+        Client();
+
+        Wait(() => Logged.Count > 0 ? Logged : null);
+        Assert.Equal("approved", JsonRead.Str(NodeCli.Status()["status"]));
+        Assert.Equal(signature is null ? $"HTTP {status}: {error} x" : NotConfirmed, LastError());
+
+        stub.Forge = null; // the real server is back
+        Wait(() => stub.States.FirstOrDefault());
+    }
+
+    [Fact]
+    public async Task Server_with_another_key_gets_no_data()
+    {
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        stub.ServerKey = NodeIdentity.NewKey();
+        var c = Client(start: false);
+        var ident = c.Ready()!;
+
+        Assert.Equal(NotConfirmed, Assert.Throws<AiflowError>(() => Poll(c, ident)).Message);
+
+        Assert.Empty(stub.RequestsTo("/node/v2/commands/poll"));
+        Assert.Equal("approved", JsonRead.Str(NodeCli.Status()["status"]));
+        Assert.NotNull(c.Ready());
+    }
+
+    [Fact]
+    public async Task Command_of_an_answer_without_a_seal_does_not_run()
+    {
+        var ran = 0;
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(stub);
+        stub.Forge = (_, path) => path == "/node/v2/commands/poll"
+            ? (200, new JsonObject { ["commands"] = new JsonArray(new JsonObject { ["id"] = "c1", ["project"] = Key, ["action"] = "pause" }) })
+            : null;
+
+        Client(run: (_, _) =>
+        {
+            ran++;
+            return (200, []);
+        });
+
+        Wait(() => stub.RequestsTo("/node/v2/commands/poll").Skip(1).FirstOrDefault());
+        Assert.Equal(0, ran);
+        Assert.Empty(stub.Results);
+        Assert.Contains(NotConfirmed, string.Join("\n", Logged), StringComparison.Ordinal);
     }
 }
 
@@ -252,7 +310,6 @@ public sealed class NodeSnapshotTests : NodeClientCase
     {
         SetEnv("AIFLOW_NODE_HEARTBEAT", "3");
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Join(stub);
         var c = Client();
         // the first snapshot may leave while the panel still loads the sessions: that is a change, it is sent
@@ -278,7 +335,7 @@ public sealed class NodeSnapshotTests : NodeClientCase
         });
         Assert.True(JsonRead.Int(first["seq"]) < JsonRead.Int(beat["seq"]));
         Assert.True(JsonRead.Truthy(NodeCli.Status()["last_state_at"]));
-        Assert.Equal("gzip", stub.RequestsTo("/node/v1/state").First().Headers["content-encoding"]);
+        Assert.Equal("application/octet-stream", stub.RequestsTo("/node/v2/state").First().Headers["content-type"]);
     }
 }
 
@@ -290,7 +347,6 @@ public sealed class NodeCommandTests : NodeClientCase
     private async Task<NodeServerStub> Server(Func<JsonObject, string, (int Status, JsonObject Body)>? run = null)
     {
         _stub = await NodeServerStub.StartAsync();
-        _stub.EnrollStatus = "approved";
         Join(_stub);
         Client(run: run);
         return _stub;
@@ -318,7 +374,7 @@ public sealed class NodeCommandTests : NodeClientCase
 
         var result = Result();
         Assert.True(JsonRead.Truthy(result["ok"]), result.ToJsonString());
-        Assert.Equal($"/node/v1/commands/{cmd["id"]}/result", ResultPath());
+        Assert.Equal($"/node/v2/commands/{cmd["id"]}/result", ResultPath());
         var pending = Store.PendingCommands();
         Assert.Contains(pending, c => JsonRead.AsString(c!["cmd"]) == "pause" && JsonRead.AsString(c["reason"]) == "remote: alice");
     }
@@ -475,7 +531,6 @@ public sealed class NodeClientJoinTests : NodeClientCase
     public async Task Running_client_picks_up_a_join_and_a_leave()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Client();
         Thread.Sleep(300);
         Assert.Empty(stub.Requests); // never joined: no request
@@ -494,10 +549,28 @@ public sealed class NodeClientJoinTests : NodeClientCase
     }
 
     [Fact]
+    public async Task Join_from_the_panel_wakes_the_client_at_once()
+    {
+        await using var dead = await NodeServerStub.StartAsync();
+        await using var stub = await NodeServerStub.StartAsync();
+        Join(dead);
+        dead.Forge = (_, _) => (502, null);
+        SetEnv("AIFLOW_NODE_RETRY", "60"); // the old server fails: the next try is a minute away
+        var c = Client();
+        Wait(() => dead.RequestsTo("/node/v2/session").Skip(1).FirstOrDefault());
+        Thread.Sleep(200);
+
+        Join(stub);
+        c.Joined();
+
+        Wait(() => stub.States.FirstOrDefault(), TimeSpan.FromSeconds(1.5));
+        Wait(() => stub.RequestsTo("/node/v2/commands/poll").FirstOrDefault(), TimeSpan.FromSeconds(1.5));
+    }
+
+    [Fact]
     public async Task Failing_log_does_not_end_the_threads()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Join(stub);
         var nodeFile = NodeFiles.FileOf("node.json");
         var node = (JsonObject)AiflowJson.Read(nodeFile)!;
@@ -513,6 +586,6 @@ public sealed class NodeClientJoinTests : NodeClientCase
         AiflowJson.Write(nodeFile, node);
 
         Wait(() => stub.States.FirstOrDefault());
-        Wait(() => stub.Requests.FirstOrDefault(r => r.Path.StartsWith("/node/v1/commands", StringComparison.Ordinal)));
+        Wait(() => stub.Requests.FirstOrDefault(r => r.Path.StartsWith("/node/v2/commands", StringComparison.Ordinal)));
     }
 }

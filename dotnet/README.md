@@ -22,8 +22,8 @@ holds what the test projects share: `FakeClaude`, `FakeGh`, `RecordingRunner`, `
 | `src/Aiflow.Tools` | `ClaudeEnv`, `ClaudeTrust` (whether the user trusts the folder in Claude Code; read only); `Sessions/` (the session abstraction: `IAgentCli` with `LaunchSpec`, `SessionClis` (the CLI of a role, the owner CLI of a session id, one merged session map), `HostedSessions` (the records, event logs and job folders of sessions aiflow runs itself in `<home>/sessions/hosted/`, id `<tool>-<8hex>`), `HostedCli` with `HostedSeams`, `DetachedProcess` (starts the process of a session, gives its output lines and its end to the starter, which alone writes the log), `HolderCli` (a session that the program `aiflow-holder` of `holder/` holds: the launch in the record, the copy of the program under `<home>/holder/`, the channel commands send, answer, interrupt and close) and over it `ClaudeHolderCli` (Claude Code through the Claude Agent SDK: the options of the SDK in `launch.claude`, the conversation id as a UUID in `thread_id`, the import of a background session of an older aiflow, the reviewer), `OpencodeCli` (`opencode serve` of opencode 2 or 1, the config of the session through `OPENCODE_CONFIG`) and `CodexCli` (`codex app-server` on stdio: the `thread/start` params with the sandbox, the approval policy `on-request`, the preamble as developer instructions, the typed `config` with the writable roots, the aiflow MCP server and hooks; `ReviewLaunch` for the read-only reviewer turn of `aiflow-holder once`), and, over the Agent Client Protocol, `QwenCli` (`qwen --acp`, the approval mode of the session, its settings file, `QWEN.md`) and `CursorCli` (`cursor-agent acp`, the line with the rules file, `.cursor/cli.json` merged and excluded) and `AntigravityCli` (`agy acp`, the rules before the first prompt, `.agents/hooks.json` and `mcp_config.json` merged and excluded), `CustomSessionCli` (a CLI the user added: its run and continuation templates, the session id found by its expression, the history in the prompt file when there is no id), `HostedEvents` and `HostedEventReaders` (the readers of the event logs of each CLI, `HolderEvents` for the unified format `aiflow-events/1` of `protocol/session-events/`; the plain output of an added CLI is wrapped line by line), `HostedTurn` (one turn of `aiflow agent-host`: the event log, tokens, the end of the turn)); `IGh`/`GH` (`gh` calls, PR GraphQL batches, CI runs, labels), `PrGraphql`, `FailedTests` (the failed tests of a CI log); `Prices` (model prices and the cost of usage), `Usage` (token usage of tasks, the reviewer and the coordinator), `Transcripts` (Claude transcripts: usage, the conversation, background commands), `ApiErrors` (the usage limit and API errors at the end of a session), `OpencodeMessages` (the reviewer's conversation from opencode's database) |
 | `src/Aiflow.Queue` | `Prompts` (the texts of every session: planner, worker, review, CI fix, resume, amendments, goals, the search rule, dependencies between tasks and projects, `set_after`); `MergeWorkflows` (the workflows of a merge commit); `Review`: `ReviewContext` (the state of a review run and `phase.json`), `ReviewRunner` (`gh` and opencode of the reviewer), `ReviewerProcess` (the event stream of `opencode run`), `Reviewer` (the reviewer: opencode with its config, usage records, repair and resumed sessions; any other CLI of `reviewer_tool` as one read-only run in `Reviewer.OneShot.cs`), `OneShotCommand` (the argv, stdin or prompt file of that run per CLI and for a custom template; `ReviewerTools`: the reviewer CLI is known, enabled, installed and signed in), `ReviewTexts` (markers, human comments, amendments in the brief), `PlanReview` (`aiflow review-plan`), `CiChecks` (the checks of CI, the wait, `CiWatch`, infrastructure failures, logs), `MergeHelpers` (merge, `patch_id`, `diff_lines`, the final verdict, the streak of equal outcomes), `Threads` (the bot's reviews, the code threads and their verdicts), `ReviewPublish` (findings, the review body and its comments), `ReviewRound` (`aiflow review`: one round with CI, the reviewer, the verdict and the merge); `Dispatcher` (the queue pass, sessions, reports, the planner and implementation stages, the scheduler, needs_human and the retry, discussions and questions, goals, the review queue and the review stages, the merge, PR states and lines, the GitHub outage check, the finished tasks, the worktrees and after_merge, the base branch: whether it is on origin, its CI, the CI runners, the red-branch pause and its repair), `DispatchSpawners`, `MissingTool`, `Coordinator` (the coordinator chat); `Dispatch/ServeProcesses` (the dev servers of `aiflow serve`: check, stop, spawn, and the start part `ServeProcesses.Start.cs`: `Start`, `WaitReady`, `FreePort`, `CheckName`, `JoinCommand`) |
 | `src/Aiflow.View` | the statistics (`Stats`, `Daily`), the formatters (`Formats`), the panel state (`ViewState`; the sessions of a task by board step in `BoardSessions`, the pauses and the red base branch in `QueueHolds`) and the text of `aiflow status` (`Status`) |
-| `src/Aiflow.Web` | one web server in two modes (see "Web server modes"): the hub (panel, `/api/*`, `/node/v1/*`, sign-in, audit, database; entry `HubHost.Run(args)`) and the local mode of the service; the action registry `ActionRegistry`; the GET routes of the local panel `Modes/LocalRoutes` (tray, daily, script log, version, the chat app preview and data) and the interface `IPanelTools` that the service implements; the panel page, the build of [`panel/`](../panel) |
-| `src/Aiflow.Service` | `ServiceClient` (the client of the commands: aiflow home, the registered projects, the global config, the panel and notify tokens, `PanelAction`, `Poke`, `Forget`, `CompareVersions`); `AppUpdate` (the app releases on GitHub: check, Velopack update on Windows, the `install.sh` command on Linux); `Agentation` (the agentation source: its webhook and its event stream) and `EventAdapters` (the event sources of the service); `Mcp/` (`McpServer`, `McpTools`, `McpProjects`: the MCP server of the Claude app, run by `aiflow mcp`); the local service: `ServiceState` (lock, info, spawn, stop, ensure), `ServiceHost` (the loop, the project passes, the pipe answers, the event sink), `PanelHost` (the panel in the service), `ReleaseCheck` (a newer app release), `EventRelay` (the session monitor), `ToastTexts`/`ToastQueue`, `SessionCache`, `ServiceSeams`; the panel actions: `Actions/` (`PanelActions`: the handler table, with the handlers by subject in `PanelActions.*.cs`, for example the tool actions in `PanelActions.Tools.cs`; `UpdateActions`, `NodeActions`, `ProjectSettingsActions`, `MachineSettingsActions`, `ActionReplies`, `PanelContext`, `ActionTexts`, `RemoteState`), `CliTools/CliDetector` (the probes of the «Tools» card: PATH, version, sign-in and models, in parallel, 10 s each, kept 60 s) and `Desktop/` (`SessionTabs`, `WindowFocus`, `Opener`, `OpencodeModels`, `Launcher`); `PanelTools` (`IPanelTools` of the local panel: the MCP tools, the chat app page); the node of a hub: `Node/` (`NodeFiles`, `NodeIdentity`, `NodeHttp`, `NodeCli`, `PanelNode`: the key, `aiflow node join|status|leave`, the node in the panel) and `NodeClient` (the node threads of the service); `Desktop/` also has the desktop entries (`Autostart`, `AppProtocol`, `DesktopVerb`) and the installer parts (`InstallHooks`, `UserPath`, `LegacyCleanup`) |
+| `src/Aiflow.Web` | one web server in two modes (see "Web server modes"): the hub (panel, `/api/*`, `/node/v2/*`, sign-in, audit, database; entry `HubHost.Run(args)`) and the local mode of the service; the action registry `ActionRegistry`; the GET routes of the local panel `Modes/LocalRoutes` (tray, daily, script log, version, the chat app preview and data) and the interface `IPanelTools` that the service implements; the panel page, the build of [`panel/`](../panel) |
+| `src/Aiflow.Service` | `ServiceClient` (the client of the commands: aiflow home, the registered projects, the global config, the panel and notify tokens, `PanelAction`, `Poke`, `Forget`, `CompareVersions`); `AppUpdate` (the app releases on GitHub: check, Velopack update on Windows, the `install.sh` command on Linux); `Agentation` (the agentation source: its webhook and its event stream) and `EventAdapters` (the event sources of the service); `Mcp/` (`McpServer`, `McpTools`, `McpProjects`: the MCP server of the Claude app, run by `aiflow mcp`); the local service: `ServiceState` (lock, info, spawn, stop, ensure), `ServiceHost` (the loop, the project passes, the pipe answers, the event sink), `PanelHost` (the panel in the service), `ReleaseCheck` (a newer app release), `EventRelay` (the session monitor), `ToastTexts`/`ToastQueue`, `SessionCache`, `ServiceSeams`; the panel actions: `Actions/` (`PanelActions`: the handler table, with the handlers by subject in `PanelActions.*.cs`, for example the tool actions in `PanelActions.Tools.cs`; `UpdateActions`, `NodeActions`, `ProjectSettingsActions`, `MachineSettingsActions`, `ActionReplies`, `PanelContext`, `ActionTexts`, `RemoteState`), `CliTools/CliDetector` (the probes of the «Tools» card: PATH, version, sign-in and models, in parallel, 10 s each, kept 60 s) and `Desktop/` (`SessionTabs`, `WindowFocus`, `Opener`, `OpencodeModels`, `Launcher`); `PanelTools` (`IPanelTools` of the local panel: the MCP tools, the chat app page); the node of a hub: `Node/` (`NodeFiles`, `NodeIdentity`, `NodePairing`, `NodeHttp`, `NodeCli`, `PanelNode`: the key, `aiflow node join|status|leave`, the node in the panel) and `NodeClient` (the node threads of the service); `Desktop/` also has the desktop entries (`Autostart`, `AppProtocol`, `DesktopVerb`) and the installer parts (`InstallHooks`, `UserPath`, `LegacyCleanup`) |
 | `src/Aiflow` | the executable `aiflow`: `Cli.Run` with `CliSeams`, the argument parser `Args/` (every command, its help in English only, grouped by purpose, and its usage errors); `aiflow` with no arguments is `aiflow up --open`; `--version`, `up --hub`, `review-plan --pr N`, `review --pr N`, `setup-worktree`, `after-merge`, `drop-worktree` (`WorktreeCommands`); `Commands/`: `report`, `status`, `stats`, `tick`, `after`, `approve`, `reply`, `model`, `amend`, `enqueue`, `init`, `doctor`, `gh-env`, `intake-rules` (and `status --intake-rules`), `chat`, `run`, `service`, `up`, `down`, `stop`, `ui`, `projects`, `forget` (`ServiceCommands`), `serve` (`ServeCommand`); `mcp` (`McpServer`); `Hooks/`: the hooks of Claude Code `aiflow hook search-guard` (the search guard and the write fence), `aiflow hook prompt`, `aiflow hook inbox`; a parsed command without a handler is an internal error (exit 1) |
 
 `aiflow --version` prints the app version, which CI passes with `-p:Version=` (`.github/scripts/app-version.sh`):
@@ -116,7 +116,7 @@ one start of the binary.
 of registration) and the action target (`IActionTarget`, one per mode; `POST /api/action` and `GET /api/settings`
 only read the request and call it).
 
-- Hub (`AuthMode.Oidc`, `HubHost.Run`): OIDC, cookies, antiforgery, the database, `/node/v1/*`; the projects come
+- Hub (`AuthMode.Oidc`, `HubHost.Run`): OIDC, cookies, antiforgery, the database, `/node/v2/*`; the projects come
   from the node snapshots (`NodeProjects`), the actions become node commands (`NodeCommands`). Everything below.
 - Local (`AuthMode.Local(token, port)`, for the local service): Kestrel listens on
   `127.0.0.1:<port>` only. A request whose `Host` (without the port) is not `127.0.0.1` or `localhost` gets `403`
@@ -166,7 +166,7 @@ The registry of the panel actions (`ActionRegistry`, 56 names) says for each
 whether the hub may send it to a node (`RemoteOk`) and what it needs locally (nothing, a known project, an initialized
 project).
 
-## Node protocol v1
+## Node protocol v2
 
 The contract is [`protocol/`](protocol). The test project links it by a relative path; tests validate every example
 and every server response against the schemas.
@@ -187,44 +187,48 @@ a content hash, so they are cached for a year) and `GET /licenses/{file}` (the l
 other name is `404`. Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
 and `X-Frame-Options: DENY`. The hub has no service worker: its `/sw.js` is `404`.
 
-Every node request carries `X-Aiflow-Protocol: 1`; without it, or with another version, the server answers
-`426 {"error":"unsupported_protocol","supported":[1]}`. Errors are `{"error","message"}`.
+The node protocol is v2; [`protocol/README.md`](protocol/README.md) has the messages, the signatures and the test vectors.
+Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another version, and on every path under
+`/node/v1/` the server answers `426 {"error":"unsupported_protocol","message","supported":[2]}`. Errors are
+`{"error","message"}`.
 
-| Endpoint | Auth | Answers |
+| Endpoint | Protection | Answers |
 | --- | --- | --- |
-| `POST /node/v1/challenge` `{"node_id"}` | none | `200 {"challenge","expires_at"}`: 32 random bytes, valid 60 s, one use, only for this `node_id` |
-| `POST /node/v1/enroll` `{"public_key","name","plugin_version","challenge","signature"}` | signature, `purpose=enroll` | `202 {"node_id","status":"pending"}` (also for a repeat), `409 {"status":"approved"}`, `403 {"status":"revoked"}`, `429 too_many_pending` (20 pending) |
-| `POST /node/v1/token` `{"node_id","challenge","signature"}` | signature, `purpose=token` | `200 {"token","expires_at"}` (1 hour), `403 {"status":"pending"\|"revoked"}`, `401 unknown_node` |
-| `GET /node/v1/ping` | `Authorization: Bearer <token>` | `204`: lets a node check its token |
-| `PUT /node/v1/state` `{"seq", "projects": [{"key", ...}], ...}` | bearer | `204` (also when `seq` is not newer: ignored); `400 bad_request`, `413 too_large`, `415 unsupported_encoding` |
-| `GET /node/v1/commands?wait=<s>` | bearer | `200 {"commands": [...]}` at once when there are commands, else `204` after the wait |
-| `POST /node/v1/commands/{id}/result` `{"ok", "data", "error"}` | bearer | `204`; `404 not_found` for an unknown id or a command of another node |
+| `POST /node/v2/pair` | the one-time code (MACs in both directions) and the signature of the node | `200` with the public key of the server; `403` with the reason |
+| `POST /node/v2/session` | signatures of both sides | `200` with a session of one hour; `403 revoked`, `404 unknown_node`, signed by the server |
+| `PUT /node/v2/state` | sealed (AES-256-GCM) | `200 {"ok":true}` (also when `seq` is not newer: ignored); `400 bad_request`, `413 too_large` |
+| `POST /node/v2/commands/poll` `{"wait"}` | sealed | `200 {"commands": [...]}` at once when there are commands, else with an empty list after the wait |
+| `POST /node/v2/commands/{id}/result` `{"ok", "data", "error"}` | sealed | `200 {"ok":true}`; `404 not_found` for an unknown id or a command of another node |
 
-- The key is ECDSA P-256 (SPKI PEM). `node_id` is base64url (no padding) of SHA-256 over the SPKI DER.
-- The signature is `openssl dgst -sha256 -sign` (DER, base64url) over
-  `aiflow-node-v1\n<purpose>\n<Aiflow:PublicOrigin>\n<node_id>\n<challenge>` (no trailing newline).
-  Without `Aiflow__PublicOrigin` the three endpoints answer `503 not_configured`.
-- All other `/node/v1/*` endpoints use the `NodeBearer` scheme only: cookies are ignored; an unknown,
-  expired or revoked token gets `401 {"error":"invalid_token"}` with `WWW-Authenticate: Bearer`.
-  The server stores only SHA-256 of tokens; revoking a node deletes all its tokens at once.
-- Rate limits (fixed window of one minute, `429 rate_limited` with `Retry-After`): per client IP —
-  challenge 30, enroll 10, token 20; per `node_id` and client IP together — challenge 6, enroll 3, token 6. Bodies
-  are capped at 16 KB.
-- A background service deletes expired tokens and pending requests older than 24 hours every 5 minutes.
-- Audit actions: `node.enroll`, `node.enroll_expired`, `node.approve`, `node.revoke`, `node.auth_failed`,
-  `node.rate_limited` (once per limit, node, client IP and window).
-- Every authenticated node request updates the node's `last_seen` (at most once per 10 s).
+- Connecting a computer: a signed-in user makes a code in the panel (Nodes → "Connect a computer") and enters it on the
+  computer. There is no separate approval. The code works once, for 10 minutes; it is only in the memory of the server
+  and in no log or audit entry, so a restart of the server forgets it.
+- Keys are ECDSA P-256. `node_id` is base64url (no padding) of SHA-256 over the SPKI DER of the key of the node.
+- The key of the server is the file `<DataDir>/node-server-key.pem`, made at the first start and readable by its owner only.
+  Every connected computer accepts only this key: **back it up with the database**. Without the file the server makes a new
+  one and every computer has to be connected again; an unreadable file stops the start.
+- Without `Aiflow__PublicOrigin` pairing and sessions answer `503 not_configured`.
+- Sessions are in memory. After a restart the nodes make new ones by themselves; revoking a node ends its sessions at
+  once. The user cookie is ignored on `/node/`.
+- Rate limits (fixed window of one minute, `429 rate_limited` with `Retry-After`): per client IP — pair 10, session 20;
+  per `node_id` and client IP together — pair 5, session 6.
+- Audit actions: `node.pairing_created`, `node.pair` (with the user who made the code), `node.revoke`, `node.rename`,
+  `node.auth_failed`, `node.rate_limited` (once per limit, node, client IP and window).
+- Every accepted node request updates the node's `last_seen` (at most once per 10 s).
+- Upgrade from protocol v1: update the server first, then the app on each computer, then connect each computer again. The
+  computers of v1 are listed with the status `outdated` and show no projects until then; requests that waited for an approval
+  are deleted.
 
 ### Snapshots
 
-`PUT /node/v1/state` takes a JSON object, plain or with `Content-Encoding: gzip`; the body is capped at 10 MB
+`PUT /node/v2/state` takes a JSON object, plain or gzip inside the sealed body; it is capped at 10 MB
 before and after decompression. `seq` is an integer ≥ 0, `projects` an array of objects whose `key` matches
 `^[A-Za-z0-9_-]{1,64}$`. The server keeps one snapshot per node, as sent, and replaces it only with a greater
 `seq`; `plugin_version`, when present, updates the node.
 
 ### Commands
 
-`GET /node/v1/commands?wait=N` waits up to N seconds (default 25, at most 30; not an integer ≥ 0: `400`) and wakes
+`POST /node/v2/commands/poll` waits up to `wait` seconds (at most 30) and wakes
 at once when a user issues a command for the node. One answer has at most 20 commands, oldest first:
 
 ```json
@@ -235,7 +239,7 @@ at once when a user issues a command for the node. One answer has at most 20 com
 - Life cycle: `queued` → `delivered` → `done` | `failed` | `expired`. A delivered command without a result is
   delivered again with the same `id` after 2 minutes; a command lives 10 minutes, then it is `expired` and never
   delivered.
-- The node answers `POST /node/v1/commands/{id}/result` (body ≤ 1 MB): `ok: true` → `done`, `ok: false` →
+- The node answers `POST /node/v2/commands/{id}/result` (body ≤ 1 MB): `ok: true` → `done`, `ok: false` →
   `failed` (`error: "expired"` → `expired`). The first result wins; a result for an expired command is only
   written to the audit log. The node cleans the result (`data` and `error`) directly before it sends it, with the
   rules of the snapshot: the folders of its projects become `<project>`, the home folder `~`, tokens and commands of
@@ -306,7 +310,7 @@ release `<version>`; its run is never cancelled.
 `e2e/` runs the whole chain in docker compose: the server image behind nginx with TLS, and a real aiflow node
 with a stub project. The node is the build of `src/Aiflow` of the working tree on `PATH`, as the installed app, in an
 image without Python.
-The scenario: `aiflow node join` → approve through `/api/nodes/<id>/approve` → the snapshot in `/api/state` →
+The scenario: a code from `/api/nodes/pairings` → `aiflow node join` with it → the snapshot in `/api/state` →
 `pause` through `/api/action` and the node's queue is paused → `enqueue` and the task is in the snapshot → stop the
 server, the node keeps making queue passes → start the server, the node reconnects → revoke the node, it reports
 `revoked` and makes no more requests (checked in the nginx access log for 30 s). CI job `e2e` runs it on every PR.
@@ -427,7 +431,7 @@ not on a plain `http://` local run.
 - Access: policy `user` — signed in and at least one group from `Oidc__AllowedGroups`. On `/api/*` without a session:
   `401 {"error":"unauthorized"}` (no redirect); without an allowed group: `403 {"error":"forbidden"}`. Pages without a
   session redirect to Authelia; without a group they answer `403`.
-- Path split: `/node/v1/*` never reads the user cookie; `/api/*` and pages accept only the cookie session.
+- Path split: `/node/*` never reads the user cookie; `/api/*` and pages accept only the cookie session.
   `/healthz` is anonymous.
 - Antiforgery: every `/api/*` request other than `GET`, `HEAD`, `OPTIONS` needs the header `X-Aiflow-Token` with the
   token from `GET /api/session` (bound to the user and to the cookie `__Host-aiflow-af`); otherwise
@@ -438,10 +442,12 @@ not on a plain `http://` local run.
 | `GET /api/session` | `{"user": "<preferred_username>", "name": "<name or null>", "token": "<antiforgery token>"}`. The panel calls it at load and sends `token` as `X-Aiflow-Token` on every `POST`. |
 | `POST /api/logout` | `200 {}`; ends the session. |
 | `GET /api/audit?before=<id>&limit=<n>` | `{"entries": [{"id", "at", "actor", "ip", "action", "details"}], "next": <id or null>}`. Newest first; `before` is an exclusive entry-id cursor; `limit` defaults to 50 and is clamped to 1..200; pass `next` as `before` for the next page. Invalid values: `400`. |
-| `GET /api/nodes` | `{"nodes": [{"id", "fingerprint", "name", "status", "created_at", "approved_at", "approved_by", "last_seen", "online", "plugin_version"}]}`; `fingerprint` = first 20 characters of `id` in groups of 4. Order: pending, approved, revoked, then name. Expired pending requests are not listed. |
-| `POST /api/nodes/{id}/approve` · `/revoke` · `/rename` `{"name"}` | `200` with the node. `404 not_found` (unknown or expired); `409 conflict` (approve: not pending; revoke: already revoked); rename: name trimmed, 1–64 characters, no control characters, else `400 bad_request`. A revoked node's tokens are deleted at once. Audit: `node.approve`, `node.revoke` (`{node_id, name}`), `node.rename` (`{node_id, from, to}`) with the user and IP. |
+| `GET /api/nodes` | `{"nodes": [{"id", "fingerprint", "name", "status", "created_at", "approved_at", "approved_by", "last_seen", "online", "plugin_version"}]}`; `fingerprint` = first 20 characters of `id` in groups of 4. `status` is `outdated`, `approved` or `revoked`, in this order, then by name. |
+| `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |
+| `GET /api/nodes/pairings/{id}` | `{"status": "waiting" \| "used" \| "expired", "node"?}`; `node` is the computer that used the code. An unknown id is `expired`. |
+| `POST /api/nodes/{id}/revoke` · `/rename` `{"name"}` | `200` with the node. `404 not_found`; `409 conflict` (already revoked); rename: name trimmed, 1–64 characters, no control characters, else `400 bad_request`. A revoked node's sessions end at once. Audit: `node.revoke` (`{node_id, name}`), `node.rename` (`{node_id, from, to}`) with the user and IP. |
 | `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at"}`; `online` = seen within 90 s. An offline node keeps its last snapshot. |
-| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds` (the remote actions of the registry that the node protocol v1 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 64 KB. |
+| `POST /api/action` `{"project": "<node_id>/<key>", "action", "id", "value", "later"}` | Only the actions `tick, pause, resume, retry, approve, undo, cancel, cancel_preview, hold, unhold, amend, after, set_description, set_explorer, set_reviewer_model, enqueue, get_settings, get_project_config, set_project_config, goal_rounds` (the remote actions of the registry that the node protocol v2 carries); others: `400 local_only`. `enqueue` needs `value.title` and `value.text`. Unknown node or project: `404 unknown_project`. Waits up to 15 s for the node: `200` with the node's data, `400 {"error": "<node error>"}`, or `202 {"queued": true, "command": "<id>"}`. Body ≤ 64 KB. |
 | `GET /api/commands/{id}` | `{"id", "status", "project", "action", "task", "created_at", "expires_at", "delivered_at", "issued_by", "result"}`; `result` is `{"ok", "data", "error"}` or `null`. |
 | `GET /api/settings?project=<node_id>/<key>` | `get_settings` through the node, answered like `POST /api/action`. `test_command` and `worktree_setup` are always removed. |
 
@@ -459,4 +465,4 @@ the actor is `preferred_username` (or `sub`), the IP is the client address after
 Commands add `command.issue`, `command.rejected`, `command.result` (actor `node:<id>`) and `command.expired`
 (actor `server`, exactly once per command).
 
-> **Warning:** do not put Authelia forward-auth (`auth_request`) on the aiflow host. The server authenticates users through OIDC and nodes through their own tokens; a forward-auth gate in front would block the node requests.
+> **Warning:** do not put Authelia forward-auth (`auth_request`) on the aiflow host. The server authenticates users through OIDC and nodes through their own keys; a forward-auth gate in front would block the node requests.

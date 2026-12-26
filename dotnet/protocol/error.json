@@ -1,21 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "error",
-  "description": "Error body for 400, 401, 429 and 503. The 426 body has its own schema (unsupported-protocol.426.json).",
+  "description": "Error body for the refusals without a proof: 400, 401, 403 (invalid_code), 404, 409, 413, 429 and 503. The node takes nothing from it but its text, and from a 401 that the session is over. The 426 body has its own schema (unsupported-protocol.426.json), and so have the proven refusals of pair and session.",
   "type": "object",
   "properties": {
     "error": {
       "enum": [
         "bad_request",
         "invalid_public_key",
-        "invalid_challenge",
-        "invalid_signature",
-        "unknown_node",
-        "too_many_pending",
+        "invalid_code",
+        "unknown_session",
+        "invalid_seal",
+        "repeated_request",
+        "not_found",
+        "too_large",
         "rate_limited",
-        "invalid_token",
         "not_configured",
-        "unsupported_protocol",
         "upgrade_required"
       ]
     },

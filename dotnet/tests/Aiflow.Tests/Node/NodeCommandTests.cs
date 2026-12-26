@@ -14,22 +14,20 @@ public sealed class JoinTests : CliCase
     private string NodeDir => Path.Combine(Env.AiflowHome, "node");
 
     [Fact]
-    public async Task Join_outside_a_repository_waits_for_approval()
+    public async Task Join_outside_a_repository_connects_with_the_code()
     {
         await using var stub = await NodeServerStub.StartAsync();
 
-        var (code, output, err) = Run("node", "join", stub.Origin, "--name", "box");
+        var (code, output, err) = Run("node", "join", stub.Origin, "--code", stub.NewCode(), "--name", "box");
 
-        Assert.Equal(0, code);
-        Assert.Equal(string.Empty, err);
+        Assert.Equal((0, string.Empty), (code, err));
         var lines = output.Split('\n');
         Assert.Matches("^node_id: [A-Za-z0-9_-]{43}$", lines[0]);
         var nid = lines[0]["node_id: ".Length..];
         Assert.Equal($"fingerprint: {nid[..4]} {nid[4..8]} {nid[8..12]} {nid[12..16]} {nid[16..20]}", lines[1]);
-        Assert.Equal("нода ждёт одобрения на сервере", lines[2]);
-        Assert.True(File.Exists(Path.Combine(NodeDir, "key.pem")));
+        Assert.Equal("компьютер подключён к серверу", lines[2]);
         Assert.True(File.Exists(Path.Combine(NodeDir, "node.json")));
-        Assert.All(stub.Requests, q => Assert.Equal("1", q.Headers["x-aiflow-protocol"]));
+        Assert.True(File.Exists(Path.Combine(NodeDir, "key.pem")));
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(NodeDir, "key.pem")));
@@ -37,40 +35,50 @@ public sealed class JoinTests : CliCase
 
         var (_, json, _) = Run("node", "status", "--json");
         var s = (JsonObject)JsonNode.Parse(json)!;
-        Assert.Equal((nid, stub.Origin, "box", "pending"),
+        Assert.Equal((nid, stub.Origin, "box", "approved"),
             (JsonRead.Str(s["node_id"]), JsonRead.Str(s["origin"]), JsonRead.Str(s["name"]), JsonRead.Str(s["status"])));
     }
 
-    [Fact]
-    public async Task Revoked_join_fails_and_the_next_one_makes_a_new_key()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\nmore\n")]
+    [InlineData("")]
+    public async Task Code_comes_from_the_first_line_of_stdin(string rest)
     {
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
-        var (code, output, _) = Run("node", "join", stub.Origin);
-        Assert.Equal(0, code);
-        Assert.Contains("нода уже одобрена на сервере", output, StringComparison.Ordinal);
-        var first = Assert.Single(stub.Nodes);
-        first.Value.Status = "revoked";
 
-        var (revoked, _, err) = Run("node", "join", stub.Origin);
+        var (code, _, err) = RunWithInput(stub.NewCode() + rest, "node", "join", stub.Origin);
 
-        Assert.Equal(3, revoked);
-        Assert.Equal("сервер отозвал эту ноду; следующий join создаст новый ключ\n", err);
+        Assert.Equal((0, string.Empty), (code, err));
+        Assert.Single(stub.Nodes);
+    }
 
-        stub.EnrollStatus = "pending";
-        var (again, newOutput, _) = Run("node", "join", stub.Origin);
-        Assert.Equal(0, again);
-        Assert.DoesNotContain(first.Key, newOutput, StringComparison.Ordinal);
-        Assert.Equal(2, stub.Nodes.Count);
+    [Fact]
+    public async Task Join_without_a_code_or_with_a_used_one_fails()
+    {
+        await using var stub = await NodeServerStub.StartAsync();
+
+        var (missing, _, err) = Run("node", "join", stub.Origin);
+
+        Assert.Equal(1, missing);
+        Assert.StartsWith("aiflow: нужен код из панели сервера", err, StringComparison.Ordinal);
+        Assert.Empty(stub.Requests);
+
+        var code = stub.NewCode();
+        Run("node", "join", stub.Origin, "--code", code);
+        var (used, output, refusal) = Run("node", "join", stub.Origin, "--new-key", "--code", code);
+
+        Assert.Equal((2, string.Empty), (used, output));
+        Assert.Equal("вход не выполнен: код уже использовал другой компьютер: возьмите новый\n", refusal);
     }
 
     [Fact]
     public async Task New_key_and_leave()
     {
         await using var stub = await NodeServerStub.StartAsync();
-        Run("node", "join", stub.Origin);
+        Run("node", "join", stub.Origin, "--code", stub.NewCode());
 
-        Assert.Equal(0, Run("node", "join", stub.Origin, "--new-key").Code);
+        Assert.Equal(0, Run("node", "join", stub.Origin, "--new-key", "--code", stub.NewCode()).Code);
         Assert.Equal(2, stub.Nodes.Count);
 
         var (code, output, _) = Run("node", "leave");
@@ -96,7 +104,7 @@ public sealed class StatusTests : CliCase
 {
     private string NodeDir => Path.Combine(Env.AiflowHome, "node");
 
-    private void Joined(string status, JsonObject? extra = null)
+    private void Joined(string status, JsonObject? extra = null, string? serverKey = "pem")
     {
         Directory.CreateDirectory(NodeDir);
         AiflowJson.Write(Path.Combine(NodeDir, "node.json"), new JsonObject
@@ -104,6 +112,7 @@ public sealed class StatusTests : CliCase
             ["origin"] = "https://hub.example",
             ["name"] = "box",
             ["node_id"] = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+            ["server_key"] = serverKey,
             ["joined_at"] = "2026-03-01T09:00:00Z",
         });
         var st = new JsonObject
@@ -162,12 +171,26 @@ public sealed class StatusTests : CliCase
     }
 
     [Fact]
+    public void Status_of_a_node_of_an_earlier_version_asks_for_a_new_connection()
+    {
+        Joined("approved", new JsonObject { ["last_error"] = new JsonObject { ["at"] = "2026-03-01T09:45:00Z", ["message"] = "HTTP 426" } }, serverKey: null);
+
+        var (code, output, _) = Run("node", "status");
+
+        Assert.Equal(0, code);
+        Assert.StartsWith("сервер https://hub.example: подключите заново с кодом из панели сервера\n", output, StringComparison.Ordinal);
+        Assert.Equal("outdated", JsonRead.Str(JsonNode.Parse(Run("node", "status", "--json").Out)!["status"]));
+        SetLang("en");
+        Assert.StartsWith("server https://hub.example: connect again with a code from the panel of the server\n", Run("node", "status").Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Status_of_a_machine_that_never_joined()
     {
         var (code, output, _) = Run("node", "status");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("не в сервере: aiflow node join <адрес>\n  node_id: None\n", output, StringComparison.Ordinal);
+        Assert.StartsWith("не в сервере: aiflow node join <адрес> --code <код>\n  node_id: None\n", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -175,8 +198,8 @@ public sealed class StatusTests : CliCase
     {
         Assert.DoesNotContain("сервер https://", Run("status").Out, StringComparison.Ordinal);
 
-        Joined("pending");
+        Joined("revoked");
 
-        Assert.Contains("сервер https://hub.example: ждёт одобрения\n", Run("status").Out, StringComparison.Ordinal);
+        Assert.Contains("сервер https://hub.example: отозвана сервером\n", Run("status").Out, StringComparison.Ordinal);
     }
 }

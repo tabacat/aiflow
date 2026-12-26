@@ -12,7 +12,7 @@ public sealed class CommandTimings
     /// <summary>How long <c>POST /api/action</c> waits for the result before it answers <c>202</c> (real time).</summary>
     public TimeSpan ActionWait { get; set; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>The longest long-poll of <c>GET /node/v1/commands</c> (real time).</summary>
+    /// <summary>The longest long-poll of <c>POST /node/v2/commands/poll</c> (real time).</summary>
     public TimeSpan MaxPoll { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The long-poll when the node does not pass <c>wait</c>.</summary>

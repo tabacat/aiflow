@@ -3,26 +3,33 @@ using System.Text.RegularExpressions;
 namespace Aiflow.Server.Nodes;
 
 /// <summary>
-/// Request and response bodies of protocol v1. Requests are checked by <c>Validate</c>, which mirrors the
-/// node protocol JSON schemas (<c>dotnet/protocol/</c>) (the schemas themselves are enforced in tests). Unknown request fields are ignored.
+/// Request and response bodies of <c>pair</c> and <c>session</c>. Requests are checked by <c>Validate</c>, which mirrors the
+/// JSON schemas of the node protocol (<c>dotnet/protocol/</c>; the schemas themselves are enforced in tests). Unknown
+/// request fields are ignored.
 /// </summary>
 public static partial class NodeDtos
 {
     public const int MaxNameLength = 64;
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{43}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{43}\\z")]
     private static partial Regex Secret43();
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{11,96}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{11,96}\\z")]
     private static partial Regex SignatureFormat();
 
-    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{122}\\z")]
+    private static partial Regex EphemeralFormat();
+
+    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+\\z")]
     private static partial Regex VersionFormat();
 
-    /// <summary>A node id, challenge or token: base64url without padding of 32 bytes.</summary>
+    /// <summary>A node, session, request or pairing id, a nonce or a MAC: base64url without padding of 32 bytes.</summary>
     public static bool IsId43(string? value) => value is not null && Secret43().IsMatch(value);
 
     public static bool IsSignature(string? value) => value is not null && SignatureFormat().IsMatch(value);
+
+    /// <summary>The SPKI DER (91 bytes) of a P-256 key, base64url without padding.</summary>
+    public static bool IsEphemeralKey(string? value) => value is not null && EphemeralFormat().IsMatch(value);
 
     public static bool IsPluginVersion(string? value) => value is not null && value.Length <= 32 && VersionFormat().IsMatch(value);
 
@@ -38,27 +45,36 @@ public static partial class NodeDtos
         return trimmed;
     }
 
-    public sealed class ChallengeRequest
+    public sealed record PairRequest
     {
-        public string? NodeId { get; set; }
+        public string? PairingId { get; init; }
 
-        public string? Validate() => IsId43(NodeId) ? null : "node_id must be 43 base64url characters.";
-    }
+        public string? Origin { get; init; }
 
-    public sealed class EnrollRequest
-    {
-        public string? PublicKey { get; set; }
+        public string? PublicKey { get; init; }
 
-        public string? Name { get; set; }
+        public string? Name { get; init; }
 
-        public string? PluginVersion { get; set; }
+        public string? PluginVersion { get; init; }
 
-        public string? Challenge { get; set; }
+        public string? Nonce { get; init; }
 
-        public string? Signature { get; set; }
+        public string? Signature { get; init; }
+
+        public string? Mac { get; init; }
 
         public string? Validate()
         {
+            if (!IsId43(PairingId))
+            {
+                return "pairing_id must be 43 base64url characters.";
+            }
+
+            if (string.IsNullOrWhiteSpace(Origin) || Origin.Length > 300)
+            {
+                return "origin is required and has at most 300 characters.";
+            }
+
             if (string.IsNullOrWhiteSpace(PublicKey))
             {
                 return "public_key is required.";
@@ -74,22 +90,27 @@ public static partial class NodeDtos
                 return "plugin_version must be MAJOR.MINOR.PATCH.";
             }
 
-            if (!IsId43(Challenge))
+            if (!IsId43(Nonce))
             {
-                return "challenge must be 43 base64url characters.";
+                return "nonce must be 43 base64url characters.";
             }
 
-            return IsSignature(Signature) ? null : "signature must be 11–96 base64url characters.";
+            if (!IsSignature(Signature))
+            {
+                return "signature must be 11–96 base64url characters.";
+            }
+
+            return IsId43(Mac) ? null : "mac must be 43 base64url characters.";
         }
     }
 
-    public sealed class TokenRequest
+    public sealed record SessionRequest
     {
-        public string? NodeId { get; set; }
+        public string? NodeId { get; init; }
 
-        public string? Challenge { get; set; }
+        public string? EphemeralKey { get; init; }
 
-        public string? Signature { get; set; }
+        public string? Signature { get; init; }
 
         public string? Validate()
         {
@@ -98,18 +119,20 @@ public static partial class NodeDtos
                 return "node_id must be 43 base64url characters.";
             }
 
-            if (!IsId43(Challenge))
+            if (!IsEphemeralKey(EphemeralKey))
             {
-                return "challenge must be 43 base64url characters.";
+                return "ephemeral_key must be 122 base64url characters.";
             }
 
             return IsSignature(Signature) ? null : "signature must be 11–96 base64url characters.";
         }
     }
 
-    public sealed record ChallengeResponse(string Challenge, string ExpiresAt);
+    public sealed record PairResponse(string ServerKey, string NodeId, string Mac);
 
-    public sealed record EnrollResponse(string NodeId, string Status);
+    public sealed record PairRefusal(string Error, string Message, string Mac);
 
-    public sealed record TokenResponse(string Token, string ExpiresAt);
+    public sealed record SessionResponse(string SessionId, string EphemeralKey, string ExpiresAt, string Signature);
+
+    public sealed record SessionRefusal(string Error, string Message, string Signature);
 }

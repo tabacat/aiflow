@@ -3,12 +3,13 @@ using Aiflow.Server.Commands;
 namespace Aiflow.Server.Nodes;
 
 /// <summary>
-/// Every 5 minutes: deletes expired tokens and pending requests older than 24 h, drops expired challenges,
-/// expires overdue commands and deletes final commands older than 7 days (those of the chats after 15 minutes).
+/// Every 5 minutes: drops expired pairing codes and sessions, expires overdue commands and deletes final commands older
+/// than 7 days (those of the chats after 15 minutes).
 /// </summary>
 public sealed class NodeCleanupService(
     IServiceScopeFactory scopes,
-    ChallengeStore challenges,
+    PairingCodes codes,
+    NodeSessions sessions,
     NodeRateLimits limits,
     TimeProvider time,
     ILogger<NodeCleanupService> logger) : BackgroundService
@@ -33,15 +34,10 @@ public sealed class NodeCleanupService(
 
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
-        challenges.Purge();
+        codes.Purge();
+        sessions.Purge();
         limits.Purge();
         await using var scope = scopes.CreateAsyncScope();
-        var (tokens, requests) = await scope.ServiceProvider.GetRequiredService<NodeRegistry>().CleanupAsync(ct);
-        if (tokens > 0 || requests > 0)
-        {
-            logger.LogInformation("Node cleanup: {Tokens} expired tokens, {Requests} expired enrollment requests", tokens, requests);
-        }
-
         var (expired, deleted) = await scope.ServiceProvider.GetRequiredService<CommandStore>().CleanupAsync(ct);
         if (expired > 0 || deleted > 0)
         {

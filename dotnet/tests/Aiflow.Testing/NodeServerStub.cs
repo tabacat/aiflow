@@ -1,11 +1,12 @@
-using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aiflow.Server.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -16,42 +17,50 @@ using Microsoft.Extensions.Logging;
 
 namespace Aiflow.Testing;
 
-/// <summary>One request the stub got: the method, the path and the headers (names in lower case).</summary>
+/// <summary>One request the stub got: the method, the path, the headers (names in lower case) and the opened body.</summary>
 public sealed record StubRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers, string Body);
 
 /// <summary>
-/// A node server of protocol v1 for the tests of the node client, on a real Kestrel at <c>127.0.0.1</c> and a free
-/// port, plain HTTP or TLS with the given certificate. Challenges, enroll with a chosen status, tokens with a TTL,
-/// snapshots (gzip bodies unpacked) and commands (a long poll: up to <c>wait</c> seconds, then 204); the snapshot and
-/// command routes need a bearer token the stub issued, else 401. Every request is logged. Signatures are checked with <see cref="ECDsa"/> alone: the stub
-/// does not use the code of the hub. Subclass or set the public fields to change the answers.
+/// A node server of protocol v2 for the tests of the node client, on a real Kestrel at <c>127.0.0.1</c> and a free
+/// port, plain HTTP or TLS with the given certificate: one-time codes, sessions, snapshots and commands (a long poll). It
+/// uses the handshake and the sealing of the server; the vectors of the protocol check those on their own. The
+/// properties let a test change an answer, sign with another key or lose an answer on the way.
 /// </summary>
 public class NodeServerStub : IAsyncDisposable
 {
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _challenges = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _tokens = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, StubCode> _codes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, NodeSession> _sessions = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _closing = new();
     private WebApplication? _app;
 
-    /// <summary>The status a new node gets at enroll: <c>pending</c>, <c>approved</c> or <c>revoked</c>.</summary>
-    public string EnrollStatus { get; set; } = "pending";
+    /// <summary>The key of the server; another one stands for another server at the same address.</summary>
+    public ECDsa ServerKey { get; set; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
-    /// <summary>The life of a token.</summary>
-    public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>The life of a session.</summary>
+    public TimeSpan SessionTtl { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>The nodes by id: their public key and status.</summary>
     public ConcurrentDictionary<string, StubNode> Nodes { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The tokens issued so far.</summary>
-    public int TokensIssued { get; private set; }
+    /// <summary>The sessions made so far.</summary>
+    public int SessionsIssued { get; private set; }
 
-    /// <summary>The snapshots of <c>PUT /node/v1/state</c>, in order.</summary>
+    /// <summary>A plain answer in place of the one of the stub, or null: (method, path) → (status, body).</summary>
+    public Func<string, string, (int Status, JsonNode? Body)?>? Forge { get; set; }
+
+    /// <summary>Changes a finished answer of <c>pair</c> on its way, as a relay does.</summary>
+    public Action<JsonObject>? Rewrite { get; set; }
+
+    /// <summary>So many next answers are lost: the request is handled, then the connection breaks.</summary>
+    public int LoseAnswers { get; set; }
+
+    /// <summary>The snapshots of <c>PUT state</c>, in order.</summary>
     public ConcurrentQueue<JsonNode?> States { get; } = new();
 
-    /// <summary>The commands <c>GET /node/v1/commands</c> gives away (and removes).</summary>
+    /// <summary>The commands that a poll gives away (and removes).</summary>
     public ConcurrentQueue<JsonObject> Commands { get; } = new();
 
-    /// <summary>The results of <c>POST /node/v1/commands/{id}/result</c>.</summary>
+    /// <summary>The results of the commands.</summary>
     public ConcurrentQueue<JsonNode?> Results { get; } = new();
 
     /// <summary>Every request, in order.</summary>
@@ -59,6 +68,15 @@ public class NodeServerStub : IAsyncDisposable
 
     /// <summary><c>scheme://127.0.0.1:port</c>: the origin the client signs.</summary>
     public string Origin { get; private set; } = string.Empty;
+
+    /// <summary>A new one-time code, as the panel shows it.</summary>
+    public string NewCode()
+    {
+        var code = PairingCode.New();
+        var secret = PairingCode.Derive(code);
+        _codes[secret.Id] = new StubCode(secret);
+        return PairingCode.Format(code);
+    }
 
     /// <summary>Starts the stub; with <paramref name="certificate"/> it speaks TLS.</summary>
     public static async Task<NodeServerStub> StartAsync(X509Certificate2? certificate = null, NodeServerStub? stub = null)
@@ -101,36 +119,8 @@ public class NodeServerStub : IAsyncDisposable
     /// <summary>The headers of the requests to <paramref name="path"/>.</summary>
     public IEnumerable<StubRequest> RequestsTo(string path) => Requests.Where(r => r.Path == path);
 
-    /// <summary>The answer to one request: the routes of protocol v1 the client uses.</summary>
-    protected virtual (int Status, JsonNode? Body) Answer(string method, string path, JsonObject body, HttpRequest request) =>
-        (method, path) switch
-        {
-            ("POST", "/node/v1/challenge") => Challenge(),
-            ("POST", "/node/v1/enroll") => Enroll(body),
-            ("POST", "/node/v1/token") => Token(body),
-            ("PUT", "/node/v1/state") => State(body),
-            ("GET", "/node/v1/commands") => TakeCommands(),
-            ("POST", _) when path.StartsWith("/node/v1/commands/", StringComparison.Ordinal) => Result(body),
-            _ => (404, new JsonObject { ["error"] = "not_found", ["message"] = path }),
-        };
-
-    /// <summary>Verifies a base64url DER signature of the signing string with the node's public key.</summary>
-    protected static bool Verify(ECDsa key, string? signature, string purpose, string origin, string nodeId, string challenge)
-    {
-        try
-        {
-            var der = Base64Url.DecodeFromChars(signature ?? string.Empty);
-            var message = Encoding.UTF8.GetBytes($"aiflow-node-v1\n{purpose}\n{origin}\n{nodeId}\n{challenge}");
-            return key.VerifyData(message, der, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-        catch (Exception e) when (e is FormatException or CryptographicException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Forgets every issued token: the next authed request gets 401 (a revoked or expired token).</summary>
-    public void ClearTokens() => _tokens.Clear();
+    /// <summary>Forgets every session: the next request gets 401 (a restart of the server).</summary>
+    public void ClearSessions() => _sessions.Clear();
 
     /// <summary>Waits until <paramref name="condition"/> holds; false after <paramref name="timeout"/>.</summary>
     public static bool WaitFor(Func<bool> condition, TimeSpan timeout)
@@ -149,197 +139,189 @@ public class NodeServerStub : IAsyncDisposable
         return true;
     }
 
-    private bool Authorized(HttpRequest request)
-    {
-        var header = request.Headers.Authorization.ToString();
-        return header.StartsWith("Bearer ", StringComparison.Ordinal) && _tokens.ContainsKey(header["Bearer ".Length..]);
-    }
-
-    private static bool Authed(string method, string path) =>
-        (method, path) is ("PUT", "/node/v1/state") or ("GET", "/node/v1/commands")
-        || (method == "POST" && path.StartsWith("/node/v1/commands/", StringComparison.Ordinal));
-
-    private async Task<string> ReadBodyAsync(HttpRequest request)
-    {
-        Stream body = request.Body;
-        if (request.Headers.ContentEncoding.ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase))
-        {
-            body = new GZipStream(request.Body, CompressionMode.Decompress);
-        }
-
-        await using (body)
-        {
-            using var reader = new StreamReader(body, Encoding.UTF8);
-            return await reader.ReadToEndAsync();
-        }
-    }
-
-    /// <summary>The long poll: waits up to <c>wait</c> seconds (at most 30) for a command.</summary>
-    private async Task WaitForCommandsAsync(HttpRequest request)
-    {
-        var wait = int.TryParse(request.Query["wait"], out var w) ? Math.Clamp(w, 0, 30) : 0;
-        var deadline = DateTime.UtcNow.AddSeconds(wait);
-        while (Commands.IsEmpty && DateTime.UtcNow < deadline && !_closing.IsCancellationRequested)
-        {
-            try
-            {
-                await Task.Delay(20, _closing.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-        }
-    }
-
     private async Task HandleAsync(HttpContext context)
     {
-        var text = await ReadBodyAsync(context.Request);
-        Requests.Enqueue(new StubRequest(
-            context.Request.Method,
-            context.Request.Path.Value ?? string.Empty,
-            context.Request.Headers.ToDictionary(h => h.Key.ToLowerInvariant(), h => h.Value.ToString()),
-            text));
-        JsonObject body;
-        try
+        var request = context.Request;
+        var (method, path) = (request.Method, request.Path.Value ?? string.Empty);
+        using var buffer = new MemoryStream();
+        await request.Body.CopyToAsync(buffer);
+        var raw = buffer.ToArray();
+        var requestId = request.Headers[SealedRequests.RequestHeader].ToString();
+        NodeSession? session = null;
+        var isSealed = request.ContentType == SealedRequests.ContentType;
+        if (isSealed && _sessions.TryGetValue(request.Headers[SealedRequests.SessionHeader].ToString(), out session))
         {
-            body = text.Length == 0 ? [] : JsonNode.Parse(text) as JsonObject ?? [];
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            body = [];
+            raw = session.Keys.OpenRequest(method, path, session.Id, requestId, raw) ?? throw new InvalidOperationException("a wrong seal");
         }
 
-        var method = context.Request.Method;
-        var path = context.Request.Path.Value ?? string.Empty;
-        (int, JsonNode?) reply;
-        if (Authed(method, path) && !Authorized(context.Request))
+        var text = isSealed && session is null ? string.Empty : Text(raw);
+        Requests.Enqueue(new StubRequest(
+            method, path, request.Headers.ToDictionary(h => h.Key.ToLowerInvariant(), h => h.Value.ToString()), text));
+        var body = text.Length == 0 ? [] : (JsonObject)JsonNode.Parse(text)!;
+
+        int status;
+        JsonNode? answer;
+        var plain = true;
+        if (Forge?.Invoke(method, path) is { } forged)
         {
-            reply = Error(401, "invalid_token");
+            (status, answer) = forged;
+        }
+        else if (isSealed && session is null)
+        {
+            (status, answer) = Error(401, "unknown_session");
+        }
+        else if (session is not null)
+        {
+            (status, answer) = (200, await SealedAsync(method, path, body));
+            plain = false;
         }
         else
         {
-            if ((method, path) == ("GET", "/node/v1/commands"))
+            (status, answer) = (method, path) switch
             {
-                await WaitForCommandsAsync(context.Request);
-            }
-
-            reply = Answer(method, path, body, context.Request);
+                ("POST", "/node/v2/pair") => Pair(body.Deserialize<NodeDtos.PairRequest>(NodeProtocol.Json)!),
+                ("POST", "/node/v2/session") => Session(body.Deserialize<NodeDtos.SessionRequest>(NodeProtocol.Json)!),
+                _ => Error(404, "not_found"),
+            };
         }
 
-        var (status, answer) = reply;
-        context.Response.StatusCode = status;
-        if (answer is not null)
+        if (plain && answer is JsonObject o)
         {
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(answer.ToJsonString());
+            Rewrite?.Invoke(o);
         }
+
+        if (LoseAnswers > 0)
+        {
+            LoseAnswers--;
+            context.Abort();
+            return;
+        }
+
+        context.Response.StatusCode = status;
+        var bytes = Encoding.UTF8.GetBytes(answer?.ToJsonString() ?? string.Empty);
+        context.Response.ContentType = plain ? "application/json" : SealedRequests.ContentType;
+        await context.Response.Body.WriteAsync(
+            plain ? bytes : session!.Keys.SealAnswer(method, path, session.Id, requestId, status, bytes));
+    }
+
+    private static string Text(byte[] raw)
+    {
+        if (raw is not [0x1f, 0x8b, ..])
+        {
+            return Encoding.UTF8.GetString(raw);
+        }
+
+        using var reader = new StreamReader(new GZipStream(new MemoryStream(raw), CompressionMode.Decompress), Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     private static (int, JsonNode?) Error(int status, string error) =>
         (status, new JsonObject { ["error"] = error, ["message"] = error });
 
-    private static string Zulu(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+    private static JsonNode? Json<T>(T value) => JsonSerializer.SerializeToNode(value, NodeProtocol.Json);
 
-    private (int, JsonNode?) Challenge()
+    private (int, JsonNode?) Pair(NodeDtos.PairRequest r)
     {
-        var challenge = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-        var expires = DateTimeOffset.UtcNow.AddSeconds(60);
-        _challenges[challenge] = expires;
-        return (200, new JsonObject { ["challenge"] = challenge, ["expires_at"] = Zulu(expires) });
+        if (!_codes.TryGetValue(r.PairingId!, out var code))
+        {
+            return Error(403, "invalid_code");
+        }
+
+        (int, JsonNode?) Refuse(string error) =>
+            (403, Json(new NodeDtos.PairRefusal(error, error, code.Secret.Mac(NodeHandshake.PairRefusal(r, 403, error, error)))));
+
+        if (!NodeKey.TryParsePublicKey(r.PublicKey, out var key, out var nodeId)
+            || !code.Secret.Verify(NodeHandshake.PairRequest(r), r.Mac)
+            || !NodeKey.Verify(key, r.Signature, NodeHandshake.PairSigned(r)))
+        {
+            return Refuse("invalid_proof");
+        }
+
+        if (r.Origin != Origin)
+        {
+            return Refuse("wrong_origin");
+        }
+
+        if (code.NodeId is { } user && user != nodeId)
+        {
+            return Refuse("code_used");
+        }
+
+        if (Nodes.TryGetValue(nodeId, out var known) && known.Status == "revoked")
+        {
+            return Refuse("revoked");
+        }
+
+        code.NodeId = nodeId;
+        Nodes[nodeId] = new StubNode(key, r.Name!, "approved");
+        var pem = ServerKey.ExportSubjectPublicKeyInfoPem() + "\n";
+        return (200, Json(new NodeDtos.PairResponse(pem, nodeId, code.Secret.Mac(NodeHandshake.PairAnswer(r, pem, nodeId)))));
     }
 
-    private bool TakeChallenge(string? challenge) =>
-        challenge is not null && _challenges.TryRemove(challenge, out var expires) && expires > DateTimeOffset.UtcNow;
-
-    private (int, JsonNode?) Enroll(JsonObject body)
+    private (int, JsonNode?) Session(NodeDtos.SessionRequest r)
     {
-        var challenge = (string?)body["challenge"];
-        if (!TakeChallenge(challenge))
+        var serverId = NodeKey.ComputeNodeId(ServerKey.ExportSubjectPublicKeyInfo());
+        (int, JsonNode?) Refuse(int status, string error) => (status, Json(new NodeDtos.SessionRefusal(
+            error, error, NodeKey.Sign(ServerKey, NodeHandshake.SessionRefusal(Origin, serverId, r, status, error, error)))));
+
+        if (!Nodes.TryGetValue(r.NodeId!, out var node))
         {
-            return Error(400, "invalid_challenge");
+            return Refuse(404, "unknown_node");
         }
 
-        var pem = (string?)body["public_key"] ?? string.Empty;
-        ECDsa key;
-        string nodeId;
-        try
+        if (!NodeKey.Verify(node.Key, r.Signature, NodeHandshake.SessionRequest(Origin, serverId, r)))
         {
-            var der = Convert.FromBase64String(string.Concat(pem.Split('\n').Where(l => !l.StartsWith("-----", StringComparison.Ordinal)).Select(l => l.Trim())));
-            key = ECDsa.Create();
-            key.ImportSubjectPublicKeyInfo(der, out _);
-            nodeId = Base64Url.EncodeToString(SHA256.HashData(der));
-        }
-        catch (Exception e) when (e is FormatException or CryptographicException)
-        {
-            return Error(400, "invalid_public_key");
+            return Refuse(403, "invalid_signature");
         }
 
-        if (!Verify(key, (string?)body["signature"], "enroll", Origin, nodeId, challenge!))
+        if (node.Status == "revoked")
         {
-            key.Dispose();
-            return Error(400, "invalid_signature");
+            return Refuse(403, "revoked");
         }
 
-        var node = Nodes.GetOrAdd(nodeId, _ => new StubNode(key, (string?)body["name"] ?? string.Empty, EnrollStatus));
-        return node.Status switch
-        {
-            "approved" => (409, new JsonObject { ["status"] = "approved" }),
-            "revoked" => (403, new JsonObject { ["status"] = "revoked" }),
-            _ => (202, new JsonObject { ["node_id"] = nodeId, ["status"] = "pending" }),
-        };
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        var expires = DateTimeOffset.UtcNow + SessionTtl;
+        var answer = new NodeDtos.SessionResponse(
+            NodeKey.NewSecret(), NodeHandshake.PublicOf(ephemeral), NodeProtocol.FormatTime(expires), string.Empty);
+        var transcript = NodeHandshake.SessionAnswer(Origin, serverId, r, answer);
+        var keys = NodeHandshake.DeriveKeys(NodeHandshake.SharedSecret(ephemeral, r.EphemeralKey)!, transcript);
+        _sessions[answer.SessionId] = new NodeSession(answer.SessionId, r.NodeId!, keys, expires);
+        SessionsIssued++;
+        return (200, Json(answer with { Signature = NodeKey.Sign(ServerKey, transcript) }));
     }
 
-    private (int, JsonNode?) Token(JsonObject body)
+    private async Task<JsonNode> SealedAsync(string method, string path, JsonObject body)
     {
-        var nodeId = (string?)body["node_id"] ?? string.Empty;
-        if (!Nodes.TryGetValue(nodeId, out var node))
+        switch (method, path)
         {
-            return Error(401, "unknown_node");
+            case ("PUT", "/node/v2/state"):
+                States.Enqueue(body.DeepClone());
+                break;
+            case ("POST", "/node/v2/commands/poll"):
+                await WaitForCommandsAsync((int)body["wait"]!);
+                var list = new JsonArray();
+                while (Commands.TryDequeue(out var command))
+                {
+                    list.Add(command);
+                }
+
+                return new JsonObject { ["commands"] = list };
+            default:
+                Results.Enqueue(body.DeepClone());
+                break;
         }
 
-        var challenge = (string?)body["challenge"];
-        if (!TakeChallenge(challenge) || !Verify(node.Key, (string?)body["signature"], "token", Origin, nodeId, challenge!))
-        {
-            return Error(400, "invalid_signature");
-        }
-
-        if (node.Status != "approved")
-        {
-            return (403, new JsonObject { ["status"] = node.Status });
-        }
-
-        TokensIssued++;
-        var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-        _tokens[token] = nodeId;
-        return (200, new JsonObject
-        {
-            ["token"] = token,
-            ["expires_at"] = Zulu(DateTimeOffset.UtcNow + TokenTtl),
-        });
+        return new JsonObject { ["ok"] = true };
     }
 
-    private (int, JsonNode?) State(JsonObject body)
+    /// <summary>The long poll: waits up to <paramref name="wait"/> seconds (at most 30) for a command.</summary>
+    private async Task WaitForCommandsAsync(int wait)
     {
-        States.Enqueue(body.DeepClone());
-        return (204, null);
-    }
-
-    private (int, JsonNode?) TakeCommands()
-    {
-        var list = new JsonArray();
-        while (Commands.TryDequeue(out var command))
+        var deadline = DateTime.UtcNow.AddSeconds(Math.Clamp(wait, 0, 30));
+        while (Commands.IsEmpty && DateTime.UtcNow < deadline && !_closing.IsCancellationRequested)
         {
-            list.Add(command);
+            await Task.Delay(20);
         }
-
-        return list.Count == 0 ? (204, null) : (200, new JsonObject { ["commands"] = list });
-    }
-
-    private (int, JsonNode?) Result(JsonObject body)
-    {
-        Results.Enqueue(body.DeepClone());
-        return (204, null);
     }
 
     public async ValueTask DisposeAsync()
@@ -356,12 +338,20 @@ public class NodeServerStub : IAsyncDisposable
             node.Key.Dispose();
         }
 
+        ServerKey.Dispose();
         _closing.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    private sealed class StubCode(PairingSecret secret)
+    {
+        public PairingSecret Secret { get; } = secret;
+
+        public string? NodeId { get; set; }
+    }
 }
 
-/// <summary>A node of the stub: its public key, name and status (set <see cref="Status"/> to approve or revoke).</summary>
+/// <summary>A node of the stub: its public key, name and status (<c>approved</c>, <c>revoked</c>).</summary>
 public sealed class StubNode(ECDsa key, string name, string status)
 {
     public ECDsa Key { get; } = key;

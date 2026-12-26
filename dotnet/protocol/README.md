@@ -1,81 +1,140 @@
-# aiflow node ↔ server protocol v1
+# aiflow node ↔ server protocol v2
 
-The contract between an aiflow node (the plugin) and aiflow-server. The server pins a release tag
-and downloads this folder from `https://codeload.github.com/tabacat/claude-plugins/tar.gz/v<version>`
-to test its parsing, responses and signature check.
+The contract between an aiflow node (a computer with aiflow) and aiflow-server.
 
-Messages: enroll, challenge and token (the node gets a token); state (the node sends its projects);
-commands and command results (the server's actions run on the node); live (the chats of the sessions
-over a WebSocket).
+A user makes a one-time code in the panel of the server and enters it on the computer. The code proves each side to the
+other, so a program between them (a proxy, a CDN, a false server) cannot join in or change the keys. After that both
+sides know each other's keys, and every request goes sealed in a session.
+
+What it does not protect from: a program between them still sees the size and the time of the requests and can drop them;
+the owner of the server itself reads everything the node sends.
 
 ## Files
 
-- `<message>.<kind>.json` — JSON Schema (draft 2020-12) of one message. `kind` is `request`,
-  `response` or the HTTP status of a non-200 shape (`node-status.403.json`); for `live` it is the side
-  that sends the message, `server` or `node`.
+- `<message>.<kind>.json` — JSON Schema (draft 2020-12) of one message. `kind` is `request`, `response` or the HTTP
+  status of a non-200 shape; for `live` it is the side that sends the message, `server` or `node`. `pair-refusal.json`,
+  `session-refusal.json` and `error.json` are the refusals. The schemas of the sealed messages describe the plaintext.
 - `examples/<schema name>.example.json` (or `.example-<case>.json`) — valid examples of each schema.
-- `examples/signature/` — a P-256 test vector: `public.pem` and `vector.json`. No private key is kept.
+- `examples/crypto/vectors.json` — test vectors for everything below: the code, the MACs, the signatures, the keys of a
+  session and sealed bodies. `make-vectors.py` beside it makes them without the code of aiflow.
 - Schemas use only the keywords `type, properties, required, additionalProperties, const, enum,
   pattern, minLength, maxLength, format, items, minItems, contains, title, description, $schema, $id`.
-  All objects have `additionalProperties: false`: the schema describes v1 exactly. Clients ignore
-  unknown fields in responses; a new field in v1 comes with a schema update. The exceptions are a
+  All objects have `additionalProperties: false`: the schema describes v2 exactly. Clients ignore
+  unknown fields in responses; a new field in v2 comes with a schema update. The exceptions are a
   project of `state.request` (and its tasks and events) and the `status` and `events` of `live.node`:
-  they are objects of the local panel, and v1 fixes only the fields that the schema names.
+  they are objects of the local panel, and v2 fixes only the fields that the schema names.
 
-## Rules
+## Basics
 
-- Paths are under `/node/v1/`. Bodies are JSON, UTF-8. Every request has the header
-  `X-Aiflow-Protocol: 1`; otherwise the server answers 426 (`unsupported-protocol.426.json`).
-- Key: ECDSA P-256 (`openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`); the public part
-  is SPKI PEM. `node_id` = base64url without `=` of SHA-256 of the SPKI DER (43 chars, not hex).
-- `challenge`, `token`: base64url without `=` of 32 bytes (43 chars). `signature`: base64url without
-  `=` of the DER `SEQUENCE{r,s}` (11–96 chars). `name`: 1–64 chars. `plugin_version`: `MAJOR.MINOR.PATCH`.
-- Signing string (UTF-8, `\n` separators, no trailing newline):
-  `aiflow-node-v1\n<purpose>\n<origin>\n<node_id>\n<challenge>`.
-  `purpose` is `enroll` or `token`; `origin` is `scheme://host[:port]`, no path, no trailing `/`.
-  The signature is `openssl dgst -sha256 -sign` over it, DER, then base64url.
-- Endpoints:
-  - `POST /node/v1/challenge` — 200 `challenge.response` (valid 60 s, one use).
-  - `POST /node/v1/enroll` — 202 `enroll.response` (an already pending node gets 202 again);
-    409 `node-status.409` (already approved); 403 `node-status.403` (revoked).
-  - `POST /node/v1/token` — 200 `token.response` (the token lives one hour); 403 `node-status.403`
-    (pending or revoked); 401 `unknown_node`.
-- Errors (`error.json`) and statuses: 400 `bad_request`, `invalid_public_key`, `invalid_challenge`,
-  `invalid_signature`; 401 `unknown_node` (token for an unknown node), `invalid_token`;
-  429 `too_many_pending`, `rate_limited`; 503 `not_configured`; 426 `unsupported_protocol`
-  (own schema with `supported`).
-- Other node requests carry `Authorization: Bearer <token>`. A 401 there means a new token is needed.
-  All times are ISO 8601 UTC, ending with `Z`.
-  - `PUT /node/v1/state` — `state.request` (gzip allowed, 10 MB after decompression) → 204. A stale
-    `seq` is ignored. The node is online while its last request is under 90 s old.
-  - `GET /node/v1/commands?wait=<s>` (wait ≤ 30) — 200 `commands.response` or 204 after the wait.
-  - `POST /node/v1/commands/<id>/result` — `command-result.request` → 204.
-  - `GET /node/v1/live` — a WebSocket, see "Chats". Without an upgrade: 400 `upgrade_required`.
+- Paths are under `/node/v2/`. Every request has the header `X-Aiflow-Protocol: 2`; otherwise the server answers 426
+  (`unsupported-protocol.426.json`). Every path under `/node/v1/` gets 426 with a text that asks to update aiflow.
+- Keys of nodes and servers: ECDSA P-256; the public part is SPKI PEM. The id of a key = base64url without `=` of SHA-256
+  of the SPKI DER (43 characters). The id of its key is the `node_id` of a node.
+- Signatures: ECDSA with SHA-256, base64url without `=` of the DER `SEQUENCE{r,s}`. MACs: HMAC-SHA256, base64url
+  without `=`.
+- `origin` is `scheme://host[:port]`, no path, no trailing `/`. All times are ISO 8601 UTC, ending with `Z`.
+- **Transcript**: the bytes that a MAC or a signature covers. It is a list of texts, each as its length in bytes (4 bytes,
+  big endian) and its UTF-8 bytes. The first two are always `aiflow-node-v2` and the label of the message. A status is
+  written as decimal digits.
+
+## The code
+
+16 characters of Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), 80 random bits, shown as `XXXX-XXXX-XXXX-XXXX`.
+When it is read, case, spaces and dashes do not matter, `O` is `0`, `I` and `L` are `1`.
+
+Both sides make two values of the 16 characters with HKDF-SHA256 (salt `aiflow-node-v2`, 32 bytes): info `pairing-id` gives
+the pairing id, info `pairing-mac` gives the key of the MACs. Only the pairing id is sent.
+
+A code lives 10 minutes in the memory of the server and pairs one node. At most 10 unused codes live at a time.
+
+## `POST /node/v2/pair`
+
+JSON, `pair.request` → 200 `pair.response`. The transcripts, in the order of their fields:
+
+| label | fields |
+| --- | --- |
+| `pair-signature` | `pairing_id, origin, public_key, name, plugin_version, nonce` |
+| `pair-request` | the same, then `signature` |
+| `pair-answer` | the same, then `mac` of the request, `server_key`, `node_id` |
+| `pair-refusal` | `pairing_id` … `mac` of the request, HTTP status, `error`, `message` |
+
+- The node writes nothing until the MAC of the answer is right: then its key and the server key together.
+- The server answers the same node with the same result for the same code until the code expires (a lost answer).
+- 403 `pair-refusal`: `invalid_proof` (wrong MAC or signature: the code is burnt), `wrong_origin` (the code stays valid),
+  `code_used` (by another node), `revoked` (this key was revoked; the code stays valid, and the node tries once more with
+  a new key). A refusal without a right MAC changes nothing on the node.
+- 403 `error` `invalid_code`: the server does not know the code, so there is no MAC.
+
+## `POST /node/v2/session`
+
+JSON, `session.request` → 200 `session.response`. A session lives one hour in the memory of the server.
+
+| label | fields |
+| --- | --- |
+| `session-request` | `origin`, id of the server key, `node_id`, `ephemeral_key` |
+| `session-answer` | the same, then `signature` of the request, `session_id`, `ephemeral_key` of the server, `expires_at` |
+| `session-refusal` | the fields of `session-request`, `signature` of the request, HTTP status, `error`, `message` |
+
+- Keys: the raw ECDH secret (X coordinate) of the two ephemeral keys → HKDF-SHA256, salt = SHA-256 of the transcript
+  `session-answer`, 32 bytes, info `node-to-server` for the requests and `server-to-node` for the answers.
+- `session-refusal`: 403 `revoked`, 404 `unknown_node`, 403 `invalid_signature`. The node stops only for the first two and only
+  with a right signature; anything else is an error with retries.
+
+## Sealed requests
+
+Every other request has the headers `X-Aiflow-Session` (the session id) and `X-Aiflow-Request` (32 random bytes, base64url:
+accepted once in a session). The body and the body of a 200 answer are `application/octet-stream`: `nonce (12 bytes) ‖
+ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript:
+
+| label | fields |
+| --- | --- |
+| `sealed-request` | method, path, session id, request id |
+| `sealed-answer` | the same, then the HTTP status |
+
+- `PUT /node/v2/state` — `state.request` (gzip inside the plaintext allowed, 10 MB before and after decompression) →
+  `accepted.response`. A stale `seq` is ignored. The node is online while its last request is under 90 s old.
+- `POST /node/v2/commands/poll` — `commands-poll.request` (`wait` ≤ 30) → `commands.response`, empty after the wait.
+- `POST /node/v2/commands/<id>/result` — `command-result.request` (1 MB) → `accepted.response`.
+- Refusals are plain (`error.json`), and the node trusts none of them. 401 `unknown_session` (a restart of the server, the
+  end of the session, a revoked node): the node makes a new session and tries once more. 400 `invalid_seal`, 409
+  `repeated_request`, 413 `too_large`, 404 `not_found` (no such command for this node), 400 `bad_request`.
+- An answer that does not open is an error: the node runs no command of it.
+
+## Commands
+
 - Commands run on the node as the local panel's actions with the origin `remote:<issued_by>`. Only the
   actions in the `action` enum of `commands.response` run; another action of the local panel gets
   `local_only`, an unknown action name or a malformed command gets `bad_command`. A command past
   `expires_at` gets `expired`; a project that is missing or has `"remote": false` gets `unknown_project`.
   `enqueue` takes `value = {title, text}` and answers `{ok, id}`; `get_settings` has no `test_command`.
-  - `task`, when given, is one name: not `.` or `..`, no `/`, `\`, `:` or control character. Another value gets
-    `bad_command`. Dependencies in `value` can still be `<project>/<id>`.
-  - `get_project_config` leaves out the options that are changed only on the machine of the project (its commands and
-    its rules of approval and merge). `set_project_config` with one of them in `set` or `reset` fails as a whole:
-    `data.fields` names the option, nothing is written.
-  - The result (`data` and `error`) is cleaned like the snapshot directly before each sending, also a stored result
-    that is sent again: no path of a project or of the home folder, none of the keys that the snapshot leaves out.
-  - `open_session`, `open_reviewer` and `open_orchestrator` take `value = {sid, fresh}`, both optional, and open only
-    a chat: `{kind: "chat", sid, …}`, or `{kind: "none"}` when the task has no session yet. A session that needs a
-    terminal is refused with a text. `session_*` take `value = {sid, …}`; the session must belong to the project.
-    `session_send` with `files` is refused, and `session_unsend` answers without the text of the message.
-  - While chats through the server are off on the node, all of these get `chats_off`.
-- The limits of `challenge`, `enroll` and `token` (429 `rate_limited`) are counted per client address and per pair of
-  `node_id` and client address.
-- The protocol version changes only with a new `/node/vN/` set of rules.
+- `task`, when given, is one name: not `.` or `..`, no `/`, `\`, `:` or control character. Another value gets
+  `bad_command`. Dependencies in `value` can still be `<project>/<id>`.
+- `get_project_config` leaves out the options that are changed only on the machine of the project (its commands and
+  its rules of approval and merge). `set_project_config` with one of them in `set` or `reset` fails as a whole:
+  `data.fields` names the option, nothing is written.
+- The result (`data` and `error`) is cleaned like the snapshot directly before each sending, also a stored result
+  that is sent again: no path of a project or of the home folder, none of the keys that the snapshot leaves out.
+- `open_session`, `open_reviewer` and `open_orchestrator` take `value = {sid, fresh}`, both optional, and open only
+  a chat: `{kind: "chat", sid, …}`, or `{kind: "none"}` when the task has no session yet. A session that needs a
+  terminal is refused with a text. `session_*` take `value = {sid, …}`; the session must belong to the project.
+  `session_send` with `files` is refused, and `session_unsend` answers without the text of the message.
+- While chats through the server are off on the node, all of these get `chats_off`.
 
 ## Chats
 
-The node opens one WebSocket, `GET /node/v1/live`, with the same headers as every request, and keeps it open. Each
-message is one JSON object as text: `live.server.json` from the server, `live.node.json` from the node.
+The node opens one WebSocket, `GET /node/v2/live`, and keeps it open. The request has the headers of a sealed request and,
+in place of a body, `X-Aiflow-Seal`: base64url of an empty body sealed as `sealed-request`. The refusals are those of the
+sealed requests; without an upgrade 400 `upgrade_required`.
+
+Each message is one JSON object, `live.server.json` from the server and `live.node.json` from the node. It goes as one binary
+message, sealed as a body with the key of its direction. The associated data:
+
+| label | fields |
+| --- | --- |
+| `sealed-message` | session id, request id, number of the message in its direction, from 0 |
+
+A message that does not open ends the socket, so nothing between the two can add, repeat, drop or reorder a message
+unseen. The socket keeps the keys of its session also after the hour of the session.
 
 - The server asks for a history (`history`) or follows a session (`chat` … `chat_end`). It asks only for a project with
   `chats: true` in the last state. The node checks each time that the session belongs to the project, that the project
@@ -88,17 +147,8 @@ message is one JSON object as text: `live.server.json` from the server, `live.no
 - `off` is the last message of a node whose user switched the chats off. A revoked node loses its socket at once.
 - The server stores nothing of it. A proxy before the server must pass the headers `Upgrade` and `Connection`.
 
-## The test vector
+## Limits
 
-`examples/signature/vector.json` has `public_key`, `node_id`, `origin`, `purpose`, `challenge`,
-`message` (the exact signing string) and `signature`. It was made like this:
-
-```
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out k.pem
-openssl pkey -in k.pem -pubout -out public.pem
-printf '%s' "$MESSAGE" > message.txt
-openssl dgst -sha256 -sign k.pem -out sig.der message.txt
-```
-
-Check it: `openssl dgst -sha256 -verify public.pem -signature sig.der message.txt`
-(`sig.der` is the base64url-decoded `signature`).
+`pair` and `session` are limited (429 `rate_limited`) per client address and per pair of `node_id` and client address.
+503 `not_configured`: the server does not know its public address. The protocol version changes only with a new
+`/node/vN/` set of rules.

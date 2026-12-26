@@ -537,6 +537,10 @@ public sealed class ServicePanelTests : ServiceCase
         {
         }
 
+        public void Joined()
+        {
+        }
+
         public void Close(TimeSpan wait) => Closed.Add(wait);
     }
 

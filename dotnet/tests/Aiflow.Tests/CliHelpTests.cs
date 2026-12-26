@@ -124,7 +124,7 @@ public sealed class CliHelpTests() : CliCase("en")
     {
         var stdout = Run("node", "-h").Out;
         Assert.StartsWith("Usage: aiflow node <command> [options]\n\naiflow-server node: join, status, leave\n\nCommands:\n", stdout);
-        Assert.Matches(@"\n  join +join a server", stdout);
+        Assert.Matches(@"\n  join +connect this computer to a server", stdout);
         Assert.Matches(@"\n  leave +leave: delete the key", stdout);
         Assert.DoesNotContain("{", stdout);
         Assert.Contains("\nCommands:\n  ", Run("plugin", "-h").Out);

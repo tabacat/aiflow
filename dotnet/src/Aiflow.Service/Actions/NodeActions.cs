@@ -10,14 +10,21 @@ internal sealed class NodeActions(PanelContext context)
 {
     private readonly PanelContext _c = context;
 
-    /// <summary><c>node_join</c>: <c>aiflow node join</c> from the panel. One node per machine: no project.</summary>
+    /// <summary>
+    /// <c>node_join</c>: <c>aiflow node join</c> from the panel; <c>value</c> is the address, <c>code</c> the one-time code.
+    /// One node per machine: no project.
+    /// </summary>
     internal (int, JsonObject) NodeJoin(JsonObject body)
     {
         var name = OneLine(JsonRead.Truthy(body["name"]) ? JsonRead.Str(body["name"]) : string.Empty, int.MaxValue);
-        var r = NodeCli.Enroll(Value(body).Trim(), name.Length > 0 ? name : null, fresh: false, _c.Clock);
-        return r.Code != 0
-            ? Error(400, r.Message)
-            : (200, new JsonObject { ["ok"] = true, ["status"] = r.Status, ["origin"] = r.Origin, ["fingerprint"] = r.Fingerprint });
+        var r = NodeCli.Pair(Value(body).Trim(), JsonRead.AsString(body["code"]), name.Length > 0 ? name : null, fresh: false, _c.Clock);
+        if (!r.Joined)
+        {
+            return Error(400, r.Message);
+        }
+
+        _c.Host?.NodeJoined();
+        return (200, new JsonObject { ["ok"] = true, ["status"] = "approved", ["origin"] = r.Origin, ["fingerprint"] = r.Fingerprint });
     }
 
     /// <summary><c>node_leave</c>: the key and the settings of the node are removed.</summary>

@@ -1,0 +1,77 @@
+{
+  "pairing_code": {
+    "typed": "7k3m-9qxo vltr-b2hz",
+    "normalized": "7K3M9QX0V1TRB2HZ",
+    "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
+    "mac_key": "iubf1BnijhZBNfrKO-Jzp1uwmq-pdHGkpfemIoJ0K44"
+  },
+  "pair": {
+    "request": {
+      "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
+      "origin": "https://aiflow.example.com",
+      "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEECin2UFepcKqs0WDdxggQCqtYE6f\n5dtNpTFhaj2HcpUoamIB9qfGpvwpKljMh6vRlupZjIBUteF6R8RzJoT7ow==\n-----END PUBLIC KEY-----\n",
+      "name": "Ноутбук",
+      "plugin_version": "1.2.3",
+      "nonce": "ZGn7X9JISnuFZgJyoOuLHWwRw8bY4XIvtzrQ0hGUT_s",
+      "signature": "MEQCIBhhCDTuOJkK7RbOz9Ox9fjIsgrWg5VE_Bb_SG5BRKhIAiBmtUnVSU8Nm0Zw2MDpmBtvW0L1Ezo4LNklbtqdPJrS4g",
+      "mac": "LDajsqrWiJDCFqngu5d87fgY6CXt3S2diSb84oST_V8"
+    },
+    "response": {
+      "server_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7WAYORyXtqkU7+QTxVPJEV5jGLl1\nN9ma9kAYh/L7eKYojxEpZcBHzQEhikAo7nNPLKQ6sZRPY6gFO9y7LhWKxQ==\n-----END PUBLIC KEY-----\n",
+      "node_id": "Bg3vvf0H3uaNEpqykNy2Kk5nhQ2nEMeYalPtkqXl2Zc",
+      "mac": "WSt1wmMLT2N39NntM8NZdgqhojsl0GzkmFdaiUIm9yg"
+    },
+    "refusal_status": 403,
+    "refusal": {
+      "error": "revoked",
+      "message": "The key of this computer was revoked.",
+      "mac": "jkkTUK7e6_I4E2IkyxFRjxM_g12qGWkrjbpl2sDLOaM"
+    }
+  },
+  "session": {
+    "origin": "https://aiflow.example.com",
+    "server_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7WAYORyXtqkU7+QTxVPJEV5jGLl1\nN9ma9kAYh/L7eKYojxEpZcBHzQEhikAo7nNPLKQ6sZRPY6gFO9y7LhWKxQ==\n-----END PUBLIC KEY-----\n",
+    "server_id": "x-6FN9WFy_ZxdbI12XFwLiWGzb4MUvMGii9TPBM66gI",
+    "node_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEECin2UFepcKqs0WDdxggQCqtYE6f\n5dtNpTFhaj2HcpUoamIB9qfGpvwpKljMh6vRlupZjIBUteF6R8RzJoT7ow==\n-----END PUBLIC KEY-----\n",
+    "node_ephemeral_private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgA_rJq8k4B1VFOZ2L9cTbjfGo6_m_6rOyXoyxGNssya-hRANCAARLaq_vQULcjsowPdKrjf9UePinjDDsL29noEuv5LOz4ueUBLkeqelCLqtVGbtp88EApU_3Wj4HV0MNBf6Zb3jw",
+    "server_ephemeral_private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgxa5HYuaPJSxW6ysTHYKgpp0vnX6CvGlRuEzeIKQ9vjKhRANCAAR2VsKO9SrJSY7-ebWMeDibk0Cy_G_Vaenx9SHcN3ErBGGSsBkinFg-qej9RzdgydzivUz_zBCP7dJPG1_iiCp3",
+    "request": {
+      "node_id": "Bg3vvf0H3uaNEpqykNy2Kk5nhQ2nEMeYalPtkqXl2Zc",
+      "ephemeral_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAES2qv70FC3I7KMD3Sq43_VHj4p4ww7C9vZ6BLr-Szs-LnlAS5HqnpQi6rVRm7afPBAKVP91o-B1dDDQX-mW948A",
+      "signature": "MEMCH1GK1UnGvdeX9NE_LdpDRgRF-dzkULgz7yb-yxkQ3jMCIAEW2oHaLSCbvHYPeYZzNqI7i_sUoWN4Dwr2d3XEp2Qe"
+    },
+    "response": {
+      "session_id": "NOZfujc-4_TlaMnMp5RA2cNSMT8MfRYun1rL-qZX4jM",
+      "ephemeral_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdlbCjvUqyUmO_nm1jHg4m5NAsvxv1Wnp8fUh3DdxKwRhkrAZIpxYPqno_Uc3YMnc4r1M_8wQj-3STxtf4ogqdw",
+      "expires_at": "2026-12-26T13:00:00Z",
+      "signature": "MEUCICo-xaI4nnvDjvLRexX3kvFKa6szKbnRoLxvmUFmq1F1AiEA85ecb2AY2ooQHQ2FBp8kyaxDh3xNkxJ8BXzNVsZcIfo"
+    },
+    "refusal_status": 403,
+    "refusal": {
+      "error": "revoked",
+      "message": "The key of this computer was revoked.",
+      "signature": "MEUCIQCqim_hyXxN9t9feg5XdhcO7ldTCp-QGxi6A528IiJZYQIgAxKUJknvpJzWICUdp2NuBIU-2CKT8Hh43zkC4IxO2Ts"
+    },
+    "node_to_server_key": "KgGy2sfsRPenGTs_NoMqwtvXwd8g2grfmmoAJkJ_FxQ",
+    "server_to_node_key": "abV5wPW6FG1shZxHsGm-C8roui7KLZfDz1BwXiRKfMU"
+  },
+  "sealed": {
+    "method": "POST",
+    "path": "/node/v2/commands/poll",
+    "session_id": "NOZfujc-4_TlaMnMp5RA2cNSMT8MfRYun1rL-qZX4jM",
+    "request_id": "ihdbYkNxsQ_Eyl_Bye8X1mBL31knxNuy749bWHnc7Lc",
+    "request_body": "{\"wait\":25}",
+    "request": "yqTwhqKXf20IoRw4nLn6dh15vScbU599IIKxTIwBUJBk06ywRLmU",
+    "status": 200,
+    "answer_body": "{\"commands\":[]}",
+    "answer": "JsHmCedrzGksgETkGLvwpiKmDOid8sN6ZE_4VQ3YudPbm7207XuDPvP8Cg",
+    "node_messages": [
+      "DVkTMuwOUOE7ZQeBK73a7umstfsPcSUc4CZHz1Hxzs2PDcmWEcEB2Q",
+      "CPZ89U52MLssvNAnGEr1dULpCiZB9mR81YL2WVq0v7cfpYQvDZOhWw"
+    ],
+    "server_messages": [
+      "kYFE81s0eD-7zSnHrt6pVA_tJmHTIsudplkNp7Dn--HNM1webR49wQ",
+      "osvvtKVVXJ5QVOsP9X3u1mkbOs6my0VE4OD590sh2JczMs2ksJ3MYg"
+    ]
+  }
+}

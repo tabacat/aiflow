@@ -15,7 +15,7 @@ public static class CommandDtos
     /// <summary>The result of a node: <c>Command.Result</c>.</summary>
     public sealed record Result(bool Ok, JsonElement? Data, string? Error);
 
-    /// <summary>A command as the node receives it from <c>GET /node/v1/commands</c>.</summary>
+    /// <summary>A command as the node receives it from <c>POST /node/v2/commands/poll</c>.</summary>
     public sealed record NodeCommand(
         Guid Id, string Project, string Action, string? Task, JsonElement? Value, bool Later,
         string CreatedAt, string ExpiresAt, string IssuedBy);

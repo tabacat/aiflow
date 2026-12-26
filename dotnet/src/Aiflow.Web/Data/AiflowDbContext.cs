@@ -6,8 +6,6 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
 {
     public DbSet<Node> Nodes => Set<Node>();
 
-    public DbSet<Token> Tokens => Set<Token>();
-
     public DbSet<Snapshot> Snapshots => Set<Snapshot>();
 
     public DbSet<Command> Commands => Set<Command>();
@@ -24,15 +22,6 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
             e.Property(x => x.Name).HasMaxLength(64);
             e.Property(x => x.Status).HasMaxLength(16);
             e.HasIndex(x => x.Status);
-        });
-
-        modelBuilder.Entity<Token>(e =>
-        {
-            e.ToTable("Tokens");
-            e.HasKey(x => x.Hash);
-            e.Property(x => x.NodeId).HasMaxLength(43);
-            e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(x => x.NodeId);
         });
 
         modelBuilder.Entity<Snapshot>(e =>

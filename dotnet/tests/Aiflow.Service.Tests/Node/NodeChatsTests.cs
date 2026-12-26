@@ -6,7 +6,6 @@ using Aiflow.Server.Modes;
 using Aiflow.Service.Node;
 using Aiflow.Testing;
 using Aiflow.Tools.Sessions;
-using Microsoft.AspNetCore.Http;
 
 namespace Aiflow.Service.Tests.Node;
 
@@ -73,12 +72,14 @@ public sealed class NodeChatsTests : NodeClientCase
             ["output"] = e.Output,
         }.ToJsonString() + "\n")));
 
-    // the node joined, approved and connected
+    // the node joined with a code and connected
     private async Task<(RealHub Hub, NodeClient Client, string Project)> ConnectedAsync()
     {
         var hub = await RealHub.StartAsync();
-        var node = NodeCli.Enroll(hub.Origin, "box", false, Clock).NodeId;
-        Assert.Equal(HttpStatusCode.OK, (await hub.PostAsync($"/api/nodes/{node}/approve")).Status);
+        var code = (await hub.PostAsync("/api/nodes/pairings")).Body!["code"];
+        var joined = NodeCli.Pair(hub.Origin, JsonRead.Str(code), "box", false, Clock);
+        Assert.True(joined.Joined, joined.Message);
+        var node = joined.NodeId;
         var client = Client();
         await LiveAsync(hub, true);
         return (hub, client, $"{node}/{Key}");
@@ -273,7 +274,6 @@ public sealed class NodeChatsTests : NodeClientCase
     {
         Session(Sid, Root);
         await using var stub = await NodeServerStub.StartAsync();
-        stub.EnrollStatus = "approved";
         Join(stub);
         Client();
         var command = new JsonObject
@@ -291,13 +291,6 @@ public sealed class NodeChatsTests : NodeClientCase
         Assert.Single(_channel);
     }
 
-    /// <summary>A server that answers the chat address with one status.</summary>
-    private sealed class ChatStub(int status) : NodeServerStub
-    {
-        protected override (int Status, JsonNode? Body) Answer(string method, string path, JsonObject body, HttpRequest request) =>
-            path == "/node/v1/live" ? (status, new JsonObject { ["error"] = "x" }) : base.Answer(method, path, body, request);
-    }
-
     [Theory]
     [InlineData(400, "proxy")] // a proxy dropped the upgrade
     [InlineData(404, "old_server")]
@@ -305,15 +298,15 @@ public sealed class NodeChatsTests : NodeClientCase
     public async Task The_state_of_the_channel_says_why_there_is_none(int answer, string state)
     {
         SetEnv("AIFLOW_NODE_CHAT_RETRY", "60");
-        await using var stub = await NodeServerStub.StartAsync(stub: new ChatStub(answer));
-        stub.EnrollStatus = "approved";
+        await using var stub = await NodeServerStub.StartAsync();
+        stub.Forge = (_, path) => path == "/node/v2/live" ? (answer, new JsonObject { ["error"] = "x" }) : null;
         Join(stub);
         Client();
 
         Assert.True(NodeServerStub.WaitFor(() => JsonRead.AsString(NodeCli.Status()["chats"]!["state"]) == state, Timeout),
             NodeCli.Status()["chats"]!.ToJsonString());
         Wait(() => stub.States.FirstOrDefault()); // the board works without the channel
-        Assert.Single(stub.RequestsTo("/node/v1/live"));
+        Assert.Single(stub.RequestsTo("/node/v2/live"));
     }
 
     [Fact]

@@ -160,26 +160,6 @@ namespace Aiflow.Server.Data.Migrations
                     b.ToTable("Snapshots", (string)null);
                 });
 
-            modelBuilder.Entity("Aiflow.Server.Data.Token", b =>
-                {
-                    b.Property<string>("Hash")
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("NodeId")
-                        .IsRequired()
-                        .HasMaxLength(43)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Hash");
-
-                    b.HasIndex("NodeId");
-
-                    b.ToTable("Tokens", (string)null);
-                });
-
             modelBuilder.Entity("Aiflow.Server.Data.Command", b =>
                 {
                     b.HasOne("Aiflow.Server.Data.Node", "Node")
@@ -192,17 +172,6 @@ namespace Aiflow.Server.Data.Migrations
                 });
 
             modelBuilder.Entity("Aiflow.Server.Data.Snapshot", b =>
-                {
-                    b.HasOne("Aiflow.Server.Data.Node", "Node")
-                        .WithMany()
-                        .HasForeignKey("NodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Node");
-                });
-
-            modelBuilder.Entity("Aiflow.Server.Data.Token", b =>
                 {
                     b.HasOne("Aiflow.Server.Data.Node", "Node")
                         .WithMany()

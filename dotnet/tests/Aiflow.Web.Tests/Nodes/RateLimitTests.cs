@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using static Aiflow.Server.Tests.Nodes.EnrollTests;
 
 namespace Aiflow.Server.Tests.Nodes;
 
@@ -19,7 +18,7 @@ public sealed class RateLimitTests : IDisposable
     private HttpClient From(string ip)
     {
         var client = _host.App.CreateClient();
-        client.DefaultRequestHeaders.Add(NodeProtocol.VersionHeader, "1");
+        client.DefaultRequestHeaders.Add(NodeProtocol.VersionHeader, "2");
         client.DefaultRequestHeaders.Add(IpOfTheHeader.Name, ip);
         return client;
     }
@@ -39,16 +38,32 @@ public sealed class RateLimitTests : IDisposable
         return output;
     }
 
+    /// <summary>A request with the right form: the code or the node is unknown.</summary>
+    private object Body(TestNode node, string path)
+    {
+        if (path == "/pair")
+        {
+            return node.PairRequest(PairingCode.New());
+        }
+
+        using var ephemeral = NodeHandshake.NewEphemeral();
+        return node.SessionRequest(ephemeral, _host.Server.Id);
+    }
+
+    private static void AssertLimited(Reply reply)
+    {
+        Assert.Equal((HttpStatusCode.TooManyRequests, "rate_limited"), (reply.Status, reply.Error));
+        ProtocolSchemas.AssertValid("error", reply.Body);
+        Assert.NotNull(reply.Response.Headers.RetryAfter);
+    }
+
     [Theory]
-    [InlineData("/challenge", NodeRateLimits.ChallengePolicy)]
-    [InlineData("/enroll", NodeRateLimits.EnrollPolicy)]
-    [InlineData("/token", NodeRateLimits.TokenPolicy)]
+    [InlineData("/pair", NodeRateLimits.PairPolicy)]
+    [InlineData("/session", NodeRateLimits.SessionPolicy)]
     public async Task The_limit_of_a_node_is_counted_for_each_address(string path, string policy)
     {
         using var node = new TestNode();
-        object body = path == "/enroll"
-            ? new { public_key = node.Pem, name = "box", plugin_version = "0.2.196", challenge = NodeKey.NewSecret(), signature = NodeKey.NewSecret() }
-            : new { node_id = node.NodeId, challenge = NodeKey.NewSecret(), signature = NodeKey.NewSecret() };
+        var body = Body(node, path);
         var limit = NodeRateLimits.PerNode[policy];
 
         // the first address is over its limit, twice; the second one is not
@@ -82,55 +97,40 @@ public sealed class RateLimitTests : IDisposable
         };
     }
 
-    [Fact]
-    public async Task Challenges_per_ip_are_limited()
+    [Theory]
+    [InlineData("/pair", NodeRateLimits.PairPolicy)]
+    [InlineData("/session", NodeRateLimits.SessionPolicy)]
+    public async Task Requests_of_many_nodes_from_one_address_are_limited(string path, string policy)
     {
-        var limit = NodeRateLimits.PerIp[NodeRateLimits.ChallengePolicy];
-        for (var i = 0; i < limit; i++)
+        async Task<Reply> SendAsync()
         {
-            Assert.Equal(HttpStatusCode.OK, (await _host.PostAsync("/challenge", new { node_id = NodeKey.NewSecret() })).Status);
+            using var node = new TestNode();
+            return await _host.PostAsync(path, Body(node, path));
         }
 
-        var rejected = await _host.PostAsync("/challenge", new { node_id = NodeKey.NewSecret() });
-        await _host.PostAsync("/challenge", new { node_id = NodeKey.NewSecret() });
+        for (var i = 0; i < NodeRateLimits.PerIp[policy]; i++)
+        {
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await SendAsync()).Status);
+        }
 
-        AssertError(rejected, HttpStatusCode.TooManyRequests, "rate_limited");
-        Assert.NotNull(rejected.Response.Headers.RetryAfter);
-        Assert.Single(_host.WithDb(db => db.Audit.Where(a => a.Action == "node.rate_limited").ToList()));
+        AssertLimited(await SendAsync());
+        AssertLimited(await SendAsync());
+        Assert.Single(_host.Audit("node.rate_limited"));
     }
 
     [Fact]
-    public async Task Challenges_per_node_are_limited_for_one_minute()
-    {
-        var nodeId = NodeKey.NewSecret();
-        var limit = NodeRateLimits.PerNode[NodeRateLimits.ChallengePolicy];
-        for (var i = 0; i < limit; i++)
-        {
-            await _host.ChallengeAsync(nodeId);
-        }
-
-        var rejected = await _host.PostAsync("/challenge", new { node_id = nodeId });
-        AssertError(rejected, HttpStatusCode.TooManyRequests, "rate_limited");
-        Assert.NotNull(rejected.Response.Headers.RetryAfter);
-
-        // Another node is not affected; the node itself is free again after the window.
-        await _host.ChallengeAsync(NodeKey.NewSecret());
-        _host.Time.Advance(NodeRateLimits.Window);
-        await _host.ChallengeAsync(nodeId);
-    }
-
-    [Fact]
-    public async Task Token_requests_per_node_are_limited()
+    public async Task Limit_of_a_node_lasts_one_minute()
     {
         using var node = new TestNode();
-        var limit = NodeRateLimits.PerNode[NodeRateLimits.TokenPolicy];
-        for (var i = 0; i < limit; i++)
+        await _host.ConnectAsync(node);
+        for (var i = 0; i < NodeRateLimits.PerNode[NodeRateLimits.SessionPolicy]; i++)
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, (await _host.TokenAsync(node, NodeKey.NewSecret())).Status);
+            await _host.OpenSessionAsync(node);
         }
 
-        AssertError(await _host.TokenAsync(node, NodeKey.NewSecret()), HttpStatusCode.TooManyRequests, "rate_limited");
-        AssertError(await _host.TokenAsync(node, NodeKey.NewSecret()), HttpStatusCode.TooManyRequests, "rate_limited");
-        Assert.Single(_host.WithDb(db => db.Audit.Where(a => a.Action == "node.rate_limited").ToList()));
+        AssertLimited(await _host.SessionAsync(node));
+
+        _host.Time.Advance(NodeRateLimits.Window);
+        await _host.OpenSessionAsync(node);
     }
 }

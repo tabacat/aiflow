@@ -1,22 +1,30 @@
+using System.Buffers.Text;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Server.Chats;
+using Aiflow.Server.Nodes;
 using Aiflow.Server.Tests.Nodes;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aiflow.Server.Tests.Chats;
 
-/// <summary>One end of a WebSocket of the hub, a page or a node, with JSON messages.</summary>
-public sealed class HubSocket(WebSocket socket) : IDisposable
+/// <summary>One end of a WebSocket of the hub, a page or a node, with JSON messages; those of a node are sealed.</summary>
+public sealed class HubSocket(WebSocket socket, SocketSeal? seal = null) : IDisposable
 {
     private readonly CancellationTokenSource _timeout = new(TimeSpan.FromSeconds(20));
 
-    public Task SendAsync(object message) =>
-        socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, endOfMessage: true, _timeout.Token);
+    public Task SendAsync(object message)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message);
+        return SendRawAsync(seal?.Seal(bytes) ?? bytes);
+    }
+
+    public Task SendRawAsync(byte[] bytes) => socket.SendAsync(
+        bytes, seal is null ? WebSocketMessageType.Text : WebSocketMessageType.Binary, endOfMessage: true, _timeout.Token);
 
     /// <summary>The next message, or null when the hub ended the socket.</summary>
     public async Task<JsonObject?> NextAsync()
@@ -43,7 +51,15 @@ public sealed class HubSocket(WebSocket socket) : IDisposable
             message.Write(buffer, 0, part.Count);
             if (part.EndOfMessage)
             {
-                return JsonNode.Parse(message.ToArray())!.AsObject();
+                var bytes = message.ToArray();
+                if (seal is not null)
+                {
+                    Assert.Equal(WebSocketMessageType.Binary, part.MessageType);
+                    bytes = seal.Open(bytes);
+                    Assert.NotNull(bytes);
+                }
+
+                return JsonNode.Parse(bytes)!.AsObject();
             }
         }
     }
@@ -115,7 +131,7 @@ public abstract class ChatCase : IAsyncLifetime
         }
 
         var reply = await Host.PutStateAsync(Token, new JsonObject { ["seq"] = seq, ["projects"] = new JsonArray(project) });
-        Assert.Equal(HttpStatusCode.NoContent, reply.Status);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
     }
 
     protected Task<HubSocket> PageAsync(string? cookie = null, string? origin = "https://localhost") => OpenAsync("/api/live", headers =>
@@ -127,11 +143,22 @@ public abstract class ChatCase : IAsyncLifetime
         }
     });
 
-    protected Task<HubSocket> NodeAsync(string? token = null) => OpenAsync("/node/v1/live", headers =>
+    /// <summary>The socket of the node in its session; <paramref name="requestId"/> and <paramref name="path"/> are what it seals.</summary>
+    protected Task<HubSocket> NodeAsync(string? requestId = null, string path = NodeProtocol.PathPrefix + "/live")
     {
-        headers.Authorization = "Bearer " + (token ?? Token);
-        headers[Server.Nodes.NodeProtocol.VersionHeader] = "1";
-    });
+        requestId ??= NodeKey.NewSecret();
+        var keys = Host.KeysOf(Token);
+        return OpenAsync(
+            NodeProtocol.PathPrefix + "/live",
+            headers =>
+            {
+                headers[NodeProtocol.VersionHeader] = "2";
+                headers[SealedRequests.SessionHeader] = Token;
+                headers[SealedRequests.RequestHeader] = requestId;
+                headers[SealedRequests.SealHeader] = Base64Url.EncodeToString(keys.SealRequest("GET", path, Token, requestId, []));
+            },
+            keys.Socket(Token, requestId, server: false));
+    }
 
     /// <summary>The page follows <see cref="Sid"/> as its chat <paramref name="sub"/>.</summary>
     protected Task FollowAsync(HubSocket page, int sub = 1, long after = 0) =>
@@ -149,10 +176,10 @@ public abstract class ChatCase : IAsyncLifetime
     protected async Task<JsonElement> NodeOfStateAsync() =>
         (await NodeTestHost.UserGetAsync(User, "/api/state")).Json.GetProperty("projects")[0].GetProperty("node");
 
-    private async Task<HubSocket> OpenAsync(string path, Action<Microsoft.AspNetCore.Http.IHeaderDictionary> headers)
+    private async Task<HubSocket> OpenAsync(string path, Action<Microsoft.AspNetCore.Http.IHeaderDictionary> headers, SocketSeal? seal = null)
     {
         var client = Host.App.Server.CreateWebSocketClient();
         client.ConfigureRequest = request => headers(request.Headers);
-        return new HubSocket(await client.ConnectAsync(new Uri("wss://localhost" + path), CancellationToken.None));
+        return new HubSocket(await client.ConnectAsync(new Uri("wss://localhost" + path), CancellationToken.None), seal);
     }
 }

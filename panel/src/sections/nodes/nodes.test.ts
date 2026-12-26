@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { expect, test } from "vitest";
 import { json, type Routes } from "../../fixtures/index.ts";
-import { nodes } from "../../fixtures/server.ts";
+import { nodes, pairings } from "../../fixtures/server.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../fixtures/testing.ts";
 import { toasts } from "../../kit/toast.svelte.ts";
 import { setLang } from "../../lib/lang.svelte.ts";
@@ -14,26 +14,98 @@ const actions = (name: string) => within(row(name)).queryAllByRole("button").map
 
 test("the buttons follow the status, and a node without a name shows its id", async () => {
   await open();
-  expect(actions("n3")).toEqual(["Approve", "Rename"]);
+  expect(actions("n3")).toEqual(["Revoke", "Rename"]);
+  expect(row("n3").textContent).toContain("connect again");
   expect(actions("office")).toEqual(["Revoke", "Rename"]);
   expect(actions("old-desktop")).toEqual(["Rename"]);
   expect(row("office").textContent).toContain("online");
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   expect(row("laptop").textContent).toContain("last seen");
 });
 
-test("an approval is sent at once, and the list and the projects load again", async () => {
+const dialog = () => screen.queryByRole("dialog");
+const connect = () => press("Connect a computer");
+
+test("a new code is shown with the address, and the time that is left goes down", async () => {
+  await open(pairings());
+  await connect();
+  expect(dialog()!.textContent).toContain("https://aiflow.example.com");
+  expect(dialog()!.textContent).toContain("7KQ2-M9XD-4TRB-W3HE");
+  expect(dialog()!.textContent).toContain("10:00");
+  await settle(61_000);
+  expect(dialog()!.textContent).toContain("8:59");
+});
+
+test("the window asks every 2 s; when the code is used it closes, names the computer, and the lists load again", async () => {
   const list = nodes();
   let states = 0;
+  let asked = 0;
+  let used = false;
   const panel = await open({
+    ...pairings(),
     "GET /api/nodes": () => list,
-    "POST /api/nodes/n3/approve": () => { list.nodes[2]!.status = "approved"; return {}; },
+    "GET /api/nodes/pairings/*": () => { asked++; return used ? { status: "used", node: list.nodes[0] } : { status: "waiting" }; },
   });
   panel.store.subscribe(() => states++);
-  await press("Approve");
-  expect(toasts.text).toBe("Node approved");
-  expect(actions("n3")).toEqual(["Revoke", "Rename"]);
+  await connect();
+  await settle(4_000);
+  expect(asked).toBe(2);
+  list.nodes = [{ ...list.nodes[0]!, name: "new-laptop" }];
+  used = true;
+  await settle(2_000);
+  expect(dialog()).toBeNull();
+  expect(toasts.text).toBe("Computer new-laptop is connected");
+  expect(row("new-laptop")).toBeTruthy();
+  states = 0;
   await settle(300);
   expect(states).toBe(1);
+  await settle(10_000);
+  expect(asked).toBe(3);
+});
+
+test("a closed window asks no more, and its late answer changes nothing", async () => {
+  let answer: (made: unknown) => void = () => undefined;
+  let asked = 0;
+  await open({ ...pairings(), "POST /api/nodes/pairings": () => new Promise((resolve) => (answer = resolve as typeof answer)), "GET /api/nodes/pairings/*": () => { asked++; return { status: "used" }; } });
+  await connect();
+  expect(dialog()!.textContent).toContain("Making a code");
+  await fireEvent.keyDown(dialog()!, { key: "Escape" });
+  await settle();
+  expect(dialog()).toBeNull();
+  answer({ id: "p1", code: "A", origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + 60_000).toISOString() });
+  await settle(10_000);
+  expect(asked).toBe(0);
+  expect(dialog()).toBeNull();
+});
+
+test("an expired code goes away, and a new one can be made; a lost question is asked again", async () => {
+  let made = 0;
+  let asked = 0;
+  await open({
+    ...pairings(),
+    "POST /api/nodes/pairings": () => ({ id: `p${++made}`, code: `CODE-${made}`, origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + 600_000).toISOString() }),
+    "GET /api/nodes/pairings/*": ({ url }) => (++asked === 1 ? json({ error: "bad gateway" }, 502) : { status: url.endsWith("/p1") ? "expired" : "waiting" }),
+  });
+  await connect();
+  await settle(2_000);
+  expect(dialog()!.textContent).toContain("CODE-1");
+  await settle(2_000);
+  expect(dialog()!.textContent).toContain("no longer valid");
+  expect(dialog()!.textContent).not.toContain("CODE-1");
+  await press("New code");
+  await settle(2_000);
+  expect(dialog()!.textContent).toContain("CODE-2");
+});
+
+test("a refused code says why and can be asked for again", async () => {
+  let works = false;
+  const make = pairings();
+  await open({ ...make, "POST /api/nodes/pairings": (request) => (works ? make["POST /api/nodes/pairings"]!(request) : json({ error: "not_configured", message: "Aiflow:PublicOrigin is not set on the server." }, 503)) });
+  await connect();
+  expect(within(dialog()!).getByRole("alert").textContent).toContain("PublicOrigin is not set");
+  works = true;
+  await press("New code");
+  expect(dialog()!.textContent).toContain("7KQ2-M9XD-4TRB-W3HE");
 });
 
 test("a node is revoked only after the question", async () => {
@@ -51,12 +123,11 @@ test("a node is revoked only after the question", async () => {
 
 test("a name that is being edited survives a new list, a snapshot and another language", async () => {
   const sent: unknown[] = [];
-  const panel = await open({ "POST /api/nodes/n3/approve": () => ({}), "POST /api/nodes/n1/rename": ({ body }) => { sent.push(body); return {}; } });
+  const panel = await open({ "POST /api/nodes/n1/rename": ({ body }) => { sent.push(body); return {}; } });
   await press("Rename", row("office"));
   const input = field("Node name");
   expect(document.activeElement).toBe(input);
   await type(input, "  main office ");
-  await press("Approve");
   await nextState(panel);
   panel.ui.tab = "tasks";
   await settle();

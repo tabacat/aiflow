@@ -105,7 +105,7 @@ public sealed class OidcAuth : AuthMode
         builder.Services.AddScoped<AuditLog>();
         builder.Services.AddAiflowAuth(_oidc, _clientSecret);
         // The node protocol, and the hub's project source and action target (NodeProjects, NodeCommands).
-        builder.Services.AddNodeAuth();
+        builder.Services.AddNodeAuth(_dataDir);
     }
 
     public override void UseMiddleware(WebApplication app)
@@ -131,6 +131,8 @@ public sealed class OidcAuth : AuthMode
         }
 
         Directory.CreateDirectory(Path.Combine(_dataDir, "keys"));
+        // Read or made now: a key that cannot be read stops the start instead of the first request of a node.
+        _ = app.Services.GetRequiredService<ServerKey>();
 
         using (var scope = app.Services.CreateScope())
         {
@@ -139,7 +141,7 @@ public sealed class OidcAuth : AuthMode
 
         // Forwarded headers: the Secure cookies and the audit IP rely on the scheme and address from nginx.
         app.UseForwardedHeaders();
-        // /node/v1/* without a supported X-Aiflow-Protocol header: 426 before authentication.
+        // /node/v1/* and a node request without a supported X-Aiflow-Protocol header: 426 before anything else.
         app.UseNodeProtocolVersion();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = JsonSocket.Ping, KeepAliveTimeout = JsonSocket.Ping });
         app.UseRouting();

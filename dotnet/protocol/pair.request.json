@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pair request",
+  "description": "POST /node/v2/pair. The node joins the server with a one-time code of its panel; the code itself is never sent.",
+  "type": "object",
+  "properties": {
+    "pairing_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "Made from the code: names it without giving it away."
+    },
+    "origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "The address of the server as the node knows it: scheme://host[:port]."
+    },
+    "public_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^-----BEGIN PUBLIC KEY-----",
+      "description": "SPKI PEM of the P-256 key of the node."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "plugin_version": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "32 random bytes."
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{11,96}$",
+      "description": "By the key of the node over the transcript pair-signature."
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "By the key of the code over the transcript pair-request."
+    }
+  },
+  "required": [
+    "pairing_id",
+    "origin",
+    "public_key",
+    "name",
+    "plugin_version",
+    "nonce",
+    "signature",
+    "mac"
+  ],
+  "additionalProperties": false
+}

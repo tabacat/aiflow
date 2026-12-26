@@ -32,7 +32,7 @@ public sealed class CommandStore(AiflowDbContext db, TimeProvider time, CommandT
 
     public const string Expired = "expired";
 
-    /// <summary>The largest number of commands in one answer of <c>GET /node/v1/commands</c>.</summary>
+    /// <summary>The largest number of commands in one answer of <c>POST /node/v2/commands/poll</c>.</summary>
     public const int MaxBatch = 20;
 
     public const string ServerActor = "server";

@@ -1,34 +1,39 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Text.Json;
 using Aiflow.Server.Audit;
 using Aiflow.Server.Nodes;
 
 namespace Aiflow.Server.Commands;
 
-/// <summary>Node side of the commands: <c>GET /node/v1/commands</c> (long-poll) and <c>POST /node/v1/commands/{id}/result</c>.</summary>
+/// <summary>Node side of the commands: <c>POST /node/v2/commands/poll</c> (long-poll) and <c>POST /node/v2/commands/{id}/result</c>.</summary>
 public static class CommandEndpoints
 {
+    private const int MaxPollBytes = 1024;
+
     /// <summary>A result body is capped at 1 MB.</summary>
     public const int MaxResultBytes = 1024 * 1024;
 
     public static RouteGroupBuilder MapCommandEndpoints(this RouteGroupBuilder node)
     {
-        node.MapGet("/commands", PollAsync);
-        node.MapPost("/commands/{id}/result", ResultAsync);
+        node.MapPost("/commands/poll", PollAsync).Sealed(MaxPollBytes);
+        node.MapPost("/commands/{id}/result", ResultAsync).Sealed(MaxResultBytes);
         return node;
     }
 
-    public static string NodeIdOf(HttpContext context) =>
-        context.User.FindFirst(NodeBearerHandler.NodeIdClaim)!.Value;
-
     private static async Task<IResult> PollAsync(
-        HttpContext context, string? wait, CommandStore store, CommandSignals signals, CommandTimings timings)
+        HttpContext context, CommandStore store, NodeSessions sessions, CommandSignals signals, CommandTimings timings)
     {
-        var timeout = timings.DefaultPoll;
-        if (wait is not null)
+        var call = NodeCall.Of(context);
+        var (root, error) = BodyReader.ParseObject(call.Body);
+        if (error is not null)
         {
-            if (!int.TryParse(wait, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+            return NodeProtocol.Error(error.Status, error.Code, error.Message);
+        }
+
+        var timeout = timings.DefaultPoll;
+        if (root.TryGetProperty("wait", out var wait))
+        {
+            if (wait.ValueKind != JsonValueKind.Number || !wait.TryGetInt32(out var seconds) || seconds < 0)
             {
                 return NodeProtocol.Error(
                     StatusCodes.Status400BadRequest, "bad_request", "wait must be a non-negative integer number of seconds.");
@@ -42,7 +47,7 @@ public static class CommandEndpoints
             timeout = timings.MaxPoll;
         }
 
-        var nodeId = NodeIdOf(context);
+        var nodeId = call.NodeId;
         var ct = context.RequestAborted;
         var started = Stopwatch.GetTimestamp();
         try
@@ -51,16 +56,17 @@ public static class CommandEndpoints
             {
                 // The signal is taken before the check: a command created after the check still wakes the wait.
                 var signal = signals.NodeSignal(nodeId);
-                var commands = await store.DeliverAsync(nodeId, ct);
-                if (commands.Count > 0)
+                // A revoked node is woken too: its session is over, and it gets nothing more.
+                if (sessions.Find(call.Session.Id) is null)
                 {
-                    return Results.Json(new { commands = commands.Select(CommandDtos.ForNode).ToList() }, NodeProtocol.Json);
+                    return SealedRequests.UnknownSession();
                 }
 
+                var commands = await store.DeliverAsync(nodeId, ct);
                 var remaining = timeout - Stopwatch.GetElapsedTime(started);
-                if (!await CommandSignals.WaitAsync(signal, remaining, ct))
+                if (commands.Count > 0 || !await CommandSignals.WaitAsync(signal, remaining, ct))
                 {
-                    return Results.NoContent();
+                    return SealedRequests.Answer(new { commands = commands.Select(CommandDtos.ForNode).ToList() });
                 }
             }
         }
@@ -79,7 +85,8 @@ public static class CommandEndpoints
             return NotFound();
         }
 
-        var (root, error) = await BodyReader.ReadObjectAsync(context, MaxResultBytes);
+        var call = NodeCall.Of(context);
+        var (root, error) = BodyReader.ParseObject(call.Body);
         if (error is not null)
         {
             return NodeProtocol.Error(error.Status, error.Code, error.Message);
@@ -105,9 +112,8 @@ public static class CommandEndpoints
             ? dataElement
             : null;
 
-        var nodeId = NodeIdOf(context);
         var outcome = await store.StoreResultAsync(
-            nodeId, commandId, okElement.GetBoolean(), data, nodeError, AuditLog.IpOf(context), context.RequestAborted);
+            call.NodeId, commandId, okElement.GetBoolean(), data, nodeError, AuditLog.IpOf(context), context.RequestAborted);
         if (outcome == ResultOutcome.NotFound)
         {
             return NotFound();
@@ -118,7 +124,7 @@ public static class CommandEndpoints
             signals.NotifyResult(commandId);
         }
 
-        return Results.NoContent();
+        return SealedRequests.Accepted();
     }
 
     private static IResult NotFound() =>

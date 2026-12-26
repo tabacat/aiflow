@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace Aiflow.Server.Chats;
 
 /// <summary>
-/// The routes of the chats on the hub: <c>GET /node/v1/live</c>, the socket that a node opens; <c>GET /api/live</c>, the
+/// The routes of the chats on the hub: <c>GET /node/v2/live</c>, the socket that a node opens; <c>GET /api/live</c>, the
 /// one socket of a page; <c>GET /api/session/{sid}/history</c>. The hub checks the user, the origin and that an approved
 /// node has the project; whether the session belongs to the project only the node knows, and it checks that each time.
 /// </summary>
@@ -26,10 +26,10 @@ public static class ChatEndpoints
     private const string UpgradeMessage =
         "This address takes only a WebSocket. A proxy before the server must pass the headers Upgrade and Connection.";
 
-    /// <summary>Maps the socket of the nodes on <c>/node/v1</c>.</summary>
+    /// <summary>Maps the socket of the nodes on <c>/node/v2</c>.</summary>
     public static RouteGroupBuilder MapNodeChatEndpoint(this RouteGroupBuilder node)
     {
-        node.MapGet("/live", NodeAsync);
+        node.MapGet("/live", NodeAsync).SealedSocket();
         return node;
     }
 
@@ -59,13 +59,14 @@ public static class ChatEndpoints
             return NodeProtocol.Error(StatusCodes.Status400BadRequest, UpgradeRequired, UpgradeMessage);
         }
 
-        var nodeId = CommandEndpoints.NodeIdOf(context);
+        var call = NodeCall.Of(context);
+        var nodeId = call.NodeId;
         using var raw = await context.WebSockets.AcceptWebSocketAsync();
-        using var socket = new JsonSocket(raw, ChatLimits.MaxNodeMessage);
+        using var socket = new JsonSocket(raw, ChatLimits.MaxNodeMessage, seal: SealedRequests.SocketOf(call));
         var link = hub.Attach(nodeId, socket);
         try
         {
-            // revoked between the check of the token and the line above: nothing else would close the socket
+            // revoked between the check of the session and the line above: nothing else would close the socket
             if (await registry.FindAsync(nodeId, context.RequestAborted) is not { Status: NodeRegistry.Approved })
             {
                 hub.Revoke(nodeId);
@@ -173,8 +174,13 @@ public static class ChatEndpoints
             return Unknown();
         }
 
-        await audit.WriteAsync(context, context.User, "chat.open", new { project, sid });
         var (outcome, status, events) = await hub.HistoryAsync(nodeId, key, sid, ct);
+        if (outcome == HistoryOutcome.Ok)
+        {
+            // a page asks again and again while the computer is away: only a chat that opens is an entry
+            await audit.WriteAsync(context, context.User, "chat.open", new { project, sid });
+        }
+
         return outcome switch
         {
             HistoryOutcome.Ok => Results.Json(new JsonObject { ["sid"] = sid, ["status"] = status, ["events"] = events }),

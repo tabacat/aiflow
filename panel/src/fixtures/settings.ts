@@ -30,7 +30,7 @@ export function settingsActions(): Handlers {
     set_lang: ({ value }) => ({ lang: value }),
     check_update: () => ({ update: true, latest: "9.9.9", latest_url: "https://example.com/releases/9.9.9" }),
     update_app: () => ({ output: "" }),
-    node_join: () => ({ status: "pending" }),
+    node_join: () => ({ status: "approved" }),
     node_leave: () => ({ ok: true }),
     get_tools: () => tools,
     check_tool: () => tools,

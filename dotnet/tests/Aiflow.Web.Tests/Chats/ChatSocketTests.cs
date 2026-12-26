@@ -107,6 +107,38 @@ public sealed class ChatSocketTests : ChatCase
     }
 
     [Fact]
+    public async Task The_socket_of_a_node_opens_only_with_the_seal_of_its_session_and_once()
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => NodeAsync(path: "/node/v2/state")); // sealed for another request
+        var id = Server.Nodes.NodeKey.NewSecret();
+        using var node = await NodeAsync(id);
+        await Assert.ThrowsAnyAsync<Exception>(() => NodeAsync(id)); // somebody repeats it: the first one stays
+
+        using var page = await PageAsync();
+        await FollowAsync(page);
+        await node.NextAsync("chat");
+    }
+
+    [Fact]
+    public async Task A_message_that_is_not_the_next_sealed_one_ends_the_socket()
+    {
+        using var page = await PageAsync();
+        await FollowAsync(page);
+        await page.NextAsync("offline");
+        var id = Server.Nodes.NodeKey.NewSecret();
+        using var node = await NodeAsync(id);
+        var sub = JsonRead.Int((await node.NextAsync("chat"))["sub"]);
+        var first = Host.KeysOf(Token).Socket(Token, id, server: false).Seal(JsonSerializer.SerializeToUtf8Bytes(Events(sub, 1)));
+
+        await node.SendRawAsync(first);
+        Assert.Equal("1", Seqs(await page.NextAsync("events")));
+        await node.SendRawAsync(first);
+
+        Assert.Null(await node.NextAsync());
+        await page.NextAsync("offline");
+    }
+
+    [Fact]
     public async Task Chats_switched_off_on_the_node_end_the_open_ones_and_refuse_new_ones()
     {
         using var node = await NodeAsync();
@@ -225,7 +257,7 @@ public sealed class ChatSocketTests : ChatCase
     [Fact]
     public async Task Without_an_upgrade_both_addresses_say_what_is_missing()
     {
-        var node = await Host.NodeSendAsync(HttpMethod.Get, "/live", Token);
+        var node = await Host.NodeSendAsync(HttpMethod.Get, "/live", Token, []);
         Assert.Equal((HttpStatusCode.BadRequest, "upgrade_required"), (node.Status, node.Error));
         ProtocolSchemas.AssertValid("error", node.Body);
 

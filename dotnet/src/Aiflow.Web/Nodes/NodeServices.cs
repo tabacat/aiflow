@@ -2,7 +2,6 @@ using Aiflow.Server.Chats;
 using Aiflow.Server.Commands;
 using Aiflow.Server.Modes;
 using Aiflow.Server.State;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Aiflow.Server.Nodes;
@@ -10,13 +9,15 @@ namespace Aiflow.Server.Nodes;
 public static class NodeServices
 {
     /// <summary>
-    /// Registers node authentication: challenge store, registry, the <c>NodeBearer</c> scheme (not the default
-    /// one) with the <c>Node</c> policy, rate limits, snapshots, commands and the cleanup service.
+    /// Registers the node protocol: the server key in <paramref name="dataDir"/>, pairing codes, sessions, registry, rate
+    /// limits, snapshots, commands and the cleanup service.
     /// </summary>
-    public static IServiceCollection AddNodeAuth(this IServiceCollection services)
+    public static IServiceCollection AddNodeAuth(this IServiceCollection services, string dataDir)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<ChallengeStore>();
+        services.AddSingleton(sp => ServerKey.LoadOrCreate(dataDir, sp.GetRequiredService<ILogger<ServerKey>>()));
+        services.AddSingleton<PairingCodes>();
+        services.AddSingleton<NodeSessions>();
         services.AddSingleton<NodeRateLimits>();
         services.AddScoped<NodeRegistry>();
         services.TryAddSingleton(new CommandTimings());
@@ -31,15 +32,6 @@ public static class NodeServices
         services.AddScoped<IActionTarget>(sp => sp.GetRequiredService<NodeCommands>());
         services.AddSingleton<NodeCleanupService>();
         services.AddHostedService(sp => sp.GetRequiredService<NodeCleanupService>());
-
-        services.AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, NodeBearerHandler>(NodeBearerHandler.SchemeName, null);
-        services.AddAuthorizationBuilder()
-            .AddPolicy(NodeBearerHandler.PolicyName, policy => policy
-                .AddAuthenticationSchemes(NodeBearerHandler.SchemeName)
-                .RequireAuthenticatedUser()
-                .RequireClaim(NodeBearerHandler.NodeIdClaim));
-
         services.AddRateLimiter(NodeRateLimits.Configure);
         return services;
     }

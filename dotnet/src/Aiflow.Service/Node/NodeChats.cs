@@ -1,18 +1,20 @@
+using System.Buffers.Text;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Server.Chats;
 using Aiflow.Server.Modes;
+using Aiflow.Server.Nodes;
 using Aiflow.Service.Actions;
 
 namespace Aiflow.Service.Node;
 
 /// <summary>
 /// The chats of this machine for the pages of the server (thread <c>node-chats</c>). The node opens one WebSocket to
-/// <c>GET /node/v1/live</c> and answers what the server asks there: the history of a session and its new events. It gives
+/// <c>GET /node/v2/live</c> and answers what the server asks there: the history of a session and its new events. It gives
 /// only a session of a project that is open to the server (<see cref="SessionAccess"/>), cleaned as the snapshot is, and
-/// nothing while <c>remote_chats</c> is off. A lost socket is opened again after 1, 2, 5, then every 30 s; the
+/// nothing while <c>remote_chats</c> is off. Every message is sealed (<see cref="SocketSeal"/>). A lost socket is opened again after 1, 2, 5, then every 30 s; the
 /// server then asks again for the events after the last one that it has.
 /// </summary>
 internal sealed class NodeChats(NodeClient client, Func<IEnumerable<KeyValuePair<string, Store>>> stores, ISessionFeed sessions, Action<string> log)
@@ -92,7 +94,7 @@ internal sealed class NodeChats(NodeClient client, Func<IEnumerable<KeyValuePair
             }
             catch (NodeClient.BlockedException)
             {
-                // the node waits for approval or is revoked: Ready says no until that changes
+                // the node is revoked or unknown to the server: Ready says no until that changes
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -110,29 +112,36 @@ internal sealed class NodeChats(NodeClient client, Func<IEnumerable<KeyValuePair
             Report(Connecting);
         }
 
-        for (var retry = false; ; retry = true)
+        const string Path = NodeProtocol.PathPrefix + "/live";
+        NodeClient.Session? stale = null;
+        while (true)
         {
-            var token = client.GetToken(ident, force: retry);
+            var session = client.GetSession(ident, stale);
+            var id = NodeKey.NewSecret();
             using var raw = new ClientWebSocket();
             raw.Options.CollectHttpResponseDetails = true;
             raw.Options.KeepAliveInterval = JsonSocket.Ping;
             raw.Options.KeepAliveTimeout = JsonSocket.Ping;
-            raw.Options.SetRequestHeader("Authorization", "Bearer " + token);
-            raw.Options.SetRequestHeader("X-Aiflow-Protocol", NodeHttp.Protocol);
+            raw.Options.SetRequestHeader(SealedRequests.SessionHeader, session.Id);
+            raw.Options.SetRequestHeader(SealedRequests.RequestHeader, id);
+            raw.Options.SetRequestHeader(SealedRequests.SealHeader,
+                Base64Url.EncodeToString(session.Keys.SealRequest("GET", Path, session.Id, id, [])));
+            raw.Options.SetRequestHeader(NodeProtocol.VersionHeader, NodeHttp.Protocol);
             raw.Options.SetRequestHeader("User-Agent", $"aiflow/{BuildInfo.Current}");
             try
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
                 limit.CancelAfter(ConnectWait);
                 // http → ws, https → wss
-                await raw.ConnectAsync(new Uri("ws" + ident.Origin["http".Length..] + "/node/v1/live"), NodeHttp.Client(), limit.Token);
+                await raw.ConnectAsync(new Uri("ws" + ident.Origin["http".Length..] + Path), NodeHttp.Client(), limit.Token);
             }
             catch (Exception e) when (e is WebSocketException or HttpRequestException or OperationCanceledException && !stopping.IsCancellationRequested)
             {
                 switch (raw.HttpStatusCode)
                 {
-                    case HttpStatusCode.Unauthorized when !retry:
-                        continue; // the token ended early
+                    case HttpStatusCode.Unauthorized when stale is null:
+                        stale = session; // the server was started again and does not know the session
+                        continue;
                     case HttpStatusCode.BadRequest:
                         return Report(Proxy);
                     case HttpStatusCode.NotFound:
@@ -143,14 +152,14 @@ internal sealed class NodeChats(NodeClient client, Func<IEnumerable<KeyValuePair
             }
 
             Report(Live);
-            await ServeAsync(raw, ident, stopping);
+            await ServeAsync(raw, ident, session.Keys.Socket(session.Id, id, server: false), stopping);
             return Report(Connecting);
         }
     }
 
-    private async Task ServeAsync(ClientWebSocket raw, NodeClient.Ident ident, CancellationToken stopping)
+    private async Task ServeAsync(ClientWebSocket raw, NodeClient.Ident ident, SocketSeal seal, CancellationToken stopping)
     {
-        using var socket = new JsonSocket(raw, ChatLimits.MaxPageMessage);
+        using var socket = new JsonSocket(raw, ChatLimits.MaxPageMessage, seal: seal);
         using var ended = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         var work = new Work(this, socket, ended.Token);
         var run = socket.RunAsync(work.HandleAsync, stopping);

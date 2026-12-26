@@ -1,12 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "commands response",
-  "description": "200 for GET /node/v1/commands?wait=<seconds> with 'Authorization: Bearer'. The server holds the request up to wait seconds (at most 30) and answers 204 without a body when no command came. A command without a result is delivered again after 2 minutes with the same id; the node then sends its stored result without running the action again. The node runs commands one by one, in order.",
+  "description": "Plaintext of the 200 for POST /node/v2/commands/poll. The list is empty when no command came in the time of the poll. A command without a result is delivered again after 2 minutes with the same id; the node then sends its stored result without running the action again. The node runs commands one by one, in order.",
   "type": "object",
   "properties": {
     "commands": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "object",
         "properties": {

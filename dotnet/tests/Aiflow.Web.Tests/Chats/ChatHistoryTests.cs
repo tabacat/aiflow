@@ -40,11 +40,10 @@ public sealed class ChatHistoryTests : ChatCase
             Assert.Equal(HttpStatusCode.NotFound, (await HistoryAsync(project)).Status);
         }
 
-        Assert.Empty(Host.Audit("chat.open"));
-
         var answer = HistoryAsync();
         await node.SendAsync(new { type = "gone", id = JsonRead.Int((await node.NextAsync("history"))["id"]) });
         Assert.Equal(HttpStatusCode.NotFound, (await answer).Status);
+        Assert.Empty(Host.Audit("chat.open")); // nothing was opened
     }
 
     [Fact]

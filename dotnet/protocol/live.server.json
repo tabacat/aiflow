@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "live: server to node",
-  "description": "A text message of the server on the WebSocket GET /node/v1/live. history {id, project, sid}: the whole history of a session. chat {sub, project, sid, after}: the events with a seq above after, then each new one, and the status, until chat_end; the same sub again replaces it. chat_end {sub}: the end of the chat. The node gives a session only when it belongs to the project, and checks that each time. A node ignores a type that it does not know.",
+  "description": "A message of the server on the WebSocket GET /node/v2/live, before it is sealed. history {id, project, sid}: the whole history of a session. chat {sub, project, sid, after}: the events with a seq above after, then each new one, and the status, until chat_end; the same sub again replaces it. chat_end {sub}: the end of the chat. The node gives a session only when it belongs to the project, and checks that each time. A node ignores a type that it does not know.",
   "type": "object",
   "properties": {
     "type": {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "live: node to server",
-  "description": "A text message of the node on the WebSocket GET /node/v1/live. history {id, status, events, last}: a part of a history, status only in the first part, last true in the last one. events {sub, events}: new events of a chat, in order. session {sub, status}: the status of the session, once after chat and then on each change. gone {id} or {sub}: the project has no such session, or it is not open to the server. off {}: chats through the server were switched off on the node; it closes the socket after it. A server ignores a type that it does not know.",
+  "description": "A message of the node on the WebSocket GET /node/v2/live, before it is sealed. history {id, status, events, last}: a part of a history, status only in the first part, last true in the last one. events {sub, events}: new events of a chat, in order. session {sub, status}: the status of the session, once after chat and then on each change. gone {id} or {sub}: the project has no such session, or it is not open to the server. off {}: chats through the server were switched off on the node; it closes the socket after it. A server ignores a type that it does not know.",
   "type": "object",
   "properties": {
     "type": {

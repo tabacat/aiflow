@@ -79,7 +79,7 @@ public static partial class RemoteState
     /// <summary>The project is closed to the server: <c>"remote": false</c> in its config.</summary>
     public static bool Hidden(Store store) => store.Config()["remote"] is JsonValue v && v.GetValueKind() == JsonValueKind.False;
 
-    /// <summary>The snapshot of the node for <c>PUT /node/v1/state</c>.</summary>
+    /// <summary>The snapshot of the node for <c>PUT /node/v2/state</c>.</summary>
     public static JsonObject State(IEnumerable<KeyValuePair<string, Store>> stores, Func<string, Store, JsonObject> projectState,
         long seq, TimeProvider? clock = null, string? home = null) => new()
         {
