@@ -2,6 +2,7 @@
   import { untrack, type Component } from "svelte";
   import { lang, T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
+  import { readJson, writeJson } from "../../lib/storage.ts";
   import ConsoleCard from "./ConsoleCard.svelte";
   import DefaultsCard from "./DefaultsCard.svelte";
   import GeneralCard from "./GeneralCard.svelte";
@@ -18,7 +19,7 @@
     id: string;
     title: string;
     Card: Component;
-    fresh?: boolean;
+    fresh?: boolean | undefined;
     /** Shows the values of `get_machine_settings`: says so when they did not load. */
     machine?: boolean;
   }
@@ -36,11 +37,17 @@
     { id: "node", title: T("Сервер aiflow", "aiflow server"), Card: NodeCard },
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
-  ].filter(({ id }) => !server || id === "version"));
+  ].filter(({ id }) => !server || id === "version").map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
   let current = $state(server ? "version" : "general");
+
+  /** The sections that the user has opened from the list: they are not new any more. */
+  const SEEN_KEY = "aiflow.settingsSeen";
+  const saved = readJson(SEEN_KEY);
+  let seen = $state.raw<unknown[]>(Array.isArray(saved) ? saved : []);
 
   function show(id: string): void {
     current = id;
+    if (!seen.includes(id)) writeJson(SEEN_KEY, (seen = [...seen, id]));
     const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior, block: "start" });
   }

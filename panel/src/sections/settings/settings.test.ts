@@ -478,6 +478,27 @@ describe("version", () => {
   });
 });
 
+describe("the list of sections", () => {
+  const item = (name: string) => within(screen.getByRole("navigation")).getByRole("button", { name: new RegExp(`^${name}`) });
+
+  test("a section is new until its first press, also after a reload", async () => {
+    await open();
+    expect(item("Tools").textContent).toContain("new");
+    expect(within(card("Tools")).getByText("new")).toBeTruthy();
+    await fireEvent.click(item("Tools"));
+    await settle();
+    const seen = () => {
+      expect(item("Tools").textContent).toBe("Tools");
+      expect(within(card("Tools")).queryByText("new")).toBeNull();
+      expect(item("Limits").textContent).toContain("new");
+    };
+    seen();
+    cleanup();
+    await open();
+    seen();
+  });
+});
+
 test("the server shows only the version and sends no action", async () => {
   const info = { build: "1.2.3", release_url: null, can_update: true };
   const panel = await open({}, { mode: "server", routes: { "GET /api/settings": () => ({ version: info }) } });
