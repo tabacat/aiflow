@@ -36,6 +36,7 @@ public sealed class ChatCommandTests : ChatCase
     [InlineData("session_send", true)]
     [InlineData("session_edit", false)]
     [InlineData("session_answer", true)]
+    [InlineData("session_unsend", true)]
     public async Task The_text_of_a_chat_is_erased_when_the_command_is_final(string action, bool ok)
     {
         var id = await QueueAsync(action, new { sid = Sid, text = Secret });
