@@ -98,6 +98,8 @@ public partial class Dispatcher
             return StoppedByApiError(t, role, e);
         }
 
+        t.Remove("waits"); // an earlier pass can have taken this stop for a question to the user
+
         if (!JsonNode.DeepEquals((JsonRead.Or(t["limit_stopped"], null) as JsonObject)?["sid"], e["id"]))
         {
             t["limit_stopped"] = new JsonObject { ["sid"] = e["id"]?.DeepClone(), ["role"] = role, ["at"] = hit.At };

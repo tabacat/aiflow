@@ -325,13 +325,14 @@ public partial class Dispatcher
         var role = P.StageRole.GetValueOrDefault(stage);
         var e = role is null ? null : Cur(t, role);
         var stands = SState(e) is "failed" or "stopped" || (SState(e) == "blocked" && JsonRead.Truthy(Sess(e)?["error"]));
-        if (role is null || e is null || !stands || Fresh(e) || (role == "worker" && TaskApproval.Of(t).Reviewed))
+        if (role is null || e is null || !stands || (role == "worker" && TaskApproval.Of(t).Reviewed))
         {
             t.Remove("retry_requested");
             return false;
         }
 
-        if (HeldWake(t, role) || (role == "worker" && !Withdraw(t, keepRecord: true)))
+        // Fresh: the session was just woken, and its state in this pass can be the old one
+        if (Fresh(e) || HeldWake(t, role) || (role == "worker" && !Withdraw(t, keepRecord: true)))
         {
             return true; // retry_requested stays: the next pass tries again
         }
@@ -343,7 +344,6 @@ public partial class Dispatcher
 
         if (StoppedByLimit(t, role, e))
         {
-            t.Remove("waits");
             return true;
         }
 

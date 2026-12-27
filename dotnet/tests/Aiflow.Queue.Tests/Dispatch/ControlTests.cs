@@ -413,7 +413,9 @@ public sealed class UsageLimitInTheJournalTests : ProjectCase
     public void ALimitToldByTheCliIsNotAQuestionWhateverTheJournalEndsWith()
     {
         // this happened: the task waited for the answer of the user to "You've hit your 5-hour limit" long after the reset
-        StopOnToldLimit(Start(), resetInMinutes: 60);
+        var sid = Start();
+        StopOnToldLimit(sid, resetInMinutes: 60);
+        Patch("a", new JsonObject { ["waits"] = new JsonObject { ["sid"] = sid, ["text"] = "You've hit your 5-hour limit" } }); // of an older aiflow
         Assert.DoesNotContain("needs_input", Kinds(Tick()));
         Assert.False(Task("a").ContainsKey("waits"));
         Assert.True(Time.ParseIso(JsonRead.Str(Pauses()["rate_limit"]!["until"]))!.Value > DateTimeOffset.UtcNow.AddMinutes(55));
@@ -442,6 +444,29 @@ public sealed class UsageLimitInTheJournalTests : ProjectCase
         Assert.Equal("planning", State("a"));
         Assert.False(Task("a").ContainsKey("retry_requested"));
         Assert.False(Task("a").ContainsKey("waits"));
+    }
+
+    [Fact]
+    public void ARetryRightAfterAWakeThatFailedIsNotLost()
+    {
+        var sid = Start();
+        void Fail()
+        {
+            Claude.Sessions[sid]["error"] = "the model is not found";
+            Claude.FinishTurn(sid, "blocked");
+            Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a" });
+            Tick();
+        }
+
+        Fail();
+        Fail(); // the session was woken a moment ago: the retry waits
+        Assert.Single(Claude.Resumed);
+
+        var t = Task("a");
+        ((JsonArray)t["sessions"]!["planner"]!)[^1]!["resumed_at"] = Ago(3);
+        Store.SaveTask(t);
+        Tick();
+        Assert.Equal(2, Claude.Resumed.Count);
     }
 
     [Fact]
