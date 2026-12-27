@@ -13,7 +13,7 @@ export function rightText(right: string): string {
     case "tab": return T("иметь свою вкладку в панели", "have a tab of its own in the panel");
     case "plans.approve": return T("одобрять планы задач", "approve the plans of tasks");
     case "paths.allow": return T("открывать задачам защищённые пути", "open protected paths to tasks");
-    case "merge": return T("мержить PR", "merge pull requests");
+    case "merge": return T("доводить до мержа PR, остановленные на ревью или мерже", "bring pull requests that stopped at the review or the merge to the merge");
     case "settings.security": return T("менять правила одобрения, мержа и защищённых путей", "change the rules of approval, merge and protected paths");
     default: return right;
   }

@@ -22,6 +22,10 @@
     <ProjectReference Include="..\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Plans.Approve\Aiflow.Plugin.Plans.Approve.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Paths.Allow\Aiflow.Plugin.Paths.Allow.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Merge\Aiflow.Plugin.Merge.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Settings.Security\Aiflow.Plugin.Settings.Security.csproj" PrivateAssets="all" />
     <None Include="Aiflow.Plugin.Sdk.props" Pack="true" PackagePath="build" />
   </ItemGroup>
   <Target Name="AddContracts" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences">

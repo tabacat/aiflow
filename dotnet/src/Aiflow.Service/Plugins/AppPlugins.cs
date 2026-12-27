@@ -35,6 +35,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly PluginAccess _access;
     private readonly PluginTasks _tasks;
     private readonly PluginNotices _notices;
+    private readonly PluginDecisions _decisions;
 
     // held while the installed plugins change: the file, the folders and the processes together
     private readonly Lock _change = new();
@@ -63,6 +64,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         _access = access ?? new PluginAccess(() => [], _ => { }, new ToastQueue(seams, new ChangeFeed()), () => new ToastPanel(string.Empty));
         _tasks = new PluginTasks(_access, seams.Clock);
         _notices = new PluginNotices(_access, home, seams.Clock);
+        _decisions = new PluginDecisions(_access, seams);
     }
 
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
@@ -597,7 +599,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 _notices.Show(plugin.Id, plugin.Name, PluginJson.To<Notification>(args));
                 return null;
             default:
-                throw PluginApiCalls.NoCall(method);
+                return _decisions.Answer(method, args, new Actor(plugin.Id, plugin.Name)); // the critical rights
         }
     };
 

@@ -3,9 +3,13 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aiflow.Plugin;
 using Aiflow.Plugin.Events;
+using Aiflow.Plugin.Merge;
 using Aiflow.Plugin.Notifications;
+using Aiflow.Plugin.Paths.Allow;
+using Aiflow.Plugin.Plans.Approve;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Settings.Security;
 using Aiflow.Plugin.Tab;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
@@ -56,6 +60,10 @@ internal static class PluginApis
         [typeof(IEvents)] = PluginRights.Events,
         [typeof(INotifications)] = PluginRights.Notifications,
         [typeof(ITab)] = PluginRights.Tab,
+        [typeof(IPlanApproval)] = PluginRights.PlansApprove,
+        [typeof(IProtectedPaths)] = PluginRights.PathsAllow,
+        [typeof(IMerge)] = PluginRights.Merge,
+        [typeof(ISecuritySettings)] = PluginRights.SettingsSecurity,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>
@@ -89,6 +97,10 @@ internal static class PluginApis
             PluginRights.TasksCreate => new TaskQueueClient(Call),
             PluginRights.Events => new EventsClient(Call),
             PluginRights.Notifications => new NotificationsClient(Call),
+            PluginRights.PlansApprove => new PlansClient(Call),
+            PluginRights.PathsAllow => new PathsClient(Call),
+            PluginRights.Merge => new MergeClient(Call),
+            PluginRights.SettingsSecurity => new SecurityClient(Call),
             _ => throw new ArgumentOutOfRangeException(nameof(right), right, null),
         };
     }
@@ -120,11 +132,100 @@ internal static class PluginApis
                     var shown = PluginJson.To<Notification>(args);
                     output.WriteLine($"[check] a notification: {shown.Title}: {shown.Text}");
                     return null;
+                case "plans.approve.list" or "paths.allow.list":
+                    return new JsonArray();
+                case "plans.approve.approve":
+                    output.WriteLine($"[check] the plan of {args["project"]}/{args["task"]} is approved");
+                    return PluginJson.Of(new PlanApprovalResult());
+                case "paths.allow.allow":
+                    var paths = PluginJson.To<string[]>(args["paths"]);
+                    output.WriteLine($"[check] {args["project"]}/{args["task"]} gets the protected paths {string.Join(", ", paths)}");
+                    return PluginJson.Of(new PathPermission { Added = paths });
+                case "merge.get":
+                    return PluginJson.Of(new MergeInfo { Status = MergeStatus.NotPossible, Why = "a check has no tasks" });
+                case "merge.request":
+                    output.WriteLine($"[check] {args["project"]}/{args["task"]} goes on to the merge");
+                    return PluginJson.Of(new MergeRequestResult { Status = MergeStatus.OnItsWay });
+                case "settings.security.get":
+                    return PluginJson.Of(BuiltInSecurity());
+                case "settings.security.change":
+                    var changed = PluginJson.Of(PluginJson.To<SecurityChanges>(args["changes"])).Select(c => $"{c.Key} = {c.Value?.ToJsonString()}")
+                        .Concat(PluginJson.To<string[]>(args["reset"]).Select(k => $"{k} = the default"));
+                    output.WriteLine($"[check] the settings of {args["project"]}: {string.Join(", ", changed)}");
+                    return PluginJson.Of(BuiltInSecurity());
+                case "settings.security.auto_approval":
+                    output.WriteLine($"[check] automatic approval of {args["project"]}/{args["task"]}: {((bool?)args["on"] == true ? "on" : "off")}");
+                    return null;
                 default:
                     return null; // tasks.read.get, events.confirm
             }
         });
     }
+
+    // the settings of a project that sets nothing itself
+    private static SecurityState BuiltInSecurity()
+    {
+        var cfg = Core.Settings.DefaultConfig();
+        var values = new JsonObject();
+        foreach (var key in PluginJson.Of(new SecurityValues()).Select(v => v.Key))
+        {
+            values[key] = cfg[key]?.DeepClone();
+        }
+
+        return new SecurityState { Version = "check", Values = PluginJson.To<SecurityValues>(values) };
+    }
+
+    private sealed class PlansClient(PluginCall call) : IPlanApproval
+    {
+        public async Task<IReadOnlyList<WaitingPlan>> ListAsync(string? project = null, CancellationToken cancellationToken = default) =>
+            PluginJson.To<WaitingPlan[]>(await call("plans.approve.list", new JsonObject { ["project"] = project }, cancellationToken).ConfigureAwait(false));
+
+        public async Task<PlanApprovalResult> ApproveAsync(string project, string task, string planVersion, CancellationToken cancellationToken = default) =>
+            PluginJson.To<PlanApprovalResult>(await call("plans.approve.approve",
+                new JsonObject { ["project"] = project, ["task"] = task, ["version"] = planVersion }, cancellationToken).ConfigureAwait(false));
+    }
+
+    private sealed class PathsClient(PluginCall call) : IProtectedPaths
+    {
+        public async Task<IReadOnlyList<PathRequest>> ListAsync(string? project = null, CancellationToken cancellationToken = default) =>
+            PluginJson.To<PathRequest[]>(await call("paths.allow.list", new JsonObject { ["project"] = project }, cancellationToken).ConfigureAwait(false));
+
+        public async Task<PathPermission> AllowAsync(string project, string task, IReadOnlyList<string> paths, CancellationToken cancellationToken = default) =>
+            PluginJson.To<PathPermission>(await call("paths.allow.allow",
+                new JsonObject { ["project"] = project, ["task"] = task, ["paths"] = Texts(paths) }, cancellationToken).ConfigureAwait(false));
+    }
+
+    private sealed class MergeClient(PluginCall call) : IMerge
+    {
+        public async Task<MergeInfo> GetAsync(string project, string task, CancellationToken cancellationToken = default) =>
+            PluginJson.To<MergeInfo>(await call("merge.get", new JsonObject { ["project"] = project, ["task"] = task }, cancellationToken)
+                .ConfigureAwait(false));
+
+        public async Task<MergeRequestResult> RequestAsync(string project, string task, string commit, CancellationToken cancellationToken = default) =>
+            PluginJson.To<MergeRequestResult>(await call("merge.request",
+                new JsonObject { ["project"] = project, ["task"] = task, ["commit"] = commit }, cancellationToken).ConfigureAwait(false));
+    }
+
+    private sealed class SecurityClient(PluginCall call) : ISecuritySettings
+    {
+        public async Task<SecurityState> GetAsync(string project, CancellationToken cancellationToken = default) =>
+            PluginJson.To<SecurityState>(await call("settings.security.get", new JsonObject { ["project"] = project }, cancellationToken).ConfigureAwait(false));
+
+        public async Task<SecurityState> ChangeAsync(string project, string version, SecurityChanges changes, IReadOnlyList<string>? reset = null,
+            CancellationToken cancellationToken = default) =>
+            PluginJson.To<SecurityState>(await call("settings.security.change", new JsonObject
+            {
+                ["project"] = project,
+                ["version"] = version,
+                ["changes"] = PluginJson.Of(changes),
+                ["reset"] = Texts(reset ?? []),
+            }, cancellationToken).ConfigureAwait(false));
+
+        public Task SetAutoApprovalAsync(string project, string task, bool on, CancellationToken cancellationToken = default) =>
+            call("settings.security.auto_approval", new JsonObject { ["project"] = project, ["task"] = task, ["on"] = on }, cancellationToken);
+    }
+
+    private static JsonArray Texts(IEnumerable<string> items) => new([.. items.Select(i => (JsonNode?)i)]);
 
     private sealed class ProjectsClient(PluginCall call) : IProjects
     {

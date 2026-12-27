@@ -151,7 +151,8 @@ the options and answers it; you go on in the same turn.
 - "Decide yourself" is an answer. A message of aiflow can withdraw the question: act on the
   message, and ask again only if you still need the answer.
 - A task of a goal and a task with automatic approval (the prompt or a message of aiflow says so) never
-  ask: decide yourself. You cannot turn automatic approval on: only the user does.
+  ask: decide yourself. You cannot turn automatic approval on: only the user does, or an app
+  plugin to which the user gave that right.
 - Data that only the user has and that has no options (a log, steps to reproduce) is not a
   question for this tool: report `blocked`, as above.
 

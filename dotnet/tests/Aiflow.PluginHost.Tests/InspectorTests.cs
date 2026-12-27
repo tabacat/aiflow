@@ -43,6 +43,10 @@ public sealed class InspectorTests : IDisposable
         { "events", typeof(Plugin.Events.IEvents) },
         { "notifications", typeof(Plugin.Notifications.INotifications) },
         { "tab", typeof(Plugin.Tab.ITab) },
+        { "plans.approve", typeof(Plugin.Plans.Approve.IPlanApproval) },
+        { "paths.allow", typeof(Plugin.Paths.Allow.IProtectedPaths) },
+        { "merge", typeof(Plugin.Merge.IMerge) },
+        { "settings.security", typeof(Plugin.Settings.Security.ISecuritySettings) },
     };
 
     [Theory]
@@ -69,6 +73,11 @@ public sealed class InspectorTests : IDisposable
         var problem = Assert.Single(Old("secrets", "events").Problems);
         Assert.Contains("events", problem, StringComparison.Ordinal);
         Assert.Contains("1.1", problem, StringComparison.Ordinal);
+        Assert.All(Packages.Critical, right =>
+        {
+            Assert.Contains("1.2", Assert.Single(Old(right).Problems), StringComparison.Ordinal);
+            Assert.True(PluginRights.App.Find(right)!.Critical);
+        });
     }
 
     [Fact]
@@ -96,7 +105,7 @@ public sealed class InspectorTests : IDisposable
 
     [Fact]
     public void An_unknown_right_asks_for_a_newer_aiflow() =>
-        Assert.Contains("plans.approve", Assert.Single(Inspect(Folder(), "plans.approve").Problems), StringComparison.Ordinal);
+        Assert.Contains("acme.future", Assert.Single(Inspect(Folder(), "acme.future").Problems), StringComparison.Ordinal);
 
     [Fact]
     public void A_contract_inside_the_package_is_refused_also_under_another_file_name()

@@ -31,4 +31,14 @@ public static class TaskHistory
         let seq = JsonRead.Int(entry[Seq])
         where seq is not null
         select (seq.Value, entry);
+
+    /// <summary>
+    /// The entry with which the task last went to the user; null: it never did. What happens while the task waits (a permission,
+    /// an act of a plugin) is an entry without a move, so the last entry can be another one.
+    /// </summary>
+    public static JsonObject? LastStop(JsonObject task) => (task[TaskKeys.History] as JsonArray ?? []).OfType<JsonObject>()
+        .LastOrDefault(h => JsonRead.AsString(h["to"]) == "needs_human" && JsonRead.AsString(h["from"]) != "needs_human");
+
+    /// <summary>The code of the last stop (<see cref="HumanCodes.Codes"/>).</summary>
+    public static string StopCode(JsonObject task) => JsonRead.AsString(LastStop(task)?["code"]) ?? "other";
 }

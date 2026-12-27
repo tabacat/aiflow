@@ -17,6 +17,7 @@ public sealed class AppPluginsTests : IDisposable
     private AppPlugins _plugins;
     private readonly List<PluginProject> _projects = [];
     private readonly ToastQueue _toasts = new(new ServiceSeams { ShowToasts = _ => { } }, new Server.Modes.ChangeFeed());
+    private readonly FakeGh _gh = new();
     private int _changes;
 
     public AppPluginsTests() => _plugins = Service();
@@ -34,6 +35,7 @@ public sealed class AppPluginsTests : IDisposable
     {
         PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
         PluginTimes = new PluginTimes { Restarts = [] },
+        Gh = _ => _gh,
         OwnVersion = "9.0.0",
         PluginRights = new PluginRights([.. Packages.Rights.Select(r => PluginRights.App.Find(r)!),
             new PluginRight("acme", "Aiflow.Plugin.Acme")]), // one more than the plugin asks for at first
@@ -78,7 +80,7 @@ public sealed class AppPluginsTests : IDisposable
     private string Install(string address)
     {
         var package = _plugins.Prepare(Id, address);
-        _plugins.Install((string)package["token"]!, []);
+        _plugins.Install((string)package["token"]!, Packages.Critical);
         return (string)package["version"]!;
     }
 
@@ -96,11 +98,16 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Empty((JsonArray)List()["plugins"]!);
         Assert.False(Directory.Exists(Folder)); // nothing is installed or run before the consent
 
-        _plugins.Install((string)package["token"]!, []);
+        Assert.Equal(Packages.Critical, package["critical"]!.AsArray().Select(r => (string?)r));
+        Assert.All(Packages.Critical, right => // a critical right that the user did not tick
+            Assert.Contains(right, Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, [.. Packages.Critical.Except([right])])).Message, StringComparison.Ordinal));
+        Assert.False(Directory.Exists(Path.Combine(Folder, "versions")));
+
+        _plugins.Install((string)package["token"]!, Packages.Critical);
         UntilState("running");
         Assert.Empty((JsonArray)List()["offered"]!);
         Assert.Contains("hello from acme-test", _plugins.Log(Id), StringComparison.Ordinal);
-        Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, []));
+        Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, Packages.Critical));
 
         Again();
         UntilState("running");
@@ -143,7 +150,7 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Equal("1.0.0", (string?)package["from"]);
         Assert.Empty((JsonArray)package["added"]!);
         Assert.Equal("running", (string?)Row()["state"]); // no new right: the update waits for nobody
-        _plugins.Install((string)package["token"]!, []);
+        _plugins.Install((string)package["token"]!, Packages.Critical);
 
         UntilState("running");
         Assert.Equal("1.1.0", (string?)Row()["version"]);
@@ -231,6 +238,29 @@ public sealed class AppPluginsTests : IDisposable
         UntilState("running");
         Thread.Sleep(1000); // an unconfirmed event would have come again
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
+    }
+
+    [Fact]
+    public void A_plugin_approves_a_plan_under_its_own_name()
+    {
+        using var project = new TempProject();
+        _projects.Add(PluginProject.Of(project.Root));
+        _gh.AddPr(7, "paint");
+        project.Store.SaveTask(new JsonObject { ["id"] = "paint", ["title"] = "Paint", ["state"] = "plan_review", ["pr"] = 7, ["plan_at"] = "2026-01-01T10:00:00Z" });
+        Directory.CreateDirectory(Path.Combine(Folder, "data"));
+        File.WriteAllText(Path.Combine(Folder, "data", "mode"), "approve");
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+
+        Assert.Equal($"paint False 0 not_possible {project.Store.Config()["max_rounds"]}", UntilFile("approved"));
+
+        Assert.Contains("plan-approved", _gh.Labels(7));
+        var task = project.Store.Task("paint")!;
+        Assert.True((bool)task["plan_approved"]!);
+        var entry = Assert.Single(task["history"]!.AsArray())!;
+        Assert.Equal("plugin:" + Id, (string?)entry["by"]);
+        Assert.Contains("Acme Test", (string?)entry["note"], StringComparison.Ordinal);
     }
 
     [Fact]
