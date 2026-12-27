@@ -49,6 +49,7 @@ public sealed partial class PanelActions
             ["cancel_preview"] = (s, b, _) => CancelPreview(s!, b),
             ["hold"] = (s, b, o) => a.Hold(s!, b, o),
             ["unhold"] = (s, b, o) => a.Hold(s!, b, o),
+            ["auto_approve"] = (s, b, o) => a.AutoApprove(s!, b, o),
             ["amend"] = (s, b, o) => a.Amend(s!, b, o),
             ["after"] = (s, b, _) => a.After(s!, b),
             ["set_description"] = (s, b, o) => ProjectSettingsActions.SetDescription(s!, b, o),

@@ -7,7 +7,8 @@ public static class TaskIntake
 {
     /// <summary>
     /// Checks the raw task and builds <c>task.json</c> with the keys in a fixed order. Throws <see cref="AiflowError"/>
-    /// for a bad id, kind, complexity, empty text, model setting, items or goal rounds.
+    /// for a bad id, kind, complexity, empty text, model setting, items or goal rounds, and for automatic approval of a
+    /// task that cannot have it.
     /// </summary>
     public static JsonObject NormalizeTask(JsonObject raw, TimeProvider? clock = null)
     {
@@ -116,6 +117,16 @@ public static class TaskIntake
         task["created_at"] = now;
         task["state_at"] = now;
         task["history"] = new JsonArray(new JsonObject { ["at"] = now, ["event"] = "created", ["by"] = "intake" });
+        if (IsTrue(raw[TaskKeys.AutoApprove]))
+        {
+            if (TaskStates.WhyNoAutoApprove(task) is { } why)
+            {
+                throw new AiflowError(Lang.L($"{tid}: автоодобрение включить нельзя — {why}", $"{tid}: automatic approval is not possible: {why}"));
+            }
+
+            task[TaskKeys.AutoApprove] = new JsonObject { ["at"] = now, ["by"] = "enqueue" };
+        }
+
         return task;
     }
 

@@ -12,8 +12,8 @@ public sealed class PanelActionsTests : PanelCase
 {
     private static readonly string[] Remote =
     [
-        "tick", "pause", "resume", "retry", "approve", "undo", "cancel", "cancel_preview", "hold", "unhold", "amend", "after", "set_description",
-        "set_explorer", "set_reviewer_model", "enqueue", "get_settings", "rerun_ci", "goal_rounds",
+        "tick", "pause", "resume", "retry", "approve", "undo", "cancel", "cancel_preview", "hold", "unhold", "auto_approve", "amend", "after",
+        "set_description", "set_explorer", "set_reviewer_model", "enqueue", "get_settings", "rerun_ci", "goal_rounds",
         "get_project_config", "set_project_config",
         "open_session", "open_reviewer", "open_orchestrator",
         "session_send", "session_unsend", "session_answer", "session_interrupt", "session_continue", "session_window", "session_tools",
@@ -324,6 +324,25 @@ public sealed class PanelActionsTests : PanelCase
             TakeCommands().Select(c => (JsonRead.Str(c["cmd"]), JsonRead.Str(c["id"]), JsonRead.Str(c["reason"]))));
         Patch("a", new JsonObject { ["state"] = "merged" });
         Assert.Equal(400, Run("hold", new JsonObject { ["id"] = "a" }).Status);
+    }
+
+    [Fact]
+    public void Auto_approve_queues_a_command_with_its_author_and_names_why_a_task_cannot_have_it()
+    {
+        Add("a");
+        Assert.Equal(200, Run("auto_approve", new JsonObject { ["id"] = "a", ["value"] = true }).Status);
+        Assert.Equal(200, Run("auto_approve", new JsonObject { ["id"] = "a", ["value"] = false }, "remote:alice").Status);
+        Assert.Equal(
+            [("auto_approve", "a", true, "panel"), ("auto_approve", "a", false, "remote: alice")],
+            TakeCommands().Select(c => (JsonRead.Str(c["cmd"]), JsonRead.Str(c["id"]), (bool)c["on"]!, JsonRead.Str(c["by"]))));
+
+        Assert.Equal(400, Run("auto_approve", new JsonObject { ["id"] = "a", ["value"] = "yes" }).Status);
+        Assert.Equal(400, Run("auto_approve", new JsonObject { ["id"] = "a" }).Status);
+        Assert.Equal(400, Run("auto_approve", new JsonObject { ["id"] = "zz", ["value"] = true }).Status);
+        Patch("a", new JsonObject { ["interactive"] = true });
+        Assert.Equal((400, "автоодобрение недоступно: это интерактивная сессия: в ней решаете вы"),
+            AsPair(Run("auto_approve", new JsonObject { ["id"] = "a", ["value"] = true })));
+        Assert.Empty(TakeCommands());
     }
 
     [Fact]

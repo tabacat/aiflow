@@ -38,6 +38,20 @@ public sealed class ViewStateTests : ViewCase
         Assert.DoesNotContain("s-secret", State().ToJsonString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AutomaticApprovalIsInTheRowOnlyOfATaskThatCanHaveIt()
+    {
+        AddNew("off");
+        AddNew("on", new JsonObject { ["auto_approve"] = new JsonObject { ["at"] = Ago(1), ["by"] = "cli" } });
+        AddNew("goal", new JsonObject { ["kind"] = "goal" });
+        AddNew("live", new JsonObject { ["interactive"] = true });
+        AddNew("merged", new JsonObject { ["state"] = "merged" });
+        Assert.False((bool)Row("off")["auto_approve"]!);
+        Assert.True((bool)Row("on")["auto_approve"]!);
+        Assert.All(new[] { "goal", "live", "merged" }, id => Assert.False(Row(id).ContainsKey("auto_approve"), id));
+        Assert.Contains("\nАвтоодобрение (план одобряет очередь): on\n", Status.Text(State(), Clock) + "\n", StringComparison.Ordinal);
+    }
+
     // -- the PR and the last activity
 
     [Fact]

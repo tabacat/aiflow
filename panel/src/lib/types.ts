@@ -297,6 +297,8 @@ export interface Task {
   needs: string | null;
   action: string | null;
   hold: { at: string; reason: string } | null;
+  /** Automatic approval: the queue approves the plan. Only for a task that can have it; an older service does not have it. */
+  auto_approve?: boolean;
   /** The next step waits for the permission of the user at a limit of this provider. An older service does not have it. */
   limit_hold?: { provider: string; role: string; at: string } | null;
   activity: string | null;

@@ -35,6 +35,13 @@ public static class TaskKeys
     /// <summary>A link to the design artifact of a task with an interface; goes to the parts when split.</summary>
     public const string Ui = "ui";
 
+    /// <summary>
+    /// Automatic approval, turned on by the user: at, by (cli, panel, remote: &lt;user&gt;, enqueue). The queue approves the
+    /// plan, the agents decide their questions and get the protected paths they ask for. Absent when it is off;
+    /// <see cref="TaskStates.WhyNoAutoApprove"/> says which tasks can have it.
+    /// </summary>
+    public const string AutoApprove = "auto_approve";
+
     /// <summary>The user asked for the stage "interface design" before the planner (only kind task, not of a goal).</summary>
     public const string Design = "design";
 
@@ -388,7 +395,7 @@ public static class TaskKeys
     /// <summary>Every key, in the order of the description.</summary>
     public static readonly IReadOnlyList<string> All =
     [
-        Id, Title, Text, UserMessage, Kind, Interactive, Items, DependsOn, Ui, Design, DesignBrief, DesignNotes,
+        Id, Title, Text, UserMessage, Kind, Interactive, Items, DependsOn, Ui, AutoApprove, Design, DesignBrief, DesignNotes,
         DesignDoneAt, PlannerModel, PlannerEffort,
         PlannerContext, DesignerModel, DesignerEffort, DesignerContext, WorkerModel, WorkerEffort, WorkerContext, AllowedProtectedPaths, CreatedAt, SplitOf, SplitInto, Goal, GoalRound,
         GoalMaxRounds, GoalExtraRounds, GoalLog, GoalQuestionWakes, GoalQuestionsLeft,

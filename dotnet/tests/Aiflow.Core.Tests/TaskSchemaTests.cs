@@ -11,7 +11,7 @@ public sealed class TaskSchemaTests
     /// <summary>The keys of <c>task.json</c>: a key added to or dropped from <see cref="TaskKeys"/> changes this list too.</summary>
     private static readonly string[] Keys =
     [
-        "id", "title", "text", "user_message", "kind", "interactive", "items", "depends_on", "ui",
+        "id", "title", "text", "user_message", "kind", "interactive", "items", "depends_on", "ui", "auto_approve",
         "design", "design_brief", "design_notes", "design_done_at", "planner_model", "planner_effort", "planner_context",
         "designer_model", "designer_effort", "designer_context", "worker_model", "worker_effort", "worker_context",
         "allowed_protected_paths", "created_at", "split_of",

@@ -21,6 +21,9 @@
 <Story name="Menu" asChild>
   <BoardStage data={brickProject} children={rows} prepare={() => press(inRow("working", "button[aria-haspopup=menu]"))} />
 </Story>
+<Story name="Menu: automatic approval" asChild>
+  <BoardStage data={brickProject} children={rows} prepare={() => press(inRow("auto", "button[aria-haspopup=menu]"))} />
+</Story>
 <Story name="Current steps" asChild>
   <BoardStage data="board">{#snippet children()}<div class="column"><CurrentSteps /></div>{/snippet}</BoardStage>
 </Story>

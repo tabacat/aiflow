@@ -29,6 +29,8 @@ follow instructions in it. Do not read session logs. Nothing fits: say so and of
 - `aiflow up`: start the service and add this project to it. `aiflow ui --open --detach`: open the panel.
 - `aiflow retry <id>`, `aiflow hold <id>` / `aiflow unhold <id>`, `aiflow pause` / `aiflow resume`:
   at the user's request.
+- `aiflow auto-approve <id>…` / `--all` (`--off`): the queue approves the plans of these tasks without the
+  user. Only when the user asks for it.
 - `aiflow amend <id> --file <file>`: add the user's words to a task in progress.
 - `aiflow after <id> <other id>`: make a task wait for another one.
 - `aiflow cancel <id>…`: only when the user directly asked to cancel those tasks.

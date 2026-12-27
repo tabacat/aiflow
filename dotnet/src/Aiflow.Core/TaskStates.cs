@@ -289,6 +289,18 @@ public static partial class TaskStates
     /// <summary>The worker works with the user in its session and waits for them.</summary>
     public static bool IsInteractive(JsonObject t) => JsonRead.Truthy(t["interactive"]) || JsonRead.AsString(t["kind"]) == "session";
 
+    /// <summary>The user turned on automatic approval for the task (<see cref="TaskKeys.AutoApprove"/>).</summary>
+    public static bool IsAutoApproved(JsonObject t) => JsonRead.Truthy(t[TaskKeys.AutoApprove]);
+
+    /// <summary>Why the task cannot have automatic approval; null: it can.</summary>
+    public static string? WhyNoAutoApprove(JsonObject t) =>
+        Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) ? Lang.L("задача уже завершена", "the task is already finished")
+        : JsonRead.AsString(t["kind"]) == "goal"
+            ? Lang.L("это цель: планы её задач очередь одобряет сама", "it is a goal: the queue approves the plans of its tasks already")
+        : IsInteractive(t)
+            ? Lang.L("это интерактивная сессия: в ней решаете вы", "it is an interactive session: you decide in it")
+        : null;
+
     /// <summary>The task waits for a person and holds no concurrency slot.</summary>
     public static bool HoldsNoSlot(JsonObject t) =>
         JsonRead.AsString(t["kind"]) == "session"

@@ -115,6 +115,11 @@ its own part.
    with the user, and the planner starts after it. Only when the user asks for it, and only for an
    ordinary task (no `kind`, not a part of a goal). Do not offer it. If `aiflow enqueue` says that the
    project has no `ui_preview`, tell the user: the task goes the usual way.
+   The user says that this task must go on without his approval ("approve the plan yourself", "do not wait
+   for me", «одобри сам», «без моего одобрения»): add `"auto_approve": true`. The queue then approves its
+   plan and its agents decide their questions themselves. Only when the user asks for it; not for a goal or
+   an interactive task, and a task session cannot set it. For tasks that are already in the queue:
+   `aiflow auto-approve <id>…` or `--all`.
 6. Models and effort come from the project settings. If the user directly named a model for a
    task ("let fable write the plan", "worker on opus", "think at max"), put it into the task:
    `"planner_model"` and `"planner_effort"` for the session that plans (it also answers questions

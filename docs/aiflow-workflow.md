@@ -7,7 +7,7 @@ This is the design overview. The Claude Code plugin `aiflow` runs the tasks. You
 - **State lives in files and PRs, not in a model context.** `.aiflow/<id>/task.json` and the PR description survive any restart. No session has to "remember" the process.
 - **The program makes transitions on explicit signals.** A PR label, a session report, the session state in the records of the holder, the CI status. A model does not decide "what is next".
 - **Models work inside stages.** Task intake, plan, implementation, review. Each stage is a separate session that you can open and write to.
-- **The plan is the contract.** It is in the PR description, so the reviewer and the history see it. The worker starts only after you approve it.
+- **The plan is the contract.** It is in the PR description, so the reviewer and the history see it. The worker starts only after you approve it (or after the queue does, for a goal and for a task with automatic approval, section 6).
 - **Fail-closed.** Anything that cannot be checked (an unknown severity of a finding, a truncated diff, protected paths, red CI) blocks; it does not pass.
 - **Code counts the limits.** Review rounds are counted from the AI reviews in the PR (marker `<!-- ai-review -->`). Concurrency and the review queue are in `aiflow`. A usage limit pauses the queue; a threshold that the user sets stops the turns on one subscription until the user allows them.
 - **Merge one PR at a time.** Up to `review_concurrency` (default 2) PRs are in review at once, also PRs with shared files (`review_shared_files: together`). A PR merges only if its branch is not behind `master`. A PR whose base moved ahead during its review merges the base branch in: if its changes stay the same (same `git patch-id`), it gets no second review; on a conflict or changed neighbouring lines it gets one more round. `review_shared_files: in_turn` restores strict one-by-one review for PRs with shared files.
@@ -162,7 +162,7 @@ The orchestrator treats every message as tasks, unless it is a question about th
 6. UI tasks get the field `ui`: a Claude Design artboard link or "no mockup". `design: true` only when you asked for the interface design first.
 7. `aiflow enqueue` with the task JSON (`--separate` for two or more tasks).
 
-Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button). An agent asks for a path with `aiflow report … --status blocked|plan_ready --paths '<glob>'`. The panel button, the paths in its dialog and the automatic permission of a goal task come only from this request and from review findings on protected files: the text of an agent is not searched. A `plan_ready` report replaces the request (without `--paths` it clears it), a `blocked` report adds to it.
+Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button). An agent asks for a path with `aiflow report … --status blocked|plan_ready --paths '<glob>'`. The panel button, the paths in its dialog and the automatic permission of a goal task or of a task with automatic approval come only from this request and from review findings on protected files: the text of an agent is not searched. A `plan_ready` report replaces the request (without `--paths` it clears it), a `blocked` report adds to it.
 
 ## 6. Planner
 
@@ -208,7 +208,15 @@ Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel bu
 
 After a chat discussion, ask the planner to update the PR and report: until it reports, aiflow treats the plan as under discussion.
 
-**Plan approval** is yours: label `plan-approved`, the panel button, a notification button, or `! aiflow approve <id>`. Permissions deny this command to agents. The one exception is a task of a goal (section 12a, `goal_auto_approve`): the aiflow service itself approves its plan once it has no open questions; no agent can.
+**Plan approval** is yours: label `plan-approved`, the panel button, a notification button, or `! aiflow approve <id>`. Permissions deny this command to agents. There are two exceptions: a task of a goal (section 12a, `goal_auto_approve`) and a task with automatic approval. The aiflow service itself approves their plans once they have no open questions; no agent can.
+
+**Automatic approval** is a flag of one task (`auto_approve` in `task.json`), for the time when you are away. You turn it on: say it to the orchestrator ("approve the current tasks yourself"), use the menu of the task in the panel ("Approve without me"), run `aiflow auto-approve <id>…` or `--all`, or give `"auto_approve": true` at intake. While it is on:
+
+- the queue approves the plan, after the plan check and only when every amendment is in the plan; a plan that already waits is approved in the next pass. You get no "plan ready" notification;
+- a question of the planner or the worker is withdrawn: the agent takes the option that it recommends and records it. Open questions left in the plan wake the planner at most twice, then you are called;
+- a protected path that the task asks for is allowed by the rules of a goal task (section 12a): not one from `goal_keep_paths`. A task that already stopped for a path goes on.
+
+The review, its round limit and the merge work as before, and any other stop still calls you. A question in the interface design or in a discussion waits for you: there you take part in the work. A goal, an interactive task and a finished task cannot have the flag; a task that becomes an interactive session loses it. The parts of a split task get it from their task. `--off` keeps what was approved and allowed before. The session of a task cannot turn the flag on: aiflow refuses the command and the intake field there. This is a barrier against an agent that approves its own plan, not a protection from a hostile one.
 
 ## 7. Worker and review
 
@@ -226,7 +234,7 @@ After a chat discussion, ask the planner to update the PR and report: until it r
 | 4 | AI reviews with `<!-- ai-review -->` are fewer than `max_rounds` (plus rounds given by retry) | label `needs-human`, `limit_reached` |
 | 5 | No unanswered input of trusted people: PR comments, review texts, comments in review threads. A PR comment starting with `<!-- ai-review-reply -->` answers comments and reviews; a thread is answered by a reply in it or by "Resolve" | `human_input`, no round used; the same unanswered input more than three times — `error` |
 | 6 | CI: wait for checks to appear on the fresh commit (`ci_appear_minutes`, 10). No checks at all is not "passed": with `require_ci` (`auto` — if the repository has workflows) it is `no_ci`. A job skipped by an `if` condition is not a check | — |
-| 7 | Changed files are outside protected paths (except `allowed_protected_paths`, and for a task of a goal the paths that aiflow allowed itself, section 12a) | blocking review without a model call |
+| 7 | Changed files are outside protected paths (except `allowed_protected_paths`, and for a task of a goal or with automatic approval the paths that aiflow allowed itself, section 12a) | blocking review without a model call |
 | 8 | Reviewer brief on stdin: PR number, round history with threads, amendments, open threads; for a task without a plan, its text and the planner's instructions. The reviewer reads the plan (`gh pr view`) and the diff (`gh pr diff`) itself; only these commands and read-only git are open to it. The project rules and the project's own reviewer instructions come from the base branch, and on opencode and Claude Code the settings of the project do not apply to the reviewer. With opencode, rounds after the first continue the reviewer's session of the last round and get only `git diff <last commit> <new>` (`reviewer_session: continue`; `fresh` — read the PR from scratch every round). Any other `reviewer_tool` CLI runs one read-only one-shot process per round | — |
 | 9 | The reviewer runs while CI runs (`review_during_ci`); for opencode: `opencode run --agent aiflow-reviewer --format json`. Events are read live: session id, usage and cost (`.aiflow/<id>/reviewer.json`), current action for the panel. No events for `reviewer_idle_minutes` (5) — stop. A reply not in the form: ask the same session to resend it (a one-shot CLI: a new run); up to three attempts | `error` |
 | 10 | CI result. The reviewer's answer is published only on green CI; on red CI it is discarded | `ci_failed` with job names and log tails, no round used; `max_ci_fixes` (5) times in a row — `limit_reached` |
@@ -295,6 +303,7 @@ Trade-off: changes reach `master` before your manual check. Your acceptance happ
 | `aiflow status [--active] [--json]` | Queue state; `--active`: only the unfinished tasks, with their links |
 | `aiflow stats [--days N] [--json]` | Needs-human causes, review rounds, time by stage, cost |
 | `aiflow approve <id>` | Approve the plan |
+| `aiflow auto-approve <id>…` / `--all` / `--off` | Automatic approval of tasks: the queue approves their plans, the agents decide their questions (section 6) |
 | `aiflow retry <id>` | Retry a task in `needs_human` |
 | `aiflow allow-path <id> <glob>…` | Allow protected paths for a task (human only; also the paths that aiflow never allows a goal task itself) |
 | `aiflow amend <id> <text>` / `--file F` | Amend a running task: its current session gets the amendment, also mid-work through a hook |

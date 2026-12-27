@@ -41,6 +41,7 @@ export function brickTasks(): Task[] {
     makeTask("limit", { ...at, title: T("Ждёт разрешения по лимиту", "Waits for the permission at a limit"), limit_hold: { provider: "claude", role: "worker", at: minutesAgo(12) },
       activity: T("ждёт разрешения: лимит Claude", "waits for your permission: the limit of Claude") }),
     makeTask("paused", { ...at, title: T("На паузе", "Paused"), hold: { at: minutesAgo(12), reason: "manual" } }),
+    makeTask("auto", { ...at, title: T("План одобрит очередь", "The queue approves the plan"), state: "planning", stage: 1, auto_approve: true, session: { ...session, role: "planner" } }),
     makeTask("queued", { ...at, title: T("В очереди", "Queued"), state: "new", stage: 0 }),
     makeTask("blocked", { ...at, title: T("Ждёт другие задачи", "Waits for other tasks"), state: "new", stage: 0, depends_on: ["working", "stuck", "docs/other"], waits_for: ["working", "stuck", "docs/other"] }),
     makeTask("merged", { ...at, title: T("Смержена, скрипт упал", "Merged, a script failed"), state: "merged", stage: 7, ...PR, pr_state: "merged", step_scripts: scripts("ok", "fail") }),

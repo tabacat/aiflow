@@ -36,7 +36,8 @@ public partial class Dispatcher
             t["brief"] = notes;
         }
 
-        foreach (var key in new[] { "route", "route_note", "answer", "revising" })
+        // no automatic approval in a session: the user is there and answers
+        foreach (var key in new[] { "route", "route_note", "answer", "revising", TaskKeys.AutoApprove })
         {
             t.Remove(key);
         }

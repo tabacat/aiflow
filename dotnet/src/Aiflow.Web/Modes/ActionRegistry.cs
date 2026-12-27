@@ -60,6 +60,7 @@ public static class ActionRegistry
         new("cancel_preview", true, ActionNeed.Init),
         new("hold", true, ActionNeed.Init),
         new("unhold", true, ActionNeed.Init),
+        new("auto_approve", true, ActionNeed.Init),
         new("amend", true, ActionNeed.Init),
         new("after", true, ActionNeed.Init),
         new("set_description", true, ActionNeed.Init),
