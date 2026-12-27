@@ -151,4 +151,9 @@
   .run .mark.next { color: color-mix(in srgb, var(--on-run) 72%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-run) 38%, transparent); }
   .run .mark.opened, .merged .mark.opened { outline-color: var(--on-run); }
   @media (max-width: 860px) { .wide { flex-basis: 100%; } }
+  :global([data-phone]) .head { flex-wrap: wrap; column-gap: 8px; row-gap: 0; white-space: normal; }
+  :global([data-phone]) button.head { min-height: var(--tap); align-content: center; }
+  :global([data-phone]) button.mark { min-width: var(--tap); min-height: var(--tap); justify-content: center; }
+  /* No tooltip there that would show the rest. */
+  :global([data-phone]) .note { display: block; }
 </style>

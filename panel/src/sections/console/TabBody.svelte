@@ -47,4 +47,5 @@
   }
   button:hover { background: var(--term-hover); }
   .blocked { color: var(--term-blocked); }
+  :global([data-phone]) button { min-height: var(--tap); }
 </style>

@@ -85,4 +85,5 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-left: 6px; }
   .note { flex: 1 1 220px; min-width: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
   .actions { display: flex; gap: 6px; margin-left: auto; }
+  :global([data-phone]) .under button { min-width: var(--tap); min-height: var(--tap); padding: 0 10px; font-size: 13px; }
 </style>

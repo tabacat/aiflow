@@ -390,7 +390,7 @@ describe.each(["local", "server"] as const)("a phone, %s", (mode) => {
     openSession(service.panel, mode === "local" ? "shop-api" : KEY, TASK);
     await settle(1);
     await fireEvent.click(within(page()!).getByRole("button", { name: "Back to the board" }));
-    await fireEvent.click(document.querySelector<HTMLElement>("[aria-controls=dock-steps]")!);
+    await fireEvent.click(within(screen.getByRole("navigation", { name: "Panel sections" })).getByRole("button", { name: /Steps/ }));
     await settle(1);
     expect(page()).toBeNull();
     await fireEvent.click(within(screen.getByRole("tablist", { name: "Consoles" })).getByRole("tab"));

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { back } from "../../../kit/back.ts";
   import Button from "../../../kit/Button.svelte";
   import Icon from "../../../kit/Icon.svelte";
   import ListBox, { type ListOption } from "../../../kit/ListBox.svelte";
@@ -84,7 +85,7 @@
 
 <svelte:document onpointerdowncapture={outside} onkeydowncapture={keydown} />
 
-<div class="window" role="dialog" aria-label={T("Модель этого чата", "The model of this chat")} tabindex="-1" bind:this={box}>
+<div class="window" role="dialog" aria-label={T("Модель этого чата", "The model of this chat")} tabindex="-1" bind:this={box} {@attach back(() => onclose(true))}>
   <div class="head">
     <span>{T("Модель этого чата", "The model of this chat")}</span>
     <Button variant="icon" bind:element={cross} aria-label={T("Закрыть", "Close")} title={T("Закрыть", "Close")} onclick={() => onclose(true)}><Icon name="close" size={12} /></Button>
@@ -172,4 +173,8 @@
   .notice { margin-top: 14px; padding: 8px 12px; border-radius: 8px; background: var(--wait-soft); color: var(--wait-text); font-size: 12.5px; line-height: 1.45; }
   b { font-weight: 600; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  :global([data-phone]) .window { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: 480px; max-height: calc(100% - 16px); overflow-y: auto; }
+  :global([data-phone]) .part { flex-wrap: wrap; row-gap: 2px; }
+  :global([data-phone]) .name { width: 100%; }
+  :global([data-phone]) .error { flex-wrap: wrap; overflow-wrap: anywhere; }
 </style>

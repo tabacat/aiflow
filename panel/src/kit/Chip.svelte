@@ -55,4 +55,8 @@
   .queue-on, .queue-paused, .queue-none { border-radius: 10px; padding: 3px 9px; font-size: 12.5px; font-weight: 400; }
   .queue-on { background: var(--ok-fill); color: var(--ok-text); }
   .queue-paused { background: var(--wait-fill); color: var(--wait-text); }
+  :global([data-phone]) .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* `!important`: as in Button. */
+  :global([data-phone]) :is(a, button).chip { min-height: var(--tap) !important; padding-inline: 12px; }
+  :global([data-phone]) :is(a, button).pill { border-radius: 18px; }
 </style>

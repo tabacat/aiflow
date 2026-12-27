@@ -27,4 +27,5 @@
   .head { display: flex; align-items: baseline; gap: 8px; }
   h2 { margin: 0; font-size: 15px; font-weight: 650; border-radius: 4px; }
   .new { font-size: 12px; color: var(--run); }
+  :global([data-phone]) section { padding: 14px 16px 16px; }
 </style>

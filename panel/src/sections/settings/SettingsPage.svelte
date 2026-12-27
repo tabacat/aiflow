@@ -69,11 +69,13 @@
 </script>
 
 <div class="page">
-  <nav aria-label={T("Разделы настроек", "Settings sections")}>
-    {#each sections as { id, title, fresh } (id)}
-      <button type="button" aria-current={id === current} onclick={() => show(id)}>{title}{#if fresh}<span>{T("новое", "new")}</span>{/if}</button>
-    {/each}
-  </nav>
+  {#if !ui.phone || sections.length > 1}
+    <nav aria-label={T("Разделы настроек", "Settings sections")}>
+      {#each sections as { id, title, fresh } (id)}
+        <button type="button" aria-current={id === current} onclick={() => show(id)}>{title}{#if fresh}<span>{T("новое", "new")}</span>{/if}</button>
+      {/each}
+    </nav>
+  {/if}
   <div class="cards">
     <header>
       <h1>{T("Настройки", "Settings")}</h1>
@@ -104,4 +106,9 @@
   h1 { margin: 0; font-size: 20px; font-weight: 650; }
   header span { font-size: 13px; color: var(--muted); }
   .error { font-size: 12.5px; color: var(--w-fail); }
+  /* The sections stand in rows above the cards, the header of the phone has the title. */
+  :global([data-phone]) .page { flex-direction: column; align-items: stretch; gap: 12px; }
+  :global([data-phone]) nav { position: static; flex: none; flex-flow: row wrap; padding: 0; }
+  :global([data-phone]) button { min-height: var(--tap); }
+  :global([data-phone]) h1 { display: none; }
 </style>

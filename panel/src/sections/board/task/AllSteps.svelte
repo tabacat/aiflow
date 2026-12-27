@@ -100,4 +100,7 @@
   i.ok { background: var(--hook-ok); }
   i.fail { background: var(--hook-fail); }
   i.run { background: var(--hook-run); }
+  :global([data-phone]) .row { flex-wrap: wrap; }
+  :global([data-phone]) .links { flex-basis: 100%; max-width: none; justify-content: flex-start; padding-left: 28px; }
+  :global([data-phone]) button { height: auto; min-height: var(--tap); padding: 0 12px; font-size: 13px; white-space: normal; text-align: left; }
 </style>

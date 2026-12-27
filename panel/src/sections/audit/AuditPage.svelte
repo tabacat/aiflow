@@ -7,6 +7,7 @@
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import LoadFailed from "../LoadFailed.svelte";
+  import AuditList from "./AuditList.svelte";
   import type { AuditAnswer, AuditRow } from "./types.ts";
 
   const PAGE = 50;
@@ -49,7 +50,9 @@
 
 <section aria-labelledby="audit-title">
   <h2 id="audit-title">{T("Журнал действий", "Audit log")}</h2>
-  {#if rows?.length}
+  {#if rows?.length && ui.phone}
+    <AuditList {rows} {details} />
+  {:else if rows?.length}
     <DataTable {columns} left="all">
       {#each rows as row, index (index)}
         <tr>
@@ -78,4 +81,7 @@
   p { color: var(--muted); }
   .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
   section :global(.more) { margin-top: 12px; }
+  /* The header of the phone has the title. */
+  :global([data-phone]) h2 { display: none; }
+  :global([data-phone]) section :global(.more) { width: 100%; min-height: 44px !important; }
 </style>

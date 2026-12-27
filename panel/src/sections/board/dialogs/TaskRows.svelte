@@ -35,4 +35,10 @@
   b { font-weight: 600; }
   .title { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .note { margin-left: auto; padding-left: 8px; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
+  /* The title goes under the id and the state. */
+  :global([data-phone]) :is(label, .row) { flex-wrap: wrap; row-gap: 3px; min-height: var(--tap); }
+  :global([data-phone]) b { min-width: 0; overflow-wrap: anywhere; }
+  :global([data-phone]) .title { order: 1; flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) label .title { padding-left: 33px; }
+  :global([data-phone]) .note { white-space: normal; }
 </style>

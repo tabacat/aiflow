@@ -72,4 +72,9 @@
   .caption { position: relative; height: 18px; font-size: 12px; color: var(--muted); margin-top: 6px; }
   .caption span { position: absolute; top: 0; white-space: nowrap; }
   .percent { font-size: 14px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  /* The scale has its own line: next to the text it would be too short. */
+  :global([data-phone]) section { padding: 14px 16px 16px; }
+  :global([data-phone]) .head { flex-wrap: wrap; }
+  :global([data-phone]) .window { grid-template-columns: minmax(0, 1fr) auto; }
+  :global([data-phone]) .bar { grid-area: 2 / 1 / auto / span 2; }
 </style>

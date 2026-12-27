@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import { back } from "./back.ts";
   import MenuList, { type MenuItem } from "./MenuList.svelte";
 
   /** A menu at a point of the window. It is open while it is mounted: `onclose` removes it, with `back` when the focus must return. */
@@ -46,7 +47,7 @@
 <svelte:window onpointerdowncapture={outside} onresize={() => onclose(false)} onwheelcapture={outside} onblur={() => onclose(false)} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="place" bind:this={place} style:left="{at.left}px" style:top="{at.top}px" onkeydown={keydown}>
+<div class="place" bind:this={place} {@attach back(() => onclose(true))} style:left="{at.left}px" style:top="{at.top}px" onkeydown={keydown}>
   <MenuList {items} {label} {onclose} {onpoint} bind:this={list} />
 </div>
 

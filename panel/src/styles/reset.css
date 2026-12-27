@@ -11,3 +11,10 @@ a { color: inherit; text-underline-offset: 3px; }
 input, select, textarea { font: inherit; font-size: 13.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--run); }
 code { font-family: var(--mono); font-size: .92em; }
+
+/* A phone (lib/phone.svelte.ts). `--tap`: the least size of what a finger presses; in windows and menus everything is a choice, so it is larger there.
+   `--bar-h`: the bar at the bottom of the page. */
+[data-phone] { --tap: 36px; --bar-h: calc(57px + env(safe-area-inset-bottom)); }
+[data-phone] :is([role="dialog"], [role="menu"], [role="listbox"]) { --tap: 44px; }
+/* Below 16 px a browser can zoom into the field. */
+[data-phone] :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: 16px !important; min-height: var(--tap); }

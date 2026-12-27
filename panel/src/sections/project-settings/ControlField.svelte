@@ -50,4 +50,5 @@
   .long { width: 120px; }
   .unit { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .word { font-size: 13px; color: var(--ink-2); }
+  :global([data-phone]) .wide { flex-basis: 100%; max-width: none; }
 </style>

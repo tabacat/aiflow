@@ -1,15 +1,18 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Component } from "svelte";
+  import { addLayer } from "../kit/back.ts";
   import Dock, { type DockPanel } from "../kit/Dock.svelte";
   import type { DockNode } from "../kit/dock.ts";
   import { scrims } from "../kit/scrims.svelte.ts";
+  import Sheet from "../kit/Sheet.svelte";
   import Toast from "../kit/Toast.svelte";
   import { paintTitleBar, setBadge } from "../lib/desktop.ts";
   import { followExternalLinks } from "../lib/external-links.ts";
   import { T } from "../lib/lang.svelte.ts";
   import { Links } from "../lib/links.ts";
   import { setPanel, type Panel } from "../lib/panel.svelte.ts";
-  import { waitingCount } from "../lib/tasks.ts";
+  import { findProject, projectName, waitingCount } from "../lib/tasks.ts";
+  import { markPhone } from "../lib/phone.svelte.ts";
   import { type PanelId, sortProjects, type TabName } from "../lib/ui.svelte.ts";
   import { AuditPage } from "../sections/audit/index.ts";
   import { BoardWindows, CurrentSteps, goToTask, openAddProject, stepCounts } from "../sections/board/index.ts";
@@ -24,15 +27,24 @@
   import { StatsPage } from "../sections/stats/index.ts";
   import { UsagePage } from "../sections/usage/index.ts";
   import Banner from "./Banner.svelte";
+  import { Head, tabName } from "./head.svelte.ts";
   import Header from "./Header.svelte";
+  import PhoneHead from "./PhoneHead.svelte";
+  import PhoneMore from "./PhoneMore.svelte";
+  import PhoneNav, { type PhonePlace } from "./PhoneNav.svelte";
   import ProjectsPanel from "./ProjectsPanel.svelte";
   import TasksPage from "./TasksPage.svelte";
 
-  /** The whole page: the header, the pages in the centre of the dock, the panels around them. */
+  /**
+   * The whole page: the header, the pages in the centre of the dock, the panels around them. A phone has only a short header and a bar around
+   * its page; the projects open in a sheet.
+   */
   let props: { panel: Panel } = $props();
   const panel = untrack(() => props.panel);
   setPanel(panel);
+  markPhone();
   const { store, ui, server } = panel;
+  const head = new Head(panel);
 
   const PAGES: Record<TabName, Component> = {
     tasks: TasksPage, usage: UsagePage, stats: StatsPage, events: EventsPage, nodes: NodesPage, audit: AuditPage, settings: SettingsPage,
@@ -90,6 +102,42 @@
     ui.chatPage = false;
     closeDrawer();
   }
+  /** What the drawer showed when the chat came over it; nothing when the chat was opened from a page. */
+  let underChat: PanelId | null = null;
+  $effect.pre(() => {
+    if (!ui.chatPage) underChat = ui.drawer ? (ui.column.active as PanelId) : null;
+  });
+  /** "Back" of the phone goes one step: to the drawer, if the user came from it. */
+  function backFromChat(): void {
+    if (!underChat) return leavePhone();
+    ui.showPanel(underChat);
+    ui.chatPage = false;
+  }
+
+  /** What a phone shows over the page. */
+  let sheet = $state<"more" | "projects" | null>(null);
+  $effect.pre(() => {
+    // Another page can come from a link in the sheet or from a notification.
+    void [ui.phone, ui.tab];
+    sheet = null;
+  });
+  const selection = $derived.by(() => {
+    if (ui.tab !== "tasks") return undefined;
+    const project = findProject(store.state, ui.project);
+    return project ? projectName(project) : (store.state?.project_groups?.find(({ id }) => id === ui.group)?.name ?? T("Все проекты", "All projects"));
+  });
+  const place = $derived<PhonePlace>(ui.drawer ? "steps" : ui.tab === "tasks" || ui.tab === "events" ? ui.tab : "more");
+  function showPage(tab: TabName): void {
+    ui.showTab(tab);
+    ui.drawer = false;
+    sheet = null;
+  }
+  function go(to: PhonePlace): void {
+    if (to === "more") sheet = "more";
+    else if (to === "steps") toggleDrawer();
+    else showPage(to);
+  }
+  $effect(() => (ui.phone && ui.drawer && !phone ? addLayer(closeDrawer) : undefined));
 
   /** The page follows the session whose title the user has pressed. */
   function select(id: string): void {
@@ -98,8 +146,8 @@
     else if (id === "tabs" && consoles?.top) consoles.activate(consoles.top);
   }
 
-  /** In a narrow window only the projects stand around the page. */
-  const narrow = $derived<DockNode>(ui.projectsShown
+  /** In a narrow window only the projects stand around the page, on a phone nothing. */
+  const narrow = $derived<DockNode>(ui.projectsShown && !ui.phone
     ? { kind: "split", dir: ui.width < PROJECTS_BESIDE ? "column" : "row", items: [{ kind: "stack", panels: ["projects"], active: "projects" }, { kind: "centre" }] }
     : { kind: "centre" });
   function setLayout(layout: DockNode): void {
@@ -109,7 +157,7 @@
   onMount(() => {
     const stops = [panel.start(), followExternalLinks(panel)];
     if (!detached)
-      stops.push(new Links({
+      stops.push(head.listen(), new Links({
         ...panel,
         openSession: (project, task) => openSession(panel, project, task),
         openProjectChat: (project) => openProjectChat(panel, project),
@@ -123,7 +171,11 @@
   /** What the dark layer of a window cannot cover gets the colours that it would have under it. */
   function paint(): void {
     paintTitleBar(panel.desktop, page!, scrims().map((layer) => getComputedStyle(layer).backgroundColor));
+    // The status bar of a phone goes on with the header.
+    if (statusBar) statusBar.content = ui.phone ? getComputedStyle(page!).backgroundColor : usual;
   }
+  const statusBar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  const usual = statusBar?.content ?? "";
   $effect(paint);
   onMount(() => {
     const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -153,6 +205,7 @@
     ui.drawer = false;
     stepsButton?.focus();
   }
+  const toggleDrawer = () => (ui.drawer ? (ui.drawer = false) : openDrawer());
 
   /** A click on the page beside the drawer closes it. Before the click does its own work: that can open the drawer again. */
   function onclickcapture({ target }: MouseEvent): void {
@@ -169,7 +222,7 @@
 
 <svelte:window {onclickcapture} {onkeydown} />
 
-{#snippet projectsBody()}<div class="sized"><ProjectsPanel /></div>{/snippet}
+{#snippet projectsBody()}{#if !ui.phone}<div class="sized"><ProjectsPanel /></div>{/if}{/snippet}
 {#snippet stepsBody()}<div class="sized"><div class={{ offline }}><CurrentSteps /></div></div>{/snippet}
 {#snippet tabsBody()}
   <div class="strip" bind:offsetHeight={bar} hidden={!consoles?.top}><ConsoleTabs ongrab={dock?.grab} onmenu={dock?.openInnerMenu} /></div>
@@ -189,7 +242,8 @@
   <div class="board" hidden={ui.preview}>
     {#if store.trouble}<Banner trouble={store.trouble} />{/if}
     {#each pages as { tab, Page } (tab)}
-      <div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}" class={{ offline, narrow: tab === "nodes" || tab === "audit" }} hidden={ui.tab !== tab}>
+      <!-- The bar of a phone has no tabs that could give the page its name. -->
+      <div role={ui.phone ? "region" : "tabpanel"} id="panel-{tab}" aria-labelledby={ui.phone ? undefined : `tab-${tab}`} aria-label={ui.phone ? tabName(tab) : undefined} class={{ offline, narrow: tab === "nodes" || tab === "audit" }} hidden={ui.tab !== tab}>
         <Page />
       </div>
     {/each}
@@ -202,14 +256,23 @@
   {:else if detached}
     <PreviewWindow />
   {:else}
-    <Header bind:stepsButton ontoggle={() => (ui.drawer ? (ui.drawer = false) : openDrawer())} />
+    {#if ui.phone}<PhoneHead title={tabName(ui.tab)} {selection} onselection={() => (sheet = "projects")} />
+    {:else}<Header {head} bind:stepsButton ontoggle={toggleDrawer} />{/if}
     <main>
       <Dock bind:this={dock} bind:layout={() => (ui.docked ? ui.layout : narrow), setLayout} {panels} {centre} initial={ui.defaultLayout} expanded={(ui.docked && ui.expanded) || undefined}
         bind:side={() => (ui.docked ? undefined : ui.column), (side) => side && (ui.column = side)} over={!ui.beside} open={ui.drawer} onclose={closeDrawer} bind:busy={ui.resizing}
         onhome={consoles?.putInside} onselect={select} />
     </main>
+    {#if ui.phone}<PhoneNav {place} waiting={counts.waiting} onpick={go} bind:stepsButton />{/if}
     <!-- By the key: another tab is another screen, and one that goes keeps its tab to the end. -->
-    {#each phone ? [phone] : [] as tab (tab.key)}<ChatScreen {tab} onback={leavePhone} />{/each}
+    {#each phone ? [phone] : [] as tab (tab.key)}<ChatScreen {tab} onleave={leavePhone} onback={backFromChat} />{/each}
+    <!-- Before the windows of the board: the ones that open from the list of projects lie over it. -->
+    {#if sheet === "projects"}
+      <Sheet title={T("Проекты", "Projects")} onclose={() => (sheet = null)}><div class="list"><ProjectsPanel onpick={() => (sheet = null)} /></div></Sheet>
+    {:else if sheet === "more"}
+      <PhoneMore pages={ui.tabs.filter((tab) => tab !== "tasks" && tab !== "events").map((tab) => ({ tab, label: tabName(tab) }))} current={ui.tab} status={head.status} bad={head.bad}
+        onpage={showPage} oninstall={head.offer ? () => { sheet = null; void head.install(); } : undefined} onlogout={server ? head.logOut : undefined} onclose={() => (sheet = null)} />
+    {/if}
     <BoardWindows />
     <ProjectSettingsWindow />
     <SettingsWindows />
@@ -232,5 +295,10 @@
   .waits { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13.5px; }
   .narrow { max-width: 1280px; }
   .offline { opacity: .6; }
+  /* The list of projects in a sheet: the sheet scrolls, so only the width is that of a panel. */
+  .list { container: dock / inline-size; }
   @media (max-width: 860px) { .board { padding: 16px clamp(16px, 2.5vw, 48px) 40px; } }
+  /* `dvh`: without the bars of the browser. */
+  :global([data-phone]) .page { height: 100dvh; }
+  :global([data-phone]) .board { padding: 12px 12px 24px; }
 </style>

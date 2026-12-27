@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, untrack, type Component } from "svelte";
   import { setPanel, type Panel } from "../lib/panel.svelte.ts";
+  import { markPhone } from "../lib/phone.svelte.ts";
 
   /** One section without the frame, for its tests and stories. `also` are its windows or a second part of it. */
   let { panel, Section, also }: { panel: Panel; Section: Component; also?: Component | undefined } = $props();
   const Also = $derived(also);
   setPanel(untrack(() => panel));
+  markPhone();
   onMount(() => untrack(() => panel).start());
 </script>
 

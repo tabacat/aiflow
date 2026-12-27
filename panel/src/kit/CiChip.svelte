@@ -75,4 +75,5 @@
   .arc-action { stroke: var(--hook-wait); }
   .arc-queue { stroke: var(--ci-queue); }
   .arc-cancel { stroke: var(--ci-cancel); }
+  :global([data-phone]) button { height: var(--tap); padding: 0 12px; border-radius: 18px; }
 </style>

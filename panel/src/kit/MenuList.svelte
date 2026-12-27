@@ -76,4 +76,5 @@
   .danger { color: var(--w-fail); }
   .item:disabled { opacity: .45; cursor: not-allowed; }
   .separator { height: 1px; background: var(--line); margin: 4px 0; }
+  :global([data-phone]) .item { min-height: var(--tap); font-size: 14.5px; }
 </style>

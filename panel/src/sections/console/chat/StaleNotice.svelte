@@ -39,4 +39,5 @@
   .text { flex: 1 1 240px; min-width: 0; }
   b { font-weight: 600; }
   .actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  :global([data-phone]) .notice { margin-inline: 8px; }
 </style>

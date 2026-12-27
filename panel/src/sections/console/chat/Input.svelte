@@ -130,11 +130,8 @@
   .uploading { padding: 0 6px; font-size: 12.5px; color: var(--muted); }
   .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: 170px; overflow-y: auto; padding: 1px 6px; }
   @media (pointer: coarse) { .hint { visibility: hidden; } }
-  /* A finger needs more room than a pointer. Text under 16 px makes the browser of an iPhone zoom into the field. */
-  @media (max-width: 639.98px) {
-    .box { margin-inline: 8px; }
-    .box:not(.ended) { font-size: 16px; }
-    .square { width: 40px; height: 40px; }
-    .hint { visibility: hidden; }
-  }
+  /* A finger needs more room than a pointer. */
+  :global([data-phone]) .box { margin-inline: 8px; }
+  :global([data-phone]) .square { width: 40px; height: 40px; }
+  :global([data-phone]) .hint { visibility: hidden; }
 </style>

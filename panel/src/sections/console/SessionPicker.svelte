@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { back } from "../../kit/back.ts";
   import { beside } from "../../kit/beside.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import type { SessionStep } from "../../lib/types.ts";
@@ -51,7 +52,7 @@
       <span class="count">{T(`сессий: ${count}`, `sessions: ${count}`)}</span><Glyph name="down" />
     </button>
     {#if open}
-      <div class="list" role="listbox" aria-label={T("Сессии задачи", "The task's sessions")} {@attach beside(() => button!, () => (open = false), { height: 432 })}>
+      <div class="list" role="listbox" aria-label={T("Сессии задачи", "The task's sessions")} {@attach back(() => (open = false))} {@attach beside(() => button!, () => (open = false), { height: 432 })}>
         {#each sessionGroups(task) as group, i (i)}
           <div class="group" role="presentation">{group.name}</div>
           {#each group.rows as { item, label, role } (item.key)}
@@ -89,9 +90,8 @@
   .faint { color: var(--faint); }
   .state { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
   /* On a phone the button starts under the name, and a long step gets shorter before the state does. */
-  @media (max-width: 639.98px) {
-    .open { margin-left: -8px; overflow: hidden; }
-    .open :is(.count, .role) { display: none; }
-    .label { overflow: hidden; text-overflow: ellipsis; }
-  }
+  :global([data-phone]) .open { min-height: var(--tap); margin-left: -8px; overflow: hidden; }
+  :global([data-phone]) .open :is(.count, .role) { display: none; }
+  :global([data-phone]) .label { overflow: hidden; text-overflow: ellipsis; }
+  :global([data-phone]) .row { min-height: var(--tap); font-size: 14px; }
 </style>

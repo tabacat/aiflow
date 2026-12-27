@@ -155,6 +155,9 @@ Without that window (Linux, a build from source), `aiflow app` turns on the serv
 opens the panel. Its “Install app” button installs it as a separate app (PWA): its own window, an
 icon in the Start menu and on the taskbar, and a badge with the number of tasks waiting for you.
 
+On a phone the panel of your own [server](dotnet/README.md) has a layout for a small screen: a bar at the bottom with the tasks, the
+steps, the events and the rest. In Chrome on Android, “Install app” under “More” (or in the menu of Chrome) puts it on the home screen.
+
 The interface is in English or Russian: Settings → General in the panel, or `"lang": "en"`
 in `~/.aiflow/config.json`.
 

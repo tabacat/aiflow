@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -167,6 +168,7 @@ public sealed partial class PanelTests : IDisposable
     [InlineData("/manifest.webmanifest", "web/manifest.en.webmanifest", "application/manifest+json")]
     [InlineData("/icon-192.png", "web/icon-192.png", "image/png")]
     [InlineData("/icon-512.png", "web/icon-512.png", "image/png")]
+    [InlineData("/icon-maskable-512.png", "web/icon-maskable-512.png", "image/png")]
     public async Task Pwa_files_are_anonymous_and_equal_to_the_plugin_files(string path, string file, string type)
     {
         using var client = _host.App.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
@@ -180,6 +182,23 @@ public sealed partial class PanelTests : IDisposable
         Assert.Equal(type, response.Content.Headers.ContentType!.MediaType);
         Assert.Contains("max-age=86400", response.Headers.CacheControl!.ToString(), StringComparison.Ordinal);
         Assert.Equal(await File.ReadAllBytesAsync(PluginFile(file)), await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ru")]
+    public async Task Manifest_lists_one_maskable_icon_with_its_real_size(string lang)
+    {
+        var manifest = JsonNode.Parse(await File.ReadAllTextAsync(PluginFile($"web/manifest.{lang}.webmanifest")))!;
+        var icon = Assert.Single(manifest["icons"]!.AsArray(), i => (string)i!["purpose"]! == "maskable")!;
+
+        Assert.Equal("/icon-maskable-512.png", (string)icon["src"]!);
+        Assert.Equal("image/png", (string)icon["type"]!);
+        var png = await _host.Client.GetByteArrayAsync((string)icon["src"]!);
+        // the header of a PNG has the width and the height at these places
+        var width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16));
+        var height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20));
+        Assert.Equal((string)icon["sizes"]!, $"{width}x{height}");
     }
 
     [Fact]

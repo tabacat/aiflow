@@ -109,4 +109,9 @@
   .preview { background: var(--row-soft); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--faint); }
   code { display: block; margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
   .reason { font-size: 12.5px; color: var(--st-warn); }
+  /* The names stand over the fields. */
+  :global([data-phone]) .form { padding: 12px; }
+  :global([data-phone]) .key { width: 100%; padding: 0; }
+  :global([data-phone]) :is(input, textarea) { flex: 1 1 200px; }
+  :global([data-phone]) .roles button { height: var(--tap); }
 </style>

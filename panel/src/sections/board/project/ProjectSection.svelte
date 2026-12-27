@@ -124,4 +124,10 @@
   .summary { font-size: 12.5px; color: var(--muted); }
   .buttons { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
   @media (max-width: 860px) { .buttons { margin-left: 0; } }
+  :global([data-phone]) h2 { max-width: 100%; font-size: 17px; overflow-wrap: anywhere; }
+  :global([data-phone]) h2 :global(.gear) { width: var(--tap); height: var(--tap); }
+  :global([data-phone]) .base { height: auto; min-height: 34px; flex-wrap: wrap; white-space: normal; }
+  :global([data-phone]) .alert { min-width: 0; min-height: 0; overflow-wrap: anywhere; }
+  :global([data-phone]) .alert > :global(svg) { flex: none; }
+  :global([data-phone]) .buttons { margin-left: 0; }
 </style>

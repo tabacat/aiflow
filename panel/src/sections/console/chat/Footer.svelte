@@ -59,5 +59,7 @@
   .bar i { display: block; height: 100%; background: var(--ctx-msg); }
   .warn { color: var(--w-wait); }
   .warn .bar i { background: var(--wait-ring); }
-  @media (max-width: 639.98px) { .sid { display: none; } }
+  :global([data-phone]) .footer { padding-bottom: 2px; font-size: 12px; }
+  :global([data-phone]) .sid { display: none; }
+  :global([data-phone]) button { height: auto; min-height: var(--tap); max-width: calc(100% + 14px); white-space: normal; text-align: left; }
 </style>

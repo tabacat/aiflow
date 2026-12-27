@@ -171,8 +171,8 @@ project).
 The contract is [`protocol/`](protocol). The test project links it by a relative path; tests validate every example
 and every server response against the schemas.
 
-The panel page is the build of [`panel/`](../panel) (Svelte); its PWA files `icon-192.png`, `icon-512.png` and
-`manifest.{ru,en}.webmanifest` are in [`src/Aiflow.Web/Panel/web/`](src/Aiflow.Web/Panel/web). The build of `Aiflow.Web`
+The panel page is the build of [`panel/`](../panel) (Svelte); its PWA files `icon-192.png`, `icon-512.png`,
+`icon-maskable-512.png` (without transparent corners: a phone cuts its own shape out of it) and `manifest.{ru,en}.webmanifest` are in [`src/Aiflow.Web/Panel/web/`](src/Aiflow.Web/Panel/web). The build of `Aiflow.Web`
 embeds both (`Panel.targets`, see "Build and test").
 
 ## Panel
@@ -182,7 +182,7 @@ The server replaces `__AIFLOW_MODE__`, `__AIFLOW_TOKEN__` (antiforgery request t
 (`Aiflow__Lang`) and `__AIFLOW_NONCE__` (16 random bytes per request, base64) and sends a strict
 `Content-Security-Policy` with the same nonce (`script-src 'nonce-…'`, `frame-ancestors 'none'`). The start fails
 if the page lacks one of the placeholders or refers to a file that is not embedded. `/manifest.webmanifest`
-(language of `Aiflow__Lang`), `/icon-192.png` and `/icon-512.png` are anonymous, and so are `GET /assets/{file}` (the scripts, styles and fonts of the page; the names have
+(language of `Aiflow__Lang`), `/icon-192.png`, `/icon-512.png` and `/icon-maskable-512.png` are anonymous, and so are `GET /assets/{file}` (the scripts, styles and fonts of the page; the names have
 a content hash, so they are cached for a year) and `GET /licenses/{file}` (the licences of what the page contains); any
 other name is `404`. Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
 and `X-Frame-Options: DENY`.

@@ -1,13 +1,14 @@
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
+import { addLayer } from "./back.ts";
 import { addScrim, scrims } from "./scrims.svelte.ts";
 
 const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex='0']";
 const FIRST = "textarea, input:not([type=checkbox]), select, [data-submit]:not(:disabled)";
 
 /**
- * `{@attach modal(close)}` on the dark layer behind a window: takes the focus and keeps Tab inside, closes on Escape and on
- * a press on the layer, gives the focus back at the end. The element with `data-autofocus` gets the focus first.
+ * `{@attach modal(close)}` on the dark layer behind a window: takes the focus and keeps Tab inside, closes on Escape, on
+ * a press on the layer and on "back" of a phone, gives the focus back at the end. The element with `data-autofocus` gets the focus first.
  */
 export function modal(onclose: () => void): Attachment<HTMLElement> {
   return (layer) => {
@@ -32,6 +33,7 @@ export function modal(onclose: () => void): Attachment<HTMLElement> {
     };
     // `on` keeps the order with the handlers of the components inside: a list closes itself before its window does.
     const stops = [
+      addLayer(onclose),
       on(layer, "keydown", keydown),
       // The focused element can disappear or become disabled: then the keys go to the page.
       on(document, "keydown", (event) => {

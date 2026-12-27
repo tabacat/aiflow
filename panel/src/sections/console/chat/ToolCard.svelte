@@ -86,4 +86,6 @@
   .none { padding: 8px 10px; color: var(--muted); font-size: 12.5px; }
   .all { margin: 6px 10px 0; min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 500; line-height: 1; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
   .all:hover { background: var(--surface-2); }
+  :global([data-phone]) .card { margin-left: 0; }
+  :global([data-phone]) :is(.head, .all) { min-height: var(--tap); }
 </style>

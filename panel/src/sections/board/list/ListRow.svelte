@@ -87,4 +87,9 @@
   .last .pick { border-radius: 0 0 10px 10px; }
   .selected, .inside:hover { background: var(--step); }
   .row.drop { background: var(--live-bg); box-shadow: inset 0 0 0 1.5px var(--link); }
+  :global([data-phone]) .buttons { top: 4px; right: 4px; gap: 0; }
+  :global([data-phone]) b { min-height: 36px; line-height: 36px; font-size: 14.5px; }
+  :global([data-phone]) .short { padding-right: calc(2 * var(--tap)); }
+  /* The mark is a link with a place for a finger around it. */
+  :global([data-phone]) .lead { top: calc(26px - var(--tap) / 2); margin-left: calc(9px - var(--tap) / 2); }
 </style>

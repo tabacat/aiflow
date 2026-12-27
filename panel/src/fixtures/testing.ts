@@ -20,6 +20,7 @@ export function testPage(): void {
   });
   afterEach(() => {
     cleanup();
+    document.documentElement.removeAttribute("data-phone");
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });

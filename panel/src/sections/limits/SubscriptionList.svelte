@@ -50,4 +50,6 @@
   .pace { color: var(--w-wait); }
   .out { color: var(--w-fail); }
   .none { color: var(--faint); }
+  :global([data-phone]) .head { align-items: center; }
+  :global([data-phone]) button { min-height: var(--tap); }
 </style>

@@ -120,4 +120,14 @@
   @media (max-width: 860px) {
     .work { padding-left: 0; --popup-left: 0; }
   }
+  /* The menu stands in the line of the id, the links under the title. */
+  :global([data-phone]) .row { padding: 12px; }
+  :global([data-phone]) .line { position: relative; row-gap: 0; }
+  :global([data-phone]) .lead { flex-basis: 100%; align-items: flex-start; }
+  :global([data-phone]) .dot { margin-top: 5px; }
+  :global([data-phone]) .right { margin-left: 20px; justify-content: flex-start; gap: 0 8px; }
+  :global([data-phone]) .right :global(.chip) { margin: 6px 0; }
+  :global([data-phone]) .right > :global(.wrap) { position: absolute; top: -7px; right: -8px; }
+  :global([data-phone]) .info { margin-top: -5px; padding-left: 20px; }
+  :global([data-phone]) .work { padding-left: 0; --popup-left: 0; }
 </style>

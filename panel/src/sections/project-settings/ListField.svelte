@@ -60,4 +60,5 @@
   p { margin: 0; font-size: 13px; color: var(--faint); padding: 4px 0; }
   .add { display: flex; gap: 8px; margin-top: 4px; }
   input { flex: 1; height: 32px; padding: 0 10px; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+  :global([data-phone]) .two { grid-template-columns: minmax(0, 1fr); }
 </style>

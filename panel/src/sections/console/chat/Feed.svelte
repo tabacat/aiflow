@@ -240,4 +240,9 @@
   .pill span { background: var(--surface-2); color: var(--ink-2); border-radius: 12px; padding: 3px 12px; font-size: 12px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
   .system span { background: var(--goal-fill); color: var(--goal-text); }
   .error span { background: var(--fail-fill); color: var(--fail-text); }
+  /* The whole width is for the text: nothing stands to the right of the letter of the role. */
+  :global([data-phone]) .feed { padding: 12px 12px 24px; font-size: 14.5px; }
+  :global([data-phone]) .said { padding-left: 0; }
+  :global([data-phone]) .nested { margin-left: 12px; }
+  :global([data-phone]) .deep { margin-left: 24px; }
 </style>

@@ -91,6 +91,8 @@ public static class PanelEndpoints
             Static(context, assets.Icon192, "image/png")).AllowAnonymous();
         app.MapGet("/icon-512.png", (PanelAssets assets, HttpContext context) =>
             Static(context, assets.Icon512, "image/png")).AllowAnonymous();
+        app.MapGet("/icon-maskable-512.png", (PanelAssets assets, HttpContext context) =>
+            Static(context, assets.IconMaskable512, "image/png")).AllowAnonymous();
 
         // The scripts, styles and fonts of the page, by exact name. They hold no secrets (the page gets its token and mode
         // from the placeholders), and the browser asks for some of them without cookies. The name has a hash of the content,

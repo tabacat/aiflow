@@ -44,4 +44,9 @@
   button:hover svg, button:focus-visible svg, .opened svg { opacity: 1; }
   .opened svg { color: var(--run); }
   @media (max-width: 860px) { .title { white-space: normal; } }
+  /* The whole title under the id. The place at the end of the first line is for the menu of the row. */
+  :global([data-phone]) :is(button, .head) { flex-direction: column; align-items: flex-start; gap: 2px; }
+  :global([data-phone]) .id { max-width: 100%; padding-right: 32px; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .title { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) svg { display: none; }
 </style>

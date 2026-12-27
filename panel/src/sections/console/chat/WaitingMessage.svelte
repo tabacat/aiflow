@@ -69,4 +69,5 @@
   /* The cross has the height of the button beside it. */
   .under :global(.btn) { min-height: 26px; padding: 0 8px; font-size: 12px; }
   .under :global(.btn.icon) { min-width: 26px; padding: 0; }
+  :global([data-phone]) .under :global(.btn.icon) { min-width: var(--tap); }
 </style>

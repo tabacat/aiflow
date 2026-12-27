@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { back } from "../../../kit/back.ts";
   import Icon from "../../../kit/Icon.svelte";
   import { moveChoice } from "../../../kit/radio.ts";
   import { T } from "../../../lib/lang.svelte.ts";
@@ -61,7 +62,7 @@
   </div>
 {/snippet}
 
-<div class="window" role="dialog" aria-label={T("Контекст сессии", "Context of the session")} tabindex="-1" bind:this={box}>
+<div class="window" role="dialog" aria-label={T("Контекст сессии", "Context of the session")} tabindex="-1" bind:this={box} {@attach back(close)}>
   <div class="head">
     <span>{T("Контекст", "Context")}</span>
     <button type="button" class="cross" aria-label={T("Закрыть", "Close")} title={T("Закрыть", "Close")} onclick={close} bind:this={cross}><Icon name="close" size={12} /></button>
@@ -172,4 +173,10 @@
   .meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
   .items { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 6px 22px; }
   .item { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+  :global([data-phone]) .window { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: 480px; max-height: calc(100% - 16px); }
+  :global([data-phone]) .cross { width: var(--tap); height: var(--tap); margin: -8px -10px -8px 0; }
+  :global([data-phone]) .used { flex-wrap: wrap; row-gap: 0; }
+  :global([data-phone]) .options button { min-width: var(--tap); height: var(--tap); font-size: 14px; }
+  :global([data-phone]) .group { min-height: var(--tap); }
+  :global([data-phone]) :is(.item, .row) .name { white-space: normal; overflow-wrap: anywhere; }
 </style>

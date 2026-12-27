@@ -31,4 +31,7 @@
     color: var(--muted);
   }
   .picture button { position: absolute; top: 4px; right: 4px; border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
+  :global([data-phone]) .file { max-width: 100%; overflow-wrap: anywhere; }
+  :global([data-phone]) button { flex: none; width: var(--tap); height: var(--tap); font-size: 18px; }
+  :global([data-phone]) img { min-width: 72px; }
 </style>

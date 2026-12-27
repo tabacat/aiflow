@@ -112,4 +112,14 @@
   }
   .buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
   .menu { flex: none; display: flex; margin-left: auto; }
+  :global([data-phone]) .row { padding: 12px; }
+  :global([data-phone]) .line { position: relative; align-items: flex-start; }
+  :global([data-phone]) .toggle { width: var(--tap); height: var(--tap); margin: -7px -8px 0 -10px; }
+  :global([data-phone]) .menu { position: absolute; top: -7px; right: -8px; }
+  :global([data-phone]) .info { margin-top: -5px; padding-left: 28px; }
+  :global([data-phone]) .work { padding-left: 0; --popup-left: 0; --popup-right: 0; --popup-width: auto; }
+  :global([data-phone]) .head { flex-wrap: wrap; row-gap: 0; white-space: normal; }
+  :global([data-phone]) button.head { min-height: var(--tap); align-content: center; }
+  /* No tooltip there that would show the rest. */
+  :global([data-phone]) .note { display: block; }
 </style>

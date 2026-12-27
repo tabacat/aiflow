@@ -19,4 +19,5 @@
 <style>
   section { background: var(--surface); border-radius: 12px; padding: 14px 20px 4px; margin-bottom: 12px; scroll-margin-top: 12px; }
   h4 { margin: 0; font-size: 14.5px; font-weight: 700; line-height: 1.35; border-radius: 4px; }
+  :global([data-phone]) section { padding: 12px 14px 2px; }
 </style>

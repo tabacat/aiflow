@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { back } from "../../../kit/back.ts";
   import { addScrim } from "../../../kit/scrims.svelte.ts";
   import { T } from "../../../lib/lang.svelte.ts";
 
@@ -25,7 +26,7 @@
 <svelte:document onkeydowncapture={keydown} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="backdrop" role="dialog" aria-modal="true" aria-label={name} tabindex="-1" onmousedown={(event) => event.target === event.currentTarget && onclose()} {@attach addScrim}>
+<div class="backdrop" role="dialog" aria-modal="true" aria-label={name} tabindex="-1" onmousedown={(event) => event.target === event.currentTarget && onclose()} {@attach addScrim} {@attach back(() => onclose())}>
   <img {src} alt={name} />
   <button type="button" aria-label={T("Закрыть", "Close")} onclick={onclose} bind:this={cross}>×</button>
 </div>
@@ -37,4 +38,5 @@
     position: absolute; top: 12px; right: 16px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; font: inherit; font-size: 24px; line-height: 1;
     cursor: pointer; color: var(--ink); background: var(--surface); box-shadow: var(--sh-dialog);
   }
+  :global([data-phone]) button { width: var(--tap); height: var(--tap); }
 </style>

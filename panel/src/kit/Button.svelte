@@ -35,4 +35,7 @@
   .icon:hover { background: var(--surface-2); color: var(--ink); }
   .btn:focus-visible { outline: none; outline-offset: 0; box-shadow: var(--ring); }
   .btn:disabled, .btn:disabled:hover { opacity: .45; cursor: not-allowed; }
+  /* `!important`: many places make their buttons smaller, for a pointer. A finger needs the size everywhere. */
+  :global([data-phone]) .btn { min-height: var(--tap) !important; }
+  :global([data-phone]) .icon { min-width: var(--tap) !important; }
 </style>

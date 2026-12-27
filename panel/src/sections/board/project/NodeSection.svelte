@@ -28,4 +28,6 @@
   .offline { color: var(--w-fail); }
   i { width: 10px; height: 10px; border-radius: 50%; background: var(--track); flex: none; }
   .online { background: var(--done); }
+  :global([data-phone]) .head { margin-bottom: 8px; }
+  :global([data-phone]) h2 { font-size: 17px; overflow-wrap: anywhere; }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
+  import { back } from "../../kit/back.ts";
   import { beside } from "../../kit/beside.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
@@ -35,7 +36,7 @@
 <svelte:window onmousedown={outside} />
 
 <div class="spot" bind:this={spot}></div>
-<div class="popup" role="dialog" aria-label={label} bind:this={box} {@attach beside(() => spot, () => board.closePopup(), { fill: true, gap: 6, height })}>
+<div class="popup" role="dialog" aria-label={label} bind:this={box} {@attach back(() => board.closePopup(true))} {@attach beside(() => spot, () => board.closePopup(), { fill: true, gap: 6, height })}>
   <div class="head">
     <b>{title}</b>
     <button type="button" aria-label={T("Закрыть", "Close")} bind:this={close} onclick={() => board.closePopup(true)}>✕</button>
@@ -57,4 +58,6 @@
   }
   button:hover { background: var(--surface-2); }
   button:focus-visible { outline: none; box-shadow: var(--ring); }
+  :global([data-phone]) .head { padding: 0 0 4px 8px; }
+  :global([data-phone]) button { width: var(--tap); height: var(--tap); }
 </style>

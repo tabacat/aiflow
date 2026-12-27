@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { back } from "../../../kit/back.ts";
   import Button from "../../../kit/Button.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
   import { getPanel } from "../../../lib/panel.svelte.ts";
@@ -74,7 +75,7 @@
 <svelte:window onclick={outside} />
 
 {#if view}
-  <div class="window" role="dialog" aria-label={view.title} tabindex="-1" style:left="{left}px" style:top="{top}px" bind:this={box}
+  <div class="window" role="dialog" aria-label={view.title} tabindex="-1" style:left="{left}px" style:top="{top}px" bind:this={box} {@attach back(() => board.closeCi())}
     onmouseenter={() => board.stayCi()} onmouseleave={() => board.leaveCi()} onfocusin={() => board.stayCi()} onfocusout={() => board.leaveCi()}>
     <div class="head">
       <div class="title"><b>{view.title}</b>{#if view.sha}<code>{view.sha}</code>{/if}{#if view.when}<span class="when">{view.when}</span>{/if}</div>
@@ -163,4 +164,12 @@
   .foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
   .foot a { color: var(--run); }
   .foot :global(.rerun) { margin-left: auto; }
+  /* Also over the sheet with the projects. */
+  :global([data-phone]) .window { z-index: 70; max-height: calc(100dvh - 16px); }
+  :global([data-phone]) .list { flex: 0 1 auto; min-height: 0; }
+  :global([data-phone]) .title { flex-wrap: wrap; }
+  :global([data-phone]) .name { white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .status:has(:global(button)) { grid-column: 2 / -1; text-align: left; white-space: normal; }
+  :global([data-phone]) .foot { flex-wrap: wrap; }
+  :global([data-phone]) .foot a { display: inline-flex; align-items: center; min-height: var(--tap); }
 </style>

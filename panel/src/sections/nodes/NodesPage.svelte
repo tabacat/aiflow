@@ -10,8 +10,10 @@
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import LoadFailed from "../LoadFailed.svelte";
+  import NodeCard from "./NodeCard.svelte";
   import PairDialog from "./PairDialog.svelte";
   import { Pairing } from "./pairing.svelte.ts";
+  import { approvedText, seenText, statusText } from "./texts.ts";
   import type { NodesAnswer, ServerNode } from "./types.ts";
 
   const NAME_MAX = 64;
@@ -100,17 +102,6 @@
     input.select();
   };
 
-  function status({ status }: ServerNode): string {
-    switch (status) {
-      case "approved": return T("подключена", "connected");
-      case "outdated": return T("подключите заново", "connect again");
-      default: return status;
-    }
-  }
-  const seen = ({ online, last_seen }: ServerNode) => (online ? T("в сети", "online") : last_seen ? T("был в сети ", "last seen ") + fullTime(last_seen) : "—");
-  const approved = ({ approved_at, approved_by }: ServerNode) =>
-    approved_at ? T("подключена ", "connected ") + fullTime(approved_at) + (approved_by ? T(", ", " by ") + approved_by : "") : "";
-
   const columns = $derived(
     [T("Имя", "Name"), T("Отпечаток ключа", "Key fingerprint"), T("Статус", "Status"), T("В сети", "Online"), T("Версия клиента", "Client version"), T("Создана, подключена", "Created, connected"), ""]
       .map((label) => ({ label })),
@@ -122,7 +113,14 @@
     <h2 id="nodes-title">{T("Ноды", "Nodes")}</h2>
     <Button variant="primary" onclick={connect}>{T("Подключить компьютер", "Connect a computer")}</Button>
   </div>
-  {#if nodes?.length}
+  {#if nodes?.length && ui.phone}
+    <div class="cards">
+      {#each nodes as node (node.id)}
+        <NodeCard {node} bind:name={() => (renaming === node.id ? name : null), (value) => (name = value ?? "")}
+          onrename={() => rename(node)} onrevoke={() => (revoking = node)} onsave={saveName} oncancel={() => (renaming = null)} />
+      {/each}
+    </div>
+  {:else if nodes?.length}
     <DataTable {columns} left="all">
       {#each nodes as node (node.id)}
         <tr>
@@ -138,10 +136,10 @@
             {/if}
           </td>
           <td class="mono">{node.fingerprint}</td>
-          <td>{status(node)}</td>
-          <td><span class={["dot", node.online && "on"]}></span> {seen(node)}</td>
+          <td>{statusText(node)}</td>
+          <td><span class={["dot", node.online && "on"]}></span> {seenText(node)}</td>
           <td>{node.plugin_version || "—"}</td>
-          <td>{#if node.created_at}<div>{fullTime(node.created_at)}</div>{/if}{#if node.approved_at}<div>{approved(node)}</div>{/if}</td>
+          <td>{#if node.created_at}<div>{fullTime(node.created_at)}</div>{/if}{#if node.approved_at}<div>{approvedText(node)}</div>{/if}</td>
           <td><div class="actions">
             <Button variant="danger" onclick={() => (revoking = node)}>{T("Отозвать", "Revoke")}</Button>
             {#if renaming !== node.id}<Button onclick={() => rename(node)}>{T("Переименовать", "Rename")}</Button>{/if}
@@ -180,6 +178,10 @@
   .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--track); }
   .on { background: var(--done); }
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+  /* The header of the phone has the title. */
+  :global([data-phone]) h2 { display: none; }
+  :global([data-phone]) .head :global(.btn) { flex: 1; min-height: 44px !important; }
   .actions { display: flex; }
   .actions :global(button) { margin-right: 6px; }
 </style>

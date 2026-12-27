@@ -10,4 +10,6 @@
     padding-left: 18px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   }
+  /* A phone shows no tooltip. */
+  :global([data-phone]) div { display: block; }
 </style>

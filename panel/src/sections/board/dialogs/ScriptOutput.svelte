@@ -76,4 +76,5 @@
   .output { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 24px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
   .output p { padding: 18px 0 10px; color: var(--muted); font-size: inherit; }
   pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); }
+  :global([data-phone]) .output { padding: 12px 12px 16px; }
 </style>

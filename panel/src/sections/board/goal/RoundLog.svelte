@@ -64,4 +64,5 @@
   button:focus-visible { outline: none; box-shadow: var(--ring); }
   button:disabled { cursor: default; }
   .foot { padding: 8px; font-size: 12px; line-height: 1.4; color: var(--faint); }
+  :global([data-phone]) button { height: var(--tap); padding: 0 12px; }
 </style>

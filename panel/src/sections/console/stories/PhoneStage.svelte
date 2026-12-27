@@ -66,4 +66,4 @@
 </script>
 
 <ConsoleWindows />
-{#if tab}<ChatScreen {tab} onback={() => undefined} />{/if}
+{#if tab}<ChatScreen {tab} onleave={() => undefined} onback={() => undefined} />{/if}

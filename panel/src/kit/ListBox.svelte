@@ -9,6 +9,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { T } from "../lib/lang.svelte.ts";
+  import { back } from "./back.ts";
   import { beside } from "./beside.ts";
   import Icon from "./Icon.svelte";
 
@@ -117,7 +118,7 @@
   <button type="button" class={["button", mono && "mono", warn && "warn"]} aria-haspopup="listbox" aria-expanded={open} aria-label="{label}: {text}" bind:this={button}
     onclick={() => (open ? hide(true) : show())}><span>{text}</span><i><Icon name="chevron" size={10} /></i></button>
   {#if open}
-    <div class="pop" {@attach beside(() => button, () => hide(false), { up, fill })}>
+    <div class="pop" {@attach back(() => hide(true))} {@attach beside(() => button, () => hide(false), { up, fill })}>
       {#if search}
         <input type="text" role="combobox" aria-expanded="true" aria-controls="{id}-list" aria-activedescendant={shown.length || takes ? `${id}-${active}` : undefined}
           aria-label={search} placeholder={search} spellcheck="false" autocomplete="off" bind:value={query} oninput={() => (active = 0)} />
@@ -161,4 +162,7 @@
   .option :global(svg) { color: var(--run); }
   p { margin: 0; font-size: 13px; color: var(--muted); padding: 10px 8px; }
   .note { margin-top: 4px; font-size: 12px; color: var(--faint); padding: 6px 8px 2px; border-top: 1px solid var(--line); }
+  :global([data-phone]) .button { height: var(--tap); min-width: min(240px, 100%); max-width: 100%; }
+  :global([data-phone]) .pop { --tap: 44px; }
+  :global([data-phone]) .option { min-height: var(--tap); line-height: 1.25; }
 </style>

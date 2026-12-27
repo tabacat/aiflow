@@ -72,4 +72,8 @@
   .missing, .missing:hover { background: var(--fail-soft); border-color: var(--fail-line); color: var(--fail-text); }
   .missing small { color: var(--fail-text); }
   .note { font-size: 12px; color: var(--muted); margin-left: 4px; }
+  :global([data-phone]) div { padding-left: 0; }
+  :global([data-phone]) .folder { height: auto; min-height: 26px; max-width: 100%; line-height: 1.3; }
+  :global([data-phone]) button.folder { min-height: var(--tap); border-radius: 18px; }
+  :global([data-phone]) b { min-width: 0; overflow-wrap: anywhere; }
 </style>
