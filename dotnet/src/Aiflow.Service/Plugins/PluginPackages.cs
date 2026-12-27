@@ -105,12 +105,12 @@ public static class PluginPackages
     }
 
     /// <summary>
-    /// Deletes a folder. Files that were in use a moment ago (a stopped plugin, a virus scanner) get a second; what is still in
-    /// use then stays, and the next start of the service deletes it.
+    /// Deletes a folder. Files that were in use a moment ago (a stopped plugin, a virus scanner) get two seconds; what is still
+    /// in use then stays, and the next start of the service deletes it.
     /// </summary>
     public static void Delete(string folder)
     {
-        for (var attempt = 0; attempt <= 10 && Directory.Exists(folder); attempt++)
+        for (var attempt = 0; attempt <= 20 && Directory.Exists(folder); attempt++)
         {
             if (attempt > 0)
             {

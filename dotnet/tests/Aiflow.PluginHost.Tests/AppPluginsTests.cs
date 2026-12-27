@@ -162,19 +162,20 @@ public sealed class AppPluginsTests : IDisposable
 
     /// <summary>On Windows a file in use keeps its folder.</summary>
     [Fact]
-    public async Task A_folder_that_is_in_use_for_a_moment_is_deleted()
+    public void A_folder_that_is_in_use_for_a_moment_is_deleted()
     {
         var folder = _packages.Copy("old");
         var used = File.Open(Path.Combine(folder, "plugin.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () =>
+        var release = new Thread(() => // not a task: the other tests can hold all threads of the pool for seconds
         {
-            await Task.Delay(300);
-            await used.DisposeAsync();
+            Thread.Sleep(300);
+            used.Dispose();
         });
+        release.Start();
 
         PluginPackages.Delete(folder);
 
-        await release;
+        release.Join();
         Assert.False(Directory.Exists(folder));
     }
 
