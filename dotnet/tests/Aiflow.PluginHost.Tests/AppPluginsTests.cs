@@ -15,6 +15,8 @@ public sealed class AppPluginsTests : IDisposable
     private readonly Packages _packages = new();
     private readonly string _home = Directory.CreateTempSubdirectory("aiflow-plugins-").FullName;
     private AppPlugins _plugins;
+    private readonly List<PluginProject> _projects = [];
+    private readonly ToastQueue _toasts = new(new ServiceSeams { ShowToasts = _ => { } }, new Server.Modes.ChangeFeed());
     private int _changes;
 
     public AppPluginsTests() => _plugins = Service();
@@ -33,9 +35,9 @@ public sealed class AppPluginsTests : IDisposable
         PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
         PluginTimes = new PluginTimes { Restarts = [] },
         OwnVersion = "9.0.0",
-        PluginRights = new PluginRights(new PluginRight("secrets", "Aiflow.Plugin.Secrets"), new PluginRight("tab", "Aiflow.Plugin.Tab"),
-            new PluginRight("acme", "Aiflow.Plugin.Acme")), // one more than the plugin asks for at first
-    }, _home, () => Interlocked.Increment(ref _changes), _ => { });
+        PluginRights = new PluginRights([.. Packages.Rights.Select(r => PluginRights.App.Find(r)!),
+            new PluginRight("acme", "Aiflow.Plugin.Acme")]), // one more than the plugin asks for at first
+    }, _home, () => Interlocked.Increment(ref _changes), _ => { }, new PluginAccess(() => _projects, _ => { }, _toasts, () => new ToastPanel(string.Empty)));
 
     /// <summary>The service ends and starts again.</summary>
     private void Again()
@@ -59,6 +61,20 @@ public sealed class AppPluginsTests : IDisposable
         }
     }
 
+    private string UntilFile(string name)
+    {
+        var path = Path.Combine(Folder, "data", name);
+        var watch = Stopwatch.StartNew();
+        while (!File.Exists(path) || new FileInfo(path).Length == 0)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"no {name}: {_plugins.Log(Id)}");
+            Thread.Sleep(50);
+        }
+
+        Thread.Sleep(200); // the plugin can still be writing
+        return File.ReadAllText(path).Trim();
+    }
+
     private string Install(string address)
     {
         var package = _plugins.Prepare(Id, address);
@@ -75,7 +91,7 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Equal((Id, "1.0.0", source), ((string?)offer["id"], (string?)offer["version"], (string?)offer["source"]));
 
         var package = _plugins.Prepare(Id, source);
-        Assert.Equal(["secrets", "tab"], package["rights"]!.AsArray().Select(r => (string?)r));
+        Assert.Equal(Packages.Rights, package["rights"]!.AsArray().Select(r => (string?)r));
         Assert.Contains("files", package["touches"]!.AsArray().Select(r => (string?)r));
         Assert.Empty((JsonArray)List()["plugins"]!);
         Assert.False(Directory.Exists(Folder)); // nothing is installed or run before the consent
@@ -189,6 +205,32 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Matches("Обновите aiflow|Update aiflow", (string?)Row()["error"]);
         Assert.Equal((null, (string?)Row()["error"]), ((string?)Tab()!["page"], (string?)Tab()!["error"]));
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "started")));
+    }
+
+    [Fact]
+    public void A_task_of_the_plugin_gives_its_event_after_a_restart_of_the_service()
+    {
+        using var project = new TempProject();
+        _projects.Add(PluginProject.Of(project.Root));
+        var mode = Path.Combine(Folder, "data", "mode");
+        Directory.CreateDirectory(Path.GetDirectoryName(mode)!);
+        File.WriteAllText(mode, "queue");
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+
+        Assert.Equal("paint-the-fence True queued idea-1", UntilFile("queued"));
+        Assert.Equal(Id, (string?)project.Store.Task("paint-the-fence")!["queued_by"]!["plugin"]);
+        Assert.Equal("aiflow · Acme Test", Assert.Single(_toasts.Items).Title);
+
+        File.WriteAllText(mode, "listen"); // no pass has told the journal about the task
+        Again();
+
+        Assert.Equal("task.queued paint-the-fence idea-1 False", UntilFile("events"));
+        Again();
+        UntilState("running");
+        Thread.Sleep(1000); // an unconfirmed event would have come again
+        Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
     }
 
     [Fact]

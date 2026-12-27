@@ -54,6 +54,33 @@ describe("an installed plugin", () => {
     ]);
   });
 
+  const limit = () => field(/^Unfinished tasks at the same time/);
+  const setLimit = async (value: string) => {
+    await type(limit(), value);
+    await fireEvent.change(limit());
+    await settle();
+  };
+
+  test("the largest number of its tasks is saved on change; a refusal stays by the field with the number", async () => {
+    let works = false;
+    await open({ set_app_plugin_task_limit: ({ value }) => (works ? withBoard({ task_limit: Number(value) })() : json({ error: "a whole number from 1 to 100 is needed" }, 400)) });
+    expect(limit().value).toBe("10");
+    await setLimit("0");
+    expect(within(row()).getByRole("alert").textContent).toBe("a whole number from 1 to 100 is needed");
+    expect(limit().value).toBe("0");
+    works = true;
+    await setLimit("3");
+    expect(within(row()).queryByRole("alert")).toBeNull();
+    expect(limit().value).toBe("3");
+    expect(actions("set_app_plugin_task_limit")).toEqual([0, 3].map((value) => ({ action: "set_app_plugin_task_limit", id: "acme-board", value })));
+  });
+
+  test("a plugin that cannot queue tasks has no such field", async () => {
+    await open({ get_app_plugins: withBoard({ rights: ["secrets"], task_limit: undefined }) });
+    expect(row().textContent).toContain("keep its own keys");
+    expect(within(row()).queryByRole("spinbutton")).toBeNull();
+  });
+
   test("the log opens in a window", async () => {
     await open();
     await press("Log", row());

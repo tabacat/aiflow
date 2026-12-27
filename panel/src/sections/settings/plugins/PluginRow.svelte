@@ -2,6 +2,7 @@
   import Button from "../../../kit/Button.svelte";
   import Checkbox from "../../../kit/Checkbox.svelte";
   import Dialog from "../../../kit/Dialog.svelte";
+  import Field from "../../../kit/Field.svelte";
   import Switch from "../../../kit/Switch.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
   import { rightText } from "./texts.ts";
@@ -16,10 +17,16 @@
     onrestart: () => void;
     onlog: () => void;
     onremove: (data: boolean) => void;
+    /** The new largest number of unfinished tasks (null: the field is empty); a text is a refusal. */
+    onlimit: (value: number | null) => Promise<string | void> | void;
   }
-  let { plugin, busy = false, onenable, onupdate, onrestart, onlog, onremove }: Props = $props();
+  let { plugin, busy = false, onenable, onupdate, onrestart, onlog, onremove, onlimit }: Props = $props();
   let removing = $state(false);
   let data = $state(false);
+  /** What is typed stays after a refusal. */
+  let limit = $derived<number | null | undefined>(plugin.task_limit);
+  let refused = $state("");
+  const saveLimit = async (): Promise<void> => void (refused = (await onlimit(limit ?? null)) || "");
 
   const WORDS = $derived({
     running: T("работает", "running"), starting: T("запускается…", "starting…"), off: T("выключен", "off"), failed: T("остановлен после сбоев", "stopped after failures"),
@@ -37,6 +44,13 @@
     <Switch checked={plugin.enabled} disabled={busy || plugin.state === "incompatible"} label={T(`Включить ${plugin.name}`, `Turn on ${plugin.name}`)} onchange={onenable} />
   </div>
   <div class="detail"><b>{T("Права: ", "Rights: ")}</b>{plugin.rights.map(rightText).join(", ") || T("не просит", "asks for none")}</div>
+  {#if plugin.task_limit !== undefined}
+    <div class="limit">
+      <label class="detail" for="limit-{plugin.id}">{T("Незаконченных задач одновременно, не больше", "Unfinished tasks at the same time, at most")}</label>
+      <Field id="limit-{plugin.id}" type="number" min="1" max="100" width="72px" aria-invalid={!!refused} bind:value={limit} onchange={saveLimit} />
+    </div>
+    {#if refused}<span class="error" role="alert">{refused}</span>{/if}
+  {/if}
   {#if plugin.state === "consent"}
     <div class="note">{T("Новая версия просит новые права. До вашего согласия работает прежняя.", "The new version asks for new rights. The old one runs until you agree.")}</div>
   {:else if plugin.error}
@@ -72,6 +86,9 @@
   .consent { color: var(--st-warn); background: var(--tl-warn-bg); }
   .detail { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
   .detail b { font-weight: 600; color: var(--ink-2); }
+  .limit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .limit :global(input[aria-invalid="true"]) { border-color: var(--w-fail); }
+  .error { font-size: 12.5px; color: var(--w-fail); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .note { font-size: 12.5px; color: var(--ink-2); background: var(--tl-note-bg); border-radius: 8px; padding: 8px 12px; }
   .failure { font-size: 12.5px; color: var(--fail-text); background: var(--tl-err-bg); border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; }

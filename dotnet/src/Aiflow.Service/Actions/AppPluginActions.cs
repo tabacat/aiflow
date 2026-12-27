@@ -28,6 +28,7 @@ internal sealed class AppPluginActions(PanelContext context)
         handlers["enable_app_plugin"] = (_, b, _) => Listed(p => p.Enable(IdOf(b), Flag(b, "enabled")));
         handlers["restart_app_plugin"] = (_, b, _) => Listed(p => p.Restart(IdOf(b)));
         handlers["remove_app_plugin"] = (_, b, _) => Listed(p => p.Remove(IdOf(b), JsonRead.Truthy(b["data"])));
+        handlers["set_app_plugin_task_limit"] = (_, b, _) => Listed(p => p.SetTaskLimit(IdOf(b), Number(b, "value")));
         handlers["get_app_plugin_log"] = (_, b, _) => Run(p => new JsonObject { ["log"] = p.Log(IdOf(b)) });
     }
 
@@ -39,6 +40,10 @@ internal sealed class AppPluginActions(PanelContext context)
     // a missing flag must not turn a plugin off
     private static bool Flag(JsonObject body, string field) =>
         body[field] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : throw new AiflowError(L($"нет поля {field}", $"no field {field}"));
+
+    private static double Number(JsonObject body, string field) =>
+        body[field] is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.Number ? JsonRead.Float(value)!.Value
+            : throw new AiflowError(L($"поле {field} — не число", $"the field {field} is not a number"));
 
     private (int, JsonObject) Listed(Action<AppPlugins> act) => Run(p =>
     {

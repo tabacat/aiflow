@@ -242,7 +242,7 @@ public sealed class DemoPanel(string scenario, TimeProvider time) : IActionTarge
                 var tools = DemoFixture.Tools(action == "finish_tools_setup" ? DemoFixture.DefaultScenario : current);
                 return Json(tools);
             case "get_app_plugins" or "refresh_app_plugins" or "add_app_plugin_source" or "remove_app_plugin_source" or "install_app_plugin"
-                or "enable_app_plugin" or "restart_app_plugin" or "remove_app_plugin":
+                or "enable_app_plugin" or "restart_app_plugin" or "remove_app_plugin" or "set_app_plugin_task_limit":
                 return Json(DemoFixture.AppPlugins());
             case "prepare_app_plugin":
                 return Json(DemoFixture.AppPluginPackage());

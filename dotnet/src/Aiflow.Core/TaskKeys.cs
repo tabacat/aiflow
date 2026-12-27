@@ -79,6 +79,12 @@ public static class TaskKeys
 
     public const string CreatedAt = "created_at";
 
+    /// <summary>
+    /// The app plugin that queued the task: plugin (its id), key (its own name for the task, for a repeated call). Only
+    /// the service writes it; one from outside is dropped.
+    /// </summary>
+    public const string QueuedBy = "queued_by";
+
     /// <summary>The id of the original task, when this is a part of a split into several PRs.</summary>
     public const string SplitOf = "split_of";
 
@@ -397,7 +403,7 @@ public static class TaskKeys
     [
         Id, Title, Text, UserMessage, Kind, Interactive, Items, DependsOn, Ui, AutoApprove, Design, DesignBrief, DesignNotes,
         DesignDoneAt, PlannerModel, PlannerEffort,
-        PlannerContext, DesignerModel, DesignerEffort, DesignerContext, WorkerModel, WorkerEffort, WorkerContext, AllowedProtectedPaths, CreatedAt, SplitOf, SplitInto, Goal, GoalRound,
+        PlannerContext, DesignerModel, DesignerEffort, DesignerContext, WorkerModel, WorkerEffort, WorkerContext, AllowedProtectedPaths, CreatedAt, QueuedBy, SplitOf, SplitInto, Goal, GoalRound,
         GoalMaxRounds, GoalExtraRounds, GoalLog, GoalQuestionWakes, GoalQuestionsLeft,
         GoalAllowedPaths, GoalBaseFixes, GoalRetries, GoalStop, GoalRefused,
         State, StateAt, History, Stations, Pr, Complexity, PlanApproved, Route, RouteNote, SelfExecuted, Direct,
@@ -415,8 +421,11 @@ public static class TaskKeys
         WorktreeBack,
     ];
 
-    /// <summary>The keys of a history entry: a transition; the first entry is the creation.</summary>
-    public static readonly IReadOnlyList<string> HistoryKeys = ["at", "from", "to", "note", "code", "event", "by"];
+    /// <summary>
+    /// The keys of a history entry: a transition; the first entry is the creation. Only a transition has <c>seq</c>
+    /// (<see cref="TaskHistory"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> HistoryKeys = ["at", "from", "to", "note", "code", "event", "by", TaskHistory.Seq];
 
     /// <summary>The keys of a background session of one role.</summary>
     public static readonly IReadOnlyList<string> SessionKeys =

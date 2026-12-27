@@ -9,7 +9,10 @@ namespace Aiflow.Service.Plugins;
 /// The calls of one plugin to aiflow. A method is <c>&lt;right&gt;.&lt;name&gt;</c>, and each call is checked against the rights
 /// that the user agreed to: what the process of the plugin thinks of its rights does not count.
 /// </summary>
-public sealed class PluginApiCalls(IReadOnlyList<string> rights, string secretsFile)
+/// <param name="rights">The accepted rights.</param>
+/// <param name="secretsFile">The file of the plugin's secrets.</param>
+/// <param name="queue">The calls about projects, tasks, events and notifications; null: only the secrets.</param>
+public sealed class PluginApiCalls(IReadOnlyList<string> rights, string secretsFile, PluginConnection.Handler? queue = null)
 {
     private const int MaxName = 200;
     private const int MaxValue = 64_000;
@@ -18,7 +21,7 @@ public sealed class PluginApiCalls(IReadOnlyList<string> rights, string secretsF
 
     /// <summary>The answer of a call.</summary>
     /// <exception cref="PluginCallException">There is no right for it, or it failed.</exception>
-    public Task<JsonNode?> AnswerAsync(string method, JsonObject args, CancellationToken cancellation)
+    public async Task<JsonNode?> AnswerAsync(string method, JsonObject args, CancellationToken cancellation)
     {
         var right = method.LastIndexOf('.') is var dot and > 0 ? method[..dot] : string.Empty;
         if (!rights.Contains(right))
@@ -26,15 +29,20 @@ public sealed class PluginApiCalls(IReadOnlyList<string> rights, string secretsF
             throw new PluginCallException(PluginCallException.Right, PluginRights.Refusal(right.Length > 0 ? right : method));
         }
 
-        return Task.FromResult(method switch
+        return method switch
         {
             "secrets.get" => Secrets()[Name(args)]?.DeepClone(),
             "secrets.names" => PluginStore.Texts(Secrets().Select(s => s.Key)),
             "secrets.set" => Set(Name(args), Value(args)),
             "secrets.remove" => Set(Name(args), null),
-            _ => throw new PluginCallException(PluginCallException.Failed, L($"в aiflow нет вызова {method}", $"aiflow has no call {method}")),
-        });
+            _ when queue is not null && right != PluginRights.Secrets => await queue(method, args, cancellation).ConfigureAwait(false),
+            _ => throw NoCall(method),
+        };
     }
+
+    /// <summary>The refusal of a method that this aiflow does not have.</summary>
+    internal static PluginCallException NoCall(string method) =>
+        new(PluginCallException.Failed, L($"в aiflow нет вызова {method}", $"aiflow has no call {method}"));
 
     private static string Name(JsonObject args) =>
         JsonRead.AsString(args["name"]) is { Length: > 0 and <= MaxName } name ? name

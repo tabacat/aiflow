@@ -7,12 +7,19 @@
   import type { AppPlugin, OfferedPlugin, PluginSource } from "./types.ts";
 
   const nothing = () => undefined;
+  /** Types a limit that the service refuses. */
+  const typeWrongLimit = async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    const input = canvasElement.querySelector<HTMLInputElement>("#limit-acme-board")!;
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
   const { Story } = defineMeta({
     title: "Sections/Settings/Plugins",
     component: PluginsSettings,
     render: template,
     args: {
-      plugins: [], onenable: nothing, onrestart: nothing, onlog: nothing, onremove: nothing, onprepare: nothing, onagree: nothing, ondecline: nothing, onrefresh: nothing,
+      plugins: [], onenable: nothing, onrestart: nothing, onlog: nothing, onremove: nothing, onlimit: nothing, onprepare: nothing, onagree: nothing, ondecline: nothing, onrefresh: nothing,
       onaddsource: nothing, onremovesource: nothing,
     },
   });
@@ -20,7 +27,7 @@
   const folder = "C:\\work\\my-plugin\\dist";
   const board: AppPlugin = {
     id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: github, enabled: true, state: "running",
-    rights: ["projects", "tasks.read", "tasks.create", "events", "tab"],
+    rights: ["projects", "tasks.read", "tasks.create", "events", "tab"], task_limit: 10,
   };
   const releases: AppPlugin = { id: "release-notes", name: "Release Notes", description: "Собирает заметки к выпуску", version: "0.4.1", source: folder, enabled: true, state: "running", rights: ["tasks.read"] };
   const offered: OfferedPlugin[] = [
@@ -38,7 +45,8 @@
 <Story name="Empty" args={{ plugins: [] }} />
 <Story name="Loading" args={{ plugins: null }} />
 <Story name="Error" args={{ plugins: null, error: "Не удалось прочитать список плагинов: файл занят другой программой." }} />
-<Story name="Every state" args={{
+<Story name="Every state" play={typeWrongLimit} args={{
+  onlimit: () => Promise.resolve("нужно целое число от 1 до 100"),
   sources: [{ address: github, kind: "github", count: 0, error: "gh: нет доступа к репозиторию acme/aiflow-plugins" }, { address: folder, kind: "folder", count: 1, skipped: ["time-report: 2.0.1: неверный sha256"] }],
   plugins: [
     { ...board, latest: "1.3.0" },

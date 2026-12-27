@@ -97,6 +97,7 @@ public sealed class ActionRegistryTests
         ("restart_app_plugin", LocalOnly, ActionNeed.None),
         ("remove_app_plugin", LocalOnly, ActionNeed.None),
         ("get_app_plugin_log", LocalOnly, ActionNeed.None),
+        ("set_app_plugin_task_limit", LocalOnly, ActionNeed.None),
         ("session_send", Remote, ActionNeed.None),
         ("session_unsend", Remote, ActionNeed.None),
         ("session_answer", Remote, ActionNeed.None),
@@ -112,7 +113,7 @@ public sealed class ActionRegistryTests
     [Fact]
     public void Registry_has_every_action_in_order_with_its_rights_and_needs()
     {
-        Assert.Equal(96, ActionRegistry.All.Count);
+        Assert.Equal(97, ActionRegistry.All.Count);
         Assert.Equal(Expected, ActionRegistry.All.Select(a => (a.Name, a.RemoteOk, a.Need)));
         Assert.Equal(38, ActionRegistry.All.Count(a => a.RemoteOk));
     }

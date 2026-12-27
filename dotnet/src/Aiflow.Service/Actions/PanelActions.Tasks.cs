@@ -410,22 +410,10 @@ public sealed partial class PanelActions
             goalRounds = g;
         }
 
-        var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, _c.Clock);
-        if (!tickLock.Acquire(120))
+        JsonObject Task()
         {
-            return Error(400, L("очередь занята дольше 2 минут, повторите позже", "the queue is busy for more than 2 minutes, try again later"));
-        }
-
-        string tid;
-        try
-        {
-            tid = ActionTexts.TaskIdFor(store, title.Length > 0 ? title : TextTools.SplitLines(text)[0]);
-            var raw = new JsonObject
-            {
-                ["id"] = tid,
-                ["title"] = title.Length > 0 ? title : tid,
-                ["text"] = text,
-            };
+            var tid = QueueIntake.TaskIdFor(store, title.Length > 0 ? title : TextTools.SplitLines(text)[0]);
+            var raw = new JsonObject { ["id"] = tid, ["title"] = title.Length > 0 ? title : tid, ["text"] = text };
             if (kind == "goal")
             {
                 raw["kind"] = kind;
@@ -440,17 +428,21 @@ public sealed partial class PanelActions
                 raw[TaskKeys.Design] = true;
             }
 
-            store.SaveTask(TaskIntake.NormalizeTask(raw, _c.Clock));
-            var (ru, en) = ActionTexts.Source(origin);
-            store.Event("enqueued", tid, L($"{tid}: поставлена в очередь ({ru})", $"{tid}: queued ({en})"));
+            return TaskIntake.NormalizeTask(raw, _c.Clock);
         }
-        finally
+
+        IntakeResult queued;
+        try
         {
-            tickLock.Release();
+            queued = QueueIntake.Enqueue(new IntakeCall(store, () => [Task()]) { Source = ActionTexts.By(origin) }, _c.Clock);
+        }
+        catch (AiflowError e)
+        {
+            return Error(400, e.Message);
         }
 
         _c.Hurry(store);
-        return Ok(new JsonObject { ["id"] = tid });
+        return Ok(new JsonObject { ["id"] = queued.Ids[0] });
     }
 
     [GeneratedRegex(@"[,\n]+")]

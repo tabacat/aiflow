@@ -272,8 +272,19 @@ public sealed class ToastQueue(ServiceSeams seams, ChangeFeed feed)
     private double _quietUntil;
     private double _last = Seconds(seams.Clock);
 
+    private List<ToastItem> _items = [];
+
     /// <summary>The items that wait for the end of the round.</summary>
-    public List<ToastItem> Items { get; } = [];
+    public IReadOnlyList<ToastItem> Items
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _items];
+            }
+        }
+    }
 
     /// <summary>The Unix time of <paramref name="clock"/> in seconds, with milliseconds.</summary>
     public static double Seconds(TimeProvider clock) => clock.GetUtcNow().ToUnixTimeMilliseconds() / 1000.0;
@@ -293,23 +304,31 @@ public sealed class ToastQueue(ServiceSeams seams, ChangeFeed feed)
     /// <summary>It is the quiet time after a wake.</summary>
     public bool Quiet() => Seconds(seams.Clock) < _quietUntil;
 
-    /// <summary>Collects items, stamped with the time.</summary>
+    /// <summary>Collects items, stamped with the time. Any thread may call it: the plugins do.</summary>
     public void Add(IEnumerable<ToastItem> items)
     {
         var now = Seconds(seams.Clock);
-        Items.AddRange(items.Select(it => it with { At = now }));
+        lock (_gate)
+        {
+            _items.AddRange(items.Select(it => it with { At = now }));
+        }
     }
 
     /// <summary>Shows the collected items (not in the quiet time), but not those of tasks taken up meanwhile.</summary>
     public void Flush()
     {
-        if (Items.Count == 0 || Quiet())
+        if (Quiet())
         {
             return;
         }
 
-        var items = Items.Where(it => !HandledSince(it.Tag, it.At)).ToList();
-        Items.Clear();
+        List<ToastItem> waiting;
+        lock (_gate)
+        {
+            (waiting, _items) = (_items, []);
+        }
+
+        var items = waiting.Where(it => !HandledSince(it.Tag, it.At)).ToList();
         if (items.Count == 0)
         {
             return;

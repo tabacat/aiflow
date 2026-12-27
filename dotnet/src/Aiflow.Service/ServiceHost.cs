@@ -42,7 +42,9 @@ public sealed partial class ServiceHost : IEventSink
             Hurry, () => ToastTexts.Link(new ToastPanel(ServiceState.PanelUrl(ServiceState.Info()), AppLinks: Seams.AppLinks())),
             log: LogLine, holdsChanged: NodeStateChanged));
         _release = new ReleaseCheck(Seams, LogLine);
-        _plugins = new Lazy<Plugins.AppPlugins>(() => new Plugins.AppPlugins(Seams, AiflowPaths.Home(), Feed.Changed, LogLine));
+        _plugins = new Lazy<Plugins.AppPlugins>(() => new Plugins.AppPlugins(Seams, AiflowPaths.Home(), Feed.Changed, LogLine,
+            new Plugins.PluginAccess(() => [.. Client.ProjectsAdded().Select(p => Service.Plugins.PluginProject.Of(p.Root, p.AddedAt))], Hurry, Toasts,
+                () => new ToastPanel(ServiceState.PanelUrl(ServiceState.Info()), AppLinks: Seams.AppLinks()))));
     }
 
     /// <summary>The app plugins: <c>app_plugins</c> of <c>/api/state</c>, their processes and their settings.</summary>

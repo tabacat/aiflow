@@ -65,6 +65,15 @@ export class AppPlugins {
   readonly remove = (id: string, data: boolean): Promise<void> => this.#run(() => this.#ask({ action: "remove_app_plugin", id, data }), id);
   readonly removeSource = (value: string): Promise<void> => this.#run(() => this.#ask({ action: "remove_app_plugin_source", value }));
 
+  /** A text: why the limit is not changed. */
+  readonly setTaskLimit = async (id: string, value: number | null): Promise<string | void> => {
+    try {
+      await this.#ask({ action: "set_app_plugin_task_limit", id, value });
+    } catch (error) {
+      return message(error);
+    }
+  };
+
   /** A text: why the source is not added. */
   readonly addSource = async (value: string): Promise<string | void> => {
     try {

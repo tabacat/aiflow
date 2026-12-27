@@ -41,3 +41,24 @@ public class PluginRightException : PluginException
     {
     }
 }
+
+/// <summary>The plugin reached a limit: the number of its unfinished tasks or of its notifications. The text names the limit.</summary>
+public class PluginLimitException : PluginException
+{
+    /// <summary>A refusal without a text.</summary>
+    public PluginLimitException()
+    {
+    }
+
+    /// <summary>A refusal that names the limit.</summary>
+    public PluginLimitException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>A refusal with its cause.</summary>
+    public PluginLimitException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

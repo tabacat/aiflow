@@ -37,6 +37,8 @@
   const step = $derived(stepNumber(task));
   const held = $derived(deps.held(ref));
   const goal = $derived(round || (task.goal ? T(`цель ${task.goal} · круг ${task.goal_round || 1}`, `goal ${task.goal} · round ${task.goal_round || 1}`) : ""));
+  /** The server has no names of plugins, and a removed plugin has none either: its id then. */
+  const plugin = $derived(task.queued_by && (store.state?.app_plugins?.find(({ id }) => id === task.queued_by)?.name ?? task.queued_by));
   const cycles = $derived(cyclesTotal(task));
   const headTip = $derived((task.session_now ? T(`Открыть консоль: ${task.session_now.label}`, `Open the console: ${task.session_now.label}`) : T("Открыть консоль сессии", "Open the session console")) + " (Enter)");
 </script>
@@ -60,6 +62,7 @@
       <span class="step" {@attach tip(() => T(`Шаг ${step?.n} из ${step?.total}: `, `Step ${step?.n} of ${step?.total}: `) + stepNames()[task.stage])}>{step.n}/{step.total}</span>
     {/if}
     {#if goal}<Chip kind="goal">{goal}</Chip>{/if}
+    {#if plugin}<Chip>{T(`плагин: ${plugin}`, `plugin: ${plugin}`)}</Chip>{/if}
     {#if task.auto_approve}<Chip kind="pill" {@attach tip(autoApproveTip)}>{T("автоодобрение", "auto-approval")}</Chip>{/if}
     {#if held.length}
       <Chip kind="holds" on={board.highlight === ref} onclick={() => board.toggleHighlight(ref, ref)}
