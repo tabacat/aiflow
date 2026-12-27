@@ -52,5 +52,10 @@
   b { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 8px; }
   .fail { color: var(--fail); }
   .wait { color: var(--wait); }
+  /* The header of the phone has the title. */
+  :global([data-phone]) h1 { display: none; }
+  :global([data-phone]) .head span { margin-left: 0; }
+  :global([data-phone]) li { grid-template-columns: 40px minmax(0, 1fr); padding: 8px 12px; }
+  .text { overflow-wrap: anywhere; }
   .empty { background: var(--surface); border-radius: 12px; padding: 28px; text-align: center; font-size: 13.5px; color: var(--muted); }
 </style>

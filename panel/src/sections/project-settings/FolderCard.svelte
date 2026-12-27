@@ -69,4 +69,6 @@
   .status :global(.path) { min-height: 24px; padding: 0 6px; border-radius: 8px; color: var(--link); }
   .status :global(.path:hover) { background: var(--menu-focus); }
   .opened { color: var(--muted); }
+  :global([data-phone]) .card { padding: 12px; }
+  :global([data-phone]) b { min-width: 0; overflow-wrap: anywhere; }
 </style>

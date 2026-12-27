@@ -167,6 +167,7 @@ public sealed partial class PanelTests : IDisposable
     [InlineData("/manifest.webmanifest", "web/manifest.en.webmanifest", "application/manifest+json")]
     [InlineData("/icon-192.png", "web/icon-192.png", "image/png")]
     [InlineData("/icon-512.png", "web/icon-512.png", "image/png")]
+    [InlineData("/icon-maskable-512.png", "web/icon-maskable-512.png", "image/png")]
     public async Task Pwa_files_are_anonymous_and_equal_to_the_plugin_files(string path, string file, string type)
     {
         using var client = _host.App.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions

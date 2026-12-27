@@ -95,4 +95,11 @@
   .note { font-size: 12.5px; color: var(--faint); padding: 2px 0; }
   .now { padding-bottom: 4px; }
   .card { background: var(--surface); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+  /* What a round is about stands under its number. */
+  :global([data-phone]) .rounds { margin-left: 0; }
+  :global([data-phone]) .body { padding-left: 0; }
+  :global([data-phone]) button { flex-wrap: wrap; row-gap: 3px; min-height: var(--tap); line-height: 1.3; }
+  :global([data-phone]) .fold { flex-wrap: nowrap; }
+  :global([data-phone]) .summary { order: 1; flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .result { flex: 0 1 auto; white-space: normal; text-align: right; }
 </style>

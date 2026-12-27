@@ -46,4 +46,9 @@
   .when { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
   .end :global(.chip.pr) { min-height: 20px; padding: 2px 8px; font-size: 11.5px; }
   .steps { flex: none; min-width: 82px; height: 28px; display: flex; justify-content: flex-end; }
+  :global([data-phone]) .past { flex-wrap: wrap; gap: 6px 10px; padding: 10px 12px; --popup-left: 8px; }
+  :global([data-phone]) .id { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .title { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .end { margin-left: 0; flex: 1 1 100%; flex-wrap: wrap; }
+  :global([data-phone]) .steps { height: auto; margin-left: auto; }
 </style>

@@ -171,6 +171,9 @@
     position: relative; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; outline: 0; resize: none; overflow: hidden; background: transparent;
     color: transparent; caret-color: var(--ink); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* The text under the field has the size that every field of a phone has. */
+  :global([data-phone]) .field { font-size: 16px; }
+  :global([data-phone]) textarea { min-height: 0; }
   textarea::placeholder { color: var(--faint); opacity: 1; }
   textarea::selection { color: transparent; background: color-mix(in srgb, var(--run) 30%, transparent); }
 </style>

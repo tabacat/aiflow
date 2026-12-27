@@ -30,4 +30,5 @@
   .ruled::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .chevron { display: inline-flex; color: var(--muted); transition: transform .12s; }
   .open .chevron { transform: rotate(90deg); }
+  :global([data-phone]) button { min-height: var(--tap); margin-left: -10px; }
 </style>

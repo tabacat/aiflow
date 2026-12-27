@@ -123,7 +123,8 @@
 </script>
 
 <div class="scrim" {@attach modal(() => close())}>
-  <div class="window" role="dialog" aria-modal="true" aria-labelledby="config-title">
+  <!-- Both are watched: on a low screen of a phone the window scrolls and not its body. -->
+  <div class="window" role="dialog" aria-modal="true" aria-labelledby="config-title" {@attach spot.watch}>
     <header>
       <div class="heading">
         <h2 id="config-title">{title}</h2>
@@ -245,5 +246,32 @@
     header { flex-wrap: wrap; }
     input { order: 3; width: 100%; }
     .body { padding: 16px; }
+  }
+  /* The whole screen; the menu is a list above the options, and the buttons stand under the state. */
+  :global([data-phone]) .scrim { padding: 0; }
+  :global([data-phone]) .window { width: 100%; height: 100dvh; max-height: none; border-radius: 0; }
+  :global([data-phone]) header { flex-wrap: wrap; gap: 6px 8px; padding: 8px 12px 10px; }
+  :global([data-phone]) .heading { overflow-wrap: anywhere; }
+  :global([data-phone]) h2 { font-size: 16px; }
+  :global([data-phone]) header input { order: 3; width: 100%; }
+  :global([data-phone]) .note { padding: 10px 12px; }
+  :global([data-phone]) .main { flex-direction: column; }
+  :global([data-phone]) .body { padding: 12px; }
+  :global([data-phone]) .card { padding: 2px 14px; }
+  :global([data-phone]) footer { display: grid; grid-template-columns: auto auto auto; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); }
+  :global([data-phone]) footer span { grid-column: 1 / -1; }
+  :global([data-phone]) footer :global(.btn) { padding: 4px 8px; white-space: normal; line-height: 1.2; }
+  /* A low screen, turned or with the keyboard: everything but the buttons scrolls. */
+  @media (max-height: 620px) {
+    :global([data-phone]) .window { display: block; overflow-y: auto; }
+    :global([data-phone]) .main { display: block; }
+    :global([data-phone]) .main > :global(select) { width: calc(100% - 24px); }
+    :global([data-phone]) .body { overflow: visible; }
+    :global([data-phone]) footer { position: sticky; bottom: 0; }
+  }
+  @media (min-width: 640px) {
+    :global([data-phone]) header input { order: 0; width: 240px; }
+    :global([data-phone]) footer { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+    :global([data-phone]) footer span { grid-column: auto; align-self: center; }
   }
 </style>

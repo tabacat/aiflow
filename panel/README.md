@@ -115,8 +115,14 @@ Good to know:
 - On the server "Send" uploads the files one after another with `POST /api/files`, then sends the command with their ids. The limits and the texts of the
   errors are in `src/sections/console/chat/upload.ts`; the local panel sends the contents in the action and has the limits of the service. The button
   "Paste a picture" is only for a touch screen on the server.
-- `ui.phone` is a window below 640 px. There `ui.chatPage` is the chat that covers the page (`ChatScreen`), in both modes; the drawer keeps the strip with
-  the tabs. The rules for a phone are media queries inside the parts of the chat.
+- `ui.phone` (`src/lib/phone.svelte.ts`) is a window below 640 px, or a touch screen whose shorter side is below 500 px: a phone that is turned stays a phone.
+  There a short header (`PhoneHead`) and a bar (`PhoneNav`) stand around the page in place of the header with the tabs, the projects open in a `Sheet`, the drawer takes
+  the whole width, and `ui.chatPage` is the chat that covers the page (`ChatScreen`), in both modes; the drawer keeps the strip with the tabs.
+- Every style for a phone hangs on the attribute `data-phone` of the root element, `:global([data-phone]) .x`, not on a media query: the width alone does not tell a
+  turned phone. What a finger presses is at least `var(--tap)` high (`src/styles/reset.css`): 36 px, and 44 px in windows, menus and lists. A phone shows no tooltip: do not
+  cut a text there that only a `title` shows whole.
+- On a phone the "back" of the system closes the top layer. A window with `modal` is one already; a menu, a list or a page of its own that opens over others gets
+  `{@attach back(close)}` (`src/kit/back.ts`). `close` may ask a question and stay open.
 - `ui.preview` is true while the preview of a task stands in the place of the board. `ui.beside` says whether steps and tabs stand on the page and not in the
   drawer: from 1440 px, and next to the preview from 861 px. Use it, not a media query. The list of projects goes below 1200 px while the preview is open.
 - The preview never opens without the user: a press on the button, the chat of the designer, a link in the chat. Its frames stay loaded while the

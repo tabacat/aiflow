@@ -26,4 +26,5 @@
   button[aria-checked="true"] { background: var(--ink); color: var(--surface); }
   /* The frame cuts off an outline outside of the button. */
   button:focus-visible { outline-offset: -3px; }
+  :global([data-phone]) button { min-height: var(--tap); }
 </style>

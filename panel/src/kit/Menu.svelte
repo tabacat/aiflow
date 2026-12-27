@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
+  import { back } from "./back.ts";
   import { beside } from "./beside.ts";
   import MenuList, { type MenuItem } from "./MenuList.svelte";
 
@@ -43,7 +44,7 @@
 <div class="wrap" bind:this={wrap} onkeydown={keydown}>
   <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} {disabled}
     bind:this={button} onclick={() => (open ? hide(true) : show())}>⋯</button>
-  {#if open}<div class="place" {@attach beside(() => button, () => hide(false), { end: true })}><MenuList {items} {label} onclose={hide} bind:this={list} /></div>{/if}
+  {#if open}<div class="place" {@attach back(() => hide(true))} {@attach beside(() => button, () => hide(false), { end: true })}><MenuList {items} {label} onclose={hide} bind:this={list} /></div>{/if}
 </div>
 
 <style>
@@ -55,4 +56,6 @@
   button:hover, button[aria-expanded="true"] { background: var(--step); color: var(--ink); }
   button:focus-visible { outline: none; box-shadow: var(--ring); }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  :global([data-phone]) button { min-width: var(--tap); min-height: var(--tap); }
+  :global([data-phone]) .place { width: min(280px, calc(100vw - 16px)); }
 </style>

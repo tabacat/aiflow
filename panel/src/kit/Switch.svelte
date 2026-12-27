@@ -21,4 +21,10 @@
   button[aria-checked="true"] span { left: 18px; }
   button:disabled { opacity: .45; cursor: not-allowed; }
   @media (prefers-reduced-motion: reduce) { span { transition: none; } }
+  /* Looks the same, with a place for a finger around it. */
+  :global([data-phone]) button { width: 44px; height: var(--tap); padding: 0 4px; background: none; }
+  :global([data-phone]) button::before { content: ""; display: block; height: 20px; border-radius: 10px; background: var(--ci-cancel); }
+  :global([data-phone]) button[aria-checked="true"]::before { background: var(--run); }
+  :global([data-phone]) span { top: calc(50% - 8px); left: 6px; }
+  :global([data-phone]) button[aria-checked="true"] span { left: 22px; }
 </style>

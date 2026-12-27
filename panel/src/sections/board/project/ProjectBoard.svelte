@@ -51,4 +51,5 @@
   button:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
   button > :global(svg) { transition: transform .15s; }
   button[aria-expanded="true"] > :global(svg) { transform: rotate(90deg); }
+  :global([data-phone]) button { min-height: var(--tap); padding: 0 8px 0 4px; }
 </style>

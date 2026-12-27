@@ -182,4 +182,6 @@
   .grid input[type="number"] { font-variant-numeric: tabular-nums; }
   .foot { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
   .foot code { color: var(--ink); }
+  :global([data-phone]) .line { flex-wrap: wrap; }
+  :global([data-phone]) .line input { flex-basis: 220px; }
 </style>

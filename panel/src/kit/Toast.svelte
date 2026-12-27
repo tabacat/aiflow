@@ -31,4 +31,7 @@
   button:hover { background: var(--toast-hover); }
   button:focus-visible { outline: none; box-shadow: var(--ring); }
   @media (max-width: 860px) { .toast { left: 50%; transform: translateX(-50%); } }
+  /* Over the bar of the page. */
+  :global([data-phone]) .toast { left: 50%; bottom: calc(12px + var(--bar-h)); transform: translateX(-50%); }
+  :global([data-phone]) button { min-height: var(--tap); padding: 6px 12px; }
 </style>

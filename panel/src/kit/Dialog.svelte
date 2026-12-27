@@ -94,4 +94,14 @@
   .tall .head { align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
   .error { color: var(--w-fail); font-size: 12.5px; }
   .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  /* At the top of the page: the keyboard takes the lower half. */
+  :global([data-phone]) .scrim { padding: 12px; }
+  :global([data-phone]) .dialog { padding: 16px; }
+  :global([data-phone]) .head { align-items: center; }
+  :global([data-phone]) .head :global(.dialog-close) { margin: -8px -10px -8px 0; }
+  :global([data-phone]) .foot { flex-wrap: wrap; }
+  :global([data-phone]) .foot :global(.btn) { flex: 1 1 auto; white-space: normal; }
+  :global([data-phone]) .tall { padding: 8px; }
+  :global([data-phone]) .tall .dialog { padding: 0; }
+  :global([data-phone]) .tall .head { padding: 12px 16px; }
 </style>

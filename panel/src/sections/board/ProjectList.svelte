@@ -11,7 +11,8 @@
   import { allSummary, countTasks, depsOf, liveTasks } from "./model/live.ts";
   import { boardOf } from "./state.svelte.ts";
 
-  /** The rows of the left column: all projects, the projects and their groups. A project joins a group by drag and drop. */
+  /** The rows of the left column: all projects, the projects and their groups. A project joins a group by drag and drop. `onpick`: see ProjectsPanel. */
+  let { onpick }: { onpick?: (() => void) | undefined } = $props();
   const panel = getPanel();
   const { store, ui } = panel;
   const board = boardOf(panel);
@@ -93,15 +94,15 @@
 
 <svelte:document {ondragover} {ondrop} ondragend={end} />
 
-<ListRow name={T("Все проекты", "All projects")} selected={!ui.project && !ui.group} {counts} drop={leaving} onpick={() => ui.select(null)} data-drop-leave={board.canGroup(source) ? "" : undefined}
+<ListRow name={T("Все проекты", "All projects")} selected={!ui.project && !ui.group} {counts} drop={leaving} onpick={() => { ui.select(null); onpick?.(); }} data-drop-leave={board.canGroup(source) ? "" : undefined}
   summary={projects.length ? allSummary(counts) : { tone: "none", text: T("проектов нет", "no projects") }} />
 {#each rows as row (row.kind === "group" ? `group ${row.group.id}` : row.project.key)}
   {#if row.kind === "group"}
     {const { group } = $derived(row)}
-    <GroupRow {group} projects={row.projects} drop={dropOn("group", group.id)} renaming={renaming === group.id} onrename={() => rename(group.id, row.projects[0])} onrenamed={(name) => renamed(group, row.projects[0], name)} />
+    <GroupRow {group} {onpick} projects={row.projects} drop={dropOn("group", group.id)} renaming={renaming === group.id} onrename={() => rename(group.id, row.projects[0])} onrenamed={(name) => renamed(group, row.projects[0], name)} />
   {:else}
     {const { key } = $derived(row.project)}
-    <ProjectRow project={row.project} place={row.place} dragged={dragged === key} drop={dropOn("project", key)} ondrag={board.canGroup(row.project) ? (event) => start(event, row.project) : null} />
+    <ProjectRow project={row.project} {onpick} place={row.place} dragged={dragged === key} drop={dropOn("project", key)} ondrag={board.canGroup(row.project) ? (event) => start(event, row.project) : null} />
   {/if}
 {/each}
 {#if source && inGroup}

@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { describe, expect, test } from "vitest";
 import { fixture, json } from "../../fixtures/index.ts";
+import { resizeTo } from "../../fixtures/phone.ts";
 import { button, nextState, openSection, press, settle, testPage } from "../../fixtures/testing.ts";
 import type { PanelState, Usage } from "../../lib/types.ts";
 import { UsagePage } from "./index.ts";
@@ -142,6 +143,22 @@ describe("the table of the server", () => {
     await nextState(panel);
     expect(button(/analytics/).getAttribute("aria-expanded")).toBe("false");
     expect(JSON.parse(localStorage.getItem("aiflow.usageClosed")!)).toEqual([panel.store.state!.projects[0]!.key]);
+  });
+
+  test("the cards of a phone have the numbers of the table and share what is folded", async () => {
+    resizeTo(360);
+    await openSection(UsagePage, {}, { mode: "server", tab: "usage", state });
+    expect(screen.queryByRole("table")).toBeNull();
+    const card = () => button(/analytics/).closest("section")!;
+    expect(card().textContent).toContain("$4.00");
+    expect(card().textContent).toContain("1,200");
+    expect(within(card()).getByText("new")).toBeTruthy();
+    await press(/analytics/);
+    expect(within(card()).queryByText("new")).toBeNull();
+    resizeTo(1200);
+    await settle();
+    expect(screen.getAllByRole("table")[0]).toBeTruthy();
+    expect(button(/analytics/).getAttribute("aria-expanded")).toBe("false");
   });
 
   test("no usage at all", async () => {

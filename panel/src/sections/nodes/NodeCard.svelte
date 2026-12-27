@@ -24,7 +24,7 @@
     <div class="head"><i class={{ online: node.online }}></i><h3>{title}</h3><span class={["status", node.status === "outdated" && "wait"]}>{statusText(node)}</span></div>
   {:else}
     <!-- svelte-ignore a11y_autofocus -->
-    <input maxlength="64" autofocus bind:value={name} aria-label={T("Имя ноды", "Node name")} enterkeyhint="done" onkeydown={(event) => event.key === "Enter" && onsave()} />
+    <input maxlength="64" autofocus bind:value={name} aria-label={T("Имя ноды", "Node name")} enterkeyhint="done" onkeydown={(event) => (event.key === "Enter" ? onsave() : event.key === "Escape" && oncancel())} />
   {/if}
   <dl>
     <dt>{T("В сети", "Online")}</dt><dd>{seenText(node)}</dd>

@@ -104,4 +104,9 @@
   .none, p { font-size: 12.5px; color: var(--faint); }
   p { margin: 0; }
   .unavailable { margin-left: 92px; color: var(--st-warn); }
+  /* The names stand over the fields. */
+  :global([data-phone]) .line { row-gap: 4px; max-width: 100%; }
+  :global([data-phone]) .models { row-gap: 10px; }
+  :global([data-phone]) :is(.name, .cap) { width: 100%; }
+  :global([data-phone]) .unavailable { margin-left: 0; }
 </style>

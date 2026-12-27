@@ -66,4 +66,11 @@
   .foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-left: 18px; margin-top: 2px; }
   .foot:not(:has(> :global(*))) { display: none; }
   .foot :global(.chip.pr) { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
+  :global([data-phone]) button { min-width: var(--tap); min-height: var(--tap); }
+  :global([data-phone]) .id { font-size: 14px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+  /* The name of the project goes under the id when both do not fit into the line. */
+  :global([data-phone]) .line { flex-wrap: wrap; row-gap: 0; }
+  :global([data-phone]) .id { flex: 0 1 auto; max-width: calc(100% - 90px); }
+  :global([data-phone]) .project { order: 1; flex: 1 0 100%; padding-left: 18px; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .aside { flex: none; }
 </style>

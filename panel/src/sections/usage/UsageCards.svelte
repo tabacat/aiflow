@@ -3,7 +3,7 @@
   import { cacheHit, money, number, shortModel } from "../../lib/format.ts";
   import { pl, plRu, T } from "../../lib/lang.svelte.ts";
   import type { Usage } from "../../lib/types.ts";
-  import { longTokens, type ModelRow, type ServerUsage } from "./usage.ts";
+  import type { ModelRow, ServerUsage } from "./usage.ts";
 
   /** The token usage on a phone, in place of the table: the same numbers, the price first. */
   let { usage, isOpen, ontoggle }: { usage: ServerUsage; isOpen: (key: string) => boolean; ontoggle: (key: string) => void } = $props();
@@ -12,10 +12,10 @@
 
 {#snippet numbers(usage: Usage)}
   <span class="numbers">
-    {#if usage.cycles}<span>{T("циклы", "cycles")} {number(usage.cycles)}</span>{/if}
-    <span>{T("вход", "input")} {longTokens(usage.input)}</span>
-    <span>{T("выход", "output")} {longTokens(usage.output)}</span>
-    <span>{T("кэш", "cache")} {cacheHit(usage)}: {T("чтение", "read")} {longTokens(usage.cache_read)}, {T("запись", "write")} {longTokens(usage.cache_write)}</span>
+    <span>{T("циклы", "cycles")} {usage.cycles ? number(usage.cycles) : "—"}</span>
+    <span>{T("вход", "input")} {number(usage.input)}</span>
+    <span>{T("выход", "output")} {number(usage.output)}</span>
+    <span>{T("кэш", "cache")} {cacheHit(usage)}: {T("чтение", "read")} {number(usage.cache_read)}, {T("запись", "write")} {number(usage.cache_write)}</span>
   </span>
 {/snippet}
 

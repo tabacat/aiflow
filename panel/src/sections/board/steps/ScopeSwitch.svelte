@@ -31,4 +31,5 @@
   button[aria-checked="true"] { background: var(--ink); color: var(--surface); }
   button:focus-visible { outline: none; box-shadow: inset var(--ring); }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  :global([data-phone]) button { min-height: var(--tap); }
 </style>

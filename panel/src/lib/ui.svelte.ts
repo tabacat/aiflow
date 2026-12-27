@@ -3,6 +3,7 @@
 import { innerWidth } from "svelte/reactivity/window";
 import { activate, type DockNode, expand, move, panelsOf, readLayout, show, type Side, type Stack, stackOf, without } from "../kit/dock.ts";
 import { lang } from "./lang.svelte.ts";
+import { isPhone } from "./phone.svelte.ts";
 import { readJson, readText, writeJson, writeText } from "./storage.ts";
 import type { Mode, PanelState, Project } from "./types.ts";
 
@@ -56,9 +57,6 @@ function readWidths(): Partial<Record<ColumnKind, number>> {
   for (const kind of ["steps", "con", "preview"] as const) if (Number.isFinite(saved?.[kind])) widths[kind] = saved![kind] as number;
   return widths;
 }
-
-/** Below this width a chat takes the whole page. */
-export const PHONE = 640;
 
 /** The projects on the left, the steps and the tabs as tabs of one stack on the right. */
 const makeLayout = (right: Partial<Stack> = {}): DockNode => ({
@@ -141,13 +139,14 @@ export class Ui {
     return this.width >= WIDE;
   }
 
+  /** The page of a phone: a short header, a bar at the bottom, and a chat takes the whole page. Its styles hang on `data-phone`. */
   get phone(): boolean {
-    return this.width < PHONE;
+    return isPhone();
   }
 
   /** The steps and the tabs stand beside the page; otherwise they are in a drawer that slides over it. */
   get beside(): boolean {
-    return this.width >= (this.preview ? PREVIEW_BESIDE : WIDE);
+    return !this.phone && this.width >= (this.preview ? PREVIEW_BESIDE : WIDE);
   }
 
   /** The list of projects has a place. */
@@ -202,7 +201,7 @@ export class Ui {
     const kind = this.columnKind;
     return {
       kind: "stack", panels: ["steps", "tabs"], active: this.#column,
-      size: this.console && this.expanded ? undefined : clampColumn(this.widths[kind] ?? COLUMN_WIDTH[kind], this.width, kind),
+      size: this.phone || (this.console && this.expanded) ? undefined : clampColumn(this.widths[kind] ?? COLUMN_WIDTH[kind], this.width, kind),
     };
   }
   set column({ active, size }: Stack) {

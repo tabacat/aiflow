@@ -1,97 +1,27 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { on } from "svelte/events";
   import Button from "../kit/Button.svelte";
   import Count from "../kit/Count.svelte";
   import { moveChoice } from "../kit/radio.ts";
-  import { toast, toastError } from "../kit/toast.svelte.ts";
-  import { isSilent } from "../lib/api.ts";
-  import { clock } from "../lib/format.ts";
-  import { pl, T } from "../lib/lang.svelte.ts";
+  import { T } from "../lib/lang.svelte.ts";
   import { getPanel } from "../lib/panel.svelte.ts";
   import { waitingCount } from "../lib/tasks.ts";
-  import type { TabName } from "../lib/ui.svelte.ts";
   import { stepCounts } from "../sections/board/index.ts";
+  import { type Head, tabName } from "./head.svelte.ts";
 
   interface Props {
+    head: Head;
     stepsButton: HTMLButtonElement | undefined;
     ontoggle: () => void;
   }
-  let { stepsButton = $bindable(), ontoggle }: Props = $props();
+  let { head, stepsButton = $bindable(), ontoggle }: Props = $props();
 
   const panel = getPanel();
   const { store, ui, server, desktop } = panel;
 
-  const NAMES: Record<TabName, () => string> = {
-    tasks: () => T("Задачи", "Tasks"),
-    usage: () => T("Расход", "Usage"),
-    stats: () => T("Статистика", "Statistics"),
-    events: () => T("События", "Events"),
-    nodes: () => T("Ноды", "Nodes"),
-    audit: () => T("Журнал", "Audit log"),
-    settings: () => T("Настройки", "Settings"),
-  };
-
-  const single = $derived(!!store.state && !server && !store.state.service);
-  const title = $derived((single && store.state?.projects[0]?.name) || "aiflow");
+  const title = $derived((head.single && store.state?.projects[0]?.name) || "aiflow");
   const node = $derived(!server && store.state?.service ? store.state.node : null);
-  const status = $derived.by(() => {
-    const { state, trouble, dataAt } = store;
-    if (trouble)
-      return (server ? T("сервер не отвечает", "the server does not respond") : T("служба не отвечает", "the service does not respond"))
-        + (dataAt ? T(` · данные на ${clock(dataAt)}`, ` · data as of ${clock(dataAt)}`) : "");
-    if (!state) return T("подключение к службе…", "connecting to the service…");
-    const projects = state.projects.length;
-    if (server) {
-      const nodes = new Set(state.projects.map((project) => project.node?.id)).size;
-      return T(`сервер aiflow: нод ${nodes}, проектов ${projects}`,
-        `aiflow server: ${nodes} ${pl(nodes, "node", "nodes")}, ${projects} ${pl(projects, "project", "projects")}`);
-    }
-    if (!state.service)
-      return T("панель одного проекта, служба не запущена — aiflow up запустит её для всех проектов",
-        "single-project panel, the service is not running — aiflow up starts it for all projects");
-    return T(`служба работает · проектов: ${projects}`, `service running · projects: ${projects}`) + (state.node?.state ? ` · ${state.node.state}` : "");
-  });
-
   const waiting = $derived(waitingCount(store.state));
   const steps = $derived(stepCounts(panel));
-
-  interface InstallPrompt extends Event {
-    prompt: () => void;
-    userChoice: Promise<unknown>;
-  }
-  /** The browser offers to install the page as an app: only then there is a button. */
-  let offer = $state.raw<InstallPrompt | null>(null);
-
-  onMount(() => {
-    const stops = [
-      on(window, "beforeinstallprompt", (event) => {
-        event.preventDefault();
-        if (!desktop) offer = event as InstallPrompt;
-      }),
-      on(window, "appinstalled", () => {
-        offer = null;
-        toast(T("aiflow установлен: ищите его в меню «Пуск»", "aiflow is installed: find it in the Start menu"));
-      }),
-    ];
-    return () => stops.forEach((stop) => stop());
-  });
-
-  async function install(): Promise<void> {
-    offer?.prompt();
-    await offer?.userChoice;
-    offer = null;
-  }
-
-  async function logOut(): Promise<void> {
-    try {
-      await panel.api.post("/api/logout");
-    } catch (error) {
-      if (!isSilent(error)) toastError(T(`Не вышло: ${(error as Error).message}`, `Failed: ${(error as Error).message}`));
-      return;
-    }
-    panel.reload();
-  }
 </script>
 
 <header class={{ desktop }}>
@@ -99,13 +29,13 @@
     <div>
       <h1>{title}</h1>
       {#if node?.origin}<div class={["sub", (node.error || ["revoked", "outdated"].includes(node.status ?? "")) && "bad"]}>{node.origin}</div>{/if}
-      <div class={["sub", (store.trouble || single) && "bad"]} role="status">{status}</div>
+      <div class={["sub", head.bad && "bad"]} role="status">{head.status}</div>
     </div>
     <div class="tabs" role="tablist" tabindex="-1" aria-label={T("Разделы панели", "Panel sections")} onkeydown={(event) => moveChoice(event, "[role=tab]")}>
       {#each ui.tabs as tab (tab)}
         <button type="button" role="tab" id="tab-{tab}" aria-controls="panel-{tab}" aria-selected={ui.tab === tab} tabindex={ui.tab === tab ? 0 : -1}
           onclick={() => ui.showTab(tab)}>
-          {NAMES[tab]()}{#if tab === "tasks"}<Count value={waiting} title={T(`Ждут вас: ${waiting}`, `Waiting for you: ${waiting}`)} />{/if}
+          {tabName(tab)}{#if tab === "tasks"}<Count value={waiting} title={T(`Ждут вас: ${waiting}`, `Waiting for you: ${waiting}`)} />{/if}
         </button>
       {/each}
     </div>
@@ -115,11 +45,11 @@
           {T("Текущие шаги", "Current steps")}{#if store.state}{T(` · ${steps.total} · ждут вас ${steps.waiting}`, ` · ${steps.total} · waiting for you ${steps.waiting}`)}{/if}
         </button>
       {/if}
-      {#if offer}
-        <Button onclick={install} title={T("Панель станет отдельным приложением: своё окно, значок на панели задач и в меню «Пуск», счётчик задач, которые ждут вас",
+      {#if head.offer}
+        <Button onclick={head.install} title={T("Панель станет отдельным приложением: своё окно, значок на панели задач и в меню «Пуск», счётчик задач, которые ждут вас",
           "The panel becomes a separate app: its own window, an icon on the taskbar and in the Start menu, a count of tasks waiting for you")}>{T("Установить приложение", "Install app")}</Button>
       {/if}
-      {#if server}<Button onclick={logOut}>{T("Выйти", "Log out")}</Button>{/if}
+      {#if server}<Button onclick={head.logOut}>{T("Выйти", "Log out")}</Button>{/if}
     </div>
   </div>
 </header>

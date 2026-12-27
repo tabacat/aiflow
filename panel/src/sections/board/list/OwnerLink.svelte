@@ -22,4 +22,5 @@
   a:focus-visible { outline: none; box-shadow: var(--ring); }
   img, span { display: block; width: 100%; height: 100%; border-radius: 50%; }
   span { background: var(--track); color: var(--ink); font-size: 10.5px; font-weight: 600; line-height: 18px; text-align: center; }
+  :global([data-phone]) a { width: var(--tap); height: var(--tap); padding: calc(var(--tap) / 2 - 9px); }
 </style>

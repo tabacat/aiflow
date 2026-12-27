@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/svelte";
 import { expect, test } from "vitest";
 import { json, type Routes } from "../../fixtures/index.ts";
+import { resizeTo } from "../../fixtures/phone.ts";
 import { audit } from "../../fixtures/server.ts";
 import { openSection, press, settle, testPage } from "../../fixtures/testing.ts";
 import { AuditPage } from "./index.ts";
@@ -41,6 +42,22 @@ test("the tab opens on the first page again", async () => {
   ui.tab = "audit";
   await settle();
   expect(rows()).toBe(8);
+});
+
+test("on a phone the list has every value, and a page that fails keeps it", async () => {
+  resizeTo(360);
+  let works = false;
+  await open(({ url }) => (before(url) && !works ? json({ error: "locked" }, 500) : audit(before(url))));
+  const text = () => document.querySelector("section")!.textContent!;
+  const entries = [...audit(null).rows, ...audit("8").rows];
+  await press("More");
+  expect(screen.getByRole("alert").textContent).toContain("locked");
+  for (const { actor, ip, action } of entries.slice(0, 8)) for (const value of [actor, ip, action]) expect(text()).toContain(value ?? "");
+  works = true;
+  await press("Retry");
+  expect(screen.getAllByRole("listitem")).toHaveLength(11);
+  expect(text()).toContain('{"project":"n1/webshop","task":"add-search"}');
+  expect(screen.queryByRole("button", { name: "More" })).toBeNull();
 });
 
 test("nothing yet", async () => {

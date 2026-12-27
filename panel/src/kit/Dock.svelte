@@ -113,7 +113,7 @@
   }));
 
   const css = ({ x, y, w, h }: Box): string => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-  const drawerCss = (size: number | undefined, top = 0): string => `inset:${top}px 0 0 auto;width:${size === undefined ? "100vw" : `min(${size}px, 100vw)`}`;
+  const drawerCss = (size: number | undefined, top = 0): string => `inset:${top}px 0 var(--bar-h, 0px) auto;width:${size === undefined ? "100vw" : `min(${size}px, 100vw)`}`;
   const bodyCss = ({ stack, box, drawer }: Shown, bar: number): string =>
     (drawer ? drawerCss(stack.size, HEAD + bar) : css({ ...box, y: box.y + HEAD + bar, h: Math.max(0, box.h - HEAD - bar) }));
   const inside = ({ x, y, w, h }: Box, at: { x: number; y: number }): boolean => at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
@@ -467,7 +467,7 @@
   .line.top { border-top-width: 1px; }
   /* No size container here: in some browsers it would be the origin of a fixed menu inside of it. */
   .body { display: flex; flex-direction: column; overflow: auto; background: var(--surface); }
-  /* Over the whole window, also over the header of the page. */
+  /* Over the whole window, also over the header of the page. Not over the bar of a phone. */
   .drawer { position: fixed; z-index: 31; }
   .stack.drawer { box-shadow: var(--sh-dialog); }
 
@@ -492,6 +492,7 @@
   .number { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
   .toggle { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 4px 4px 4px auto; padding: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
   .toggle:hover { background: var(--ghost-hover); color: var(--ink); }
+  :global([data-phone]) .toggle { width: 48px; height: 36px; margin: 0 0 0 auto; }
 
   .arrow.column { transform: rotate(90deg); }
 

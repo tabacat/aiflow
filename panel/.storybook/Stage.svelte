@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { setLang, type Lang } from "../src/lib/lang.svelte.ts";
+  import { markPhone } from "../src/lib/phone.svelte.ts";
   import Toast from "../src/kit/Toast.svelte";
   import { stage, type Mode } from "./stage.svelte.ts";
 
@@ -10,6 +11,7 @@
   $effect.pre(() => {
     document.documentElement.dataset.theme = theme;
   });
+  markPhone();
   $effect.pre(() => setLang(lang));
   $effect.pre(() => {
     stage.mode = mode;

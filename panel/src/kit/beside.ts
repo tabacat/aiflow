@@ -1,4 +1,5 @@
 import type { Attachment } from "svelte/attachments";
+import { isPhone } from "../lib/phone.svelte.ts";
 
 interface Options {
   /** Over the anchor when there is room, else under it. */
@@ -51,9 +52,15 @@ export function beside(anchor: () => HTMLElement, onaway: () => void, { up = fal
       if (!entries.at(-1)!.isIntersecting) onaway();
     }) : null;
     seen?.observe(anchor());
+    // The keyboard of a phone takes the lower half of the window: the anchor under it comes back on screen, else its list would close.
+    const resized = () => {
+      if (isPhone()) anchor().scrollIntoView?.({ block: "nearest" });
+    };
+    addEventListener("resize", resized);
     return () => {
       cancelAnimationFrame(frame);
       seen?.disconnect();
+      removeEventListener("resize", resized);
     };
   };
 }

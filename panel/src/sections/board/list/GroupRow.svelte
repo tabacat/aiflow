@@ -21,8 +21,10 @@
     /** Null: the name stays. */
     onrenamed: (name: string | null) => void;
     drop: { text: string; tip: string } | null;
+    /** After the board shows the group. */
+    onpick?: (() => void) | undefined;
   }
-  let { group, projects, renaming, onrename, onrenamed, drop }: Props = $props();
+  let { group, projects, renaming, onrename, onrenamed, drop, onpick }: Props = $props();
   const { store, ui } = getPanel();
   const board = boardOf(getPanel());
 
@@ -54,7 +56,7 @@
 
 <div class={["group", open ? "open" : "shut", { selected, drop }]} data-drop-group={canGroup ? group.id : undefined} title={drop?.tip}>
   <button type="button" class="pick" aria-pressed={selected} aria-expanded={open} title={T("Показать задачи всех проектов группы", "Show the tasks of all projects of the group")}
-    onclick={() => ui.select({ group: group.id })}>
+    onclick={() => { ui.select({ group: group.id }); onpick?.(); }}>
     <span class="head">
       <Icon name="folder" size={15} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -108,4 +110,7 @@
   .open .toggle > :global(svg) { transform: rotate(90deg); }
   button:focus-visible { outline: none; box-shadow: var(--ring); }
   input { position: absolute; z-index: 2; top: 7px; left: 53px; right: 10px; height: 26px; padding: 2px 6px; font-weight: 650; border-radius: 6px; }
+  :global([data-phone]) .head { min-height: var(--tap); padding-left: 32px; }
+  :global([data-phone]) .toggle { top: 8px; left: 0; width: var(--tap); height: var(--tap); }
+  :global([data-phone]) :is(.line, .members, .bar) { padding-left: 32px; }
 </style>

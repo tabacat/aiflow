@@ -97,4 +97,8 @@
   .own:focus-within { border-color: var(--run); outline: 2px solid var(--run); outline-offset: -1px; }
   .buttons { display: flex; justify-content: flex-end; gap: 6px; }
   .answer { color: var(--ink-2); }
+  :global([data-phone]) .card { margin-left: 0; }
+  :global([data-phone]) label { min-height: var(--tap); font-size: 14px; }
+  :global([data-phone]) label:not(.explained) input { flex: none; }
+  :global([data-phone]) .own { padding: 8px 4px; }
 </style>

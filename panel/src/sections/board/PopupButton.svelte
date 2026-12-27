@@ -37,6 +37,7 @@
   .rounds { color: var(--goal-text); border-color: var(--goal-border); }
   .rounds[aria-expanded="true"] { background: var(--goal-open); border-color: var(--goal); }
   .small { min-height: 28px; }
+  :global([data-phone]) .small { min-height: var(--tap); }
   i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
   svg { transition: transform .15s; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
   [aria-expanded="true"] svg { transform: rotate(180deg); }

@@ -6,7 +6,7 @@ import type { Plugin, ProxyOptions, ViteDevServer } from "vite";
 import { fillPage, pageValues } from "./page.ts";
 
 /** Everything that the backend serves besides the page itself. */
-const PROXIED = ["/api", "/signin", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const PROXIED = ["/api", "/signin", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 export function backendProxy(backend: string): Record<string, ProxyOptions> {
   const options: ProxyOptions = {

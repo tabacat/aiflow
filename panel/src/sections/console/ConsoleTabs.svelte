@@ -64,4 +64,7 @@
   .pin { flex: none; display: inline-flex; margin-left: 6px; color: var(--faint); }
   .cross { flex: none; justify-content: center; width: 22px; height: 22px; margin-right: 4px; padding: 0; border-radius: 4px; color: var(--faint); }
   .cross:hover { background: var(--surface-2); color: var(--ink); }
+  :global([data-phone]) .strip { height: 44px; }
+  :global([data-phone]) .tab { min-width: 128px; }
+  :global([data-phone]) .cross { width: var(--tap); height: var(--tap); margin-right: 0; }
 </style>

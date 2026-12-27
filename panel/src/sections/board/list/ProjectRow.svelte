@@ -20,8 +20,10 @@
     ondrag: ((event: DragEvent) => void) | null;
     dragged: boolean;
     drop: { text: string; tip: string } | null;
+    /** After the board shows the project, and before a window of it opens. */
+    onpick?: (() => void) | undefined;
   }
-  let { project, place, ondrag, dragged, drop }: Props = $props();
+  let { project, place, ondrag, dragged, drop, onpick }: Props = $props();
   const panel = getPanel();
   const { store, ui } = panel;
   const board = boardOf(panel);
@@ -33,6 +35,11 @@
   function pick(): void {
     ui.select({ project: project.key });
     panel.desktop?.projectOpened?.(project.key);
+    onpick?.();
+  }
+  function open(window: () => void): void {
+    onpick?.();
+    window();
   }
 </script>
 
@@ -45,8 +52,8 @@
 {#snippet owner()}{#if repo}<OwnerLink {repo} />{/if}{/snippet}
 
 {#snippet buttons()}
-  <Button variant="icon" title={T("Дать задачу", "Give a task")} aria-label={T(`Дать задачу в ${name}`, `Give a task to ${name}`)} onclick={() => board.giveTask(project.key)}><Icon name="plus" size={14} /></Button>
-  <Button variant="icon" title={T("Настройки проекта", "Project settings")} aria-label={T(`Настройки проекта ${name}`, `Project settings ${name}`)} onclick={() => openProjectSettings(panel, project.key)}><Icon name="gear" size={15} /></Button>
+  <Button variant="icon" title={T("Дать задачу", "Give a task")} aria-label={T(`Дать задачу в ${name}`, `Give a task to ${name}`)} onclick={() => open(() => board.giveTask(project.key))}><Icon name="plus" size={14} /></Button>
+  <Button variant="icon" title={T("Настройки проекта", "Project settings")} aria-label={T(`Настройки проекта ${name}`, `Project settings ${name}`)} onclick={() => open(() => openProjectSettings(panel, project.key))}><Icon name="gear" size={15} /></Button>
 {/snippet}
 
 <ListRow {name} selected={ui.project === project.key} summary={projectSummary(project, counts)} {counts} {place} {drop} chips={[{ view: rowChip(project), target: { kind: "base", project: project.key } }, { view: cdChip(project) }]}
@@ -62,4 +69,5 @@
   :global(.project-row:hover) .grip, :global(.project-row.dragged) .grip { color: var(--muted); }
   :global(.project-row.inside) .grip { left: 10px; }
   :global(.project-row.dragged) { opacity: .45; }
+  :global([data-phone]) .grip { top: 20px; }
 </style>

@@ -29,7 +29,7 @@ public sealed partial class PanelAssets
     private readonly IReadOnlyDictionary<string, byte[]> _manifests;
 
     private PanelAssets(string template, IReadOnlyDictionary<string, byte[]> assets, IReadOnlyDictionary<string, byte[]> licenses,
-        byte[] manifest, IReadOnlyDictionary<string, byte[]> manifests, byte[] icon192, byte[] icon512)
+        byte[] manifest, IReadOnlyDictionary<string, byte[]> manifests, byte[] icon192, byte[] icon512, byte[] iconMaskable512)
     {
         Template = template;
         Assets = assets;
@@ -38,6 +38,7 @@ public sealed partial class PanelAssets
         _manifests = manifests;
         Icon192 = icon192;
         Icon512 = icon512;
+        IconMaskable512 = iconMaskable512;
     }
 
     public string Template { get; }
@@ -60,6 +61,9 @@ public sealed partial class PanelAssets
 
     public byte[] Icon512 { get; }
 
+    /// <summary>The icon without transparent corners: a phone cuts its own shape out of it.</summary>
+    public byte[] IconMaskable512 { get; }
+
     /// <summary>Loads the embedded files for <paramref name="lang"/>; throws when <see cref="Check"/> finds a problem.</summary>
     public static PanelAssets Load(string lang)
     {
@@ -75,7 +79,8 @@ public sealed partial class PanelAssets
             manifests.TryGetValue(lang, out var own) ? own : Read(assembly, $"panel/web/manifest.{lang}.webmanifest"),
             manifests,
             Read(assembly, "panel/web/icon-192.png"),
-            Read(assembly, "panel/web/icon-512.png"));
+            Read(assembly, "panel/web/icon-512.png"),
+            Read(assembly, "panel/web/icon-maskable-512.png"));
     }
 
     /// <summary>

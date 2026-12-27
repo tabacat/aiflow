@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { expect, test } from "vitest";
 import { json, type Routes } from "../../fixtures/index.ts";
+import { resizeTo } from "../../fixtures/phone.ts";
 import { nodes, pairings } from "../../fixtures/server.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../fixtures/testing.ts";
 import { toasts } from "../../kit/toast.svelte.ts";
@@ -171,6 +172,28 @@ test("an empty name is refused, a failed save keeps the text, Escape gives up", 
   expect(field("Node name").value).toBe("laptop");
   await fireEvent.keyDown(field("Node name"), { key: "Escape" });
   expect(button("Rename", row("office"))).toBeTruthy();
+});
+
+test("on a phone a card has all that the row has, with the same actions; a typed name survives the turn of the phone", async () => {
+  resizeTo(360);
+  const sent: unknown[] = [];
+  let revoked = 0;
+  await open({ "POST /api/nodes/n1/rename": ({ body }) => { sent.push(body); return {}; }, "POST /api/nodes/n1/revoke": () => { revoked++; return {}; } });
+  const card = () => [...document.querySelectorAll<HTMLElement>("article, .card")].find((one) => one.textContent!.includes(node.fingerprint))!;
+  const node = nodes().nodes.find(({ id }) => id === "n1")!;
+  for (const text of [node.name!, node.fingerprint, node.plugin_version!, "online"]) expect(card().textContent).toContain(text);
+  await press("Rename", card());
+  await type(field("Node name"), "desk");
+  resizeTo(1200);
+  await settle();
+  expect(within(screen.getByRole("table")).getByLabelText<HTMLInputElement>("Node name").value).toBe("desk");
+  resizeTo(360);
+  await settle();
+  await press("Save");
+  expect(sent).toEqual([{ name: "desk" }]);
+  await press("Revoke", card());
+  await press("Revoke", screen.getByRole("dialog"));
+  expect(revoked).toBe(1);
 });
 
 test("an error can be retried, and then no nodes yet", async () => {

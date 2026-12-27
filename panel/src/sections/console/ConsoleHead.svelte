@@ -104,6 +104,9 @@
   .text[aria-pressed="true"], .text[aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
   .icon { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: var(--muted); }
   .icon:hover { background: var(--surface-2); color: var(--ink); }
+  :global([data-phone]) .head { padding: 6px 12px; }
+  :global([data-phone]) :is(.text, button.name) { min-height: var(--tap); }
+  :global([data-phone]) .icon { width: var(--tap); height: var(--tap); }
   /* In the desktop app the header is the title bar of the window: the window moves by it, and its own buttons are on the right. */
   .titlebar {
     -webkit-app-region: drag; min-height: env(titlebar-area-height, 40px);

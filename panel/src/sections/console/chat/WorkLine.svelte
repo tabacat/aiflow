@@ -24,4 +24,5 @@
 <style>
   div { display: flex; align-items: center; gap: 8px; padding-left: 30px; font-size: 12.5px; color: var(--muted); }
   .time { font-variant-numeric: tabular-nums; }
+  :global([data-phone]) div { padding-left: 0; }
 </style>

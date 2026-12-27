@@ -49,4 +49,8 @@
   }
   div > div { flex: 1; min-width: 0; }
   code { font-size: 12px; }
+  /* The button goes under the text. */
+  :global([data-phone]) .banner { flex-wrap: wrap; align-items: flex-start; }
+  :global([data-phone]) .banner > div { flex-basis: calc(100% - 40px); }
+  :global([data-phone]) .banner > :global(.btn) { margin-left: 32px; }
 </style>

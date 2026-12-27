@@ -41,4 +41,5 @@
   button[aria-checked="true"] { background: var(--st-badge); border-color: var(--run); color: var(--seg-on-ink); font-weight: 600; }
   .off, .off:hover { background: var(--row-soft); border-style: dashed; color: var(--faint); cursor: default; }
   .warn[aria-checked="true"] { background: var(--surface); border-color: var(--st-warn); color: var(--st-warn); }
+  :global([data-phone]) button { height: auto; min-height: var(--tap); max-width: 100%; white-space: normal; line-height: 1.25; }
 </style>

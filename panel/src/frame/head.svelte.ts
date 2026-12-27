@@ -1,0 +1,99 @@
+// What the header of the page says and does. The header of a wide window and the header with the bar of a phone share it, so the offer to
+// install the app is still there after the window has changed from one to the other.
+import { on } from "svelte/events";
+import { toast, toastError } from "../kit/toast.svelte.ts";
+import { isSilent } from "../lib/api.ts";
+import { clock } from "../lib/format.ts";
+import { pl, T } from "../lib/lang.svelte.ts";
+import type { Panel } from "../lib/panel.svelte.ts";
+import type { TabName } from "../lib/ui.svelte.ts";
+
+interface InstallPrompt extends Event {
+  prompt: () => void;
+  userChoice: Promise<unknown>;
+}
+
+const NAMES: Record<TabName, () => string> = {
+  tasks: () => T("Задачи", "Tasks"),
+  usage: () => T("Расход", "Usage"),
+  stats: () => T("Статистика", "Statistics"),
+  events: () => T("События", "Events"),
+  nodes: () => T("Ноды", "Nodes"),
+  audit: () => T("Журнал", "Audit log"),
+  settings: () => T("Настройки", "Settings"),
+};
+export const tabName = (tab: TabName): string => NAMES[tab]();
+
+export class Head {
+  readonly #panel: Panel;
+  /** The browser offers to install the page as an app: only then there is a button. */
+  offer = $state.raw<InstallPrompt | null>(null);
+
+  constructor(panel: Panel) {
+    this.#panel = panel;
+  }
+
+  /** The panel of one project, without the service. */
+  get single(): boolean {
+    const { store, server } = this.#panel;
+    return !!store.state && !server && !store.state.service;
+  }
+
+  /** The state of the connection in one line. */
+  get status(): string {
+    const { store, server } = this.#panel;
+    const { state, trouble, dataAt } = store;
+    if (trouble)
+      return (server ? T("сервер не отвечает", "the server does not respond") : T("служба не отвечает", "the service does not respond"))
+        + (dataAt ? T(` · данные на ${clock(dataAt)}`, ` · data as of ${clock(dataAt)}`) : "");
+    if (!state) return T("подключение к службе…", "connecting to the service…");
+    const projects = state.projects.length;
+    if (server) {
+      const nodes = new Set(state.projects.map((project) => project.node?.id)).size;
+      return T(`сервер aiflow: нод ${nodes}, проектов ${projects}`,
+        `aiflow server: ${nodes} ${pl(nodes, "node", "nodes")}, ${projects} ${pl(projects, "project", "projects")}`);
+    }
+    if (!state.service)
+      return T("панель одного проекта, служба не запущена — aiflow up запустит её для всех проектов",
+        "single-project panel, the service is not running — aiflow up starts it for all projects");
+    return T(`служба работает · проектов: ${projects}`, `service running · projects: ${projects}`) + (state.node?.state ? ` · ${state.node.state}` : "");
+  }
+
+  /** The status is not good news. */
+  get bad(): boolean {
+    return !!this.#panel.store.trouble || this.single;
+  }
+
+  /** Follows the offer of the browser. Returns the end of it. */
+  listen(): () => void {
+    const stops = [
+      on(window, "beforeinstallprompt", (event) => {
+        event.preventDefault();
+        if (!this.#panel.desktop) this.offer = event as InstallPrompt;
+      }),
+      on(window, "appinstalled", () => {
+        this.offer = null;
+        toast(this.#panel.ui.phone
+          ? T("aiflow установлен: значок на главном экране", "aiflow is installed: its icon is on the home screen")
+          : T("aiflow установлен: ищите его в меню «Пуск»", "aiflow is installed: find it in the Start menu"));
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }
+
+  install = async (): Promise<void> => {
+    this.offer?.prompt();
+    await this.offer?.userChoice;
+    this.offer = null;
+  };
+
+  logOut = async (): Promise<void> => {
+    try {
+      await this.#panel.api.post("/api/logout");
+    } catch (error) {
+      if (!isSilent(error)) toastError(T(`Не вышло: ${(error as Error).message}`, `Failed: ${(error as Error).message}`));
+      return;
+    }
+    this.#panel.reload();
+  };
+}

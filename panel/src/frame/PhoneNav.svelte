@@ -3,7 +3,7 @@
   import Icon, { type IconName } from "../kit/Icon.svelte";
   import { T } from "../lib/lang.svelte.ts";
 
-  /** The bar at the bottom of a phone: two pages, the current steps and the sheet with everything else. */
+  /** The bar at the bottom of a phone: two pages, the current steps and the sheet with everything else. Its height is in reset.css: what stands over it needs it too. */
   export type PhonePlace = "tasks" | "steps" | "events" | "more";
   interface Props {
     /** Where the user is: "steps" while the drawer is open, "more" on a page that is only in the sheet. */
@@ -40,10 +40,10 @@
 
 <style>
   nav {
-    position: relative; z-index: 32; flex: none; display: flex; background: var(--surface); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom);
+    position: relative; z-index: 32; flex: none; height: var(--bar-h); display: flex; background: var(--surface); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom);
   }
   button {
-    flex: 1; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px; border: 0;
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px; border: 0;
     background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; line-height: 1.2; cursor: pointer;
   }
   button:focus-visible { outline-offset: -3px; }

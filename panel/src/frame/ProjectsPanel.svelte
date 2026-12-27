@@ -11,7 +11,11 @@
   import { holdsOf, LimitHolds, LimitsCard, type ShownHold } from "../sections/limits/index.ts";
   import { waitingTexts } from "./texts.ts";
 
-  /** The panel "Projects" of the dock, which draws its title. */
+  /**
+   * The panel "Projects" of the dock, which draws its title. `onpick`: the user has chosen what the board shows, or what is not in the list and
+   * would open under it.
+   */
+  let { onpick }: { onpick?: () => void } = $props();
   const panel = getPanel();
   const { api, store, ui, server } = panel;
   const add = $derived(T("Добавить проект", "Add project"));
@@ -34,7 +38,7 @@
 
 <div class="top">
   {#if !server}
-    <Button class={["coordinator", ui.coordinator && "on"]} aria-pressed={ui.coordinator} onclick={() => openCoordinator(panel)}
+    <Button class={["coordinator", ui.coordinator && "on"]} aria-pressed={ui.coordinator} onclick={() => { onpick?.(); openCoordinator(panel); }}
       title={T("Чат координатора: общие задачи aiflow — поставить задачи, спросить о состоянии очереди", "Coordinator chat: aiflow-wide tasks — queue tasks, ask about the queue")}>
       <Icon name="chat" />{T("Координатор", "Coordinator")}
     </Button>
@@ -55,7 +59,7 @@
     {/if}
   </div>
   {#if store.state}
-    <ProjectList />
+    <ProjectList {onpick} />
   {:else}
     <Waiting small failed={!!store.trouble} title={waitingTexts(server, !!store.trouble).title} />
   {/if}
@@ -75,4 +79,7 @@
   .limits { flex: none; line-height: normal; }
   /* A low panel scrolls as a whole: its top and the limits would leave no place for the list. */
   @container dock (max-height: 400px) { .scroll { flex: none; overflow: visible; } }
+  :global([data-phone]) .top :global(.help) { width: var(--tap); }
+  :global([data-phone]) .head :global(.add) { width: var(--tap); }
+  :global([data-phone]) select { width: 200px; }
 </style>

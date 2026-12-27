@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { answer, json } from "../../fixtures/index.ts";
+import { backButton, resizeTo } from "../../fixtures/phone.ts";
 import { settingsRoutes } from "../../fixtures/settings.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../fixtures/testing.ts";
 import { toasts } from "../../kit/toast.svelte.ts";
@@ -58,6 +59,41 @@ const section = (name: string) => press(new RegExp(`^${name}`), screen.getByRole
 const save = () => press("Save");
 const status = () => screen.getAllByRole("status").at(-1)!.textContent;
 const window_ = () => screen.queryByRole("dialog", { name: /Project settings/ });
+
+describe("on a phone", () => {
+  test("the sections are one list to choose from", async () => {
+    resizeTo(360);
+    await open();
+    const shown = vi.spyOn(Element.prototype, "scrollIntoView");
+    const list = screen.getByLabelText<HTMLSelectElement>("Settings sections");
+    expect([...list.options].slice(1).map(({ text }) => text.trim())).toEqual(["General · 4", "Models · 6"]);
+    await fireEvent.change(list, { target: { value: list.options[2]!.value } });
+    await settle();
+    expect(shown.mock.contexts).toContain(document.getElementById("config-models"));
+    expect(list.selectedOptions[0]!.text).toContain("Models");
+  });
+
+  test("back asks before unsaved changes are lost, closes the question first, and can ask again", async () => {
+    const back = backButton();
+    resizeTo(360);
+    await open();
+    await type(field("Base branch"), "main");
+    const question = () => screen.queryByRole("dialog", { name: "Close without saving?" });
+    for (let turn = 0; turn < 2; turn++) {
+      expect(back()).toBe(true);
+      await settle();
+      expect(question()).not.toBeNull();
+      expect(back()).toBe(true);
+      await settle();
+      expect([question(), field("Base branch").value]).toEqual([null, "main"]);
+    }
+    await type(field("Base branch"), "develop");
+    expect(back()).toBe(true);
+    await settle();
+    expect(window_()).toBeNull();
+    expect(back()).toBe(false);
+  });
+});
 
 describe("what is sent", () => {
   test("only what has changed, and nothing when the change is taken back", async () => {

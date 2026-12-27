@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { back } from "../../kit/back.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import { getConsoles } from "./consoles.svelte.ts";
@@ -10,16 +11,16 @@
 
   /**
    * One chat over the whole page of a phone: its own short header in place of the bars of the dock. It stands in the place of the drawer.
-   * `onback`: to the board.
+   * `onleave`: to the board. `onback`: the "back" of the phone, one step.
    */
-  let { tab, onback }: { tab: Tab; onback: () => void } = $props();
+  let { tab, onleave, onback }: { tab: Tab; onleave: () => void; onback: () => void } = $props();
   const consoles = getConsoles(getPanel());
   const info = $derived(tabInfo(tab));
 </script>
 
-<section class="screen" aria-label={tabName(tab)} data-console data-drawer>
+<section class="screen" aria-label={tabName(tab)} data-console data-drawer {@attach back(() => onback())}>
   <header>
-    <button type="button" class="back" onclick={onback} aria-label={T("Назад к доске", "Back to the board")}>
+    <button type="button" class="back" onclick={onleave} aria-label={T("Назад к доске", "Back to the board")}>
       <svg viewBox="0 0 16 16" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
     </button>
     <div class="about">
@@ -35,9 +36,9 @@
 </section>
 
 <style>
-  /* `dvh`: the height without the bars of the browser and without the keyboard where the browser takes it off the page. */
+  /* `dvh`: the height without the bars of the browser and without the keyboard where the browser takes it off the page. Over the bar of the page. */
   .screen {
-    position: fixed; inset: 0; z-index: 31; height: 100dvh; display: flex; flex-direction: column; background: var(--surface); color: var(--ink);
+    position: fixed; inset: 0; z-index: 33; height: 100dvh; display: flex; flex-direction: column; background: var(--surface); color: var(--ink);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 4px 12px 4px 4px; border-bottom: 1px solid var(--line); }
