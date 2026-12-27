@@ -31,6 +31,8 @@
   const { ui, store, server } = panel;
   const settings = machine(panel);
 
+  /** `aiflow ui` shows a panel without the service: nobody runs plugins there. */
+  const noPlugins = $derived(server || store.state?.service === false);
   /** Everything else belongs to the computer of the service. */
   const ON_SERVER = ["push", "version"];
   const sections = $derived<Section[]>([
@@ -43,7 +45,7 @@
     { id: "node", title: T("Сервер aiflow", "aiflow server"), Card: NodeCard },
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
-  ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push")).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
+  ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push" && !(id === "plugins" && noPlugins))).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
   let current = $state(server ? "push" : "general");
 
   /** The sections that the user has opened from the list: they are not new any more. */
@@ -65,7 +67,7 @@
     void untrack(tools(panel).load);
   });
   // The state has the plugins in short: a change of it (a plugin started or failed) is a reason to read the list again.
-  const plugins = $derived(shown && !server ? JSON.stringify(store.state?.app_plugins ?? []) : "");
+  const plugins = $derived(shown && store.state && !noPlugins ? JSON.stringify(store.state.app_plugins ?? []) : "");
   $effect(() => {
     if (plugins) void untrack(appPlugins(panel).load);
   });

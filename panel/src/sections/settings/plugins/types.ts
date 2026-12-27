@@ -39,6 +39,8 @@ export interface PluginSource {
   address: string;
   kind: "github" | "url" | "folder";
   count: number;
+  /** Its first reading takes long: the next answer has more. */
+  reading?: boolean;
   error?: string;
   /** The entries of its catalog that this aiflow cannot read, with the reason. */
   skipped?: string[];

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.PluginHost;
@@ -14,14 +16,29 @@ public sealed class AppPluginActionsTests : PanelCase
         new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true));
 
     private readonly List<ServiceHost> _hosts = [];
+    private readonly FakeWeb _web = new();
+    private readonly ManualResetEventSlim _gh = new(true); // closed: gh hangs
     private readonly LocalActions _actions;
 
     public AppPluginActionsTests()
         : base("en")
     {
-        Seams = Seams with { PluginTimes = new PluginTimes { Restarts = [] }, PluginRights = Rights };
+        Seams = Seams with
+        {
+            PluginTimes = new PluginTimes { Restarts = [] },
+            PluginRights = Rights,
+            PluginHttp = () => _web,
+            Run = (cmd, _, _, _) =>
+            {
+                _gh.Wait();
+                return _repo is { } bytes ? new ProcessResult(cmd, 0, string.Empty, string.Empty) { StdoutBytes = bytes }
+                    : new ProcessResult(cmd, 1, string.Empty, "gh: Not Found (HTTP 404)");
+            },
+        };
         _actions = Service();
     }
+
+    private byte[]? _repo;
 
     private string Source => Path.Combine(Project.Tmp, "dev");
 
@@ -29,6 +46,7 @@ public sealed class AppPluginActionsTests : PanelCase
 
     public override void Dispose()
     {
+        _gh.Set();
         foreach (var host in _hosts)
         {
             host.Plugins.Dispose();
@@ -102,6 +120,68 @@ public sealed class AppPluginActionsTests : PanelCase
         Assert.Contains("index.json", (string?)source["error"], StringComparison.Ordinal);
 
         Assert.Empty((JsonArray)Ok("remove_app_plugin_source", new JsonObject { ["value"] = Source })["sources"]!);
+    }
+
+    private static byte[] Catalog(string version) => Encoding.UTF8.GetBytes(
+        $$"""{"schema":1,"plugins":[{"id":"acme","versions":[{"version":"{{version}}","api":"1.0","file":"a.zip","sha256":"{{new string('0', 64)}}"}]}]}""");
+
+    [Theory]
+    [InlineData("https://acme.example/index.json", "url", "404")]
+    [InlineData("github:acme/plugins", "github", "gh auth login")]
+    public void Sources_of_the_network_are_added_refreshed_and_removed(string address, string kind, string failure)
+    {
+        void Publish(byte[]? catalog)
+        {
+            _repo = catalog;
+            _web.Pages.Remove("https://acme.example/index.json");
+            if (catalog is not null)
+            {
+                _web.Pages["https://acme.example/index.json"] = catalog;
+            }
+        }
+
+        JsonObject Only(JsonObject list) => (JsonObject)Assert.Single((JsonArray)list["sources"]!)!;
+        var body = new JsonObject { ["value"] = address };
+
+        Assert.Contains(failure, Refused("add_app_plugin_source", (JsonObject)body.DeepClone()), StringComparison.Ordinal);
+        Publish(Catalog("1.0.0"));
+        var list = Ok("add_app_plugin_source", (JsonObject)body.DeepClone());
+        Assert.Equal((address, kind, 1), ((string?)Only(list)["address"], (string?)Only(list)["kind"], (int?)Only(list)["count"]));
+
+        Publish(Catalog("1.1.0"));
+        Assert.Equal("1.1.0", (string?)Assert.Single((JsonArray)Ok("refresh_app_plugins")["offered"]!)!["version"]);
+
+        Publish(null);
+        list = Ok("refresh_app_plugins");
+        Assert.Contains(failure, (string?)Only(list)["error"], StringComparison.Ordinal);
+        Assert.Empty((JsonArray)list["offered"]!);
+
+        Assert.Empty((JsonArray)Ok("remove_app_plugin_source", body)["sources"]!);
+    }
+
+    [Fact]
+    public async Task A_source_that_hangs_holds_up_no_change()
+    {
+        WriteSource("1.0.0");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        _repo = Catalog("1.0.0");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = "github:acme/plugins" });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+
+        _gh.Reset();
+        var refresh = Task.Run(() => _hosts[0].Plugins.RefreshNow());
+        var watch = Stopwatch.StartNew();
+        Ok("enable_app_plugin", new JsonObject { ["id"] = "acme", ["enabled"] = false });
+        Ok("get_app_plugins"); // every source was read once
+
+        var next = Service(); // the first reading of a new service
+        var list = Ok("enable_app_plugin", new JsonObject { ["id"] = "acme", ["enabled"] = false }, next);
+        Assert.True((bool?)list["sources"]![1]!["reading"]);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+
+        _gh.Set();
+        await refresh;
+        Assert.Null(Ok("get_app_plugins", actions: next)["sources"]![1]!["reading"]);
     }
 
     [Fact]

@@ -134,6 +134,29 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Contains("hello from acme-test 1.1.0", _plugins.Log(Id), StringComparison.Ordinal);
     }
 
+    /// <summary>The app was updated and has another API than the installed plugin.</summary>
+    [Fact]
+    public void A_plugin_of_another_api_is_not_started_and_says_what_to_update()
+    {
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+        UntilState("running");
+        _plugins.Dispose();
+        var file = Path.Combine(_home, "app-plugins", "plugins.json");
+        var json = JsonNode.Parse(File.ReadAllText(file))!;
+        json["plugins"]![Id]!["api"] = "2.0";
+        File.WriteAllText(file, json.ToJsonString());
+
+        Again();
+        _plugins.Restart(Id);
+        Thread.Sleep(1000); // a process would have started
+
+        Assert.Equal("incompatible", (string?)Row()["state"]);
+        Assert.Matches("Обновите aiflow|Update aiflow", (string?)Row()["error"]);
+        Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "started")));
+    }
+
     [Fact]
     public void A_failed_plugin_starts_again_by_the_button()
     {

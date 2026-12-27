@@ -22,6 +22,7 @@ export class AppPlugins {
   readonly #api: Api;
   /** An answer of an older request must not take the place of a newer one. */
   #asked = 0;
+  #again: ReturnType<typeof setTimeout> | undefined;
 
   constructor(api: Api) {
     this.#api = api;
@@ -33,6 +34,9 @@ export class AppPlugins {
     if (number !== this.#asked || !Array.isArray(answer.plugins)) return;
     this.answer = answer;
     this.error = "";
+    // A slow source: the service waits for it in each `get_app_plugins`, so this is no fast loop.
+    clearTimeout(this.#again);
+    if (answer.sources.some(({ reading }) => reading)) this.#again = setTimeout(() => void this.load(), 2000);
   }
 
   readonly load = async (): Promise<void> => {

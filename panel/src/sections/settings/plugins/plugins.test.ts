@@ -151,6 +151,24 @@ describe("the sources", () => {
     expect(actions("remove_app_plugin_source")).toEqual([{ action: "remove_app_plugin_source", value: "C:\\plugins" }]);
   });
 
+  test("a source that is still being read is asked for again until it is there", async () => {
+    let reading = true;
+    await open({ get_app_plugins: () => ({ ...pluginsAnswer(), sources: [{ ...pluginsAnswer().sources[0]!, count: reading ? 0 : 2, reading }] }) });
+    expect(card().textContent).toContain("reading the source…");
+    reading = false;
+    await settle(2000);
+    expect(card().textContent).toContain("2 plugins");
+    const before = actions("get_app_plugins").length;
+    await settle(10_000);
+    expect(actions("get_app_plugins")).toHaveLength(before);
+  });
+
+  test("a panel without the service has no plugins", async () => {
+    await open({}, { state: () => ({ ...fixture("board"), service: false }) });
+    expect(screen.queryByRole("region", { name: /^Plugins/ })).toBeNull();
+    expect(actions("get_app_plugins")).toEqual([]);
+  });
+
   test("a list that cannot be read says why", async () => {
     await open({ get_app_plugins: () => json({ error: "plugins.json is damaged" }, 400) });
     expect(within(card()).getByRole("alert").textContent).toBe("Could not read the list of plugins: plugins.json is damaged");

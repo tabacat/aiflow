@@ -10,6 +10,28 @@ using Aiflow.Service.Plugins;
 
 namespace Aiflow.Service.Tests;
 
+/// <summary>The web by address: the bytes, or the address of a redirect.</summary>
+internal sealed class FakeWeb : HttpMessageHandler
+{
+    public Dictionary<string, object> Pages { get; } = [];
+
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Pages.GetValueOrDefault(request.RequestUri!.ToString()) switch
+        {
+            byte[] bytes => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
+            string next => new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri(next, UriKind.RelativeOrAbsolute) } },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        };
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(Send(request, cancellationToken));
+
+    // a new client for each request takes it with itself
+    protected override void Dispose(bool disposing)
+    {
+    }
+}
+
 /// <summary>The sources of app plugins, their catalogs and the check of a package. No code of a plugin runs here.</summary>
 public sealed class AppPluginSourceTests : ServiceCase
 {
@@ -34,28 +56,6 @@ public sealed class AppPluginSourceTests : ServiceCase
     {
         _web.Dispose();
         base.Dispose();
-    }
-
-    /// <summary>The web by address: the bytes, or the address of a redirect.</summary>
-    private sealed class FakeWeb : HttpMessageHandler
-    {
-        public Dictionary<string, object> Pages { get; } = [];
-
-        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Pages.GetValueOrDefault(request.RequestUri!.ToString()) switch
-            {
-                byte[] bytes => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
-                string next => new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri(next, UriKind.RelativeOrAbsolute) } },
-                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
-            };
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(Send(request, cancellationToken));
-
-        // a new client for each request takes it with itself
-        protected override void Dispose(bool disposing)
-        {
-        }
     }
 
     private ProcessResult Github(IReadOnlyList<string> cmd)

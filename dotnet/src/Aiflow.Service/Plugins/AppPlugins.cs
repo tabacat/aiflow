@@ -64,7 +64,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             _log(e.Message);
         }
 
-        _timer = new Timer(_ => Refresh(), null, TimeSpan.Zero, RefreshEvery);
+        Refresh();
+        _timer = new Timer(_ => Refresh(), null, RefreshEvery, RefreshEvery);
     }
 
     /// <inheritdoc/>
@@ -87,25 +88,29 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     }
 
     /// <summary>
-    /// The settings: <c>{plugins, offered, sources}</c>. The first reading of the sources may still run: it is waited for, not
-    /// longer than <paramref name="wait"/>.
+    /// The settings: <c>{plugins, offered, sources}</c>. A source that was never read is waited for, not longer than
+    /// <paramref name="wait"/>, and then has <c>reading</c>; a later reading holds nobody up.
     /// </summary>
     public JsonObject List(TimeSpan wait)
     {
         StartEnabled(); // the file was damaged at the start and is well now
-        Task refresh;
-        lock (_refreshGate)
+        var file = _store.Read();
+        if (!file.Sources.All(_read.ContainsKey))
         {
-            refresh = _refresh;
+            Refresh().Wait(wait);
+            file = _store.Read();
         }
 
-        refresh.Wait(wait);
-        var file = _store.Read();
         var offered = new JsonArray();
         var sources = new JsonArray();
         foreach (var address in file.Sources)
         {
-            var read = _read.GetValueOrDefault(address) ?? new SourceRead(KindOf(address), null, L("источник ещё читается", "the source is being read"));
+            if (_read.GetValueOrDefault(address) is not { } read)
+            {
+                sources.Add(new JsonObject { ["address"] = address, ["kind"] = KindOf(address), ["count"] = 0, ["reading"] = true });
+                continue;
+            }
+
             var source = new JsonObject { ["address"] = address, ["kind"] = read.Kind, ["count"] = read.Catalog?.Plugins.Count ?? 0 };
             if (read.Error is not null)
             {

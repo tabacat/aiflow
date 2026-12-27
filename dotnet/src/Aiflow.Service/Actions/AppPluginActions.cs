@@ -13,12 +13,12 @@ namespace Aiflow.Service.Actions;
 /// </summary>
 internal sealed class AppPluginActions(PanelContext context)
 {
-    /// <summary>How long the list waits for the first reading of the sources.</summary>
+    /// <summary>How long the list waits for the first reading of the sources; the answer of a change does not wait.</summary>
     private static readonly TimeSpan FirstRead = TimeSpan.FromSeconds(15);
 
     internal void AddTo(Dictionary<string, ActionHandler> handlers)
     {
-        handlers["get_app_plugins"] = (_, _, _) => Listed(_ => { });
+        handlers["get_app_plugins"] = (_, _, _) => Run(p => p.List(FirstRead));
         handlers["refresh_app_plugins"] = (_, _, _) => Listed(p => p.RefreshNow());
         handlers["add_app_plugin_source"] = (_, b, _) => Listed(p => p.AddSource(Value(b)));
         handlers["remove_app_plugin_source"] = (_, b, _) => Listed(p => p.RemoveSource(Value(b)));
@@ -43,7 +43,7 @@ internal sealed class AppPluginActions(PanelContext context)
     private (int, JsonObject) Listed(Action<AppPlugins> act) => Run(p =>
     {
         act(p);
-        return p.List(FirstRead);
+        return p.List(TimeSpan.Zero);
     });
 
     private (int, JsonObject) Run(Func<AppPlugins, JsonObject> act)

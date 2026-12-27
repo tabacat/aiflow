@@ -74,10 +74,10 @@
   <div class="heading"><h3>{T("Источники", "Sources")}</h3>{#if sources.length}<Button variant="link" onclick={onrefresh}>{T("Проверить обновления", "Check for updates")}</Button>{/if}</div>
   {#if sources.length}
     <ul>
-      {#each sources as { address, count, error, skipped } (address)}
+      {#each sources as { address, count, reading, error, skipped } (address)}
         <li>
           <span class="main"><span class="address">{address}</span>
-            {#if error}<span class="detail bad">{error}</span>{:else}<span class="detail">{count} {T(plRu(count, "плагин", "плагина", "плагинов"), pl(count, "plugin", "plugins"))}</span>{/if}
+            {#if error}<span class="detail bad">{error}</span>{:else if reading}<span class="detail">{T("читаю источник…", "reading the source…")}</span>{:else}<span class="detail">{count} {T(plRu(count, "плагин", "плагина", "плагинов"), pl(count, "plugin", "plugins"))}</span>{/if}
             {#each skipped ?? [] as entry, n (n)}<span class="detail bad">{T("пропущено: ", "skipped: ")}{entry}</span>{/each}</span>
           <Button size="s" aria-label={T(`Убрать источник ${address}`, `Remove the source ${address}`)} onclick={() => onremovesource(address)}>{T("Убрать", "Remove")}</Button>
         </li>
