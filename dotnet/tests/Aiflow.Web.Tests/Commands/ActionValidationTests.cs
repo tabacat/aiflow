@@ -25,6 +25,9 @@ public sealed class ActionValidationTests : IDisposable
     [InlineData("TICK")]
     [InlineData("open_folder")]
     [InlineData("rerun_ci")]
+    [InlineData("get_app_plugins")]
+    [InlineData("add_app_plugin_source")]
+    [InlineData("install_app_plugin")]
     public async Task Action_outside_the_remote_list_is_local_only(string action)
     {
         var token = await _host.NodeWithProjectsAsync(_node, "proj");

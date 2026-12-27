@@ -1,0 +1,67 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Text.Json.Nodes;
+using Aiflow.Testing;
+
+namespace Aiflow.PluginHost.Tests;
+
+/// <summary>A temporary folder for packages: the test plugin in it and small DLLs with the wanted references.</summary>
+internal sealed class Packages : IDisposable
+{
+    public const string TestPlugin = "Aiflow.TestPlugin.dll";
+
+    public string Dir { get; } = Directory.CreateTempSubdirectory("aiflow-packages-").FullName;
+
+    /// <summary>The build output of the test plugin, of the same configuration as these tests.</summary>
+    public static string Built
+    {
+        get
+        {
+            var output = new DirectoryInfo(AppContext.BaseDirectory); // .../bin/<configuration>/net10.0
+            return Path.Combine(RepoPaths.Root, "dotnet", "tests", "Aiflow.TestPlugin", "bin", output.Parent!.Name, output.Name);
+        }
+    }
+
+    public static PluginManifest Manifest(string entry, params string[] rights) =>
+        new("acme", "Acme", string.Empty, "1.0.0", PluginApi.Current, entry, rights);
+
+    /// <summary>A copy of the test plugin; <paramref name="manifest"/> changes its <c>plugin.json</c>.</summary>
+    public string Copy(string name, Action<JsonObject>? manifest = null)
+    {
+        var folder = Path.Combine(Dir, name);
+        Directory.CreateDirectory(folder);
+        foreach (var file in Directory.GetFiles(Built))
+        {
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+        }
+
+        if (manifest is not null)
+        {
+            var path = Path.Combine(folder, PluginManifest.FileName);
+            var json = (JsonObject)JsonNode.Parse(File.ReadAllText(path))!;
+            manifest(json);
+            File.WriteAllText(path, json.ToJsonString());
+        }
+
+        return folder;
+    }
+
+    /// <summary>
+    /// A DLL whose public class derives from or uses <paramref name="uses"/>: so its tables name their types and assemblies.
+    /// </summary>
+    public static void Emit(string folder, string assembly, params Type[] uses)
+    {
+        Directory.CreateDirectory(folder);
+        var builder = new PersistedAssemblyBuilder(new AssemblyName(assembly), typeof(object).Assembly);
+        var type = builder.DefineDynamicModule(assembly).DefineType("Acme.Code", TypeAttributes.Public | TypeAttributes.Class);
+        foreach (var (used, i) in uses.Select((t, i) => (t, i)))
+        {
+            type.DefineField("f" + i, used, FieldAttributes.Public);
+        }
+
+        type.CreateType();
+        builder.Save(Path.Combine(folder, assembly + ".dll"));
+    }
+
+    public void Dispose() => TempDirs.Delete(Dir);
+}

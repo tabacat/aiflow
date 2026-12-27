@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the app plugins that needs no right: start and stop, the log, the data folder. Only plain data types: a
+       plugin is built against this file, and every later version of the same major must still fit it. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

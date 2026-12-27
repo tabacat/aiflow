@@ -76,6 +76,7 @@ public sealed partial class ServiceHost
             // the client of the server has its own threads: queue passes never wait for the network; without
             // node.json it only waits for a join
             _node = Seams.StartNode(this);
+            Plugins.Start();
             LogLine($"служба aiflow {BuildInfo.Current} запущена, панель: "
                 + (ServiceState.PanelUrl(ServiceState.Info()) is { Length: > 0 } url ? url
                     : Panel.Error.Length > 0 ? "не запущена" : "выключена")); // the reason is logged by the panel
@@ -125,6 +126,7 @@ public sealed partial class ServiceHost
             }
 
             _held.Clear();
+            Plugins.Dispose(); // no request of the panel starts one after it
             Panel.Dispose();
             search.Dispose();
             SessionMeter.Defer(null);

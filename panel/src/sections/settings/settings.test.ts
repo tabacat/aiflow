@@ -515,7 +515,7 @@ describe("version", () => {
     await open({}, { routes: { "GET /api/version": () => json({}, 404), "GET /api/settings": ({ url }) => (url.endsWith("project=analytics") ? { version: info } : json({}, 404)) } });
     expect(card("Version").textContent).toContain("aiflow 1.2.3");
     expect(screen.getByText("Update check unavailable: installed from a package")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+    expect(within(card("Version")).queryByRole("button", { name: "Check for updates" })).toBeNull();
     expect(actions("check_update")).toEqual([]);
   });
 });

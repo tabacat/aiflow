@@ -120,6 +120,17 @@ public static class ActionRegistry
         new("refresh_tool_models", false, ActionNeed.None),
         new("tool_login", false, ActionNeed.None),
         new("finish_tools_setup", false, ActionNeed.None),
+        // the plugins of the app: a plugin is a program on this computer, so only its user decides about it
+        new("get_app_plugins", false, ActionNeed.None),
+        new("refresh_app_plugins", false, ActionNeed.None),
+        new("add_app_plugin_source", false, ActionNeed.None),
+        new("remove_app_plugin_source", false, ActionNeed.None),
+        new("prepare_app_plugin", false, ActionNeed.None),
+        new("install_app_plugin", false, ActionNeed.None),
+        new("enable_app_plugin", false, ActionNeed.None),
+        new("restart_app_plugin", false, ActionNeed.None),
+        new("remove_app_plugin", false, ActionNeed.None),
+        new("get_app_plugin_log", false, ActionNeed.None),
         // a session in a holder, found by its sid (also a session of the home folder): send, answer, stop, continue
         new(SessionSend, true, ActionNeed.None),
         new("session_unsend", true, ActionNeed.None),

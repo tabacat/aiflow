@@ -6,6 +6,10 @@
     <Project Path="src/Aiflow.View/Aiflow.View.csproj" />
     <Project Path="src/Aiflow.Web/Aiflow.Web.csproj" />
     <Project Path="src/Aiflow.Service/Aiflow.Service.csproj" />
+    <Project Path="src/Aiflow.Plugin/Aiflow.Plugin.csproj" />
+    <Project Path="src/Aiflow.Plugin.Secrets/Aiflow.Plugin.Secrets.csproj" />
+    <Project Path="src/Aiflow.Plugin.Sdk/Aiflow.Plugin.Sdk.csproj" />
+    <Project Path="src/Aiflow.PluginHost/Aiflow.PluginHost.csproj" />
     <Project Path="src/Aiflow/Aiflow.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -17,6 +21,8 @@
     <Project Path="tests/Aiflow.View.Tests/Aiflow.View.Tests.csproj" />
     <Project Path="tests/Aiflow.Web.Tests/Aiflow.Web.Tests.csproj" />
     <Project Path="tests/Aiflow.Service.Tests/Aiflow.Service.Tests.csproj" />
+    <Project Path="tests/Aiflow.TestPlugin/Aiflow.TestPlugin.csproj" />
+    <Project Path="tests/Aiflow.PluginHost.Tests/Aiflow.PluginHost.Tests.csproj" />
     <Project Path="tests/Aiflow.Tests/Aiflow.Tests.csproj" />
   </Folder>
 </Solution>

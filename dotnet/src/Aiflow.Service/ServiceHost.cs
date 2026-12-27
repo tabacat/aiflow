@@ -28,6 +28,7 @@ public sealed partial class ServiceHost : IEventSink
     private readonly SortedSet<string> _urgent = new(StringComparer.Ordinal);
     private volatile bool _stopping;
     private readonly Lazy<Limits.LimitsMonitor> _limits;
+    private readonly Lazy<Plugins.AppPlugins> _plugins;
     private readonly ReleaseCheck _release;
     private Node.INodeClient? _node;
 
@@ -41,7 +42,11 @@ public sealed partial class ServiceHost : IEventSink
             Hurry, () => ToastTexts.Link(new ToastPanel(ServiceState.PanelUrl(ServiceState.Info()), AppLinks: Seams.AppLinks())),
             log: LogLine, holdsChanged: NodeStateChanged));
         _release = new ReleaseCheck(Seams, LogLine);
+        _plugins = new Lazy<Plugins.AppPlugins>(() => new Plugins.AppPlugins(Seams, AiflowPaths.Home(), Feed.Changed, LogLine));
     }
+
+    /// <summary>The app plugins: <c>app_plugins</c> of <c>/api/state</c>, their processes and their settings.</summary>
+    public Plugins.AppPlugins Plugins => _plugins.Value;
 
     /// <summary>The usage limits of the subscriptions: <c>limits</c> of <c>/api/state</c>, notifications, the pause.</summary>
     public Limits.LimitsMonitor Limits => _limits.Value;

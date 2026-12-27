@@ -12,6 +12,8 @@ export interface PanelState {
   /** Local panel: the server that this node reports to. */
   node?: NodeLink | null;
   limits?: Limits | null;
+  /** Local panel: the plugins of the app in short. The settings read the rest. */
+  app_plugins?: { id: string; name: string; version: string; state: string }[];
   /** Only the server: the limits of each computer that sends them. */
   node_limits?: NodeLimits[];
   /** On the server the ids and the keys begin with the computer, as the keys of the projects do. */

@@ -1,0 +1,170 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Aiflow.Core;
+using Aiflow.PluginHost;
+using static Aiflow.Core.Lang;
+
+namespace Aiflow.Service.Plugins;
+
+/// <summary>
+/// An installed plugin. <paramref name="Folder"/>: the name of its folder in <c>versions/</c>. <paramref name="Rights"/>:
+/// what the user agreed to; the process of the plugin gets these and not those of the package.
+/// </summary>
+public sealed record InstalledPlugin(string Id, string Name, string Description, string Version, PluginApi Api, string Entry, string Folder,
+    string Source, string Sha256, bool Enabled, IReadOnlyList<string> Rights);
+
+/// <summary>The content of <c>plugins.json</c>.</summary>
+public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins)
+{
+    public InstalledPlugin? Find(string id) => Plugins.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>The same with <paramref name="plugin"/> in the place of the one with its id, or at the end.</summary>
+    public PluginsFile With(InstalledPlugin plugin) => this with
+    {
+        Plugins = Find(plugin.Id) is null ? [.. Plugins, plugin] : [.. Plugins.Select(p => p.Id == plugin.Id ? plugin : p)],
+    };
+}
+
+/// <summary>
+/// The files of the app plugins, <c>&lt;home&gt;/app-plugins/</c>: <c>plugins.json</c> and for each id <c>versions/</c>,
+/// <c>data/</c>, <c>secrets.json</c> and <c>log.txt</c>. Only the service writes them. A damaged <c>plugins.json</c> is an error
+/// of every call and is never overwritten: it is read again until it is well.
+/// </summary>
+public sealed class PluginStore(string home)
+{
+    private const int Schema = 1;
+
+    private readonly Lock _gate = new();
+    private PluginsFile? _file;
+
+    public string Root { get; } = Path.Combine(home, "app-plugins");
+
+    /// <summary>The packages that wait for an install; nothing in it outlives the service.</summary>
+    public string Prepared => Path.Combine(Root, ".prepared");
+
+    public string FilePath => Path.Combine(Root, "plugins.json");
+
+    public string Of(string id) => Path.Combine(Root, id);
+
+    public string Versions(string id) => Path.Combine(Of(id), "versions");
+
+    public string Data(string id) => Path.Combine(Of(id), "data");
+
+    public string Secrets(string id) => Path.Combine(Of(id), "secrets.json");
+
+    public string Log(string id) => Path.Combine(Of(id), "log.txt");
+
+    /// <summary>The folder with the files of the installed version.</summary>
+    public string Package(InstalledPlugin plugin) => Path.Combine(Versions(plugin.Id), plugin.Folder);
+
+    /// <exception cref="AiflowError">The file is damaged.</exception>
+    public PluginsFile Read()
+    {
+        lock (_gate)
+        {
+            return _file ??= Load();
+        }
+    }
+
+    /// <summary>Changes the file; <paramref name="change"/> gets its content of this moment.</summary>
+    /// <exception cref="AiflowError">The file is damaged or cannot be written.</exception>
+    public PluginsFile Change(Func<PluginsFile, PluginsFile> change)
+    {
+        lock (_gate)
+        {
+            var next = change(_file ??= Load());
+            try
+            {
+                AiflowJson.Write(FilePath, Json(next));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new AiflowError($"{FilePath}: {e.Message}");
+            }
+
+            return _file = next;
+        }
+    }
+
+    private static JsonObject Json(PluginsFile file)
+    {
+        var plugins = new JsonObject();
+        foreach (var p in file.Plugins)
+        {
+            plugins[p.Id] = new JsonObject
+            {
+                ["name"] = p.Name,
+                ["description"] = p.Description,
+                ["version"] = p.Version,
+                ["api"] = p.Api.ToString(),
+                ["entry"] = p.Entry,
+                ["folder"] = p.Folder,
+                ["source"] = p.Source,
+                ["sha256"] = p.Sha256,
+                ["enabled"] = p.Enabled,
+                ["rights"] = Texts(p.Rights),
+            };
+        }
+
+        return new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
+    }
+
+    /// <summary>A JSON list of texts.</summary>
+    internal static JsonArray Texts(IEnumerable<string> items) => [.. items.Select(i => (JsonNode)i)];
+
+    private PluginsFile Load()
+    {
+        JsonNode? node;
+        try
+        {
+            node = AiflowJson.Parse(System.Text.Encoding.UTF8.GetString(AiflowJson.ReadShared(FilePath)));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new PluginsFile([], []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            throw Damaged(e.Message);
+        }
+
+        if (node is not JsonObject json || JsonRead.Int(json["schema"]) is not { } schema)
+        {
+            throw Damaged(L("это не список плагинов", "it is not a list of plugins"));
+        }
+
+        if (schema != Schema)
+        {
+            throw Damaged(L("файл записан другой версией aiflow", "another version of aiflow wrote the file"));
+        }
+
+        if (json["sources"] is not JsonArray sources || sources.Any(s => JsonRead.AsString(s) is null) || json["plugins"] is not JsonObject plugins)
+        {
+            throw Damaged(L("нет sources или plugins", "sources or plugins is missing"));
+        }
+
+        return new PluginsFile([.. sources.Select(s => JsonRead.AsString(s)!)], [.. plugins.Select(p => Plugin(p.Key, p.Value as JsonObject))]);
+    }
+
+    private InstalledPlugin Plugin(string id, JsonObject? p)
+    {
+        // the names of folders and files come from here: nothing else than what an install writes
+        if (p is null || !PluginManifest.IsId(id) || !PluginManifest.IsVersion(JsonRead.AsString(p["version"]))
+            || !PluginApi.TryParse(JsonRead.AsString(p["api"]), out var api)
+            || JsonRead.AsString(p["entry"]) is not { Length: > 0 } entry || Path.GetFileName(entry) != entry
+            || JsonRead.AsString(p["folder"]) is not { Length: > 0 } folder || Path.GetFileName(folder) != folder || folder is "." or ".."
+            || JsonRead.AsString(p["source"]) is not { } source || JsonRead.AsString(p["sha256"]) is not { } sha
+            || p["enabled"]?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)
+            || p["rights"] is not JsonArray rights || rights.Any(r => JsonRead.AsString(r) is null))
+        {
+            throw Damaged(L($"запись плагина {id}", $"the entry of the plugin {id}"));
+        }
+
+        return new InstalledPlugin(id, PluginManifest.Text(p["name"], id), PluginManifest.Text(p["description"], string.Empty),
+            JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
+            [.. rights.Select(r => JsonRead.AsString(r)!)]);
+    }
+
+    private AiflowError Damaged(string why) => new(L($"Файл {FilePath} повреждён: {why}. Плагины не запущены; исправьте или удалите файл.",
+        $"The file {FilePath} is damaged: {why}. The plugins do not run; correct or delete the file."));
+}

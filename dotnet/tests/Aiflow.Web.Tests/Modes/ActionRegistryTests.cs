@@ -87,6 +87,16 @@ public sealed class ActionRegistryTests
         ("refresh_tool_models", LocalOnly, ActionNeed.None),
         ("tool_login", LocalOnly, ActionNeed.None),
         ("finish_tools_setup", LocalOnly, ActionNeed.None),
+        ("get_app_plugins", LocalOnly, ActionNeed.None),
+        ("refresh_app_plugins", LocalOnly, ActionNeed.None),
+        ("add_app_plugin_source", LocalOnly, ActionNeed.None),
+        ("remove_app_plugin_source", LocalOnly, ActionNeed.None),
+        ("prepare_app_plugin", LocalOnly, ActionNeed.None),
+        ("install_app_plugin", LocalOnly, ActionNeed.None),
+        ("enable_app_plugin", LocalOnly, ActionNeed.None),
+        ("restart_app_plugin", LocalOnly, ActionNeed.None),
+        ("remove_app_plugin", LocalOnly, ActionNeed.None),
+        ("get_app_plugin_log", LocalOnly, ActionNeed.None),
         ("session_send", Remote, ActionNeed.None),
         ("session_unsend", Remote, ActionNeed.None),
         ("session_answer", Remote, ActionNeed.None),
@@ -102,7 +112,7 @@ public sealed class ActionRegistryTests
     [Fact]
     public void Registry_has_every_action_in_order_with_its_rights_and_needs()
     {
-        Assert.Equal(86, ActionRegistry.All.Count);
+        Assert.Equal(96, ActionRegistry.All.Count);
         Assert.Equal(Expected, ActionRegistry.All.Select(a => (a.Name, a.RemoteOk, a.Need)));
         Assert.Equal(38, ActionRegistry.All.Count(a => a.RemoteOk));
     }

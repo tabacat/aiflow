@@ -72,6 +72,7 @@ public sealed class ServerViewTests : PanelCase
         Assert.Equal($"{Key} {Shop}", Keys(snap["project_groups"]));
         Assert.Equal(2, snap["limits"]!["providers"]!.AsArray().Count);
         Assert.NotNull(limits!["providers"]); // the snapshot has a copy
+        Assert.False(snap.ContainsKey("app_plugins")); // the plugins of this computer are not for a server
     }
 
     [Fact]

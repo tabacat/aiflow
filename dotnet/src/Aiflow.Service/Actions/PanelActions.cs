@@ -103,6 +103,7 @@ public sealed partial class PanelActions
             ["project_groups"] = (_, b, _) => a.ProjectGroupsAction(b),
         };
         a.AddToolHandlers(handlers);
+        new AppPluginActions(context).AddTo(handlers);
         a.AddSessionHandlers(handlers);
         var remote = new PanelActions(context, remote: true);
         AddRemoteChats(handlers, remote);
