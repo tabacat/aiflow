@@ -109,8 +109,7 @@ public static class DesignStage
     private static bool InStage(JsonObject t)
     {
         var state = JsonRead.AsString(t["state"]);
-        return state == State || (state == "needs_human" && (t["history"] as JsonArray ?? []).OfType<JsonObject>()
-            .LastOrDefault(h => JsonRead.AsString(h["to"]) == "needs_human") is { } h && JsonRead.AsString(h["from"]) == State);
+        return state == State || (state == "needs_human" && JsonRead.AsString(TaskHistory.LastStop(t)?["from"]) == State);
     }
 
     private static bool Fits(JsonObject t) =>

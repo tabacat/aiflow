@@ -121,7 +121,8 @@ public partial class Dispatcher
         if (question is not null && NobodyAnswers(t))
         {
             // the message of the queue withdraws the question; a session woken just now can still look blocked
-            var unattended = InGoal(t) ? "it belongs to a goal, which runs unattended" : "the user turned on automatic approval for it";
+            var unattended = InGoal(t) ? "it belongs to a goal, which runs unattended"
+                : $"{P.WhoAutoApproves(t)} turned on automatic approval for it";
             var text = $"Nobody will answer the question of task {id}: {unattended}. "
                 + "Take the option that you recommend, record the decision and its reason (in the plan or the PR), go "
                 + $"on and do not ask again. A protected path is not asked for here: run aiflow report {id} --role {role} "

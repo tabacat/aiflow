@@ -166,6 +166,16 @@ public static class HumanCodes
     };
 
     /// <summary>
+    /// The stops at the review or the merge after which a plugin with the right <c>merge</c> may send the PR on. Not here, so
+    /// only the user goes on: the session asks for a decision, a path or an action, a person stopped the PR (the label, the
+    /// closed PR), and the stops that have nothing to do with the merge.
+    /// </summary>
+    public static readonly IReadOnlySet<string> MergeRetries = new HashSet<string>
+    {
+        "rounds", "ci", "noci", "tool", "stall", "session", "silent", "merge", "changes_requested",
+    };
+
+    /// <summary>
     /// Transitions written before the codes have only a text; the code is found by its words, the first match wins.
     /// </summary>
     public static readonly IReadOnlyList<(string Code, IReadOnlyList<string> Words)> CodeWords =

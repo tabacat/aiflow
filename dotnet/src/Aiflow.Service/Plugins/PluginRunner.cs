@@ -182,6 +182,8 @@ public sealed class PluginRunner
             if (process is not null)
             {
                 ProcessRunner.KillTree(process);
+                // the kill only asks for the end; until then Windows keeps the files of the package
+                await Task.WhenAny(process.WaitForExitAsync(CancellationToken.None), Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
                 await Task.WhenAny(output, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
                 process.Dispose();
             }

@@ -31,4 +31,17 @@ public static class TaskHistory
         let seq = JsonRead.Int(entry[Seq])
         where seq is not null
         select (seq.Value, entry);
+
+    /// <summary>
+    /// The entries with which the task went to the user. What happens while it waits (a permission, an act of a plugin) is an
+    /// entry from <c>needs_human</c> to <c>needs_human</c>, and no new stop.
+    /// </summary>
+    public static IEnumerable<JsonObject> Stops(JsonObject task) => (task[TaskKeys.History] as JsonArray ?? []).OfType<JsonObject>()
+        .Where(h => JsonRead.AsString(h["to"]) == "needs_human" && JsonRead.AsString(h["from"]) != "needs_human");
+
+    /// <summary>The last of <see cref="Stops"/>; null: the task never went to the user.</summary>
+    public static JsonObject? LastStop(JsonObject task) => Stops(task).LastOrDefault();
+
+    /// <summary>The code of the last stop (<see cref="HumanCodes.Codes"/>).</summary>
+    public static string StopCode(JsonObject task) => JsonRead.AsString(LastStop(task)?["code"]) ?? "other";
 }

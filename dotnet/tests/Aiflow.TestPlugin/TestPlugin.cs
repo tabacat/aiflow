@@ -1,9 +1,13 @@
 using Aiflow.Plugin;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
+using Aiflow.Plugin.Merge;
 using Aiflow.Plugin.Notifications;
+using Aiflow.Plugin.Paths.Allow;
+using Aiflow.Plugin.Plans.Approve;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Settings.Security;
 using Aiflow.Plugin.Tab;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
@@ -14,7 +18,8 @@ namespace Aiflow.TestPlugin;
 /// Does what the file <c>mode</c> of its data folder says: nothing special without it, <c>crash</c> (an exception on a thread
 /// after the start), <c>fail</c> (an exception in the start), <c>hang</c> (every thread of the pool is taken after the start),
 /// <c>slow-stop</c> (the stop never ends), <c>queue</c> (queues a task in the first project, tells about it and writes the file
-/// <c>queued</c>), <c>listen</c> (writes each event as a line of the file <c>events</c>), <c>no-handler</c> (nobody answers the
+/// <c>queued</c>), <c>listen</c> (writes each event as a line of the file <c>events</c>), <c>approve</c> (approves the first plan
+/// that waits and writes into the file <c>approved</c> what the critical rights told), <c>no-handler</c> (nobody answers the
 /// page), <c>throw</c> (every request of the page fails). <c>--check-plugin</c> has an empty data folder: there the file is in
 /// the package. The file <c>started</c> gets a line with the process id at each start.
 /// </summary>
@@ -58,6 +63,9 @@ public sealed class TestPlugin : IAppPlugin
             case "listen":
                 _ = ListenAsync(context, stopping);
                 break;
+            case "approve":
+                await ApproveAsync(context, stopping);
+                break;
             case "fail":
                 throw new InvalidOperationException("the board is closed");
             case "crash":
@@ -91,6 +99,18 @@ public sealed class TestPlugin : IAppPlugin
         var read = await context.Api<ITasks>().GetAsync(queued.Project, queued.Id, stopping);
         await context.Api<INotifications>().ShowAsync(new Notification { Title = "Queued", Text = task.Title, Project = project, Task = queued.Id }, stopping);
         await File.WriteAllTextAsync(Path.Combine(context.DataFolder, "queued"), $"{queued.Id} {queued.Created} {read!.State} {read.QueuedBy!.Key}", stopping);
+    }
+
+    private static async Task ApproveAsync(IPluginContext context, CancellationToken stopping)
+    {
+        var plans = context.Api<IPlanApproval>();
+        var plan = (await plans.ListAsync(cancellationToken: stopping))[0];
+        var paths = await context.Api<IProtectedPaths>().ListAsync(plan.Project, stopping);
+        var merge = await context.Api<IMerge>().GetAsync(plan.Project, plan.Task, stopping);
+        var settings = await context.Api<ISecuritySettings>().GetAsync(plan.Project, stopping);
+        var approval = await plans.ApproveAsync(plan.Project, plan.Task, plan.PlanVersion, stopping);
+        await File.WriteAllTextAsync(Path.Combine(context.DataFolder, "approved"),
+            $"{plan.Task} {approval.Queued} {paths.Count} {merge.Status} {settings.Values.MaxRounds}", stopping);
     }
 
     private static async Task ListenAsync(IPluginContext context, CancellationToken stopping)

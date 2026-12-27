@@ -340,6 +340,21 @@ public sealed class RunnerTests : IDisposable
         return connection;
     }
 
+    [Theory]
+    [InlineData("plans.approve", "Aiflow.Plugin.Plans.Approve")]
+    [InlineData("paths.allow", "Aiflow.Plugin.Paths.Allow")]
+    [InlineData("merge", "Aiflow.Plugin.Merge")]
+    [InlineData("settings.security", "Aiflow.Plugin.Settings.Security")]
+    public void The_process_does_not_load_a_critical_contract_without_its_right(string right, string contract)
+    {
+        var runner = Start("approve", Quick with { Restarts = [] }, [.. Packages.Rights.Except([right])]);
+
+        UntilState(runner, PluginRunner.Failed);
+
+        Assert.Contains(contract, runner.Error + LogText, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(Data, "approved")));
+    }
+
     [Fact]
     public void The_command_alone_does_nothing()
     {
@@ -359,6 +374,15 @@ public sealed class RunnerTests : IDisposable
     [InlineData("events", "events.read")]
     [InlineData("events", "events.confirm")]
     [InlineData("notifications", "notifications.show")]
+    [InlineData("plans.approve", "plans.approve.list")]
+    [InlineData("plans.approve", "plans.approve.approve")]
+    [InlineData("paths.allow", "paths.allow.list")]
+    [InlineData("paths.allow", "paths.allow.allow")]
+    [InlineData("merge", "merge.get")]
+    [InlineData("merge", "merge.request")]
+    [InlineData("settings.security", "settings.security.get")]
+    [InlineData("settings.security", "settings.security.change")]
+    [InlineData("settings.security", "settings.security.auto_approval")]
     public async Task The_service_refuses_a_call_without_the_right_by_itself(string right, string method)
     {
         var calls = new PluginApiCalls([.. Packages.Rights.Except([right])], Path.Combine(_dir, "secrets.json"), NoProjectsAsync);

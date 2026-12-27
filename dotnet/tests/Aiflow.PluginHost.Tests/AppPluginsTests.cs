@@ -23,6 +23,7 @@ public sealed class AppPluginsTests : IDisposable
     private AppPlugins _plugins;
     private readonly List<PluginProject> _projects = [];
     private readonly ToastQueue _toasts = new(new ServiceSeams { ShowToasts = _ => { } }, new Server.Modes.ChangeFeed());
+    private readonly FakeGh _gh = new();
     private int _changes;
 
     public AppPluginsTests() => _plugins = Service();
@@ -40,6 +41,7 @@ public sealed class AppPluginsTests : IDisposable
     {
         PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
         PluginTimes = new PluginTimes { Restarts = [] },
+        Gh = _ => _gh,
         OwnVersion = "9.0.0",
         PluginRights = new PluginRights([.. Packages.Rights.Select(r => PluginRights.App.Find(r)!),
             new PluginRight("acme", "Aiflow.Plugin.Acme")]), // one more than the plugin asks for at first
@@ -84,7 +86,7 @@ public sealed class AppPluginsTests : IDisposable
     private string Install(string address)
     {
         var package = _plugins.Prepare(Id, address);
-        _plugins.Install((string)package["token"]!, []);
+        _plugins.Install((string)package["token"]!, Packages.Critical);
         return (string)package["version"]!;
     }
 
@@ -102,11 +104,16 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Empty((JsonArray)List()["plugins"]!);
         Assert.False(Directory.Exists(Folder)); // nothing is installed or run before the consent
 
-        _plugins.Install((string)package["token"]!, []);
+        Assert.Equal(Packages.Critical, package["critical"]!.AsArray().Select(r => (string?)r));
+        Assert.All(Packages.Critical, right => // a critical right that the user did not tick
+            Assert.Contains(right, Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, [.. Packages.Critical.Except([right])])).Message, StringComparison.Ordinal));
+        Assert.False(Directory.Exists(Path.Combine(Folder, "versions")));
+
+        _plugins.Install((string)package["token"]!, Packages.Critical);
         UntilState("running");
         Assert.Empty((JsonArray)List()["offered"]!);
         Assert.Contains("hello from acme-test", _plugins.Log(Id), StringComparison.Ordinal);
-        Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, []));
+        Assert.Throws<AiflowError>(() => _plugins.Install((string)package["token"]!, Packages.Critical));
 
         Again();
         UntilState("running");
@@ -149,13 +156,32 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Equal("1.0.0", (string?)package["from"]);
         Assert.Empty((JsonArray)package["added"]!);
         Assert.Equal("running", (string?)Row()["state"]); // no new right: the update waits for nobody
-        _plugins.Install((string)package["token"]!, []);
+        _plugins.Install((string)package["token"]!, Packages.Critical);
 
         UntilState("running");
         Assert.Equal("1.1.0", (string?)Row()["version"]);
         Assert.Null(Row()["latest"]);
         Assert.StartsWith("1.1.0-", Path.GetFileName(Assert.Single(Directory.GetDirectories(Path.Combine(Folder, "versions")))), StringComparison.Ordinal);
         Assert.Contains("hello from acme-test 1.1.0", _plugins.Log(Id), StringComparison.Ordinal);
+    }
+
+    /// <summary>On Windows a file in use keeps its folder.</summary>
+    [Fact]
+    public void A_folder_that_is_in_use_for_a_moment_is_deleted()
+    {
+        var folder = _packages.Copy("old");
+        var used = File.Open(Path.Combine(folder, "plugin.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = new Thread(() => // not a task: the other tests can hold all threads of the pool for seconds
+        {
+            Thread.Sleep(300);
+            used.Dispose();
+        });
+        release.Start();
+
+        PluginPackages.Delete(folder);
+
+        release.Join();
+        Assert.False(Directory.Exists(folder));
     }
 
     private JsonObject? Tab() => (JsonObject?)Assert.Single(_plugins.Plugins())!["tab"];
@@ -322,6 +348,29 @@ public sealed class AppPluginsTests : IDisposable
 
         Assert.Null(Row()["tools"]);
         Assert.True((await CallAsync("idea", Id)).IsError);
+    }
+
+    [Fact]
+    public void A_plugin_approves_a_plan_under_its_own_name()
+    {
+        using var project = new TempProject();
+        _projects.Add(PluginProject.Of(project.Root));
+        _gh.AddPr(7, "paint");
+        project.Store.SaveTask(new JsonObject { ["id"] = "paint", ["title"] = "Paint", ["state"] = "plan_review", ["pr"] = 7, ["plan_at"] = "2026-01-01T10:00:00Z" });
+        Directory.CreateDirectory(Path.Combine(Folder, "data"));
+        File.WriteAllText(Path.Combine(Folder, "data", "mode"), "approve");
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+
+        Assert.Equal($"paint False 0 not_possible {project.Store.Config()["max_rounds"]}", UntilFile("approved"));
+
+        Assert.Contains("plan-approved", _gh.Labels(7));
+        var task = project.Store.Task("paint")!;
+        Assert.True((bool)task["plan_approved"]!);
+        var entry = Assert.Single(task["history"]!.AsArray())!;
+        Assert.Equal("plugin:" + Id, (string?)entry["by"]);
+        Assert.Contains("Acme Test", (string?)entry["note"], StringComparison.Ordinal);
     }
 
     [Fact]

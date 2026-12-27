@@ -14,7 +14,7 @@ public static partial class Prompts
     {
         if (!JsonRead.Truthy(t["goal"]))
         {
-            return TaskStates.IsAutoApproved(t) ? AutoApproveNote(role) : string.Empty;
+            return TaskStates.IsAutoApproved(t) ? AutoApproveNote(t, role) : string.Empty;
         }
 
         var goalId = JsonRead.Str(t["goal"]);
@@ -37,11 +37,16 @@ public static partial class Prompts
             + "Report blocked only for what no decision can solve (a missing secret or account).\n";
     }
 
-    // the user is away, and there is no goal session that reads the result
-    private static string AutoApproveNote(string role)
+    /// <summary>Who turned on automatic approval of the task, inside a sentence: "the user" or "the plugin X".</summary>
+    public static string WhoAutoApproves(JsonObject t) =>
+        Actor.Of(t[TaskKeys.AutoApprove] as JsonObject) is { } plugin ? $"the plugin {plugin.Name}" : "the user";
+
+    // nobody answers, and there is no goal session that reads the result
+    private static string AutoApproveNote(JsonObject t, string role)
     {
-        const string head = "The user turned on automatic approval for this task and is away: nobody answers questions, so do not "
-            + "wait for a human and do not use the question tool of your CLI. ";
+        var who = WhoAutoApproves(t);
+        var head = $"T{who[1..]} turned on automatic approval for this task{(who == "the user" ? " and is away" : string.Empty)}: nobody "
+            + "answers questions, so do not wait for a human and do not use the question tool of your CLI. ";
         return role == "planner"
             ? head + "aiflow approves the plan by itself as soon as it has no Open questions: decide every question yourself — take "
                 + "the option you would recommend and record it in \"Options considered\" — and leave \"Open questions\" empty. A "

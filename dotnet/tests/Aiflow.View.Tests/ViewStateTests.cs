@@ -26,6 +26,16 @@ public sealed class ViewStateTests : ViewCase
     }
 
     [Fact]
+    public void TheOldAndNewSettingsOfAJournalLineAreNotInTheState()
+    {
+        Store.Event("config", null, "max_rounds: 5 → 4", new Actor("acme", "Acme"), new JsonObject { ["max_rounds"] = new JsonObject { ["old"] = "s-old", ["new"] = 4 } });
+        var state = State().ToJsonString();
+        Assert.Contains("max_rounds: 5", state, StringComparison.Ordinal);
+        Assert.DoesNotContain("s-old", state, StringComparison.Ordinal);
+        Assert.Contains("s-old", File.ReadAllText(Path.Combine(Store.Runs, "events.jsonl")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheStoredWorkOfTheSessionsIsNotInTheState()
     {
         AddNew("a", new JsonObject { ["state"] = "in_progress" });

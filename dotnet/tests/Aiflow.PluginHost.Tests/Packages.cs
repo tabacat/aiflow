@@ -11,7 +11,10 @@ internal sealed class Packages : IDisposable
     public const string TestPlugin = "Aiflow.TestPlugin.dll";
 
     /// <summary>The rights in the manifest of the test plugin.</summary>
-    public static readonly string[] Rights = ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools"];
+    public static readonly string[] Rights = ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools", .. Critical];
+
+    /// <summary>Those of <see cref="Rights"/> that need a tick of the user.</summary>
+    public static string[] Critical => ["plans.approve", "paths.allow", "merge", "settings.security"];
 
     public string Dir { get; } = Directory.CreateTempSubdirectory("aiflow-packages-").FullName;
 

@@ -106,6 +106,25 @@ public sealed class StatsTests : ViewCase
     }
 
     [Fact]
+    public void AnActOfAPluginWhileTheTaskWaitsIsNoCallToAHuman()
+    {
+        var t = new JsonObject
+        {
+            ["id"] = "a",
+            ["state"] = "needs_human",
+            ["created_at"] = Ago(90),
+            ["history"] = History((60, "in_review", "needs_human", "x", "ci")),
+        };
+        Add("a", t);
+        new Actor("acme", "Acme Board").Record(Store, t, "отправил CI дальше", "sent the CI on", Clock);
+
+        var human = Stats.Build(Store, 30, null, Clock)["human"]!;
+        Assert.Equal([1L, 1L], [N(human["tasks"]), N(human["times"])]);
+        Assert.Equal("ci", (string?)Assert.Single((JsonArray)human["codes"]!)!["code"]);
+        Assert.Equal(1, ((JsonArray)Daily.Build(Store, 7, null, Clock)["rows"]!).Sum(r => N(r!["human_calls"])));
+    }
+
+    [Fact]
     public void TheTextIsWhatThePrintedSummaryHas()
     {
         Add("m1", new JsonObject

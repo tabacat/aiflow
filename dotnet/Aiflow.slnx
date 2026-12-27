@@ -14,6 +14,10 @@
     <Project Path="src/Aiflow.Plugin.Events/Aiflow.Plugin.Events.csproj" />
     <Project Path="src/Aiflow.Plugin.Notifications/Aiflow.Plugin.Notifications.csproj" />
     <Project Path="src/Aiflow.Plugin.Tab/Aiflow.Plugin.Tab.csproj" />
+    <Project Path="src/Aiflow.Plugin.Plans.Approve/Aiflow.Plugin.Plans.Approve.csproj" />
+    <Project Path="src/Aiflow.Plugin.Paths.Allow/Aiflow.Plugin.Paths.Allow.csproj" />
+    <Project Path="src/Aiflow.Plugin.Merge/Aiflow.Plugin.Merge.csproj" />
+    <Project Path="src/Aiflow.Plugin.Settings.Security/Aiflow.Plugin.Settings.Security.csproj" />
     <Project Path="src/Aiflow.Plugin.Agents.Tools/Aiflow.Plugin.Agents.Tools.csproj" />
     <Project Path="src/Aiflow.Plugin.Sdk/Aiflow.Plugin.Sdk.csproj" />
     <Project Path="src/Aiflow.PluginHost/Aiflow.PluginHost.csproj" />

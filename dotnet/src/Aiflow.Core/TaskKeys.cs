@@ -36,7 +36,8 @@ public static class TaskKeys
     public const string Ui = "ui";
 
     /// <summary>
-    /// Automatic approval, turned on by the user: at, by (cli, panel, remote: &lt;user&gt;, enqueue). The queue approves the
+    /// Automatic approval, turned on by the user: at, by (cli, panel, remote: &lt;user&gt;, enqueue), or by a plugin with the
+    /// right <c>settings.security</c>: by (plugin:&lt;id&gt;) and by_name (<see cref="Actor"/>). The queue approves the
     /// plan, the agents decide their questions and get the protected paths they ask for. Absent when it is off;
     /// <see cref="TaskStates.WhyNoAutoApprove"/> says which tasks can have it.
     /// </summary>
@@ -378,6 +379,15 @@ public static class TaskKeys
     /// <summary>Protected paths the user allowed, not told to the session yet.</summary>
     public const string PathsToTell = "paths_to_tell";
 
+    /// <summary>
+    /// Who allowed a path of <c>allowed_protected_paths</c> in place of the user: path → name of the plugin. A path that is
+    /// not here was allowed by the user.
+    /// </summary>
+    public const string PathsBy = "paths_by";
+
+    /// <summary>How many times plugins sent the stopped PR on to the merge since the user last retried the task.</summary>
+    public const string PluginRetries = "plugin_retries";
+
     // -- notifications and cleanup
 
     /// <summary>Keys of events already sent: the same one is not sent twice.</summary>
@@ -416,7 +426,7 @@ public static class TaskKeys
         ReadyAt, ReviewWait, AutoReview, ReviewRetried, ExtraRounds, FilesCache, Ci, CiChecks, PrLines, PrState,
         CiWake, ApprovedSha, ApprovedAt, AwaitingMerge,
         HumanReason, HumanAction, HumanWatch, RetryRequested, RetryPending, RetryNote, PathRequest,
-        PathsToTell,
+        PathsToTell, PathsBy, PluginRetries,
         Notified, BatchAnnounced, Cleaned, WorktreeDrop, WorktreeDropped,
         WorktreeBack,
     ];

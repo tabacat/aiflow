@@ -104,18 +104,26 @@ public static class PluginPackages
         }
     }
 
-    /// <summary>Deletes a folder; what is still in use stays, and the next start of the service deletes it.</summary>
+    /// <summary>
+    /// Deletes a folder. Files that were in use a moment ago (a stopped plugin, a virus scanner) get two seconds; what is still
+    /// in use then stays, and the next start of the service deletes it.
+    /// </summary>
     public static void Delete(string folder)
     {
-        try
+        for (var attempt = 0; attempt <= 20 && Directory.Exists(folder); attempt++)
         {
-            if (Directory.Exists(folder))
+            if (attempt > 0)
+            {
+                Thread.Sleep(100);
+            }
+
+            try
             {
                 Directory.Delete(folder, recursive: true);
             }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

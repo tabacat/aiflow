@@ -424,7 +424,7 @@ public partial class Dispatcher
             }
 
             var why = goal is null
-                ? "the user turned on automatic approval for it"
+                ? $"{P.WhoAutoApproves(t)} turned on automatic approval for it"
                 : $"it is a step of the goal {goal}, which runs unattended";
             var text = $"Nobody will answer the Open questions of the plan of task {id}: {why}, "
                 + "and aiflow approves its plan by itself. Decide each question "

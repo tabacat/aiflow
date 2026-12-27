@@ -13,6 +13,10 @@
     <ProjectReference Include="..\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Plans.Approve\Aiflow.Plugin.Plans.Approve.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Paths.Allow\Aiflow.Plugin.Paths.Allow.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Merge\Aiflow.Plugin.Merge.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Settings.Security\Aiflow.Plugin.Settings.Security.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" />
   </ItemGroup>
   <ItemGroup>
