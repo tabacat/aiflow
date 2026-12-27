@@ -5,7 +5,7 @@
   import SettingCard from "./SettingCard.svelte";
 
   const AT = Date.UTC(2026, 11, 27, 9, 30, 5);
-  const nothing =() => undefined;
+  const nothing = () => undefined;
   const { Story } = defineMeta({
     title: "Sections/Settings/Notifications of this device",
     component: PushSettings,
