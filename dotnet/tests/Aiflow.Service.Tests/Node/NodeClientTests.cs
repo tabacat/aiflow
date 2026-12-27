@@ -88,6 +88,9 @@ public abstract class NodeClientCase : ServiceCase
         return value!;
     }
 
+    /// <summary>The clients of <see cref="Client"/> so far.</summary>
+    protected IReadOnlyList<NodeClient> Clients => _clients;
+
     protected static JsonObject Status() => NodeFiles.LoadStatus();
 
     protected void AddTask(string id)
@@ -430,6 +433,38 @@ public sealed class NodeCommandTests : NodeClientCase
         Assert.Equal(["add-a-dark-theme"], Store.Tasks().Select(t => JsonRead.Str(t["id"])));
         var seen = (JsonObject)AiflowJson.Read(NodeFiles.FileOf("seen.json"))!;
         Assert.Equal(JsonRead.Str(cmd["id"]), JsonRead.Str(seen["results"]!.AsArray().Last()![0]));
+    }
+
+    [Fact]
+    public async Task A_workflow_is_not_started_again_when_the_service_died_during_its_start()
+    {
+        var starts = 0;
+        JsonNode? stored = null;
+        await using var stub = await Server((_, _) =>
+        {
+            starts++;
+            stored = AiflowJson.Read(NodeFiles.FileOf("seen.json")); // what a new process finds when this one dies here
+            return (200, new JsonObject { ["ok"] = true, ["url"] = null });
+        });
+        var cmd = Command(new JsonObject { ["project"] = Key, ["action"] = "run_workflow", ["value"] = new JsonObject { ["path"] = "x" } });
+        Assert.True(JsonRead.Truthy(Result()["ok"])); // without a crash the real result replaces the mark
+        foreach (var client in Clients)
+        {
+            client.Close(TimeSpan.FromSeconds(5));
+        }
+
+        AiflowJson.Write(NodeFiles.FileOf("seen.json"), stored!);
+        Client(run: (_, _) =>
+        {
+            starts++;
+            return (200, []);
+        });
+        Command((JsonObject)cmd.DeepClone());
+
+        var again = Result(2);
+        Assert.False(JsonRead.Truthy(again["ok"]));
+        Assert.Contains("GitHub", JsonRead.Str(again["error"]));
+        Assert.Equal(1, starts);
     }
 
     /// <summary>A second project of the service, inside the folder of the project of the case.</summary>

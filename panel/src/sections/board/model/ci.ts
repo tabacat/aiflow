@@ -115,7 +115,7 @@ export function prChip(task: Task): ChipView {
 type BaseState = "ok" | "fail" | "run";
 type BaseCi = NonNullable<Project["base_ci"]> & { state: BaseState };
 
-const isBaseState = (state: string): state is BaseState => state === "ok" || state === "fail" || state === "run";
+export const isBaseState = (state: string): state is BaseState => state === "ok" || state === "fail" || state === "run";
 
 function baseCi(project: Project): BaseCi | null {
   const ci = project.base_ci;
@@ -124,13 +124,16 @@ function baseCi(project: Project): BaseCi | null {
 
 const baseBuckets = (ci: BaseCi): Bucket[] => (ci.workflows?.length ? ci.workflows.map((one) => one.state) : [ci.state]).map((state) => (isBaseState(state) ? state : "queue"));
 
-const colour = (state: BaseState): string => (state === "ok" ? T("зелёный", "green") : state === "fail" ? T("красный", "red") : T("идёт", "running"));
+export const colour = (state: BaseState): string => (state === "ok" ? T("зелёный", "green") : state === "fail" ? T("красный", "red") : T("идёт", "running"));
 const verb = (state: BaseState): string => (state === "ok" ? T("прошёл", "passed") : state === "fail" ? T("упал", "failed") : T("идёт", "running"));
 
-/** In the header of a project. Null: the branch has no checks. */
+/** In the header of a project. Null: the branch has no checks, and nothing can be started. */
 export function baseChip(project: Project): ChipView | null {
   const ci = baseCi(project);
-  if (!ci) return null;
+  if (!ci) {
+    if (!project.manual_workflows?.length) return null;
+    return { state: "wait", name: "CI", counts: {}, label: T(`CI/CD ветки ${project.base}: только ручной запуск`, `CI/CD of branch ${project.base}: manual start only`) };
+  }
   const counts = countOf(baseBuckets(ci));
   return { state: ci.state, name: "CI", counts, label: T(`CI/CD ветки ${ci.branch}: `, `CI/CD of branch ${ci.branch}: `) + colour(ci.state) + passedText(counts) };
 }
@@ -203,7 +206,7 @@ export interface CiView {
   failedRuns: boolean;
 }
 
-const web = (url: string | null | undefined): string | null => (url && /^https?:\/\//.test(url) ? url : null);
+export const web = (url: string | null | undefined): string | null => (url && /^https?:\/\//.test(url) ? url : null);
 
 function between(from: string | null, to: string | null): string {
   const seconds = Math.round((Date.parse(to ?? "") - Date.parse(from ?? "")) / 1000);
@@ -212,7 +215,7 @@ function between(from: string | null, to: string | null): string {
   return Math.floor(seconds / 60) + T(" мин", " min") + (seconds % 60 ? ` ${seconds % 60}` + T(" с", " s") : "");
 }
 
-function started(at: string | null | undefined): string {
+export function started(at: string | null | undefined): string {
   const passedMs = Date.now() - Date.parse(at ?? "");
   if (Number.isNaN(passedMs)) return "";
   const ago = duration(Math.max(0, passedMs / 60_000));
@@ -255,23 +258,20 @@ export function prView(task: Task): CiView {
   };
 }
 
+/** The base branch can open its window: it has checks, or workflows with a manual start. */
+export const hasBaseWindow = (project: Project | undefined): boolean => !!project && !!(project.base_ci || project.manual_workflows?.length);
+
+/** The frame of the window; its rows are `workflowRows`. */
 export function baseView(project: Project): CiView | null {
+  if (!hasBaseWindow(project)) return null;
   const ci = project.base_ci;
-  if (!ci) return null;
-  const rows = (ci.workflows ?? []).map((one) => ({
-    bucket: isBaseState(one.state) ? one.state : ("queue" as const),
-    name: one.name,
-    url: web(one.url),
-    note: started(one.at),
-    status: isBaseState(one.state) ? colour(one.state) : "",
-  }));
   return {
-    title: `CI/CD · ${ci.branch}`,
-    sha: shortSha(ci.sha),
-    when: ci.checked_at ? T("проверено ", "checked ") + time(ci.checked_at) : "",
+    title: `CI/CD · ${ci?.branch ?? project.base}`,
+    sha: shortSha(ci?.sha),
+    when: ci?.checked_at ? T("проверено ", "checked ") + time(ci.checked_at) : "",
     counts: [],
-    groups: [{ name: "", event: "", rows }],
-    url: web(ci.url),
+    groups: [],
+    url: web(ci?.url),
     failedRuns: false,
   };
 }

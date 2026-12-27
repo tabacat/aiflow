@@ -5,8 +5,10 @@
   import { getPanel } from "../../../lib/panel.svelte.ts";
   import { findProject, findTask } from "../../../lib/tasks.ts";
   import { baseView, bucketWord, type CiTarget, prView, scriptsView } from "../model/ci.ts";
+  import { workflowRows } from "../model/workflows.ts";
   import { boardOf } from "../state.svelte.ts";
   import CheckIcon from "./CheckIcon.svelte";
+  import WorkflowRows from "./WorkflowRows.svelte";
 
   /** The checks behind a chip. Not modal: it stands at the chip, and the page behind it works. */
   let { target, anchor }: { target: CiTarget; anchor: HTMLElement } = $props();
@@ -16,16 +18,15 @@
   const EDGE = 8;
   const GAP = 6;
 
+  const base = $derived(target.kind === "base" ? findProject(store.state, target.project) : undefined);
+  const workflows = $derived(base ? workflowRows(base) : []);
   const view = $derived.by(() => {
-    if (target.kind === "base") {
-      const project = findProject(store.state, target.project);
-      return project ? baseView(project) : null;
-    }
+    if (target.kind === "base") return base ? baseView(base) : null;
     const task = findTask(store.state, target.project, target.task);
     if (!task) return null;
     return target.kind === "pr" ? prView(task) : scriptsView(task, board.isRerunning("scripts", target.project, target.task));
   });
-  const empty = $derived(!view?.groups.length);
+  const empty = $derived(!view?.groups.length && !workflows.length);
   const busy = $derived(target.kind === "pr" && board.isRerunning("pr", target.project, target.task));
 
   let box = $state<HTMLElement>();
@@ -66,9 +67,11 @@
     };
   });
 
-  function outside({ target: pressed }: MouseEvent): void {
+  function outside(event: MouseEvent): void {
     if (!board.ci) return; // the chip has just closed it, and `anchor` is gone
-    if (!box?.contains(pressed as Node) && !anchor.contains(pressed as Node)) board.closeCi();
+    // Not `contains`: the pressed element can be gone already, as "Cancel" of a form is.
+    const path = event.composedPath();
+    if (!(box && path.includes(box)) && !path.includes(anchor)) board.closeCi();
   }
 </script>
 
@@ -88,6 +91,10 @@
     </div>
     {#if empty}
       <div class="none">{T("проверок нет", "no checks")}</div>
+    {:else if base}
+      {const { key, base: branch = "" } = $derived(base)}
+      <WorkflowRows rows={workflows} {branch} open={board.openRunOf(key)} busy={board.isStarting(key)} error={board.run?.error}
+        onopen={(path) => board.openRun(key, path)} onrun={(path, inputs) => void board.startWorkflow(key, path, inputs)} />
     {:else}
       <div class="list">
         {#each view.groups as group, at (at)}

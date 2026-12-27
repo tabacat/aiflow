@@ -20,6 +20,7 @@ public sealed class ActionRegistryTests
         ("approve", Remote, ActionNeed.Init),
         ("undo", Remote, ActionNeed.Init),
         ("rerun_ci", Remote, ActionNeed.Init),
+        ("run_workflow", Remote, ActionNeed.Init),
         ("rerun_script", LocalOnly, ActionNeed.Init),
         ("serve_ready", LocalOnly, ActionNeed.Init),
         ("cancel", Remote, ActionNeed.Init),
@@ -100,9 +101,9 @@ public sealed class ActionRegistryTests
     [Fact]
     public void Registry_has_every_action_in_order_with_its_rights_and_needs()
     {
-        Assert.Equal(84, ActionRegistry.All.Count);
+        Assert.Equal(85, ActionRegistry.All.Count);
         Assert.Equal(Expected, ActionRegistry.All.Select(a => (a.Name, a.RemoteOk, a.Need)));
-        Assert.Equal(36, ActionRegistry.All.Count(a => a.RemoteOk));
+        Assert.Equal(37, ActionRegistry.All.Count(a => a.RemoteOk));
     }
 
     [Fact]
@@ -132,7 +133,8 @@ public sealed class ActionRegistryTests
         var hub = ActionRegistry.All.Select(a => a.Name).Where(NodeCommands.Accepts).Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(protocol, hub);
-        Assert.Equal(35, hub.Count);
+        Assert.Equal(36, hub.Count);
+        Assert.Contains("run_workflow", hub);
         Assert.Contains("goal_rounds", hub);
         Assert.Contains("cancel_preview", hub);
         Assert.DoesNotContain("rerun_ci", hub);

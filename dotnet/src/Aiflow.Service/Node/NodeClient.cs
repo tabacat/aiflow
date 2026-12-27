@@ -665,6 +665,19 @@ public sealed class NodeClient : INodeClient
         if (!_seen.TryGetValue(id, out var result) || result is null)
         {
             // a redelivery gets the stored result and is not run again
+            if (JsonRead.AsString(cmd["action"]) == ActionRegistry.RunWorkflow)
+            {
+                // Stored before the start: when the service dies during it, the redelivery gets this answer. A second run
+                // could deploy twice.
+                Remember(id, new JsonObject
+                {
+                    ["ok"] = false,
+                    ["data"] = null,
+                    ["error"] = L("aiflow перезапустился во время запуска: неизвестно, запустился ли workflow, проверьте на GitHub",
+                        "aiflow restarted during the start: it is not known whether the workflow started, check on GitHub"),
+                });
+            }
+
             result = Execute(cmd);
             Remember(id, result);
         }

@@ -415,6 +415,10 @@ public partial class Dispatcher
             case "fix_base":
                 WantBaseFix();
                 break;
+            case "workflow_started":
+                // the service started a workflow: this pass and the next ones look for its run (CheckBaseCi)
+                Q["workflow_started_at"] = Iso();
+                break;
             case "amend" when t is not null:
                 Amend(t, c);
                 break;

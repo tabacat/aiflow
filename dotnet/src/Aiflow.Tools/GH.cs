@@ -54,6 +54,21 @@ public interface IGh : IPlanGh
     /// </summary>
     List<JsonObject>? PushRuns(string branch);
 
+    /// <summary>The last runs of a branch, <see cref="PushRuns"/> among them, with one request; null: gh did not answer.</summary>
+    BranchRuns? Runs(string branch);
+
+    /// <summary>
+    /// The workflows that the user of gh can start by hand on the branch: <c>{id, path, name, inputs}</c>, the inputs of
+    /// <see cref="ManualTrigger.Inputs"/>. Empty: none, or no right to start them; null: gh did not answer.
+    /// </summary>
+    List<JsonObject>? ManualWorkflows(string branch);
+
+    /// <summary>
+    /// Starts the workflow of the file on the branch → the address of the run, null when gh does not tell it; throws
+    /// <see cref="AiflowError"/> with the text of gh when it fails.
+    /// </summary>
+    string? RunWorkflow(string path, string branch, IReadOnlyDictionary<string, string> inputs);
+
     /// <summary>The CI state of a branch: red when one workflow of <see cref="PushRuns"/> is red.</summary>
     JsonObject? LastPushRun(string branch, IReadOnlyList<JsonObject>? runs = null);
 
@@ -358,32 +373,6 @@ public sealed partial class GH : IGh
         }
 
         return _repoUrl;
-    }
-
-    public List<JsonObject>? PushRuns(string branch)
-    {
-        var p = Call(["run", "list", "--branch", branch, "--limit", "40",
-            "--json", "conclusion,status,url,headSha,event,workflowName,createdAt,databaseId,attempt,displayTitle"]);
-        if (p.ExitCode != 0 || !AiflowJson.TryParse(p.Stdout.Length > 0 ? p.Stdout : "[]", out var parsed))
-        {
-            return null;
-        }
-
-        var runs = parsed is JsonArray a ? a.OfType<JsonObject>().ToList() : [];
-        var onPush = runs.Where(r => JsonRead.AsString(r["event"]) == "push").Select(r => Key(r["workflowName"])).ToHashSet();
-        var latest = new List<JsonObject>();
-        var taken = new HashSet<string>();
-        foreach (var r in runs)
-        {
-            // gh gives the newest first
-            var wf = Key(r["workflowName"]);
-            if (onPush.Contains(wf) && JsonRead.AsString(r["event"]) is "push" or "workflow_dispatch" && taken.Add(wf))
-            {
-                latest.Add(r);
-            }
-        }
-
-        return latest;
     }
 
     public JsonObject? LastPushRun(string branch, IReadOnlyList<JsonObject>? runs = null)

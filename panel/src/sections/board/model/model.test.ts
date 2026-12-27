@@ -2,16 +2,17 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { type FixtureName, fixture } from "../../../fixtures/index.ts";
 import { setLang } from "../../../lib/lang.svelte.ts";
 import { isEnded } from "../../../lib/tasks.ts";
-import type { PanelState, Project, SessionStep, Task } from "../../../lib/types.ts";
+import type { ManualWorkflow, PanelState, Project, SessionStep, Task } from "../../../lib/types.ts";
 import { makeProject, makeState, makeTask } from "../testing.ts";
 import { accessOf } from "./access.ts";
-import { baseChip, bucketOf, cdChip, groupChip, prChip, prView, scriptsChip, scriptsView } from "./ci.ts";
+import { baseChip, baseView, bucketOf, cdChip, groupChip, prChip, prView, rowChip, scriptsChip, scriptsView } from "./ci.ts";
 import { Deps, refOf } from "./deps.ts";
 import { currentRound, goalCard, goalNeedsYou, isGoal, isGoalChild, roundCount, roundResult, roundRows, type GoalTask } from "./goals.ts";
 import { describe as describeTask, lookOf } from "./look.ts";
 import { countTasks, currentSteps, depsOf, groupSummary, liveTasks, projectSummary } from "./live.ts";
 import { headSession, opensOtherStep, stepCard, stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
 import { afterChanges, afterOptions, menuActions, pathsIn, shortOrigin, waitActions } from "./tasks.ts";
+import { workflowRows } from "./workflows.ts";
 
 const local = accessOf("local");
 const server = accessOf("server");
@@ -340,6 +341,28 @@ describe("checks", () => {
 
   const withCi = (key: string, state: "ok" | "fail" | "run", states: string[] = []) =>
     makeProject({ key, base_ci: { state, branch: "main", sha: "", checked_at: "", url: null, workflows: states.map((one) => ({ name: one, state: one, at: null, url: null })) } });
+
+  const manual = (id: number, name: string, state?: "ok" | "fail" | "run"): ManualWorkflow =>
+    ({ id, name, path: `.github/workflows/${name}.yml`, inputs: [], last: state ? { state, url: "https://example.test/2", at: null } : null });
+
+  test("the workflows of the branch and the manual ones are one list: joined by id, by name when the computer gives no id", () => {
+    const base_ci = withCi("a", "ok", ["ok", "ok"]).base_ci!;
+    base_ci.workflows = [{ id: 1, name: "build", state: "ok", at: null, url: null }, { id: 2, name: "old name", state: "ok", at: null, url: null }];
+    const manual_workflows = [manual(2, "deploy", "fail"), manual(3, "build"), manual(4, "cleanup")];
+    const rows = (fields: Partial<Project>) => workflowRows(makeProject(fields)).map((row) => [row.name, row.bucket, row.manual?.id]);
+    expect(rows({ base_ci, manual_workflows })).toEqual([["build", "ok", undefined], ["old name", "fail", 2], ["build", null, 3], ["cleanup", null, 4]]);
+    base_ci.workflows = [{ name: "deploy", state: "ok", at: null, url: null }, { name: "lint", state: "odd", at: null, url: null }];
+    expect(rows({ base_ci, manual_workflows })).toEqual([["deploy", "fail", 2], ["lint", "queue", undefined], ["build", null, 3], ["cleanup", null, 4]]);
+    expect(rows({ base_ci })).toEqual([["deploy", "ok", undefined], ["lint", "queue", undefined]]);
+  });
+
+  test("only manual workflows: an empty ring in the header, nothing in the list of projects and in a group", () => {
+    const project = makeProject({ manual_workflows: [manual(1, "deploy", "fail")] });
+    expect(baseChip(project)).toEqual({ state: "wait", name: "CI", counts: {}, label: "CI/CD of branch main: manual start only" });
+    expect([rowChip(project), groupChip([project])]).toEqual([null, null]);
+    expect(baseView(project)!.title).toBe("CI/CD · main");
+    expect(baseView(makeProject({ manual_workflows: [] }))).toBeNull();
+  });
 
   test("a branch without a list of workflows has one check; a group has the worst state and the sum", () => {
     expect(baseChip(withCi("a", "ok"))!.counts).toEqual({ ok: 1 });

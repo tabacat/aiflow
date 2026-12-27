@@ -11,7 +11,7 @@ import { findProject, isEnded } from "../../lib/tasks.ts";
 import type { ActionRequest, PanelState, Project } from "../../lib/types.ts";
 import { openProjectChat } from "../console/index.ts";
 import { type Access, accessOf } from "./model/access.ts";
-import { afterMerge, type CiTarget } from "./model/ci.ts";
+import { afterMerge, type CiTarget, hasBaseWindow } from "./model/ci.ts";
 import { type Ref, refOf } from "./model/deps.ts";
 import { currentRound, goalEnded, isGoal, isGoalChild, type GoalTask } from "./model/goals.ts";
 import { depsOf, projectsIn } from "./model/live.ts";
@@ -57,6 +57,8 @@ export class BoardState {
   /** The open window of a row: "All steps" or the round log. One at a time. */
   popup = $state.raw<{ kind: "steps" | "rounds"; ref: Ref; opener: HTMLElement } | null>(null);
   ci = $state.raw<CiWindowState | null>(null);
+  /** The open form of a workflow in this window, by its file, and why its last start failed. */
+  run = $state.raw<{ project: string; path: string; error: string } | null>(null);
   dialog = $state.raw<BoardDialog | null>(null);
   /** The cards of "Current steps" that show their whole text. */
   readonly expanded = new SvelteSet<Ref>();
@@ -69,6 +71,8 @@ export class BoardState {
   readonly #finishedOf = new SvelteSet<string>();
   /** The checks and scripts that the user has just started again. */
   readonly #rerunning = new SvelteSet<string>();
+  /** The projects with a workflow on its way to GitHub. */
+  readonly #starting = new SvelteSet<string>();
   #leaving: ReturnType<typeof setTimeout> | undefined;
   #flash: ReturnType<typeof setTimeout> | undefined;
   #returning = false;
@@ -96,7 +100,7 @@ export class BoardState {
   }
 
   #hasChecks(state: PanelState, target: CiTarget): boolean {
-    if (target.kind === "base") return !!findProject(state, target.project)?.base_ci;
+    if (target.kind === "base") return hasBaseWindow(findProject(state, target.project));
     const task = depsOf(state).find(refOf(target.project, target.task))?.task;
     return !!task && (target.kind === "pr" || !!afterMerge(task));
   }
@@ -228,9 +232,10 @@ export class BoardState {
   // ---- the window of the checks ----
 
   openCi(target: CiTarget, anchor: HTMLElement, pinned = false): void {
-    if (this.#returning) return;
+    if (this.#returning || (this.run && !pinned)) return; // the pointer on its way over another chip does not take the form away
     clearTimeout(this.#leaving);
     const same = !!this.ci && sameTarget(this.ci.target, target);
+    if (!same) this.run = null;
     this.ci = { target, anchor, pinned: pinned || (same && this.ci!.pinned) };
   }
 
@@ -257,6 +262,7 @@ export class BoardState {
     clearTimeout(this.#leaving);
     const anchor = this.ci?.anchor;
     this.ci = null;
+    this.run = null;
     if (!back || !anchor?.isConnected) return;
     this.#returning = true; // the focus alone opens the window
     anchor.focus({ preventScroll: true });
@@ -292,6 +298,41 @@ export class BoardState {
 
   rerunScript(project: string, id: string, index: number): Promise<void> {
     return this.#rerun("scripts", { action: "rerun_script", project, id, hook: "after_merge", index }, T("Скрипты запущены заново", "Scripts rerun requested"), T("Не запустилось: ", "Could not rerun: "));
+  }
+
+  /** The file of the workflow whose form is open. */
+  openRunOf(project: string): string | null {
+    return this.run?.project === project ? this.run.path : null;
+  }
+
+  isStarting(project: string): boolean {
+    return this.#starting.has(project);
+  }
+
+  /** The form of a workflow; null closes it. The window stays when the pointer leaves: the user fills the form in. */
+  openRun(project: string, path: string | null): void {
+    this.run = path === null ? null : { project, path, error: "" };
+    if (this.run && this.ci) this.ci = { ...this.ci, pinned: true };
+  }
+
+  async startWorkflow(project: string, path: string, inputs: Record<string, string>): Promise<void> {
+    if (this.#starting.has(project)) return;
+    this.#starting.add(project);
+    if (this.run) this.run = { ...this.run, error: "" };
+    const isOpen = () => this.openRunOf(project) === path;
+    try {
+      const { notice } = await this.#panel.api.action({ action: "run_workflow", project, value: { path, inputs } });
+      if (isOpen()) this.run = null;
+      toast(notice ?? T("Запущено. Запуск появится в списке, когда его покажет GitHub", "Started. The run appears in the list when GitHub shows it"));
+      setTimeout(this.#panel.store.load, RERUN_MS);
+    } catch (error) {
+      if (isSilent(error)) return;
+      const { message } = error as Error;
+      if (isOpen()) this.run = { project, path, error: message };
+      else toastError(T("Не запустилось: ", "Could not start: ") + message);
+    } finally {
+      this.#starting.delete(project);
+    }
   }
 
   // ---- actions that have no message of their own in lib/actions ----

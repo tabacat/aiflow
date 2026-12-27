@@ -140,6 +140,15 @@ public static partial class Ci
         };
     }
 
+    /// <summary>A run of a workflow for the panel: <c>{state, url, at}</c>, the state is <c>ok</c>, <c>fail</c> or <c>run</c>.</summary>
+    public static JsonObject LastRun(JsonObject r) => new()
+    {
+        ["state"] = JsonRead.AsString(r["status"]) != "completed" ? "run"
+            : JsonRead.AsString(r["conclusion"]) is { } c && BaseFail.Contains(c) ? "fail" : "ok",
+        ["url"] = Text(r["url"]),
+        ["at"] = JsonRead.Or(r["createdAt"], null)?.DeepClone(),
+    };
+
     /// <summary>
     /// CI/CD of the base branch for the project header: one run per workflow that runs on push. Red when one failed,
     /// running when one has not finished, else green. Cancelled and skipped are not failed. No such workflows — null.
@@ -155,15 +164,14 @@ public static partial class Ci
         var flows = new List<JsonObject>();
         foreach (var r in list)
         {
-            var done = JsonRead.AsString(r["status"]) == "completed";
-            var state = !done ? "run" : JsonRead.AsString(r["conclusion"]) is { } c && BaseFail.Contains(c) ? "fail" : "ok";
-            flows.Add(new JsonObject
+            var flow = LastRun(r);
+            flow["name"] = Text(r["workflowName"]);
+            if (r["workflowDatabaseId"] is { } id)
             {
-                ["name"] = Text(r["workflowName"]),
-                ["state"] = state,
-                ["url"] = Text(r["url"]),
-                ["at"] = JsonRead.Or(r["createdAt"], null)?.DeepClone(),
-            });
+                flow["id"] = id.DeepClone();
+            }
+
+            flows.Add(flow);
         }
 
         var overall = flows.Any(f => JsonRead.AsString(f["state"]) == "fail") ? "fail"

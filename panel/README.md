@@ -141,6 +141,9 @@ Good to know:
   chunk any more: the console then says so and offers to reload the page.
 - The build puts the licences of the fonts, xterm.js and Svelte into `dist/licenses` (`scripts/licenses.ts`). A new package or font in the
   page needs its licence there.
+- The window of the base branch (`ci/CheckWindow.svelte`) has the rows of `workflowRows`: `base_ci.workflows` joined with `manual_workflows`, by `id`, or by
+  name when an older computer gives none. A project without the key `manual_workflows` has no "Run…" buttons: on the server that is also how the page
+  knows that the computer cannot start a workflow. The open form is `board.run`; while it is open, hover does not change or close the window.
 - The server refuses the settings actions of a computer (`get_tools`, `get_machine_settings`, `check_update` and others). A section asks for them only
   when `panel.server` is false.
 - The project settings have no list of options in the panel: the service sends the sections, the texts and the defaults.

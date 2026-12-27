@@ -121,6 +121,7 @@ export class StoryService {
         const action = String(request.action);
         if (["open_session", "open_reviewer", "open_orchestrator"].includes(action)) return this.#open(request);
         if (action === "serve_ready") return { ok: true, ready: true };
+        if (action === "run_workflow") return { ok: true, url: "https://github.com/acme/webshop/actions/runs/1" };
         return actions[action]?.(request) ?? { ok: true };
       },
     };

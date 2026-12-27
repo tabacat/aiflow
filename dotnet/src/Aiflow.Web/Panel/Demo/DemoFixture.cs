@@ -1122,8 +1122,36 @@ public static class DemoFixture
             [
                 AttachedFolder(now, @"D:\data\crm-exports", "Выгрузки CRM", "Сырые выгрузки CRM за 2026 — образцы для тестов витрины", "read", files: 240, minutesAgo: 3000),
                 AttachedFolder(now, @"D:\specs\funnel-metrics", "Спека метрик", "Определения метрик воронки", "read", missing: true),
+            ],
+            manual:
+            [
+                Manual(1, "CD", null,
+                    Input("target", "choice", "Where to deploy", required: true, value: "staging", "staging", "production"),
+                    Input("version", "string", "Version to deploy", required: true),
+                    Input("dry_run", "boolean", "Only show what would change", value: "true")),
+                Manual(2, "refresh-mart", new JsonObject { ["state"] = "ok", ["url"] = null, ["at"] = Ago(now, 190) }),
             ]);
     }
+
+    // a workflow with a manual start; joined with the ones of BaseCi by name
+    private static JsonObject Manual(int id, string name, JsonObject? last, params JsonNode[] inputs) => new()
+    {
+        ["id"] = id,
+        ["path"] = $".github/workflows/{name.ToLowerInvariant()}.yml",
+        ["name"] = name,
+        ["inputs"] = new JsonArray(inputs),
+        ["last"] = last,
+    };
+
+    private static JsonObject Input(string name, string type, string description, bool required = false, string value = "", params string[] options) => new()
+    {
+        ["name"] = name,
+        ["type"] = type,
+        ["description"] = description,
+        ["required"] = required,
+        ["default"] = value,
+        ["options"] = new JsonArray([.. options.Select(x => (JsonNode)x)]),
+    };
 
     // the task that waits for the permission of Limits(LimitsEdge)
     private static JsonArray HeldAtTheLimit(JsonArray projects, DateTimeOffset now)
@@ -1531,7 +1559,7 @@ public static class DemoFixture
     // ---------- the parts ----------
 
     private static JsonObject Project(string name, string baseBranch, int concurrency, DateTimeOffset now, JsonArray tasks, JsonObject? baseCi = null,
-        string? cd = null, JsonArray? folders = null)
+        string? cd = null, JsonArray? folders = null, JsonArray? manual = null)
     {
         var p = new JsonObject
         {
@@ -1548,6 +1576,11 @@ public static class DemoFixture
         if (baseCi is not null)
         {
             p["base_ci"] = baseCi;
+        }
+
+        if (manual is not null)
+        {
+            p["manual_workflows"] = manual;
         }
 
         p["cd"] = cd;
