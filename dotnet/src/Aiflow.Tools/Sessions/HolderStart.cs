@@ -178,16 +178,39 @@ public static class HolderStart
             return null;
         }
 
-        if (JsonRead.Truthy(wait["now"]))
+        return JsonRead.Truthy(wait["now"]) ? at : ResetAt(record, wait, at, home).AddMinutes(AfterResetMinutes);
+    }
+
+    private static DateTimeOffset ResetAt(JsonObject record, JsonObject wait, DateTimeOffset at, string? home)
+    {
+        var reset = ToldReset(wait, at) ?? ApiErrors.ResetTime(JsonRead.AsString(wait["text"]), at);
+        return reset > at ? reset.Value : at.AddMinutes(PauseMinutes(record, home));
+    }
+
+    // the reset time that the CLI gave as a number; a date that no calendar has is not one
+    private static DateTimeOffset? ToldReset(JsonObject wait, DateTimeOffset at) =>
+        JsonRead.Int(wait["resets_at"]) is > 0 and < 253_402_300_799 and var seconds && DateTimeOffset.FromUnixTimeSeconds(seconds) is var told && told > at
+            ? told : null;
+
+    /// <summary>
+    /// The usage limit at which the last turn ended, for the queue: <c>{ at, text, reset }</c>, <c>reset</c> is always a
+    /// time. Null: the turn did not end at the limit. A limit without a reset time of the CLI can be only words of the
+    /// error, so after <see cref="LimitTries"/> attempts in a row it does not count any more.
+    /// </summary>
+    public static JsonObject? Limit(JsonObject record, string? home = null)
+    {
+        if (!AtLimit(record) || record["limit_wait"] is not JsonObject wait || Time.ParseIso(JsonRead.AsString(wait["at"])) is not { } at
+            || (GaveUp(record) && ToldReset(wait, at) is null))
         {
-            return at;
+            return null;
         }
 
-        // a date that no calendar has is not a time of the reset
-        var told = JsonRead.Int(wait["resets_at"]) is > 0 and < 253_402_300_799 and var seconds
-            ? DateTimeOffset.FromUnixTimeSeconds(seconds) : (DateTimeOffset?)null;
-        var reset = told > at ? told : ApiErrors.ResetTime(JsonRead.AsString(wait["text"]), at);
-        return (reset > at ? reset.Value : at.AddMinutes(PauseMinutes(record, home))).AddMinutes(AfterResetMinutes);
+        return new JsonObject
+        {
+            ["at"] = Time.Iso(at),
+            ["text"] = wait["text"]!.DeepClone(),
+            ["reset"] = Time.Iso(ResetAt(record, wait, at, home)),
+        };
     }
 
     /// <summary>The last turn ended at the usage limit, and no other attempt was made since.</summary>
