@@ -1,0 +1,99 @@
+namespace Aiflow.PluginHost.Tests;
+
+public sealed class InspectorTests : IDisposable
+{
+    private readonly Packages _packages = new();
+
+    public void Dispose() => _packages.Dispose();
+
+    private static PackageFindings Inspect(string folder, params string[] rights) =>
+        PackageInspector.Inspect(folder, Packages.Manifest("Acme.dll", rights), PluginRights.App);
+
+    private string Folder(params Type[] uses)
+    {
+        Packages.Emit(_packages.Dir, "Acme", uses);
+        return _packages.Dir;
+    }
+
+    [Fact]
+    public void The_test_plugin_is_well_and_reaches_files()
+    {
+        var manifest = PluginManifest.Read(Packages.Built);
+
+        var findings = PackageInspector.Inspect(Packages.Built, manifest, PluginRights.App);
+
+        Assert.Empty(findings.Problems);
+        Assert.Contains("files", findings.Touches);
+        Assert.DoesNotContain("processes", findings.Touches);
+    }
+
+    [Fact]
+    public void A_contract_without_its_right_is_named_with_the_right()
+    {
+        var folder = Folder(typeof(Plugin.Secrets.ISecrets));
+
+        var problem = Assert.Single(Inspect(folder).Problems);
+
+        Assert.Contains("Aiflow.Plugin.Secrets", problem, StringComparison.Ordinal);
+        Assert.Matches("[«\"]secrets[»\"]", problem);
+        Assert.Empty(Inspect(folder, "secrets").Problems);
+    }
+
+    [Fact]
+    public void A_library_of_the_package_is_checked_too()
+    {
+        var folder = Folder();
+        Packages.Emit(Path.Combine(folder, "lib"), "Acme.Hidden", typeof(Plugin.Secrets.ISecrets));
+
+        Assert.Contains("Acme.Hidden.dll", Assert.Single(Inspect(folder).Problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_base_contract_needs_no_right() => Assert.Empty(Inspect(Folder(typeof(Plugin.IPluginLog))).Problems);
+
+    [Fact]
+    public void An_unknown_right_asks_for_a_newer_aiflow() =>
+        Assert.Contains("tasks.read", Assert.Single(Inspect(Folder(), "tasks.read").Problems), StringComparison.Ordinal);
+
+    [Fact]
+    public void A_contract_inside_the_package_is_refused_also_under_another_file_name()
+    {
+        var folder = Folder();
+        var contract = typeof(Plugin.IAppPlugin).Assembly.Location;
+        File.Copy(contract, Path.Combine(folder, "Aiflow.Plugin.dll"));
+        File.Copy(contract, Path.Combine(folder, "innocent.bin"));
+
+        var problems = Inspect(folder).Problems;
+
+        Assert.Equal(2, problems.Count);
+        Assert.Contains(problems, p => p.Contains("innocent.bin", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void No_entry_and_a_damaged_dll_are_problems()
+    {
+        File.WriteAllText(Path.Combine(_packages.Dir, "Broken.dll"), "MZ and nothing more");
+
+        var problems = Inspect(_packages.Dir).Problems;
+
+        Assert.Contains(problems, p => p.Contains("Acme.dll", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.Contains("Broken.dll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void What_the_code_reaches_comes_from_its_types()
+    {
+        Assert.Equal(["network", "files", "processes"],
+            Inspect(Folder(typeof(HttpClient), typeof(FileStream), typeof(System.Diagnostics.Process), typeof(Stream))).Touches);
+    }
+
+    [Fact]
+    public void Code_that_reaches_nothing_and_a_native_library()
+    {
+        var folder = Folder(typeof(Stream), typeof(List<int>));
+        Assert.Empty(Inspect(folder).Touches);
+
+        File.WriteAllBytes(Path.Combine(folder, "libacme.so"), [0x7f, (byte)'E', (byte)'L', (byte)'F', 2, 1]);
+        Assert.Equal(["native"], Inspect(folder).Touches);
+    }
+}

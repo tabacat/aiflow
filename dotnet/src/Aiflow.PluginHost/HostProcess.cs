@@ -1,0 +1,181 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json.Nodes;
+using Aiflow.Core;
+using Aiflow.Plugin;
+
+namespace Aiflow.PluginHost;
+
+/// <summary>
+/// The process of one plugin (<c>aiflow plugin-host</c>; only the service starts it). The first line of stdin is
+/// <c>{pipe, token}</c>. The process connects to the pipe, sends the token and gets <c>{id, version, folder, entry, data,
+/// language, rights}</c>; then the service calls <c>start</c>, <c>ping</c> and <c>stop</c>, and the plugin calls the API. The
+/// output of the process is the log of the plugin.
+/// <para>The process does not outlive the service: it ends when the pipe closes or stdin ends. The service keeps stdin open
+/// for that alone. A plugin that has taken every thread of the pool stops the reading of the pipe, but stdin has a thread of
+/// its own.</para>
+/// </summary>
+public static class HostProcess
+{
+    /// <summary>How long a plugin may finish its work after the service is gone.</summary>
+    private static readonly TimeSpan LastWork = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan Connect = TimeSpan.FromSeconds(20);
+
+    public static int Run(Stream stdin, TextWriter stderr)
+    {
+        var input = new StreamReader(stdin, new UTF8Encoding(false));
+        if (!AiflowJson.TryParse(input.ReadLine() ?? string.Empty, out var node) || node is not JsonObject start
+            || JsonRead.AsString(start["pipe"]) is not { Length: > 0 } pipe || JsonRead.AsString(start["token"]) is not { Length: > 0 } token)
+        {
+            stderr.Write("aiflow plugin-host: only the aiflow service starts it\n");
+            return 2;
+        }
+
+        Console.SetIn(TextReader.Null); // stdin is the life line of the process, not for the plugin
+        using var stopping = new CancellationTokenSource();
+        var session = new Session(stopping);
+        new Thread(() => EndWithService(input, session)) { IsBackground = true, Name = "aiflow-plugin-life" }.Start();
+        try
+        {
+            return session.RunAsync(pipe, token).GetAwaiter().GetResult();
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or InvalidDataException)
+        {
+            stderr.Write($"aiflow plugin-host: {e.Message}\n");
+            return 1;
+        }
+    }
+
+    private static void EndWithService(StreamReader input, Session session)
+    {
+        try
+        {
+            while (input.Read() >= 0)
+            {
+            }
+        }
+        catch (IOException)
+        {
+        }
+
+        session.End();
+    }
+
+    private sealed class Session(CancellationTokenSource stopping)
+    {
+        private readonly Lock _gate = new();
+        private IAppPlugin? _plugin;
+        private Task? _stop;
+
+        public async Task<int> RunAsync(string pipe, string token)
+        {
+            using var stream = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await stream.ConnectAsync(Connect, CancellationToken.None).ConfigureAwait(false);
+            using var lines = new JsonLines(stream);
+            await lines.WriteAsync(new JsonObject { ["token"] = token }).ConfigureAwait(false);
+            var setup = await lines.ReadAsync().ConfigureAwait(false) ?? throw new IOException("the service closed the channel");
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            PluginConnection? connection = null;
+            var ready = new TaskCompletionSource<PluginConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (connection = new PluginConnection(lines, async (method, _, cancellation) =>
+            {
+                switch (method)
+                {
+                    case "ping":
+                        return null;
+                    case "start":
+                        await StartAsync(setup, await ready.Task.ConfigureAwait(false)).ConfigureAwait(false);
+                        return null;
+                    case "stop":
+                        await StopAsync(cancellation).ConfigureAwait(false);
+                        stopped.TrySetResult();
+                        return null;
+                    default:
+                        throw new PluginCallException(PluginCallException.Failed, $"unknown method: {method}");
+                }
+            }))
+            {
+                ready.SetResult(connection);
+                await connection.Completion.ConfigureAwait(false);
+            }
+
+            if (!stopped.Task.IsCompleted)
+            {
+                End(); // the service is gone
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// The service is gone: the plugin gets a moment to finish, then the process is killed. Not <c>Exit</c>: a handler of
+        /// the plugin could hold it for ever.
+        /// </summary>
+        public void End()
+        {
+            try
+            {
+                StopAsync(CancellationToken.None).Wait(LastWork);
+            }
+            catch (AggregateException)
+            {
+                // the plugin failed to stop; the process ends anyway
+            }
+
+            using var self = Process.GetCurrentProcess();
+            self.Kill();
+        }
+
+        private async Task StartAsync(JsonObject setup, PluginConnection connection)
+        {
+            List<string> rights = [.. (setup["rights"] as JsonArray ?? []).Select(r => JsonRead.Str(r))];
+            IAppPlugin plugin;
+            try
+            {
+                plugin = PluginLoader.Load(JsonRead.Str(setup["folder"]), JsonRead.Str(setup["entry"]), rights, PluginRights.App);
+            }
+            catch (PluginLoadException e)
+            {
+                throw new PluginCallException(PluginCallException.Load, e.Message);
+            }
+
+            var context = new PluginContext(JsonRead.Str(setup["id"]), JsonRead.Str(setup["version"]), JsonRead.Str(setup["language"]),
+                JsonRead.Str(setup["data"]), new ConsoleLog(Console.Out),
+                rights.Contains(PluginRights.Secrets) ? new SecretsClient(connection.CallAsync) : null);
+            lock (_gate)
+            {
+                _plugin = plugin;
+            }
+
+            try
+            {
+                await plugin.StartAsync(context, stopping.Token).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // whatever the plugin throws is the reason of the failed start
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Console.Error.WriteLine(e);
+                throw new PluginCallException(PluginCallException.Failed, PluginLoadException.TextOf(e));
+            }
+        }
+
+        // one stop for the call of the service and for the end of the service
+        private Task StopAsync(CancellationToken cancellation)
+        {
+            lock (_gate)
+            {
+                return _stop ??= Task.Run(async () =>
+                {
+                    await stopping.CancelAsync().ConfigureAwait(false);
+                    if (_plugin is { } plugin)
+                    {
+                        await plugin.StopAsync(cancellation).ConfigureAwait(false);
+                    }
+                }, CancellationToken.None);
+            }
+        }
+    }
+}

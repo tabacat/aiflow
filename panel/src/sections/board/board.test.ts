@@ -108,6 +108,19 @@ test("the brick of the current step names the CLI, the model and the effort of i
   expect(rowOf("a").querySelector("[data-brick]")!.textContent).toContain("claude/opus · high");
 });
 
+test("automatic approval: the chip is on the row while it is on, and the menu turns it on and off", async () => {
+  const { sent, update } = await open([webshop([makeTask("a", { auto_approve: false }), makeTask("old")])]);
+  expect(inRow("a").queryByText("auto-approval")).toBeNull();
+  await choose("a", "Approve without me");
+  await settle();
+  await update(({ projects }) => void (projects[0]!.tasks![0]!.auto_approve = true));
+  expect(inRow("a").getByText("auto-approval")).toBeTruthy();
+  expect(inRow("old").queryByText("auto-approval")).toBeNull();
+  await choose("a", "I approve myself");
+  await settle();
+  expect(sent).toEqual([true, false].map((value) => ({ action: "auto_approve", project: "shop", id: "a", value })));
+});
+
 describe("a new state", () => {
   test("a row that changed is the same element, with its focus and its open menu", async () => {
     const { update } = await open([webshop([makeTask("a"), makeTask("b")])]);

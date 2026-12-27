@@ -1,0 +1,6 @@
+<Project>
+  <!-- The output of a plugin has the libraries of the plugin beside its DLL: aiflow loads them from there. -->
+  <PropertyGroup>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+</Project>

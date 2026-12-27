@@ -42,5 +42,6 @@
     <ProjectReference Include="..\Aiflow.View\Aiflow.View.csproj" />
     <ProjectReference Include="..\Aiflow.Web\Aiflow.Web.csproj" />
     <ProjectReference Include="..\Aiflow.Service\Aiflow.Service.csproj" />
+    <ProjectReference Include="..\Aiflow.PluginHost\Aiflow.PluginHost.csproj" />
   </ItemGroup>
 </Project>

@@ -58,7 +58,7 @@ describe.each([["local", local], ["server", server]])("the strip in the chat of 
 });
 
 test("protected paths are allowed only in the local panel", () => {
-  const fields: Partial<Task> = { state: "needs_human", needs: "protected path" };
+  const fields: Partial<Task> = { state: "needs_human", needs: "protected path", asks_paths: true };
   expect(of(fields)).toMatchObject({ actions: ["retry", "paths"] });
   expect(of(fields, { access: server })).toMatchObject({ actions: ["retry"] });
 });

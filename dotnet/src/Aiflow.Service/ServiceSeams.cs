@@ -256,6 +256,21 @@ public sealed record ServiceSeams
     };
 
     /// <summary>
+    /// The HTTP handler of the sources of app plugins (<see cref="Plugins.PluginSource"/>, which checks each redirect itself);
+    /// tests give a fake.
+    /// </summary>
+    public Func<HttpMessageHandler> PluginHttp { get; init; } = () => new HttpClientHandler { AllowAutoRedirect = false };
+
+    /// <summary>The program and the arguments of the process of an app plugin; null: this executable with <c>plugin-host</c>.</summary>
+    public IReadOnlyList<string>? PluginCommand { get; init; }
+
+    /// <summary>The waits of the supervisor of the app plugins.</summary>
+    public Plugins.PluginTimes PluginTimes { get; init; } = new();
+
+    /// <summary>The rights that a plugin can have.</summary>
+    public PluginHost.PluginRights PluginRights { get; init; } = PluginHost.PluginRights.App;
+
+    /// <summary>
     /// How a panel action (<c>allow_paths</c>) puts a command into the queue and has it applied. Null: the command is
     /// written and the project is hurried (the loop of the service applies it); the executable gives that of the CLI.
     /// </summary>

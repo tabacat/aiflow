@@ -1,0 +1,182 @@
+import { fireEvent, screen, within } from "@testing-library/svelte";
+import { beforeEach, describe, expect, test } from "vitest";
+import { fixture, json } from "../../../fixtures/index.ts";
+import { pluginsAnswer, settingsRoutes } from "../../../fixtures/settings.ts";
+import { button, field, nextState, openSection, press, settle, testPage, type } from "../../../fixtures/testing.ts";
+import { toasts } from "../../../kit/toast.svelte.ts";
+import { SettingsPage } from "../index.ts";
+import type { AppPlugin, PluginPackage } from "./types.ts";
+
+testPage();
+let sent: Record<string, unknown>[];
+beforeEach(() => void (sent = []));
+const actions = (...names: string[]) => sent.filter(({ action }) => names.includes(String(action)));
+const open = (handlers: Parameters<typeof settingsRoutes>[0] = {}, options: Parameters<typeof openSection>[2] = {}) =>
+  openSection(SettingsPage, settingsRoutes(handlers, sent), { tab: "settings", ...options });
+const card = () => screen.getByRole("region", { name: /^Plugins/ });
+const row = (name = "Acme Board") => within(card()).getByRole("group", { name });
+const buttons = (name?: string) => within(row(name)).getAllByRole("button").map((one) => one.textContent!.trim()).filter(Boolean);
+const board = pluginsAnswer().plugins[0]!;
+const withBoard = (changes: Partial<AppPlugin>) => () => ({ ...pluginsAnswer(), plugins: [{ ...board, ...changes }] });
+const update = (more: Partial<PluginPackage>) => () => ({
+  package: { token: "t2", id: board.id, name: board.name, version: "1.3.0", from: "1.2.0", source: board.source, rights: ["secrets"], critical: [], added: [], touches: [], ...more },
+});
+
+describe("an installed plugin", () => {
+  test("each state says what it is and gives its buttons", async () => {
+    const states: [Partial<AppPlugin>, string, string[]][] = [
+      [{ state: "running", latest: "1.3.0" }, "running", ["Update to 1.3.0", "Log", "Remove"]],
+      [{ state: "failed", error: "the board is closed" }, "the board is closed", ["Start again", "Log", "Remove"]],
+      [{ state: "consent", latest: "1.3.0" }, "The old one runs until you agree", ["See the rights", "Log", "Remove"]],
+      [{ state: "incompatible", error: "Update aiflow." }, "Update aiflow.", ["Log", "Remove"]],
+    ];
+    let now: Partial<AppPlugin> = {};
+    await open({ get_app_plugins: () => withBoard(now)(), refresh_app_plugins: () => withBoard(now)() });
+    for (const [changes, text, expected] of states) {
+      now = changes;
+      await press("Check for updates", card());
+      expect(row().textContent).toContain(text);
+      expect(buttons()).toEqual(expected);
+    }
+  });
+
+  test("the switch, the restart and the removal with the data", async () => {
+    await open({ restart_app_plugin: withBoard({}) });
+    await fireEvent.click(within(row()).getByRole("switch"));
+    await settle();
+    expect(row().textContent).toContain("off");
+    await press("Remove", row());
+    await fireEvent.click(field(/Delete its data and keys too/));
+    await press("Remove", screen.getByRole("dialog"));
+    expect(within(card()).queryByRole("group")).toBeNull();
+    expect(actions("enable_app_plugin", "remove_app_plugin")).toEqual([
+      { action: "enable_app_plugin", id: "acme-board", enabled: false }, { action: "remove_app_plugin", id: "acme-board", data: true },
+    ]);
+  });
+
+  test("the log opens in a window", async () => {
+    await open();
+    await press("Log", row());
+    expect(within(screen.getByRole("dialog", { name: "Log of Acme Board" })).getByText(/hello/)).toBeTruthy();
+    await press("Close", screen.getByRole("dialog"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("a new state of a plugin in the snapshot reads the list again, the same one does not", async () => {
+    let now: AppPlugin["state"] = "starting";
+    const state = () => ({ ...fixture("board"), app_plugins: [{ id: "acme-board", name: "Acme Board", version: "1.2.0", state: now }] });
+    const panel = await open({ get_app_plugins: () => withBoard({ state: now })() }, { state });
+    const before = actions("get_app_plugins").length;
+    await nextState(panel);
+    expect(actions("get_app_plugins")).toHaveLength(before);
+    now = "running";
+    await nextState(panel);
+    await settle();
+    expect(actions("get_app_plugins")).toHaveLength(before + 1);
+    expect(row().textContent).toContain("running");
+  });
+});
+
+describe("the consent", () => {
+  test("an install shows the rights and what the code reaches; nothing is installed before it", async () => {
+    await open();
+    await press("Install…", card());
+    const dialog = screen.getByRole("dialog", { name: "Install Time Report 2.0.1?" });
+    expect(dialog.textContent).toContain("keep its own keys and passwords");
+    expect(dialog.textContent).toContain("the network, files");
+    expect(actions("install_app_plugin")).toEqual([]);
+    await press("I trust it, install", dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions("prepare_app_plugin", "install_app_plugin")).toEqual([
+      { action: "prepare_app_plugin", id: "time-report", source: "github:acme/aiflow-plugins" }, { action: "install_app_plugin", token: "token-time-report", critical: [] },
+    ]);
+    expect(row("Time Report").textContent).toContain("starting");
+  });
+
+  test("an update without new rights asks nothing", async () => {
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({}), install_app_plugin: withBoard({ version: "1.3.0" }) });
+    await press("Update to 1.3.0", row());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions("install_app_plugin")).toEqual([{ action: "install_app_plugin", token: "t2", critical: [] }]);
+    expect(row().textContent).toContain("version 1.3.0");
+  });
+
+  test("an update with a new right waits; declined, it stays in the row", async () => {
+    let state: AppPlugin["state"] = "running";
+    await open({
+      get_app_plugins: () => withBoard({ latest: "1.3.0", state })(),
+      prepare_app_plugin: () => ((state = "consent"), update({ rights: ["secrets", "events"], added: ["events"] })()),
+    });
+    await press("Update to 1.3.0", row());
+    expect(within(screen.getByRole("dialog")).getByText("new").parentElement!.textContent).toContain("get the events of the queue");
+    await press("Cancel", screen.getByRole("dialog"));
+    expect(actions("install_app_plugin")).toEqual([]);
+    expect(buttons()).toContain("See the rights");
+  });
+
+  test("a critical right needs its own tick, and it is sent; a refusal keeps the window", async () => {
+    await open({ prepare_app_plugin: update({ rights: ["secrets", "merge"], added: ["merge"], critical: ["merge"] }), get_app_plugins: withBoard({ latest: "1.3.0" }), install_app_plugin: () => json({ error: "the disk is full" }, 400) });
+    await press("Update to 1.3.0", row());
+    const dialog = screen.getByRole("dialog");
+    expect(button("I agree, update", dialog).disabled).toBe(true);
+    await fireEvent.click(field(/I understand and allow this/));
+    await press("I agree, update", dialog);
+    expect(actions("install_app_plugin")).toEqual([{ action: "install_app_plugin", token: "t2", critical: ["merge"] }]);
+    expect(within(dialog).getByRole("alert").textContent).toBe("the disk is full");
+  });
+
+  test("a package that does not pass the check is told, and the row works again", async () => {
+    await open({ prepare_app_plugin: () => json({ error: "the SHA-256 differs" }, 400) });
+    await press("Install…", card());
+    expect(toasts.text).toBe("the SHA-256 differs");
+    expect(button("Install…", card()).disabled).toBe(false);
+  });
+});
+
+describe("the sources", () => {
+  const input = () => field(/^A GitHub repository/);
+
+  test("one is added and removed; a refusal stays by the field with its text", async () => {
+    let works = false;
+    await open({ add_app_plugin_source: ({ value }) => (works ? { ...pluginsAnswer(), sources: [{ address: String(value), kind: "folder", count: 1, skipped: ["acme: a wrong sha256"] }] } : json({ error: "there is no file index.json" }, 400)) });
+    await type(input(), "C:\\plugins");
+    await press("Add", card());
+    expect(within(card()).getByRole("alert").textContent).toBe("there is no file index.json");
+    expect(input().value).toBe("C:\\plugins");
+    works = true;
+    await press("Add", card());
+    expect(input().value).toBe("");
+    expect(card().textContent).toContain("skipped: acme: a wrong sha256");
+    await press("Remove the source C:\\plugins", card());
+    expect(actions("remove_app_plugin_source")).toEqual([{ action: "remove_app_plugin_source", value: "C:\\plugins" }]);
+  });
+
+  test("a source that is still being read is asked for again until it is there", async () => {
+    let reading = true;
+    await open({ get_app_plugins: () => ({ ...pluginsAnswer(), sources: [{ ...pluginsAnswer().sources[0]!, count: reading ? 0 : 2, reading }] }) });
+    expect(card().textContent).toContain("reading the source…");
+    reading = false;
+    await settle(2000);
+    expect(card().textContent).toContain("2 plugins");
+    const before = actions("get_app_plugins").length;
+    await settle(10_000);
+    expect(actions("get_app_plugins")).toHaveLength(before);
+  });
+
+  test("a panel without the service has no plugins", async () => {
+    await open({}, { state: () => ({ ...fixture("board"), service: false }) });
+    expect(screen.queryByRole("region", { name: /^Plugins/ })).toBeNull();
+    expect(actions("get_app_plugins")).toEqual([]);
+  });
+
+  test("a list that cannot be read says why", async () => {
+    await open({ get_app_plugins: () => json({ error: "plugins.json is damaged" }, 400) });
+    expect(within(card()).getByRole("alert").textContent).toBe("Could not read the list of plugins: plugins.json is damaged");
+  });
+
+  test("the panel on the server has no plugins", async () => {
+    await open({}, { mode: "server" });
+    expect(screen.queryByRole("region", { name: /^Plugins/ })).toBeNull();
+    expect(actions("get_app_plugins")).toEqual([]);
+  });
+});

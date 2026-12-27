@@ -26,7 +26,7 @@ public sealed class ProtectedNoteTests : PromptTests
             Assert.Contains("This task may change: infra/**.", text, StringComparison.Ordinal);
             // a change the task needs in a path it may not change is asked for, not dropped
             Assert.Contains("do not leave it out and do not revert it", text, StringComparison.Ordinal);
-            Assert.Contains("Report blocked", text, StringComparison.Ordinal);
+            Assert.Contains("Report blocked with --paths '<glob>'", text, StringComparison.Ordinal);
         }
     }
 
@@ -38,10 +38,10 @@ public sealed class ProtectedNoteTests : PromptTests
         var text = PlannerPrompt(Store, t, Config(new JsonObject { ["protected_paths"] = new JsonArray("infra/**", "db/**") }));
         Assert.Contains("Protected paths of the project (protected_paths): infra/**, db/**. This task may change: infra/**.",
             text, StringComparison.Ordinal);
-        Assert.Contains("aiflow allow-path a '<glob>'", text, StringComparison.Ordinal);
+        Assert.Contains("--paths '<glob>' in aiflow report --status plan_ready", text, StringComparison.Ordinal);
         // a project without protected paths: the planner has nothing to ask for
         var none = PlannerPrompt(Store, Add("b"), Config(new JsonObject { ["protected_paths"] = new JsonArray() }));
-        Assert.DoesNotContain("allow-path", none, StringComparison.Ordinal);
+        Assert.DoesNotContain("--paths", none, StringComparison.Ordinal);
     }
 
     private string[] WorkerTexts(JsonObject t, JsonObject cfg)

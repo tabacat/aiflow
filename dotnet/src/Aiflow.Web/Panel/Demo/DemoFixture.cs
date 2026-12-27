@@ -118,6 +118,13 @@ public static class DemoFixture
             ["now"] = Time.Iso(now),
             ["node"] = null,
             ["limits"] = Limits(scenario, now),
+            ["app_plugins"] = new JsonArray([.. AppPlugins()["plugins"]!.AsArray().OfType<JsonObject>().Select(p => (JsonNode)new JsonObject
+            {
+                ["id"] = p["id"]!.DeepClone(),
+                ["name"] = p["name"]!.DeepClone(),
+                ["version"] = p["version"]!.DeepClone(),
+                ["state"] = p["state"]!.DeepClone(),
+            })]),
             ["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(groups ?? DemoGroups(), keys.Contains)),
             ["projects"] = projects,
         };
@@ -218,6 +225,59 @@ public static class DemoFixture
 
         return new JsonObject { ["tools"] = tools, ["setup_done"] = !setup };
     }
+
+    private const string PluginSource = "github:acme/aiflow-plugins";
+
+    /// <summary>
+    /// The answer of <c>get_app_plugins</c> and of the actions that change the list (the demo keeps it): one plugin that runs,
+    /// one that failed, one to install.
+    /// </summary>
+    public static JsonObject AppPlugins()
+    {
+        static JsonObject Installed(string id, string name, string description, string state) => new()
+        {
+            ["id"] = id,
+            ["name"] = name,
+            ["description"] = description,
+            ["version"] = "1.2.0",
+            ["source"] = PluginSource,
+            ["enabled"] = true,
+            ["state"] = state,
+            ["rights"] = new JsonArray("secrets"),
+        };
+
+        var failed = Installed("acme-mail", "Acme Mail", Lang.L("Письма о задачах команде", "Mails about tasks to the team"), "failed");
+        failed["error"] = Lang.L("процесс плагина завершился", "the process of the plugin ended");
+        return new JsonObject
+        {
+            ["plugins"] = new JsonArray(Installed("acme-board", "Acme Board", Lang.L("Доска идей с приоритетами", "A board of ideas with priorities"), "running"), failed),
+            ["offered"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "time-report",
+                ["name"] = "Time Report",
+                ["description"] = Lang.L("Отчёт по времени задач за неделю", "A weekly report on the time of tasks"),
+                ["version"] = "2.0.1",
+                ["source"] = PluginSource,
+            }),
+            ["sources"] = new JsonArray(new JsonObject { ["address"] = PluginSource, ["kind"] = "github", ["count"] = 3 }),
+        };
+    }
+
+    /// <summary>The answer of <c>prepare_app_plugin</c>: the package of the plugin to install.</summary>
+    public static JsonObject AppPluginPackage() => new()
+    {
+        ["package"] = new JsonObject
+        {
+            ["token"] = "demo",
+            ["id"] = "time-report",
+            ["name"] = "Time Report",
+            ["version"] = "2.0.1",
+            ["source"] = PluginSource,
+            ["rights"] = new JsonArray("secrets"),
+            ["critical"] = new JsonArray(),
+            ["touches"] = new JsonArray("network", "files"),
+        },
+    };
 
     /// <summary>The answer of <c>check_update</c>: a newer release is out.</summary>
     public static JsonObject CheckUpdate() => new()

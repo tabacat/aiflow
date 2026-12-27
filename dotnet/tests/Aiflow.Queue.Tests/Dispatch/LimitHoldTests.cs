@@ -553,13 +553,14 @@ public sealed class LimitHoldTests : GoalCase
     }
 
     [Fact]
-    public void Answer_about_a_protected_path_waits()
+    public void Answer_to_a_question_of_a_goal_task_waits()
     {
         Round("a", "b");
-        Says("a", "protected path .github/workflows/ci.yml: нужен раннер");
-        Claude.Sessions[Sid("a", "planner")]["state"] = "blocked";
+        var session = Claude.Sessions[Sid("a", "planner")];
+        session["state"] = "blocked";
+        session["question"] = "Какую базу взять?";
         WaitsThenStartsOnce("a", "planner");
-        Assert.Contains(".github/workflows/ci.yml", LastResumed, StringComparison.Ordinal);
+        Assert.Contains("Nobody will answer the question", LastResumed, StringComparison.Ordinal);
     }
 
     // -- the check of the plan

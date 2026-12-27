@@ -1,0 +1,118 @@
+using System.Reflection;
+
+namespace Aiflow.PluginHost.Tests;
+
+public sealed class LoadContextTests : IDisposable
+{
+    private readonly Packages _packages = new();
+
+    public void Dispose() => _packages.Dispose();
+
+    private PluginLoadContext Context(params string[] rights)
+    {
+        Packages.Emit(_packages.Dir, "Acme");
+        return new PluginLoadContext(Path.Combine(_packages.Dir, "Acme.dll"), rights, PluginRights.App);
+    }
+
+    private static string Refusal(PluginLoadContext context, string assembly) =>
+        PluginLoadException.TextOf(Assert.ThrowsAny<Exception>(() => context.LoadFromAssemblyName(new AssemblyName(assembly))));
+
+    [Fact]
+    public void A_granted_contract_is_the_one_of_the_app()
+    {
+        var context = Context("secrets");
+
+        Assert.Same(typeof(Plugin.IAppPlugin).Assembly, context.LoadFromAssemblyName(new AssemblyName("Aiflow.Plugin")));
+        Assert.Same(typeof(Plugin.Secrets.ISecrets).Assembly, context.LoadFromAssemblyName(new AssemblyName("Aiflow.Plugin.Secrets")));
+    }
+
+    [Fact]
+    public void A_contract_without_its_right_is_refused_with_the_name_of_the_right() =>
+        Assert.Contains("secrets", Refusal(Context(), "Aiflow.Plugin.Secrets"), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("Aiflow.Plugin.Future")]
+    [InlineData("Aiflow.Core")]
+    [InlineData("Aiflow.PluginHost")]
+    [InlineData("YamlDotNet")]
+    public void Other_assemblies_of_the_app_are_refused(string assembly) =>
+        Assert.Contains(assembly, Refusal(Context("secrets"), assembly), StringComparison.Ordinal);
+
+    [Fact]
+    public void A_contract_of_the_package_never_takes_the_place_of_that_of_the_app()
+    {
+        var context = Context();
+        Packages.Emit(_packages.Dir, "Aiflow.Plugin");
+
+        Assert.Same(typeof(Plugin.IAppPlugin).Assembly, context.LoadFromAssemblyName(new AssemblyName("Aiflow.Plugin")));
+    }
+
+    [Theory]
+    [InlineData("Aiflow.Core")]
+    [InlineData("Aiflow.Acme")]
+    public void The_package_may_have_a_library_of_any_other_name(string assembly)
+    {
+        var context = Context();
+        Packages.Emit(_packages.Dir, assembly);
+
+        Assert.Equal(Path.Combine(_packages.Dir, assembly + ".dll"), context.LoadFromAssemblyName(new AssemblyName(assembly)).Location);
+    }
+
+    [Theory]
+    [InlineData("System.Text.Json")]
+    [InlineData("Microsoft.AspNetCore.Http.Abstractions")]
+    public void Dotnet_comes_from_the_app(string assembly) =>
+        Assert.Same(Assembly.Load(assembly), Context().LoadFromAssemblyName(new AssemblyName(assembly)));
+
+    [Fact]
+    public void The_test_plugin_uses_its_own_copy_of_a_library_that_the_app_has_too()
+    {
+        var plugin = PluginLoader.Load(Packages.Built, Packages.TestPlugin, ["secrets"], PluginRights.App);
+
+        var context = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(plugin.GetType().Assembly)!;
+        var yaml = context.LoadFromAssemblyName(new AssemblyName("YamlDotNet"));
+        Assert.StartsWith(Packages.Built, yaml.Location, StringComparison.OrdinalIgnoreCase);
+        Assert.NotSame(Assembly.Load("YamlDotNet"), yaml);
+    }
+
+    [Fact]
+    public void A_plugin_does_not_load_without_a_right_that_it_uses()
+    {
+        var error = Assert.Throws<PluginLoadException>(() => PluginLoader.Load(Packages.Built, Packages.TestPlugin, [], PluginRights.App));
+
+        Assert.Contains("secrets", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dll_without_a_plugin_is_refused()
+    {
+        Packages.Emit(_packages.Dir, "Acme");
+
+        var error = Assert.Throws<PluginLoadException>(() => PluginLoader.Load(_packages.Dir, "Acme.dll", [], PluginRights.App));
+
+        Assert.Contains("IAppPlugin", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_check_starts_and_stops_the_plugin()
+    {
+        var (stdout, stderr) = (new StringWriter(), new StringWriter());
+
+        Assert.Equal(0, PluginCheck.Run(Packages.Built, stdout, stderr));
+
+        Assert.Contains("plugin: ok acme-test 1.0.0", stdout.ToString(), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, stderr.ToString());
+    }
+
+    [Fact]
+    public void The_check_names_the_missing_right_and_an_other_api()
+    {
+        var stderr = new StringWriter();
+        Assert.Equal(1, PluginCheck.Run(_packages.Copy("noright", m => m["rights"] = new System.Text.Json.Nodes.JsonArray()), TextWriter.Null, stderr));
+        Assert.Contains("secrets", stderr.ToString(), StringComparison.Ordinal);
+
+        stderr = new StringWriter();
+        Assert.Equal(1, PluginCheck.Run(_packages.Copy("newer", m => m["api"] = "2.0"), TextWriter.Null, stderr));
+        Assert.Contains("2.0", stderr.ToString(), StringComparison.Ordinal);
+    }
+}

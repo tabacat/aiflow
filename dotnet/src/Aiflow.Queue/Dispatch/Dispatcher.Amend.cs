@@ -233,9 +233,9 @@ public partial class Dispatcher
         string error;
         var message = string.Empty;
         var held = false;
-        if (InGoal(t))
+        if (NobodyAnswers(t))
         {
-            (sent, error) = holder.Send(sid, text, "queue"); // nobody answers the questions of a goal: this withdraws an open one
+            (sent, error) = holder.Send(sid, text, "queue"); // nobody answers its questions: this withdraws an open one
         }
         else
         {

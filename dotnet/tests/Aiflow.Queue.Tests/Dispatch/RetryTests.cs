@@ -424,11 +424,11 @@ public sealed class NeedsHumanTests : ProjectCase
     }
 
     [Fact]
-    public void ProtectedPathReasonPointsToTheButton()
+    public void ProtectedPathRequestPointsToTheButton()
     {
         Add("a");
         Tick();
-        Report("a", "planner", "blocked", summary: "нужно менять защищённый путь .github/workflows/ci.yml");
+        Report("a", "planner", "blocked", summary: "нужен раннер", paths: [".github/workflows/ci.yml"]);
         Tick();
         Assert.Contains("Разрешить пути", JsonRead.Str(Task("a")["human_action"]));
     }

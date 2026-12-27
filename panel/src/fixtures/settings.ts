@@ -1,4 +1,5 @@
 // The actions of the settings page and of the window of the project settings, as a service without real files answers them.
+import type { AppPlugin, PluginsAnswer } from "../sections/settings/plugins/types.ts";
 import type { ToolsAnswer } from "../sections/settings/types.ts";
 import { answer, fakeActions, type Routes } from "./index.ts";
 
@@ -11,13 +12,40 @@ export const settingsRoutes = (handlers: Handlers = {}, sent?: Record<string, un
   ...fakeActions({ ...settingsActions(), ...handlers }, sent),
 });
 
+const SOURCE = "github:acme/aiflow-plugins";
+export const pluginsAnswer = (): PluginsAnswer => ({
+  plugins: [
+    { id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: SOURCE, enabled: true, state: "running", rights: ["secrets"] },
+  ],
+  offered: [{ id: "time-report", name: "Time Report", description: "Отчёт по времени задач за неделю", version: "2.0.1", source: SOURCE }],
+  sources: [{ address: SOURCE, kind: "github", count: 2 }],
+});
+
 /** Every change is accepted and shown in the next answer. */
 export function settingsActions(): Handlers {
   const machine: Record<string, unknown> = { ...answer("machine") };
   const set = (key: string) => ({ value }: Record<string, unknown>) => ((machine[key] = value), { ok: true });
   let tools = answer("tools") as ToolsAnswer;
   const change = (id: unknown, changes: object) => (tools = { ...tools, tools: tools.tools.map((tool) => (tool.id === id ? { ...tool, ...changes } : tool)) });
+  let plugins = pluginsAnswer();
+  const plugin = (id: unknown, changes: Partial<AppPlugin>) => (plugins = { ...plugins, plugins: plugins.plugins.map((one) => (one.id === id ? { ...one, ...changes } : one)) });
   return {
+    get_app_plugins: () => plugins,
+    refresh_app_plugins: () => plugins,
+    add_app_plugin_source: ({ value }) => (plugins = { ...plugins, sources: [...plugins.sources, { address: String(value), kind: "folder", count: 0 }] }),
+    remove_app_plugin_source: ({ value }) => (plugins = { ...plugins, sources: plugins.sources.filter(({ address }) => address !== value) }),
+    prepare_app_plugin: ({ id, source }) => {
+      const { name, version } = plugins.offered.find((one) => one.id === id)!;
+      return { package: { token: `token-${id}`, id, name, version, source, rights: ["secrets"], critical: [], touches: ["network", "files"] } };
+    },
+    install_app_plugin: ({ token }) => {
+      const installed = plugins.offered.find(({ id }) => token === `token-${id}`)!;
+      return (plugins = { ...plugins, offered: plugins.offered.filter((one) => one !== installed), plugins: [...plugins.plugins, { ...installed, enabled: true, state: "starting", rights: ["secrets"] }] });
+    },
+    enable_app_plugin: ({ id, enabled }) => plugin(id, { enabled: !!enabled, state: enabled ? "starting" : "off" }),
+    restart_app_plugin: ({ id }) => plugin(id, { state: "starting" }),
+    remove_app_plugin: ({ id }) => (plugins = { ...plugins, plugins: plugins.plugins.filter((one) => one.id !== id) }),
+    get_app_plugin_log: () => ({ log: "2026-01-01T10:00:00+00:00 hello\n" }),
     get_machine_settings: () => machine,
     ...Object.fromEntries(["tick_seconds", "update_channel", "session_open", "console_keep_tabs", "console_close_finished", "limits_warn_percent", "limits_pace_notify", "claude_usage_poll", "limits_on_exhausted", "remote_chats"].map((key) => [`set_${key}`, set(key)])),
     set_limits_approval: ({ provider, window, percent }) => {

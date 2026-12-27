@@ -7,13 +7,14 @@ public static partial class Prompts
 {
     /// <summary>
     /// A task of a goal runs unattended (the goal runs at night) and the queue approves its plan: a question to a human
-    /// would stop the whole goal until the morning. <paramref name="role"/> is <c>planner</c> or <c>worker</c>.
+    /// would stop the whole goal until the morning. A task with automatic approval gets a note of its own.
+    /// <paramref name="role"/> is <c>planner</c> or <c>worker</c>.
     /// </summary>
     public static string GoalNote(Store store, JsonObject t, JsonObject cfg, string role)
     {
         if (!JsonRead.Truthy(t["goal"]))
         {
-            return string.Empty;
+            return TaskStates.IsAutoApproved(t) ? AutoApproveNote(role) : string.Empty;
         }
 
         var goalId = JsonRead.Str(t["goal"]);
@@ -23,7 +24,7 @@ public static partial class Prompts
             + "use the question tool of your CLI. ";
         if (role == "planner")
         {
-            var auto = !cfg.TryGetPropertyValue("goal_auto_approve", out var value) || JsonRead.Truthy(value);
+            var auto = TaskStates.IsAutoApproved(t) || !cfg.TryGetPropertyValue("goal_auto_approve", out var value) || JsonRead.Truthy(value);
             return head
                 + (auto ? "aiflow approves the plan by itself as soon as it has no Open questions: " : string.Empty)
                 + "decide every question yourself — take the option you would recommend and record it in \"Options "
@@ -34,6 +35,20 @@ public static partial class Prompts
 
         return head + "Decide yourself where the plan is silent and record it in the section \"Decisions\" of the PR. "
             + "Report blocked only for what no decision can solve (a missing secret or account).\n";
+    }
+
+    // the user is away, and there is no goal session that reads the result
+    private static string AutoApproveNote(string role)
+    {
+        const string head = "The user turned on automatic approval for this task and is away: nobody answers questions, so do not "
+            + "wait for a human and do not use the question tool of your CLI. ";
+        return role == "planner"
+            ? head + "aiflow approves the plan by itself as soon as it has no Open questions: decide every question yourself — take "
+                + "the option you would recommend and record it in \"Options considered\" — and leave \"Open questions\" empty. A "
+                + "task that is too large for one PR: split it yourself (aiflow enqueue --split-of, as the plan rules say) without "
+                + "asking.\n"
+            : head + "Decide yourself where the plan or the task is silent and record it in the section \"Decisions\" of the PR. "
+                + "Report blocked only for what no decision can solve (a missing secret or account), or for a protected path.\n";
     }
 
     /// <summary>A task of kind <c>goal</c>: its session leads it in rounds of queued tasks.</summary>

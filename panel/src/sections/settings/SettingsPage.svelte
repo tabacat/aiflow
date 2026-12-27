@@ -9,6 +9,8 @@
   import LimitsSettings from "./LimitsSettings.svelte";
   import { machine } from "./machine.svelte.ts";
   import NodeCard from "./NodeCard.svelte";
+  import { appPlugins } from "./plugins/plugins.svelte.ts";
+  import PluginsCard from "./plugins/PluginsCard.svelte";
   import PushCard from "./PushCard.svelte";
   import SettingCard from "./SettingCard.svelte";
   import { tools } from "./tools.svelte.ts";
@@ -29,6 +31,8 @@
   const { ui, store, server } = panel;
   const settings = machine(panel);
 
+  /** `aiflow ui` shows a panel without the service: nobody runs plugins there. */
+  const noPlugins = $derived(server || store.state?.service === false);
   /** Everything else belongs to the computer of the service. */
   const ON_SERVER = ["push", "version"];
   const sections = $derived<Section[]>([
@@ -36,11 +40,12 @@
     { id: "general", title: T("Общие", "General"), Card: GeneralCard, machine: true },
     { id: "version", title: T("Версия и обновления", "Version and updates"), Card: VersionCard },
     { id: "tools", title: T("Инструменты", "Tools"), Card: ToolsCard, fresh: true },
+    { id: "plugins", title: T("Плагины", "Plugins"), Card: PluginsCard, fresh: true },
     { id: "defaults", title: T("Проекты по умолчанию", "Project defaults"), Card: DefaultsCard, fresh: true },
     { id: "node", title: T("Сервер aiflow", "aiflow server"), Card: NodeCard },
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
-  ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push")).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
+  ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push" && !(id === "plugins" && noPlugins))).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
   let current = $state(server ? "push" : "general");
 
   /** The sections that the user has opened from the list: they are not new any more. */
@@ -60,6 +65,11 @@
     if (!shown || server) return;
     void untrack(settings.load);
     void untrack(tools(panel).load);
+  });
+  // The state has the plugins in short: a change of it (a plugin started or failed) is a reason to read the list again.
+  const plugins = $derived(shown && store.state && !noPlugins ? JSON.stringify(store.state.app_plugins ?? []) : "");
+  $effect(() => {
+    if (plugins) void untrack(appPlugins(panel).load);
   });
   // Without /api/version a project gives the version, so its first load can wait for the projects.
   const source = $derived(shown && store.state ? `${lang()} ${store.state.projects.find((project) => !project.error)?.key}` : "");

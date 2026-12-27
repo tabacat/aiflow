@@ -35,6 +35,23 @@ public sealed class DemoModeTests() : LocalCase("ru")
     }
 
     [Fact]
+    public async Task App_plugins_have_the_answers_that_the_settings_read()
+    {
+        await using var host = await DemoHost.StartAsync("board");
+
+        var state = (await host.GetAsync("/api/state")).Json.GetProperty("app_plugins").EnumerateArray().Select(p => p.GetProperty("id").GetString());
+        foreach (var action in new[] { "get_app_plugins", "enable_app_plugin", "install_app_plugin" })
+        {
+            var list = (await host.SendAsync(HttpMethod.Post, "/api/action", $$"""{"action":"{{action}}"}""")).Json;
+            Assert.Equal(state, list.GetProperty("plugins").EnumerateArray().Select(p => p.GetProperty("id").GetString()));
+            Assert.Equal(1, list.GetProperty("sources").GetArrayLength());
+        }
+
+        var package = (await host.SendAsync(HttpMethod.Post, "/api/action", """{"action":"prepare_app_plugin","id":"time-report"}""")).Json.GetProperty("package");
+        Assert.Equal("time-report", package.GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task Board_has_tasks_in_every_main_state_and_a_running_goal()
     {
         await using var host = await DemoHost.StartAsync("board");

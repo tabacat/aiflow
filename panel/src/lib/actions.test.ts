@@ -58,6 +58,20 @@ describe("busy", () => {
     expect(actions.isBusy(project, task.id)).toBe(false);
   });
 
+  test.each([
+    [true, "Automatic approval is on: the queue approves the plan"],
+    [false, "Automatic approval is off: you approve the plan"],
+  ])("automatic approval %s: the task is busy until the queue has set it", async (value, text) => {
+    task.auto_approve = !value;
+    const panel = await open();
+    await panel.actions.act({ action: "auto_approve", project, id: task.id, value });
+    expect(toasts.text).toBe(text);
+    expect(panel.actions.isBusy(project, task.id)).toBe(true);
+    task.auto_approve = value;
+    await reload(panel);
+    expect(panel.actions.isBusy(project, task.id)).toBe(false);
+  });
+
   test("it ends after three minutes without a change", async () => {
     const { actions } = await open();
     await actions.act({ action: "retry", project, id: task.id });

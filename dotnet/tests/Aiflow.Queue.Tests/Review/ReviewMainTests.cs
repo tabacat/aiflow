@@ -1118,9 +1118,8 @@ public sealed class ReviewMainTests : RussianTests
         var comments = (JsonArray)RunReview()["comments"]!;
         var text = JsonRead.Str(Assert.Single(comments)!["text"]);
         Assert.Contains($"aiflow allow-path a '{file}'", text, StringComparison.Ordinal);
-        // a session that repeats the finding in its blocked report gets the "Allow paths…" button with this file
-        Assert.Equal([file], ProtectedPaths.RequestedPaths(text));
-        Assert.Matches(ProtectedPaths.PathAskRegex(), text);
+        // the session asks for the path as data: the panel gets the "Allow paths…" button with this file
+        Assert.Contains($"--status blocked --paths '{file}'", text, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -126,19 +126,6 @@ public sealed class CoreHelpersTests : IDisposable
     }
 
     [Fact]
-    public void PathsAreReadFromTheRequestText()
-    {
-        Assert.Equal(["src/Data/Migrations/*"], ProtectedPaths.RequestedPaths("protected path src/Data/Migrations/*: new column"));
-        Assert.Equal(["frontend/eslint.config.js", "src/a/b.cs"],
-            ProtectedPaths.RequestedPaths("protected paths frontend/eslint.config.js, src/a/b.cs: why"));
-        Assert.Equal([".claude/skills/x/SKILL.md"],
-            ProtectedPaths.RequestedPaths("нужен защищённый путь `.claude/skills/x/SKILL.md` — для навыка"));
-        Assert.Empty(ProtectedPaths.RequestedPaths("protected path docs/x/: folder"));
-        Assert.Empty(ProtectedPaths.RequestedPaths("Изменение защищённого пути без явного разрешения"));
-        Assert.Equal(["a/b.py"], ProtectedPaths.RequestedPaths("see './a/b.py' and \"./a/b.py\""));
-    }
-
-    [Fact]
     public void ReviewFindingOnAProtectedFileAsksForThePath()
     {
         var t = new JsonObject { ["id"] = "a", ["state"] = "in_review", ["allowed_protected_paths"] = new JsonArray() };
@@ -167,12 +154,10 @@ public sealed class CoreHelpersTests : IDisposable
         t["state"] = "needs_human";
         t["allowed_protected_paths"] = new JsonArray(".github/**");
         t["path_request"] = new JsonArray("src/a.cs");
-        t["path_asked"] = true;
         Assert.True(ProtectedPaths.ApplyAllowedPaths(_p.Store, t, ["src/a.cs", ".github/**"]));
         var saved = _p.Store.Task("a")!;
         Assert.Equal([".github/**", "src/a.cs"], saved["allowed_protected_paths"]!.AsArray().Select(x => (string)x!));
         Assert.False(saved.ContainsKey("path_request"));
-        Assert.False(saved.ContainsKey("path_asked"));
         Assert.Equal("человек разрешил защищённые пути: .github/**, src/a.cs", (string)saved["retry_note"]!);
         var last = saved["history"]!.AsArray()[^1]!;
         Assert.Equal(("needs_human", "needs_human"), ((string)last["from"]!, (string)last["to"]!));
@@ -198,20 +183,27 @@ public sealed class CoreHelpersTests : IDisposable
         Assert.False(ProtectedPaths.Allows(null, cfg, "config/app.json"));
     }
 
+    [Fact]
+    public void ReportKeepsTheRequestedPathsCleaned()
+    {
+        AddTask("a", pr: 1);
+        var rep = Reports.WriteReport(_p.Store.Root, "a", "worker", "blocked", paths: ["`./docs/a.md`", " .github\\** "]);
+        Assert.Equal(["docs/a.md", ".github/**"], rep["paths"]!.AsArray().Select(x => (string)x!));
+        Assert.False(Reports.WriteReport(_p.Store.Root, "a", "worker", "blocked").ContainsKey("paths"));
+    }
+
     [Theory]
-    [InlineData("План готов.\nprotected path 'package.json': нужна зависимость\n", "package.json")]
-    [InlineData("protected path 'tsconfig*.json': strict", "tsconfig*.json")]
-    [InlineData("protected path 'Dockerfile': the base image", "Dockerfile")]
-    [InlineData("protected path pyproject.toml: a dependency", "pyproject.toml")]
-    [InlineData("protected paths `package.json`, './package-lock.json' and '.github/**' — a dependency", "package.json package-lock.json .github/**")]
-    [InlineData("Можно менять защищённый путь `package.json`?", "package.json")]
-    [InlineData("The protected path is not needed. Next: tests", "")]
-    [InlineData("The protected paths `list` of the project", "")]
-    [InlineData("protected path e.g. a config", "")]
-    [InlineData("protected path 'docs/': all of it", "")]
-    [InlineData(null, "")]
-    public void PathsNamedInTheFormOfThePromptsAreRead(string? text, string paths) =>
-        Assert.Equal(paths.Split(' ', StringSplitOptions.RemoveEmptyEntries), ProtectedPaths.NamedPaths(text));
+    [InlineData("done", "docs/a.md")]
+    [InlineData("ready_for_review", "docs/a.md")]
+    [InlineData("blocked", "../x")]
+    [InlineData("plan_ready", "**")]
+    [InlineData("blocked", "")]
+    public void ReportWithAWrongRequestIsNotWritten(string status, string path)
+    {
+        AddTask("a", pr: 1);
+        Assert.Throws<AiflowError>(() => Reports.WriteReport(_p.Store.Root, "a", "worker", status, paths: [path]));
+        Assert.False(File.Exists(Path.Combine(_p.Store.Runs, "a", "report.json")));
+    }
 
     [Fact]
     public void PathsOfAPermissionAreCleaned() =>
@@ -242,7 +234,6 @@ public sealed class CoreHelpersTests : IDisposable
         var t = AddTask("a", pr: 1);
         t["state"] = "needs_human";
         t["path_request"] = new JsonArray("docs/a.md", "config/.env");
-        t["path_asked"] = true;
         var grant = ProtectedPaths.ApplyGoalPaths(_p.Store, t, ["docs/a.md", "config/.env", "../b"], cfg);
         Assert.Equal(["docs/a.md"], grant.Added);
         Assert.Equal(["config/.env", "../b"], grant.Refused);

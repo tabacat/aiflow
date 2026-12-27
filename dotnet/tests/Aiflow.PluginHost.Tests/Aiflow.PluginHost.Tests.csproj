@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aiflow.PluginHost\Aiflow.PluginHost.csproj" />
+    <!-- The supervisor starts the real `aiflow plugin-host` from the output folder of the tests. -->
+    <ProjectReference Include="..\..\src\Aiflow.Service\Aiflow.Service.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow\Aiflow.csproj" />
+    <ProjectReference Include="..\Aiflow.Testing\Aiflow.Testing.csproj" />
+    <!-- Only built before the tests: a plugin is loaded from its own output folder, the package file is read. -->
+    <ProjectReference Include="..\Aiflow.TestPlugin\Aiflow.TestPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Sdk\Aiflow.Plugin.Sdk.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

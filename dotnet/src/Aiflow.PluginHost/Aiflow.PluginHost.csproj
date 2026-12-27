@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The process of an app plugin (`aiflow plugin-host`): the load context, the life of the plugin, its side of the channel;
+       and what both sides share: the rights, the API version, the manifest, the messages. -->
+  <ItemGroup>
+    <!-- A plugin may use ASP.NET Core of the app. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Aiflow.Core\Aiflow.Core.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin\Aiflow.Plugin.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" />
+  </ItemGroup>
+  <!-- The names of the .NET assemblies: in the single file they lie in one bundle with those of the app, and only these are for
+       a plugin (PluginLoadContext). -->
+  <Target Name="ListFrameworkAssemblies" DependsOnTargets="ResolveTargetingPackAssets" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <_FrameworkAssembly Include="@(Reference->'%(Filename)')" Condition="'%(Reference.FrameworkReferenceName)' != ''" />
+      <EmbeddedResource Include="$(IntermediateOutputPath)framework-assemblies.txt" LogicalName="framework-assemblies.txt" />
+    </ItemGroup>
+    <Error Condition="'@(_FrameworkAssembly)' == ''" Text="No .NET assemblies found for framework-assemblies.txt" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)framework-assemblies.txt" Lines="@(_FrameworkAssembly)" Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

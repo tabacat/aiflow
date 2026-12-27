@@ -62,6 +62,7 @@ public sealed class PanelHost(ServiceHost host) : IDisposable
             builder.Services.AddSingleton(host.Feed);
             builder.Services.AddSingleton<IEventSink>(host);
             builder.Services.AddSingleton<Server.Panel.IPanelLimits>(host.Limits);
+            builder.Services.AddSingleton<Server.Panel.IPanelPlugins>(host.Plugins);
         }
 
         var app = WebHost.Build(builder, AuthMode.Local(token, port, service));
