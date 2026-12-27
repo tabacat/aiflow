@@ -74,6 +74,8 @@ public static class AiflowArgs
         r.Add("--pr", "pull request number", type: ArgType.Int);
         r.Add("--complexity", "implementation estimate (planner): trivial only with delegate", choices: ["trivial", "simple", "complex"]);
         r.Add("--summary", "one or two lines for the user");
+        r.Add("--paths", "protected paths the task asks for, globs relative to the root (with --status blocked or plan_ready)",
+            nargs: Nargs.OneOrMore, metavar: "GLOB");
         r.Add("--details-file", "a file with the details (Markdown; with --status resolve a JSON list of decisions about stopped tasks)");
         r.Add("--model", "the model of the interactive session (with --status session), if the user named it");
         r.Add("--effort", "the effort of the interactive session (with --status session)");

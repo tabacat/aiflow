@@ -165,8 +165,8 @@ public static partial class Prompts
         }
 
         return note + " Other files are not protected. A change that the task needs in a protected path that it may "
-            + "not change: do not leave it out and do not revert it. Report blocked with the summary \"protected path "
-            + "<glob>: <why>\": " + (JsonRead.Truthy(t["goal"]) ? "aiflow answers by itself (this task belongs to a goal)" : "the user allows the path")
+            + "not change: do not leave it out and do not revert it. Report blocked with --paths '<glob>' and the reason "
+            + "in --summary: " + (JsonRead.Truthy(t["goal"]) ? "aiflow answers by itself (this task belongs to a goal)" : "the user allows the path")
             + ", and aiflow wakes you." + KeptPathsNote(t, cfg) + "\n";
     }
 
@@ -224,14 +224,18 @@ public static partial class Prompts
         if (JsonRead.Truthy(t["goal"]))
         {
             return head + " aiflow allows a path to this task by itself, because the task belongs to a goal. If the task needs a "
-                + "change in a path that it may not change, do not leave that change out: name the path in your last message, "
-                + $"with the reason, on its own line: protected path '<glob>': <why>.{KeptPathsNote(t, cfg)}\n";
+                + "change in a path that it may not change, do not leave that change out: ask for it with --paths '<glob>' in "
+                + "aiflow report --status plan_ready (in every plan_ready while the plan needs the path) and give the reason in "
+                + "--summary. A path that a delegated task needs goes into the worker's instructions: the worker asks with "
+                + $"blocked.{KeptPathsNote(t, cfg)}\n";
         }
 
         return head
             + " Only the user allows a protected path. If the task needs a change in one that it may not change, do not "
-            + "leave that change out of the plan or the instructions: ask the user for the path in your last message, "
-            + $"with the reason and the command on its own line: aiflow allow-path {JsonRead.Str(t["id"])} '<glob>'.\n";
+            + "leave that change out of the plan or the instructions: ask for the path with --paths '<glob>' in aiflow "
+            + "report --status plan_ready (in every plan_ready while the plan needs the path), give the reason in --summary "
+            + "and explain it to the user in your last message. A path that a delegated task needs goes into the worker's "
+            + "instructions: the worker asks with blocked.\n";
     }
 
     /// <summary>Who "coordinator" is, and how a task session hands work to it.</summary>

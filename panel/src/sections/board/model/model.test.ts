@@ -11,7 +11,7 @@ import { currentRound, goalCard, goalNeedsYou, isGoal, isGoalChild, roundCount, 
 import { describe as describeTask, lookOf } from "./look.ts";
 import { countTasks, currentSteps, depsOf, groupSummary, liveTasks, projectSummary } from "./live.ts";
 import { headSession, opensOtherStep, stepCard, stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
-import { afterChanges, afterOptions, menuActions, pathsIn, shortOrigin, waitActions } from "./tasks.ts";
+import { afterChanges, afterOptions, menuActions, shortOrigin, waitActions, wantedPaths } from "./tasks.ts";
 import { workflowRows } from "./workflows.ts";
 
 const local = accessOf("local");
@@ -449,11 +449,13 @@ describe("what the user can do", () => {
     expect(waitActions({ ...plan, plan_approved: true }, server)).toEqual([]);
   });
 
-  test("paths are offered for the protected paths of the queue, not for a refusal of the model", () => {
-    const stuck = (needs: string) => waitActions(makeTask("a", { state: "needs_human", needs }), local);
-    expect(stuck("it needs the protected path `db/**`")).toEqual(["retry", "paths"]);
-    expect(stuck("Permission denied: a protected file")).toEqual(["retry"]);
+  test("paths are offered for a request, not for a text that mentions them", () => {
+    const stuck = (fields: Partial<Task>) => waitActions(makeTask("a", { state: "needs_human", ...fields }), local);
+    expect(stuck({ needs: "it needs the protected path `db/**`" })).toEqual(["retry"]);
+    expect(stuck({ asks_paths: true })).toEqual(["retry", "paths"]);
     expect(waitActions(makeTask("a", { state: "needs_human", asks_paths: true }), server)).toEqual(["retry"]);
+    const plan = makeTask("a", { state: "plan_review", needs: "the protected path `.github/**`", session: { role: "planner", id: "s", state: "", waiting: true } });
+    expect(waitActions(plan, local)).toEqual(["approve", "open"]);
   });
 
   test("the menu follows the state and the mode", () => {
@@ -464,9 +466,10 @@ describe("what the user can do", () => {
     expect(menuActions({ ...task, state: "merged" }, server, "sid")).toEqual([]);
   });
 
-  test("paths in quotes become suggestions", () => {
-    expect(pathsIn("needs `db/migrations/` and \"./src/app.ts\", `db/migrations/`, not `word`")).toEqual(["db/migrations/**", "src/app.ts"]);
-    expect(pathsIn(null)).toEqual([]);
+  test("only the requested paths are suggested", () => {
+    const needs = "see `db/migrations/` and \"./src/app.ts\"";
+    expect(wantedPaths(makeTask("a", { needs, wants_paths: [".github/**"] }))).toEqual([".github/**"]);
+    expect(wantedPaths(makeTask("a", { needs }))).toEqual([]);
   });
 
   test("each change of the dependencies is one request", () => {

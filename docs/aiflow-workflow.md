@@ -162,7 +162,7 @@ The orchestrator treats every message as tasks, unless it is a question about th
 6. UI tasks get the field `ui`: a Claude Design artboard link or "no mockup". `design: true` only when you asked for the interface design first.
 7. `aiflow enqueue` with the task JSON (`--separate` for two or more tasks).
 
-Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button).
+Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button). An agent asks for a path with `aiflow report … --status blocked|plan_ready --paths '<glob>'`. The panel button, the paths in its dialog and the automatic permission of a goal task come only from this request and from review findings on protected files: the text of an agent is not searched. A `plan_ready` report replaces the request (without `--paths` it clears it), a `blocked` report adds to it.
 
 ## 6. Planner
 

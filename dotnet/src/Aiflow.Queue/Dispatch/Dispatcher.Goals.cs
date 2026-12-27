@@ -93,7 +93,7 @@ public partial class Dispatcher
         if (status is "error" or "blocked")
         {
             ToHuman(t, summary.Length > 0 ? summary : Lang.L("сессия цели не может продолжать без вас",
-                "the goal session cannot go on without you"), "asks");
+                "the goal session cannot go on without you"), "asks", rep);
         }
     }
 

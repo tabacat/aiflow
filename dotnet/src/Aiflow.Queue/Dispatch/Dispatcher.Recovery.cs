@@ -136,50 +136,6 @@ public partial class Dispatcher
     private PathGrant GrantAsked(JsonObject t) => ProtectedPaths.ApplyGoalPaths(Store, t,
         ProtectedPaths.WantedPaths(t, Store.Review(JsonRead.Str(t["id"])) as JsonObject, Cfg), Cfg, _clock);
 
-    /// <summary>
-    /// A session of a goal task waits and asks for a protected path: aiflow answers for the user. True: answered (or the
-    /// goal session decides); false: the session asks something else, or for a path that is not given.
-    /// </summary>
-    private bool AnswerPathAsk(JsonObject t, string role, JsonObject e)
-    {
-        var question = QuestionOf(e);
-        var said = question ?? Transcripts.LastWords(SessionUuid(e));
-        if (!LooksAfter(GoalOf(t)) || !ProtectedPaths.PathAskRegex().IsMatch(said) || ProtectedPaths.DeniedRegex().IsMatch(said))
-        {
-            return false;
-        }
-
-        if (Fresh(e) || HeldWake(t, role))
-        {
-            return true; // woken just now: its words in this pass are old; held: the answer waits with the turn
-        }
-
-        NotePathAsk(t, said);
-        var asked = (JsonRead.Or(t["path_request"], null) as JsonArray ?? []).Select(JsonRead.Str).ToList();
-        GrantAsked(t);
-        var open = asked.Where(p => ProtectedPaths.Allows(t, Cfg, p)).ToList();
-        if (open.Count > 0)
-        {
-            if (open.Count == asked.Count)
-            {
-                t.Remove("path_asked");
-                t.Remove("path_request");
-            }
-
-            PathsAllowed(t, open);
-            TellPaths(t);
-            return true;
-        }
-
-        if (question is not null)
-        {
-            return false; // the usual answer: decide yourself
-        }
-
-        ToHuman(t, said, "paths");
-        return true;
-    }
-
     // -- the goal session decides
 
     private List<JsonObject> StopsForGoal(JsonObject goal) => [.. GoalChildren(goal).Where(c => StoppedBy(c, "goal"))];
