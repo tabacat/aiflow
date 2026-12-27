@@ -8,6 +8,7 @@
     <Project Path="src/Aiflow.Service/Aiflow.Service.csproj" />
     <Project Path="src/Aiflow.Plugin/Aiflow.Plugin.csproj" />
     <Project Path="src/Aiflow.Plugin.Secrets/Aiflow.Plugin.Secrets.csproj" />
+    <Project Path="src/Aiflow.Plugin.Tab/Aiflow.Plugin.Tab.csproj" />
     <Project Path="src/Aiflow.Plugin.Sdk/Aiflow.Plugin.Sdk.csproj" />
     <Project Path="src/Aiflow.PluginHost/Aiflow.PluginHost.csproj" />
     <Project Path="src/Aiflow/Aiflow.csproj" />

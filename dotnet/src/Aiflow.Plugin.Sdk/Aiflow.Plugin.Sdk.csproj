@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Aiflow.Plugin\Aiflow.Plugin.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" PrivateAssets="all" />
     <None Include="Aiflow.Plugin.Sdk.props" Pack="true" PackagePath="build" />
   </ItemGroup>
   <Target Name="AddContracts" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences">

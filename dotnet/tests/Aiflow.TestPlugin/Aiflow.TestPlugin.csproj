@@ -9,7 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" Private="false" ExcludeAssets="runtime" />
     <PackageReference Include="YamlDotNet" />
-    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugin.json;tab\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

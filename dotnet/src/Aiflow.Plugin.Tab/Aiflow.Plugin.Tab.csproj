@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the right `tab`: the page of a plugin asks, the plugin answers. Only plain data, without the types of a web
+       server: the same calls can later come another way. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

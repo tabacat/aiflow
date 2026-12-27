@@ -176,12 +176,22 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
             s.AddSingleton<IProjectSource>(new FakeSource("a"));
             s.AddSingleton<IActionTarget>(new FakeTarget());
             s.AddSingleton<Aiflow.Server.Panel.IPanelPlugins>(new FakePlugins(() =>
-                [new System.Text.Json.Nodes.JsonObject { ["id"] = "acme", ["name"] = "Acme", ["version"] = "1.0.0", ["state"] = "running" }]));
+            [
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = "acme",
+                    ["name"] = "Acme",
+                    ["version"] = "1.0.0",
+                    ["state"] = "running",
+                    ["tab"] = new System.Text.Json.Nodes.JsonObject { ["page"] = "http://localhost:1/acme/" },
+                },
+            ]));
         });
 
         var plugin = Assert.Single((await host.GetAsync("/api/state")).Json.GetProperty("app_plugins").EnumerateArray());
 
         Assert.Equal(("acme", "running"), (plugin.GetProperty("id").GetString(), plugin.GetProperty("state").GetString()));
+        Assert.Equal("http://localhost:1/acme/", plugin.GetProperty("tab").GetProperty("page").GetString());
     }
 
     [Fact]

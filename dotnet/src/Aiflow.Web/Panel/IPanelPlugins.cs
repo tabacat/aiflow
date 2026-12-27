@@ -8,6 +8,10 @@ namespace Aiflow.Server.Panel;
 /// </summary>
 public interface IPanelPlugins
 {
-    /// <summary><c>[{id, name, version, state}]</c> of the installed plugins.</summary>
+    /// <summary>
+    /// <c>[{id, name, version, state, tab?}]</c> of the installed plugins. <c>tab: {page?, error?}</c> is there when the user
+    /// accepted the right <c>tab</c>: <c>page</c> is the address of the page while the process of the plugin runs, whatever the
+    /// state says, and <c>error</c> is why it does not run or starts again.
+    /// </summary>
     JsonArray Plugins();
 }

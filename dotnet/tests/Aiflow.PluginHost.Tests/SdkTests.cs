@@ -34,19 +34,29 @@ public sealed class SdkTests : IDisposable
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Aiflow.Plugin.Sdk" Version="{version}" />
-                <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+                <None Update="plugin.json;tab/**" CopyToOutputDirectory="PreserveNewest" />
               </ItemGroup>
             </Project>
             """);
-        Write("plugin.json", """{"id":"acme-hello","version":"1.0.0","api":"1.0","entry":"Acme.Hello.dll","rights":["secrets"]}""");
+        Write("plugin.json", """{"id":"acme-hello","version":"1.0.0","api":"1.1","entry":"Acme.Hello.dll","rights":["secrets","tab"]}""");
+        Directory.CreateDirectory(Path.Combine(_dir, "tab"));
+        Write("tab/index.html", "<!doctype html><script src=\"aiflow.js\"></script>");
         Write("Hello.cs", """
             using Aiflow.Plugin;
             using Aiflow.Plugin.Secrets;
+            using Aiflow.Plugin.Tab;
 
             public sealed class Hello : IAppPlugin
             {
-                public async Task StartAsync(IPluginContext context, CancellationToken stopping) =>
-                    context.Log.Info($"{(await context.Api<ISecrets>().NamesAsync(stopping)).Count} secrets");
+                public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+                {
+                    var names = await context.Api<ISecrets>().NamesAsync(stopping);
+                    context.Api<ITab>().OnRequest(async (request, cancellation) =>
+                    {
+                        await Task.Yield();
+                        return request.Path == "names" ? TabResponse.Json(names) : TabResponse.NotFound();
+                    });
+                }
 
                 public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
             }
