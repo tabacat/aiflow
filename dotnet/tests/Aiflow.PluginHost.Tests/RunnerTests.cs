@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json.Nodes;
+using Aiflow.Core;
 using Aiflow.Service;
 using Aiflow.Service.Plugins;
 using Aiflow.Testing;
@@ -31,8 +33,11 @@ public sealed class RunnerTests : IDisposable
 
     private string LogText => PluginLog.Tail(LogFile, 1 << 20);
 
+    // read with every share: the plugin may be adding its line at this moment
     private List<int> Starts => File.Exists(Path.Combine(Data, "started"))
-        ? [.. File.ReadAllLines(Path.Combine(Data, "started")).Select(int.Parse)] : [];
+        ? [.. Encoding.UTF8.GetString(AiflowJson.ReadShared(Path.Combine(Data, "started")))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)]
+        : [];
 
     public void Dispose()
     {
