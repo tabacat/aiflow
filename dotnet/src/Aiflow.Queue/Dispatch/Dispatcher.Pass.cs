@@ -247,6 +247,11 @@ public partial class Dispatcher
             return;
         }
 
+        if (st != "needs_human" && JsonRead.Truthy(t["retry_requested"]) && RetryInStage(t, st))
+        {
+            return;
+        }
+
         if (TellPaths(t) || HandleAmendments(t))
         {
             return; // the session was just woken with an amendment: its snapshot in this pass is old
