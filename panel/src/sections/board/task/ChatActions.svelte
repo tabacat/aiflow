@@ -77,7 +77,7 @@
         </Button>
       {/if}
       {#if strip.limit}
-        <Button size="s" variant="primary" disabled={allowing || !!strip.limit.blocked} title={holdTip(strip.limit)} onclick={() => allow(strip!.limit!)}>
+        <Button size="s" variant="primary" disabled={busy || allowing || !!strip.limit.blocked} title={holdTip(strip.limit)} onclick={() => allow(strip!.limit!)}>
           {allowing ? T("Разрешаю…", "Allowing…") : T("Разрешить работу", "Allow the work")}
         </Button>
       {/if}

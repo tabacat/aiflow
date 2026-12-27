@@ -4,4 +4,4 @@ export { default as LimitsCard } from "./LimitsCard.svelte";
 /** The same windows in detail, on the usage page. */
 export { default as ProviderCards } from "./ProviderCards.svelte";
 export { allowLimit, holdTip } from "./allow.ts";
-export { holdsOf,type ShownHold, subscriptionsOf } from "./subscriptions.ts";
+export { holdsOf, type ShownHold, subscriptionsOf } from "./subscriptions.ts";
