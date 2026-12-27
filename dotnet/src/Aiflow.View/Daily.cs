@@ -158,7 +158,7 @@ public static class Daily
 
             if (!talk && kind != "session")  // as in the 30-day statistics (Stats.Build)
             {
-                foreach (var h in (t["history"] as JsonArray ?? []).OfType<JsonObject>().Where(h => JsonRead.AsString(h["to"]) == "needs_human"))
+                foreach (var h in TaskHistory.Stops(t))
                 {
                     if (At(rows, LocalDay(JsonRead.AsString(h["at"]), clock)) is { } called)
                     {

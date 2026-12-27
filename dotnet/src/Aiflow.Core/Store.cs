@@ -154,10 +154,13 @@ public sealed class Store
     /// The settings of the project: the built-in defaults, the defaults for all projects of the service file over them
     /// (<see cref="DefaultsConfig()"/>), the project's values over both; a dictionary over a dictionary is merged one level.
     /// </summary>
-    public JsonObject Config()
+    public JsonObject Config() => ConfigWith(UserConfig() ?? []);
+
+    /// <summary>The settings as they are with this content of <c>.aiflow/config.json</c>.</summary>
+    public JsonObject ConfigWith(JsonObject user)
     {
         var cfg = DefaultsConfig();
-        Merge(cfg, AiflowJson.Read(ConfigPath) as JsonObject ?? []);
+        Merge(cfg, user);
         return cfg;
     }
 
@@ -240,11 +243,18 @@ public sealed class Store
     /// </summary>
     public List<string> MigrateConfig()
     {
-        if (AiflowJson.Read(ConfigPath) is not JsonObject user)
+        if (UserConfig() is not { } current || AddNewKeys(current).Count == 0)
         {
             return [];
         }
 
+        List<string> added = [];
+        EditConfig(user => (added = AddNewKeys(user)).Count > 0);
+        return added;
+    }
+
+    private List<string> AddNewKeys(JsonObject user)
+    {
         var added = new List<string>();
         var builtIn = Settings.DefaultConfig();
         foreach (var (key, value) in DefaultsConfig())
@@ -266,11 +276,6 @@ public sealed class Store
                     }
                 }
             }
-        }
-
-        if (added.Count > 0)
-        {
-            AiflowJson.Write(ConfigPath, user);
         }
 
         return added;
@@ -296,16 +301,44 @@ public sealed class Store
     }
 
     /// <summary>Changes one key of <c>.aiflow/config.json</c> and keeps the rest of the file as it is.</summary>
-    public void SetConfig(string key, JsonNode? value)
+    public void SetConfig(string key, JsonNode? value) => EditConfig(user =>
     {
-        if (AiflowJson.Read(ConfigPath) is not JsonObject user)
+        user[key] = value?.DeepClone();
+        return true;
+    });
+
+    /// <summary>
+    /// Reads <c>.aiflow/config.json</c>, lets <paramref name="change"/> change it and writes it, all under one lock: two changes
+    /// at the same time do not lose one another. False of <paramref name="change"/>: nothing is written.
+    /// </summary>
+    /// <exception cref="AiflowError">The file is missing or damaged, or another change holds the lock.</exception>
+    public void EditConfig(Func<JsonObject, bool> change)
+    {
+        var damaged = Lang.L(".aiflow/config.json не найден или повреждён — выполните aiflow init",
+            ".aiflow/config.json is missing or damaged — run aiflow init");
+        if (UserConfig() is null)
         {
-            throw new AiflowError(Lang.L(".aiflow/config.json не найден или повреждён — выполните aiflow init",
-                ".aiflow/config.json is missing or damaged — run aiflow init"));
+            throw new AiflowError(damaged); // before the lock: there may be no folder for it
         }
 
-        user[key] = value?.DeepClone();
-        AiflowJson.Write(ConfigPath, user);
+        var lockFile = new FileLock(Path.Combine(Runs, "config.lock"), staleMinutes: 1, _clock);
+        if (!lockFile.Acquire(waitSeconds: 10))
+        {
+            throw new AiflowError(Lang.L("настройки заняты, повторите", "the settings are busy, retry"));
+        }
+
+        try
+        {
+            var user = UserConfig() ?? throw new AiflowError(damaged);
+            if (change(user))
+            {
+                AiflowJson.Write(ConfigPath, user);
+            }
+        }
+        finally
+        {
+            lockFile.Release();
+        }
     }
 
     /// <summary>The project's own <c>.aiflow/config.json</c> as it is on disk, without the defaults; null when missing or damaged.</summary>
@@ -317,17 +350,11 @@ public sealed class Store
     /// becomes a dictionary with the string for every sub-key of the default. <paramref name="reset"/> removes keys,
     /// so the default applies again; a dictionary left empty is removed too.
     /// </summary>
-    public void UpdateConfig(IReadOnlyDictionary<string, JsonNode?> set, IEnumerable<string> reset)
+    public void UpdateConfig(IReadOnlyDictionary<string, JsonNode?> set, IEnumerable<string> reset) => EditConfig(user =>
     {
-        if (AiflowJson.Read(ConfigPath) is not JsonObject user)
-        {
-            throw new AiflowError(Lang.L(".aiflow/config.json не найден или повреждён — выполните aiflow init",
-                ".aiflow/config.json is missing or damaged — run aiflow init"));
-        }
-
         ApplyUpdate(user, set, reset);
-        AiflowJson.Write(ConfigPath, user);
-    }
+        return true;
+    });
 
     /// <summary>
     /// The changes of <see cref="UpdateConfig"/> on a config in memory (a project file or the service file of the
@@ -483,10 +510,23 @@ public sealed class Store
         AiflowJson.AppendLine(Path.Combine(dir, "log.jsonl"), AiflowJson.Line(line));
     }
 
-    /// <summary>Adds a line to the project journal <c>events.jsonl</c>.</summary>
-    public JsonObject Event(string kind, string? tid, string text)
+    /// <summary>
+    /// Adds a line to the project journal <c>events.jsonl</c>. <paramref name="actor"/>: the plugin that did it (<c>by</c>);
+    /// <paramref name="changes"/>: the changed settings, <c>{key: {old, new}}</c>.
+    /// </summary>
+    public JsonObject Event(string kind, string? tid, string text, Actor? actor = null, JsonObject? changes = null)
     {
         var ev = new JsonObject { ["at"] = Time.Iso(_clock), ["kind"] = kind, ["task"] = tid, ["text"] = text };
+        if (actor is not null)
+        {
+            ev["by"] = actor.By;
+        }
+
+        if (changes is not null)
+        {
+            ev["changes"] = changes;
+        }
+
         Directory.CreateDirectory(Runs);
         AiflowJson.AppendLine(Path.Combine(Runs, "events.jsonl"), AiflowJson.Line(ev));
         return ev;

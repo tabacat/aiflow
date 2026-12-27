@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the critical right `plans.approve`. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

@@ -15,6 +15,7 @@
     <ProjectReference Include="..\Aiflow.Testing\Aiflow.Testing.csproj" />
     <!-- Only built before the tests: a plugin is loaded from its own output folder, the package file is read. -->
     <ProjectReference Include="..\Aiflow.TestPlugin\Aiflow.TestPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\app-plugins\RecurringTasks\RecurringTasks.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Sdk\Aiflow.Plugin.Sdk.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

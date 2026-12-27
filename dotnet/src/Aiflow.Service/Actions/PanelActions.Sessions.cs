@@ -363,7 +363,7 @@ public sealed partial class PanelActions
         return effort.Length > 0 && _c.ToolsDetector.Row(spec, models: false)["efforts"] is null
             ? L($"effort у {spec.Name} не настраивается: установленная версия его не принимает",
                 $"{spec.Name} has no effort setting: the installed version does not take it")
-            : ReviewerModelError(_c.Models(cli.Root), model);
+            : ProjectConfigSave.ReviewerModelError(_c.Models(cli.Root), model);
     }
 
     // where the files of a message go: the files folder of the task (the one of add_files) when the session is one of

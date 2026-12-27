@@ -52,7 +52,7 @@
       "The rights above limit only the access to aiflow. The code itself runs as you and can read files, use the network and start programs. Install only what you trust.")}</p>
     {#if touches.length}<p>{T("Проверка кода нашла: ", "The check of the code found: ")}{touches.map(touchText).join(", ")}.</p>{/if}
   </div>
-  {#if !critical.length}<p>{T("Прав одобрять планы, мержить и менять настройки безопасности плагин не просит.", "The plugin does not ask for the rights to approve plans, merge or change security settings.")}</p>{/if}
+  {#if !critical.length}<p>{T("Прав одобрять планы, открывать защищённые пути, доводить PR до мержа и менять настройки безопасности плагин не просит.", "The plugin does not ask for the rights to approve plans, open protected paths, bring pull requests to the merge or change security settings.")}</p>{/if}
 </Dialog>
 
 <style>

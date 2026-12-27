@@ -15,18 +15,20 @@
 - Ручной запуск CI/CD: `GH.Workflows.cs` (`ManualWorkflows`, `Runs`, `RunWorkflow`) и `ManualTrigger` (входы `workflow_dispatch` из текста файла, YamlDotNet) в `Aiflow.Tools`. Список держит проход очереди (`Dispatcher.Base.cs`, запись `manual_workflows` в `queue.json` с веткой и коммитом, раз в 10 минут и при новом коммите ветки), `ViewState` отдаёт его проекту. На `base_ci`, паузу и починку список не влияет. Действие `run_workflow` (`PanelActions.Workflows.cs`) запускает только то, что есть в списке, и только на базовой ветке; команда очереди `workflow_started` на 3 минуты включает чтение запусков на каждом проходе. `NodeClient` до запуска пишет в `seen.json` ответ «неизвестно, проверьте на GitHub»: команда, доставленная повторно после падения, второй раз не запускает.
 
 - Плагины приложения (`app plugin`; не плагин aiflow для агентских CLI): руководство — `docs/plugins.md`. Контракты —
-  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`, `.Projects`, `.Tasks`, `.Tasks.Create`, `.Events`, `.Notifications`, `.Tab`, `.Agents.Tools`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
+  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`, `.Projects`, `.Tasks`, `.Tasks.Create`, `.Events`, `.Notifications`, `.Tab`, `.Agents.Tools`, критические — `.Plans.Approve`, `.Paths.Allow`, `.Merge`, `.Settings.Security`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
   процесс плагина и проверка пакета — `src/Aiflow.PluginHost/`. Служба — `src/Aiflow.Service/Plugins/`: `AppPlugins`
   (всё состояние и действия), `PluginSource` (GitHub через `gh`, https, папка), `PluginCatalog`, `PluginPackages`
   (скачать, распаковать, проверить), `PluginStore` (`<home>/app-plugins/`), `PluginRunner` (надзор за процессом),
   `PluginApiCalls` (права проверяются на каждый вызов по списку службы), `PluginAccess` (задачи и уведомления для
-  плагинов: ключ, лимит задач, частота), `EventJournal` (`events.db`: события очереди с номерами; сверяет переходы
+  плагинов: ключ, лимит задач, частота), `PluginDecisions` (решения вместо человека: списки и ответы; сами проверки и
+  изменения — общие с панелью: `TaskControl.Decisions.cs`, `ProtectedPaths`, `ProjectConfigSave`; автор — `Aiflow.Core/Actor`:
+  `by: plugin:<id>` в командах, истории и журнале, проход очереди проверяет всё ещё раз), `EventJournal` (`events.db`: события очереди с номерами; сверяет переходы
   `TaskHistory` после каждого прохода и при старте). Внешние названия состояний — `Aiflow.Core/PluginStates`.
   Вкладка плагина (право `tab`): `TabServer` в процессе плагина отдаёт файлы `tab/`, свои
   `aiflow.js` и `aiflow.css` (`src/Aiflow.PluginHost/Tab/`) и передаёт `api/` обработчику `ITab`; пускает только `Host`
   `localhost:<порт>`, токен в пути и для `api/` — свой `Origin`. Токен новый на каждый запуск, адрес страницы — `tab.page` в
   `app_plugins` состояния; на сервер он не уходит. В панели — `panel/src/sections/plugins/` (фрейм, `postMessage`
-  `aiflow:ready` и `aiflow:look`), вкладка `plugin:<id>` — `lib/ui.svelte.ts`.
+  `aiflow:ready`, `aiflow:look` и `aiflow:open-task` — показать задачу на доске), вкладка `plugin:<id>` — `lib/ui.svelte.ts`.
   Инструменты для агентов (право `agents.tools`, список `tools` манифеста — `PluginTool`): служба зовёт их через
   `AppPlugins.Tools` (`PluginToolCalls`: кому можно, по манифесту установленной версии; отказ — ошибка в ответе, не
   исключение) и канал процесса, метод `tool` (`ToolChannel`: не больше 8 вызовов плагина сразу, остальные ждут в службе). В
@@ -43,8 +45,11 @@
   `submit_result` — `AgentRunCalls`, дальше `PluginToolCalls`.
   Новое право:
   сборка контракта, строка в `PluginRights.App` с минором API, `PluginApi.Current`, ссылка в `Aiflow.Plugin.Sdk`, клиент и
-  заглушка для `--check-plugin` в `PluginApis`, вызовы в `AppPlugins.QueueCalls`, слова в
+  заглушка для `--check-plugin` в `PluginApis`, вызовы в `AppPlugins.QueueCalls` (критического права — в `PluginDecisions`), слова в
   `panel/src/sections/settings/plugins/texts.ts`, таблица в `docs/plugins.md`. Тестовый плагин — `tests/Aiflow.TestPlugin/`.
+  Свои плагины репозитория — `app-plugins/` (`RecurringTasks`: обычные задачи по расписанию, тесты —
+  `tests/RecurringTasks.Tests`): только публичные контракты (`Contracts.props` вместо пакета SDK), в приложение не входят,
+  правила версий — `app-plugins/README.md`.
 
 ## Модули hub
 - `src/Aiflow.Web/` — библиотека ASP.NET Core minimal API (.NET 10, Sdk.Web с `OutputType=Library`). Один веб-сервер: `WebHost.Build(builder, AuthMode)` (заголовки безопасности, middleware режима, группа `/api`, общие маршруты, маршруты режима). Вход hub — `HubHost.Run(args)` = `WebHost` + `AuthMode.Oidc`. Запуск — `aiflow up --foreground --hub`. `Data/AiflowDbContextFactory` даёт контекст для `dotnet ef` (у библиотеки нет хоста).
@@ -68,7 +73,7 @@
 - `Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml` — образ (multi-stage, chiseled, не root, том `/data`; собирает `src/Aiflow`, точка входа `dotnet aiflow.dll up --foreground --hub`; контекст сборки — корень репозитория, dockerignore пропускает только входы сборки) и пример запуска с образом `ghcr.io/tabacat/aiflow:edge`.
 - `e2e/` — сквозной тест: `docker-compose.yml` (`certs`, `server`, `proxy` nginx с TLS, `node`), `nginx.conf`, `make-certs.sh`, `node/` (образ ноды с проектом-заглушкой: сборка `dotnet/src/Aiflow` рабочего дерева в PATH, как установленное приложение, без Python; контекст — корень репозитория), `run.py` (сценарий, только stdlib Python: `python3 dotnet/e2e/run.py`). Оба образа собирает compose, поэтому тест заодно проверяет, что `dotnet/Dockerfile` собирается.
 - `install.sh` — установка и обновление приложения на Linux (`~/.local/share/aiflow`, ссылка в `~/.local/bin`, проверка по `SHA256SUMS`).
-- CI в корне репозитория: `.github/workflows/dotnet.yml` — на каждый PR и push в `master`: формат (Ubuntu), сборка и тесты (Ubuntu и Windows), сквозной тест, тесты скриптов выпуска (задание `scripts`); только на PR — файлы ConPTY в сборке для Windows (задание `conpty`) и загрузка плагина в однофайловой сборке (`plugin-check`, `.github/scripts/check-plugin.sh`); на `master` это проверяет `publish`; новый push в PR отменяет старый прогон этого PR, прогоны `master` не отменяются. Только на `master`: версия, пакеты приложения (Velopack, архивы Linux) и проверка их установки; `upload-release` кладёт файлы в черновик выпуска, пока идут проверки, `release` публикует его, когда все проверки зелёные (`.github/scripts/publish-release.sh`): на push — один заменяемый pre-release (тег и заголовок — `<версия>`, не «Latest»), на ручной запуск (`workflow_dispatch` со `stable`) — стабильный выпуск `<версия>` с `--latest` и вызов `hub-image.yml`; `.github/workflows/hub-image.yml` — публикация образа в `ghcr.io`: push в `master` — теги `edge` и коммита, вызов из `dotnet.yml` на стабильном выпуске — `<версия>` и `latest`, теги `v*` — semver.
+- CI в корне репозитория: `.github/workflows/dotnet.yml` — на каждый PR и push в `master`: формат (Ubuntu), сборка и тесты (Ubuntu и Windows), сквозной тест, тесты скриптов выпуска (задание `scripts`; на PR оно же требует новую версию у изменённого плагина из `app-plugins/`); только на PR — файлы ConPTY в сборке для Windows (задание `conpty`) и загрузка плагина в однофайловой сборке (`plugin-check`, `.github/scripts/check-plugin.sh`); на `master` это проверяет `publish`; новый push в PR отменяет старый прогон этого PR, прогоны `master` не отменяются. Только на `master`: версия, пакеты приложения (Velopack, архивы Linux) и проверка их установки; `upload-release` кладёт файлы в черновик выпуска, пока идут проверки, `release` публикует его, когда все проверки зелёные (`.github/scripts/publish-release.sh`): на push — один заменяемый pre-release (тег и заголовок — `<версия>`, не «Latest»), на ручной запуск (`workflow_dispatch` со `stable`) — стабильный выпуск `<версия>` с `--latest` и вызов `hub-image.yml`; после `release` задание `app-plugins` добавляет новые версии плагинов в ветку `app-plugins` (`.github/scripts/app-plugins.sh`); `.github/workflows/hub-image.yml` — публикация образа в `ghcr.io`: push в `master` — теги `edge` и коммита, вызов из `dotnet.yml` на стабильном выпуске — `<версия>` и `latest`, теги `v*` — semver.
 
 ## Соглашения
 - Сборка: `dotnet build -warnaserror`; формат: `dotnet format --verify-no-changes`; тесты: `dotnet test` из `dotnet/`.

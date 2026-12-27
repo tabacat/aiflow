@@ -37,13 +37,7 @@ public partial class Dispatcher
         JsonRead.AsString(t["state"]) == "needs_human" && !JsonRead.Truthy(t["hold"]) && !JsonRead.Truthy(t["retry_requested"])
         && JsonRead.AsString(StopOf(t)?["by"]) == by;
 
-    // the code of the last stop; a permission given while the task waits is an entry without a move
-    private static string StopCode(JsonObject t) =>
-        JsonRead.AsString((JsonRead.Or(t["history"], null) as JsonArray ?? []).OfType<JsonObject>()
-            .LastOrDefault(IsStop)?["code"]) ?? "other";
-
-    private static bool IsStop(JsonObject h) =>
-        JsonRead.AsString(h["to"]) == "needs_human" && JsonRead.AsString(h["from"]) != "needs_human";
+    private static string StopCode(JsonObject t) => TaskHistory.StopCode(t);
 
     private JsonObject NewStop(string code, string by) => new() { ["at"] = Iso(), ["code"] = code, ["by"] = by };
 
@@ -125,11 +119,12 @@ public partial class Dispatcher
         Store.SaveTask(t);
     }
 
-    /// <summary>A person sends the task on: the automatic retries start over.</summary>
+    /// <summary>A person sends the task on: the automatic retries and those of the plugins start over.</summary>
     private static void RetryByPerson(JsonObject t)
     {
         t.Remove("goal_stop");
         t.Remove("goal_retries");
+        t.Remove(TaskKeys.PluginRetries);
         t["retry_requested"] = true;
     }
 
