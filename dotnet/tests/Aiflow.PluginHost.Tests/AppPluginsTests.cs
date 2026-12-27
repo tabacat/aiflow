@@ -160,6 +160,24 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Contains("hello from acme-test 1.1.0", _plugins.Log(Id), StringComparison.Ordinal);
     }
 
+    /// <summary>On Windows a file in use keeps its folder.</summary>
+    [Fact]
+    public async Task A_folder_that_is_in_use_for_a_moment_is_deleted()
+    {
+        var folder = _packages.Copy("old");
+        var used = File.Open(Path.Combine(folder, "plugin.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            await used.DisposeAsync();
+        });
+
+        PluginPackages.Delete(folder);
+
+        await release;
+        Assert.False(Directory.Exists(folder));
+    }
+
     private JsonObject? Tab() => (JsonObject?)Assert.Single(_plugins.Plugins())!["tab"];
 
     [Fact]
