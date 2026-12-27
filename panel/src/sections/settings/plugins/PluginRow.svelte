@@ -44,6 +44,9 @@
     <Switch checked={plugin.enabled} disabled={busy || plugin.state === "incompatible"} label={T(`Включить ${plugin.name}`, `Turn on ${plugin.name}`)} onchange={onenable} />
   </div>
   <div class="detail"><b>{T("Права: ", "Rights: ")}</b>{plugin.rights.map(rightText).join(", ") || T("не просит", "asks for none")}</div>
+  {#if plugin.tools?.length}
+    <div class="detail"><b>{T("Инструменты для агентов: ", "Tools for agents: ")}</b>{plugin.tools.map(({ name, access }) => (access === "write" ? T(`${name} (меняет данные)`, `${name} (changes data)`) : name)).join(", ")}</div>
+  {/if}
   {#if plugin.task_limit !== undefined}
     <div class="limit">
       <label class="detail" for="limit-{plugin.id}">{T("Незаконченных задач одновременно, не больше", "Unfinished tasks at the same time, at most")}</label>

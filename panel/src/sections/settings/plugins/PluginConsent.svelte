@@ -7,13 +7,13 @@
 
   /** What the user agrees to before a package is installed or an update gets new rights. */
   let { plugin, onclose, onagree }: { plugin: PluginPackage; onclose: () => void; onagree: () => Promise<void | string> | void } = $props();
-  const { name, version, from, source, rights, critical = [], added = [], touches } = $derived(plugin);
+  const { name, version, from, source, rights, critical = [], added = [], tools = [], touches } = $derived(plugin);
   const usual = $derived(rights.filter((right) => !critical.includes(right)));
   let understood = $state(false);
 </script>
 
 {#snippet list(items: string[])}
-  <ul>{#each items as right (right)}<li>{rightText(right)}{#if added.includes(right)}<span class="new">{T("новое", "new")}</span>{/if}</li>{/each}</ul>
+  <ul>{#each items as right (right)}<li>{rightText(right)}{#if added.includes(right)}<span class="mark new">{T("новое", "new")}</span>{/if}</li>{/each}</ul>
 {/snippet}
 
 <Dialog title={from ? T(`Обновить ${name} до ${version}?`, `Update ${name} to ${version}?`) : T(`Установить ${name} ${version}?`, `Install ${name} ${version}?`)}
@@ -27,6 +27,16 @@
       <p>{T("Обычных прав в aiflow он не просит.", "It asks for no usual rights in aiflow.")}</p>
     {/if}
   </div>
+  {#if tools.length}
+    <div>
+      <h3>{T("Инструменты для агентов", "Tools for agents")}</h3>
+      <ul>
+        {#each tools as tool (tool.name)}
+          <li><b class="tool">{tool.name}</b>: {tool.description}{#if tool.access === "write"}<span class="mark new">{T("меняет данные", "changes data")}</span>{/if}{#if tool.shared}<span class="mark">{T("доступен другим плагинам", "open to other plugins")}</span>{/if}</li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
   {#if critical.length}
     <div class="critical">
       <b>{T("Плагин сможет решать за вас", "The plugin will be able to decide for you")}</b>
@@ -49,9 +59,12 @@
   .source { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
   h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
   ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
-  .new { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--st-warn); background: var(--tl-warn-bg); border-radius: 4px; padding: 1px 6px; }
+  li { overflow-wrap: anywhere; }
+  .mark { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--line); border-radius: 4px; padding: 1px 6px; }
+  .new { color: var(--st-warn); background: var(--tl-warn-bg); }
   .warning, .critical { display: flex; flex-direction: column; gap: 4px; background: var(--tl-warn-bg); border-radius: 8px; padding: 10px 12px; }
   .critical { background: var(--tl-err-bg); gap: 6px; }
   b { font-size: 13px; font-weight: 600; color: var(--st-warn); }
+  .tool { color: inherit; }
   .critical b { color: var(--w-fail); }
 </style>

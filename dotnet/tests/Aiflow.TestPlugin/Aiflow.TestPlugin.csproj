@@ -19,7 +19,8 @@
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Paths.Allow\Aiflow.Plugin.Paths.Allow.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Merge\Aiflow.Plugin.Merge.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Settings.Security\Aiflow.Plugin.Settings.Security.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" Private="false" ExcludeAssets="runtime" />
     <PackageReference Include="YamlDotNet" />
-    <None Update="plugin.json;tab\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugin.json;tab\**;tools\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

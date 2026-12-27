@@ -99,14 +99,42 @@ public sealed class SdkTests : IDisposable
         }
         """;
 
-    /// <summary>A plugin for the first API, one with every right of the queue in the check, where nothing is changed, and one with a tab.</summary>
+    private const string ToolCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Agents.Tools;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+            {
+                await Task.Yield();
+                try
+                {
+                    context.Api<IAgentTools>().OnCall("find", (call, cancellation) => Task.FromResult(
+                        call.Context.Task is null ? ToolResult.Fail("there is no task") : ToolResult.Ok(call.Input)));
+                }
+                catch (PluginException e)
+                {
+                    context.Log.Info($"refused: {e.Message}");
+                }
+            }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
+    /// <summary>
+    /// A plugin for the first API, one with every right of the queue in the check, where nothing is changed, one with a tab, one
+    /// with the critical rights and one with the right to tools that declares none.
+    /// </summary>
     [Theory]
     [InlineData("1.0", """["secrets"]""", OldCode, "0 secrets")]
     [InlineData("1.1", """["projects","tasks.read","tasks.create","events","notifications"]""", QueueCode,
         "0 projects, 0 tasks", "a task for webshop: Paint (1)", "a notification: Ready: All painted")]
     [InlineData("1.1", """["secrets","tab"]""", TabCode)]
-    [InlineData("1.2", """["plans.approve","paths.allow","merge","settings.security"]""", DecisionCode,
+    [InlineData("1.3", """["plans.approve","paths.allow","merge","settings.security"]""", DecisionCode,
         "0 plans, 0 requests", "the plan of webshop/paint", "infra/a.yml", "merge True", "max_rounds = 5", "automatic approval of webshop/paint: on")]
+    [InlineData("1.2", """["agents.tools"]""", ToolCode, "refused: ")]
     public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output(string api, string rights, string code, params string[] says)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;

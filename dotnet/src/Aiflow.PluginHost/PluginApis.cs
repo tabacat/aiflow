@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Merge;
 using Aiflow.Plugin.Notifications;
@@ -46,8 +47,9 @@ public static class PluginJson
 internal delegate Task<JsonNode?> PluginCall(string method, JsonObject args, CancellationToken cancellation);
 
 /// <summary>
-/// The interface of each right, and what implements it in the plugin process and in <c>--check-plugin</c>. Only the tab is not
-/// here: its handler (<see cref="TabHandler"/>) stays in the process and makes no call to the service.
+/// The interface of each right, and what implements it in the plugin process and in <c>--check-plugin</c>. The tab and
+/// the tools are not here: their handlers (<see cref="TabHandler"/>, <see cref="AgentTools"/>) stay in the process and make no
+/// call to the service.
 /// </summary>
 internal static class PluginApis
 {
@@ -64,6 +66,7 @@ internal static class PluginApis
         [typeof(IProtectedPaths)] = PluginRights.PathsAllow,
         [typeof(IMerge)] = PluginRights.Merge,
         [typeof(ISecuritySettings)] = PluginRights.SettingsSecurity,
+        [typeof(IAgentTools)] = PluginRights.AgentsTools,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>

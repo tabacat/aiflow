@@ -91,6 +91,10 @@ public sealed class CliHelpTests() : CliCase("en")
         Assert.Equal((1, string.Empty), (code, stdout));
         Assert.Contains("plugin.json", stderr);
         Assert.Equal(2, Run("--check-plugin").Code);
+        Assert.Equal(1, Run("--check-plugin", Tmp, "--tool", "idea").Code);
+        Assert.Equal(1, Run("--check-plugin", Tmp, "--tool", "idea", "--input", "input.json").Code);
+        Assert.Equal(2, Run("--check-plugin", Tmp, "--tool").Code);
+        Assert.Equal(2, Run("--check-plugin", Tmp, "--input", "input.json").Code);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json.Nodes;
 
 namespace Aiflow.PluginHost.Tests;
 
@@ -139,6 +140,48 @@ public sealed class LoadContextTests : IDisposable
         Assert.Equal(1, PluginCheck.Run(package, TextWriter.Null, stderr));
 
         Assert.Contains("tab/index.html", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    private (int Code, string Out, string Error) Check(string package, string? tool = null, string? input = null)
+    {
+        var (stdout, stderr) = (new StringWriter(), new StringWriter());
+        string? file = null;
+        if (input is not null)
+        {
+            File.WriteAllText(file = Path.Combine(_packages.Dir, "input.json"), input);
+        }
+
+        return (PluginCheck.Run(package, stdout, stderr, tool, file), stdout.ToString(), stderr.ToString());
+    }
+
+    [Theory]
+    [InlineData("idea", null, 0, "\nidea\n")]
+    [InlineData("idea", """{"do":"fail"}""", 1, "there is no such idea")]
+    [InlineData("publish", """{"title":"Забор"}""", 0, """{"title":"Забор"}""")]
+    [InlineData("publish", "[1]", 1, "input.json")]
+    [InlineData("lost", null, 1, "lost")]
+    public void The_check_calls_one_tool_and_prints_the_answer(string tool, string? input, int code, string says)
+    {
+        var result = Check(Packages.Built, tool, input);
+
+        Assert.Equal(code, result.Code);
+        Assert.Contains(says, code == 0 ? result.Out : result.Error, StringComparison.Ordinal);
+        Assert.Equal(code == 0, result.Out.Contains("plugin: ok", StringComparison.Ordinal));
+        Assert.Equal(input == "[1]" || tool == "lost", !result.Out.Contains("goodbye", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_check_names_a_tool_without_a_method_and_a_missing_script()
+    {
+        var method = Check(_packages.Copy("lost", m => m["tools"]!.AsArray().Add(new JsonObject { ["name"] = "lost", ["description"] = "Lost", ["access"] = "read" })));
+        Assert.Equal(1, method.Code);
+        Assert.Contains("lost", method.Error, StringComparison.Ordinal);
+
+        var package = _packages.Copy("noscript");
+        File.Delete(Path.Combine(package, "tools", "publish.sh"));
+        var script = Check(package);
+        Assert.Equal(1, script.Code);
+        Assert.Contains("tools/publish.sh", script.Error, StringComparison.Ordinal);
     }
 
     [Fact]

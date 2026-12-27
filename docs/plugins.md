@@ -28,6 +28,7 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `events` | `Aiflow.Plugin.Events` | what happens to the tasks, also while the plugin was off |
 | `notifications` | `Aiflow.Plugin.Notifications` | notifications on the desktop |
 | `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
+| `agents.tools` | `Aiflow.Plugin.Agents.Tools` | tools that agents can call |
 | `plans.approve` (critical) | `Aiflow.Plugin.Plans.Approve` | approves plans |
 | `paths.allow` (critical) | `Aiflow.Plugin.Paths.Allow` | gives tasks the protected paths that they ask for |
 | `merge` (critical) | `Aiflow.Plugin.Merge` | sends on a pull request that stopped at the review or the merge |
@@ -36,8 +37,8 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 With a critical right the plugin decides in place of the user, so each needs a consent of its own in the install window; see
 [Decisions in place of the user](#decisions-in-place-of-the-user).
 
-`secrets` is there since the API 1.0, the critical rights since 1.2, the others since 1.1: put at least that version in `api`,
-or the package is refused.
+`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, the others since 1.1: put at
+least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -93,9 +94,10 @@ package: aiflow has them.
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.2` |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.3` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
+| `tools` | only with the right `agents.tools`: see "Tools for agents" |
 
 **4. The code.** The entry DLL has exactly one public class with `IAppPlugin` and a constructor without parameters:
 
@@ -395,6 +397,117 @@ Limits and rules:
 - The tab is only in the local panel, opened at `127.0.0.1`. The panel on the server does not have it.
 
 `aiflow --check-plugin` also asks for the page, for `aiflow.js` and once for `api/`: 404 is a good answer there, 500 is not.
+
+## Tools for agents
+
+With the right `agents.tools` a plugin declares tools in `plugin.json`: what an agent can call to find something out or to
+do something. A tool is a script of the package or a method of your DLL. The user sees the tools before the install and in
+the row of the plugin, with a mark on those that change data.
+
+**This aiflow has no agent that calls them yet**: the agents of plugins come in a later version. Until then you can declare
+the tools and try them with `aiflow --check-plugin`.
+
+```json
+{
+  "id": "acme-board",
+  "version": "1.0.0",
+  "api": "1.2",
+  "entry": "Acme.Board.dll",
+  "rights": ["agents.tools"],
+  "tools": [
+    {
+      "name": "find_idea",
+      "description": "Finds an idea on the board by its number. Answers with its title and text.",
+      "access": "read",
+      "input": {
+        "type": "object",
+        "properties": { "number": { "type": "integer" } },
+        "required": ["number"]
+      }
+    },
+    {
+      "name": "publish",
+      "description": "Publishes a text on the board and answers with its address.",
+      "access": "write",
+      "input": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] },
+      "timeout": 120,
+      "script": ["node", "{package}/tools/publish.mjs"]
+    }
+  ]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `name` | 1 to 32 lowercase Latin letters, digits and `_`, a letter first; once in the plugin |
+| `description` | up to 1000 characters: the model selects the tool by it, so say what it does and what it answers |
+| `access` | `read`: it changes nothing; `write`: it changes something |
+| `input` | a JSON Schema of the arguments with `"type": "object"`, up to 32 KB; without it the tool takes none |
+| `shared` | `true`: agents of other plugins may use it too; without it only yours |
+| `timeout` | seconds, 1 to 300; without it 60 |
+| `script` | a list: the program and its arguments; without it the tool is a method |
+| `script_windows` | the same for Windows, when it differs |
+
+At most 50 tools. **`access` is a promise of yours**: aiflow gives an agent that may only read no `write` tools, but it cannot
+see what a `read` tool really does. The same with `input`: the model gets the schema, and aiflow checks only that the arguments
+are a JSON object up to 256 KB. Check them yourself.
+
+**A method** is registered in `StartAsync`, once for each tool without a script. A declared tool without one is a failed start.
+
+```csharp
+using Aiflow.Plugin.Agents.Tools;
+
+context.Api<IAgentTools>().OnCall("find_idea", async (call, cancellation) =>
+{
+    var idea = await FindAsync(call.Json<Query>()!.Number, cancellation);
+    return idea is null ? ToolResult.Fail("there is no such idea") : ToolResult.Ok($"{idea.Title}\n\n{idea.Text}");
+});
+```
+
+`call.Context` says for whom the call is: the project and its folder, the task, the work folder, the plugin and the agent. Each
+of them can be missing. An exception is an error for the agent with its short text; the log of the plugin has the whole one.
+Watch the token: when the time is over the agent has its error at once, but the call keeps its place until your method ends.
+
+**A script** gets the arguments as JSON on stdin (UTF-8). Exit code 0: stdout is the answer. Another code: an error with the end
+of stderr, or of stdout when stderr is empty.
+
+```js
+// tools/publish.mjs
+import { readFileSync } from "node:fs";
+
+const { text } = JSON.parse(readFileSync(0, "utf8"));
+if (!text) {
+  console.error("the text is empty");
+  process.exit(1);
+}
+console.log(`published for ${process.env.AIFLOW_PROJECT ?? "no project"}: ${text.length} characters`);
+```
+
+- `{package}` is the folder of the package. What follows it in the same argument is a path in the package, and it must exist.
+- The program is a name from PATH, a path with `{package}` or a full path. No shell takes part: no `&&`, `*` or `$NAME`.
+- The working folder is the data folder of the plugin. The environment has `AIFLOW_TOOL`, `AIFLOW_PLUGIN_DATA` and, when known,
+  `AIFLOW_PROJECT`, `AIFLOW_PROJECT_FOLDER`, `AIFLOW_TASK`, `AIFLOW_WORK_FOLDER`, `AIFLOW_PLUGIN`, `AIFLOW_AGENT` (the last two
+  are those of the agent that calls).
+- A script gets no secrets. A tool that needs one is a method.
+- A package does not keep the "executable" mark of a file on Linux: start a shell script as `["sh", "{package}/tools/run.sh"]`.
+- PowerShell needs `["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{package}/tools/run.ps1"]`, and in the
+  script `[Console]::InputEncoding` and `[Console]::OutputEncoding` set to UTF-8.
+- With `script_windows` and no `script` the tool is a method on the other systems. Register it only there: a method for a tool
+  with a script is refused.
+- Include the folder in the build: `<None Update="plugin.json;tools/**" CopyToOutputDirectory="PreserveNewest" />`.
+
+Limits: a tool that is not ready in its `timeout` is stopped with everything that its script started; the plugin runs on. An
+answer above 100,000 characters is cut, with a mark at the end. 8 calls of one plugin run at the same time; the others wait, and
+the waiting counts in their `timeout`. A call that the plugin did not finish before it stopped or crashed is an error and is not
+repeated.
+
+**Try one tool** without an install; the context is empty:
+
+```
+aiflow --check-plugin bin/Debug/net10.0 --tool find_idea --input input.json
+```
+
+`input.json` has the arguments; without `--input` they are `{}`. The answer is printed; an error of the tool gives the exit code 1.
 
 ## A catalog for others
 

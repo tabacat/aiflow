@@ -1,0 +1,2 @@
+echo "$AIFLOW_TOOL project=$AIFLOW_PROJECT task=$AIFLOW_TASK agent=$AIFLOW_AGENT"
+cat

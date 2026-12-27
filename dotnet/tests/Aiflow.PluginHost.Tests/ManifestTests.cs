@@ -33,6 +33,70 @@ public sealed class ManifestTests
         Assert.StartsWith($"plugin.json: {field} ", error.Message, StringComparison.Ordinal);
     }
 
+    private const string GoodTool = """{"name":"find_idea","description":"Finds","access":"read"}""";
+
+    private static PluginManifest WithTools(string tools, string rights = "\"agents.tools\"") => PluginManifest.Parse(
+        $$"""{"id":"acme","version":"1.0","api":"1.2","entry":"Acme.dll","rights":[{{rights}}],"tools":{{tools}}}""");
+
+    [Fact]
+    public void Reads_the_tools_and_fills_what_is_optional()
+    {
+        var tools = WithTools($$"""
+            [{{GoodTool}}, {"name":"publish","description":"Publishes","access":"write","shared":true,"timeout":300,
+              "input":{"type":"object"},"script":["node","{package}/publish.js"],"script_windows":["{package}\\publish.exe"]}]
+            """).Tools;
+
+        Assert.Equal((false, false, 60, null, null, null), (tools[0].Write, tools[0].Shared, tools[0].Timeout, tools[0].Input, tools[0].Script, tools[0].ScriptWindows));
+        Assert.Equal(("publish", true, true, 300, "object"), (tools[1].Name, tools[1].Write, tools[1].Shared, tools[1].Timeout, (string?)tools[1].Input!["type"]));
+        Assert.Equal(["node", "{package}/publish.js"], tools[1].Script!);
+        Assert.Equal(["{package}\\publish.exe"], tools[1].ScriptWindows!);
+        Assert.Empty(PluginManifest.Parse(Good).Tools);
+        Assert.Empty(WithTools("[]").Tools);
+    }
+
+    [Theory]
+    [InlineData("\"find_idea\"", "\"Find\"", "name")]
+    [InlineData("\"find_idea\"", "\"a23456789012345678901234567890123\"", "name")]
+    [InlineData("\"Finds\"", "\" \"", "description")]
+    [InlineData("\"read\"", "\"all\"", "access")]
+    [InlineData("\"read\"", "\"read\",\"input\":{\"type\":\"string\"}", "input")]
+    [InlineData("\"read\"", "\"read\",\"input\":[]", "input")]
+    [InlineData("\"read\"", "\"read\",\"shared\":\"yes\"", "shared")]
+    [InlineData("\"read\"", "\"read\",\"timeout\":0", "timeout")]
+    [InlineData("\"read\"", "\"read\",\"timeout\":301", "timeout")]
+    [InlineData("\"read\"", "\"read\",\"timeout\":1.5", "timeout")]
+    [InlineData("\"read\"", "\"read\",\"timeout\":\"60\"", "timeout")]
+    [InlineData("\"read\"", "\"read\",\"script\":\"run.sh\"", "script")]
+    [InlineData("\"read\"", "\"read\",\"script\":[]", "script")]
+    [InlineData("\"read\"", "\"read\",\"script\":[\"tools/run.sh\"]", "script")]
+    [InlineData("\"read\"", "\"read\",\"script_windows\":[1]", "script_windows")]
+    public void A_broken_field_of_a_tool_is_named(string from, string to, string field)
+    {
+        var error = Assert.Throws<AiflowError>(() => WithTools($"[{GoodTool.Replace(from, to, StringComparison.Ordinal)}]"));
+
+        Assert.Matches($@"^plugin\.json: tools: (find_idea: )?{field} ", error.Message);
+    }
+
+    [Fact]
+    public void The_limits_of_the_tools()
+    {
+        static string Tool(int number, string description = "Finds", string schema = "") =>
+            $$"""{"name":"t{{number}}","description":"{{description}}","access":"read","input":{"type":"object","title":"{{schema}}"} }""";
+        static string Many(int count) => $"[{string.Join(',', Enumerable.Range(0, count).Select(i => Tool(i)))}]";
+
+        Assert.Equal(50, WithTools(Many(50)).Tools.Count);
+        Assert.Throws<AiflowError>(() => WithTools(Many(51)));
+        Assert.Equal(1000, WithTools($"[{Tool(1, new string('я', 1000))}]").Tools[0].Description.Length);
+        Assert.Throws<AiflowError>(() => WithTools($"[{Tool(1, new string('я', 1001))}]"));
+        WithTools($"[{Tool(1, schema: new string('x', 32_000))}]");
+        Assert.Throws<AiflowError>(() => WithTools($"[{Tool(1, schema: new string('x', 33_000))}]"));
+        Assert.Contains("find_idea", Assert.Throws<AiflowError>(() => WithTools($"[{GoodTool},{GoodTool}]")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tools_without_the_right_are_refused_with_its_name() =>
+        Assert.Matches("[«\"]agents.tools[»\"]", Assert.Throws<AiflowError>(() => WithTools($"[{GoodTool}]", "\"secrets\"")).Message);
+
     [Theory]
     [InlineData("1.0", null)]
     [InlineData("1.2", null)]

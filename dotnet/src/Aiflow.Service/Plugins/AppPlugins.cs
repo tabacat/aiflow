@@ -42,6 +42,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly ConcurrentDictionary<string, PluginRunner> _runners = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PreparedPackage> _prepared = new(StringComparer.Ordinal); // by the id of the plugin
     private readonly ConcurrentDictionary<string, SourceRead> _read = new(StringComparer.Ordinal); // by the address
+    private readonly ConcurrentDictionary<string, IReadOnlyList<PluginTool>> _tools = new(StringComparer.Ordinal); // by the folder of the package
 
     // there while an installed plugin has the right `events`; _change guards the field
     private volatile EventJournal? _journal;
@@ -65,7 +66,11 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         _tasks = new PluginTasks(_access, seams.Clock);
         _notices = new PluginNotices(_access, home, seams.Clock);
         _decisions = new PluginDecisions(_access, seams);
+        Tools = new PluginToolCalls(_store.Read, ToolsOf, id => _runners.GetValueOrDefault(id));
     }
+
+    /// <summary>The calls of the tools that the plugins give to agents.</summary>
+    public PluginToolCalls Tools { get; }
 
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
     private sealed record SourceRead(string Kind, PluginCatalog? Catalog, string? Error);
@@ -235,6 +240,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             ["critical"] = PluginStore.Texts(_rights.Critical(package.Manifest.Rights)),
             ["touches"] = PluginStore.Texts(package.Touches),
         };
+        ShowTools(answer, package.Manifest.Tools);
         if (installed is not null)
         {
             answer["from"] = installed.Version;
@@ -435,6 +441,38 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
     }
 
+    private static void ShowTools(JsonObject answer, IReadOnlyList<PluginTool> tools)
+    {
+        if (tools.Count > 0)
+        {
+            answer["tools"] = new JsonArray([.. tools.Select(t => (JsonNode)new JsonObject
+            {
+                ["name"] = t.Name,
+                ["description"] = t.Description,
+                ["access"] = t.Write ? "write" : "read",
+                ["shared"] = t.Shared,
+            })]);
+        }
+    }
+
+    /// <summary>The tools in the manifest of the installed version; the files of a version do not change.</summary>
+    private IReadOnlyList<PluginTool> ToolsOf(InstalledPlugin plugin)
+    {
+        if (!plugin.Rights.Contains(PluginRights.AgentsTools))
+        {
+            return [];
+        }
+
+        try
+        {
+            return _tools.GetOrAdd(_store.Package(plugin), folder => PluginManifest.Read(folder).Tools);
+        }
+        catch (AiflowError)
+        {
+            return []; // the package is damaged: the start of the plugin says it
+        }
+    }
+
     private InstalledPlugin Installed(string id) =>
         _store.Read().Find(id) ?? throw new AiflowError(L($"плагин {id} не установлен", $"the plugin {id} is not installed"));
 
@@ -473,6 +511,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             row["task_limit"] = plugin.TaskLimit ?? InstalledPlugin.DefaultTaskLimit;
         }
+
+        ShowTools(row, ToolsOf(plugin));
 
         var newest = _read.GetValueOrDefault(plugin.Source)?.Catalog?.Plugins.FirstOrDefault(p => p.Id == plugin.Id)?.Best(_seams.OwnVersion);
         // the plugin of an author keeps its version while he works on it: there the files count

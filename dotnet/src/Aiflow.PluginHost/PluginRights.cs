@@ -35,6 +35,8 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
 
     public const string SettingsSecurity = "settings.security";
 
+    public const string AgentsTools = "agents.tools";
+
     /// <summary>
     /// The rights of this version. No right lets a plugin change plugins: the sources, the rights and the installs belong to
     /// the user.
@@ -47,10 +49,11 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
         new PluginRight(Events, "Aiflow.Plugin.Events", Minor: 1),
         new PluginRight(Notifications, "Aiflow.Plugin.Notifications", Minor: 1),
         new PluginRight(Tab, "Aiflow.Plugin.Tab", Minor: 1),
-        new PluginRight(PlansApprove, "Aiflow.Plugin.Plans.Approve", Critical: true, Minor: 2),
-        new PluginRight(PathsAllow, "Aiflow.Plugin.Paths.Allow", Critical: true, Minor: 2),
-        new PluginRight(Merge, "Aiflow.Plugin.Merge", Critical: true, Minor: 2),
-        new PluginRight(SettingsSecurity, "Aiflow.Plugin.Settings.Security", Critical: true, Minor: 2));
+        new PluginRight(PlansApprove, "Aiflow.Plugin.Plans.Approve", Critical: true, Minor: 3),
+        new PluginRight(PathsAllow, "Aiflow.Plugin.Paths.Allow", Critical: true, Minor: 3),
+        new PluginRight(Merge, "Aiflow.Plugin.Merge", Critical: true, Minor: 3),
+        new PluginRight(SettingsSecurity, "Aiflow.Plugin.Settings.Security", Critical: true, Minor: 3),
+        new PluginRight(AgentsTools, "Aiflow.Plugin.Agents.Tools", Minor: 2));
 
     /// <summary>The refusal of a call without its right.</summary>
     public static string Refusal(string right) => Core.Lang.L($"у плагина нет права «{right}»", $"the plugin has no right \"{right}\"");

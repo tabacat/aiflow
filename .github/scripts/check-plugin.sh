@@ -13,6 +13,13 @@ dotnet build "$root/dotnet/tests/Aiflow.TestPlugin" --configuration Release -war
 cp -R "$root/dotnet/tests/Aiflow.TestPlugin/bin/Release/net10.0" "$work/plugin"
 AIFLOW_LANG=en "$exe" --check-plugin "$work/plugin"
 
+# a tool that is a method and one that is a script
+AIFLOW_LANG=en "$exe" --check-plugin "$work/plugin" --tool idea | tee "$work/answer"
+grep -qx 'idea' "$work/answer"
+echo '{"title":"\"Забор\" & $HOME"}' >"$work/input.json"
+AIFLOW_LANG=en "$exe" --check-plugin "$work/plugin" --tool publish --input "$work/input.json" | tee "$work/answer"
+grep -qF '{"title":"\"Забор\" & $HOME"}' "$work/answer"
+
 rights=$(sed -n -E 's/.*"rights": *\[([^]]*)\].*/\1/p' "$work/plugin/plugin.json" | tr -d '" \r' | tr ',' ' ')
 test -n "$rights"
 for right in $rights; do

@@ -13,6 +13,9 @@ public sealed partial record PluginManifest(string Id, string Name, string Descr
 
     private const int MaxText = 300;
 
+    /// <summary>The tools for agents; only with the right <c>agents.tools</c>.</summary>
+    public IReadOnlyList<PluginTool> Tools { get; init; } = [];
+
     /// <summary>
     /// An id: lowercase letters, digits and hyphens. It is also a folder name, so the device names of Windows are no ids.
     /// </summary>
@@ -87,7 +90,10 @@ public sealed partial record PluginManifest(string Id, string Name, string Descr
             rights.AddRange(items.Select(r => JsonRead.AsString(r)!).Distinct(StringComparer.Ordinal));
         }
 
-        return new PluginManifest(id!, Text(json["name"], id!), Text(json["description"], string.Empty), version!, api, entry, rights);
+        return new PluginManifest(id!, Text(json["name"], id!), Text(json["description"], string.Empty), version!, api, entry, rights)
+        {
+            Tools = PluginTool.Parse(json["tools"], rights),
+        };
     }
 
     /// <summary>A text for a person, on one line and not too long.</summary>

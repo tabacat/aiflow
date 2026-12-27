@@ -11,6 +11,7 @@ export function rightText(right: string): string {
     case "events": return T("получать события очереди", "get the events of the queue");
     case "notifications": return T("показывать уведомления", "show notifications");
     case "tab": return T("иметь свою вкладку в панели", "have a tab of its own in the panel");
+    case "agents.tools": return T("давать инструменты агентам", "give tools to agents");
     case "plans.approve": return T("одобрять планы задач", "approve the plans of tasks");
     case "paths.allow": return T("открывать задачам защищённые пути", "open protected paths to tasks");
     case "merge": return T("доводить до мержа PR, остановленные на ревью или мерже", "bring pull requests that stopped at the review or the merge to the merge");
