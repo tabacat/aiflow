@@ -29,7 +29,7 @@
   <div class="line">
     <i></i>
     <button type="button" class="id" title={tip} onclick={() => board.goTo(live.project.key, live.task.id)}>{live.task.id}</button>
-    {#if showProject}<span class="project">· {projectName(live.project)}</span>{/if}
+    {#if showProject}<span class="project"><span class="dot">{"· "}</span>{projectName(live.project)}</span>{/if}
     <span class="aside">{@render aside()}</span>
   </div>
   {#if name}
@@ -72,5 +72,6 @@
   :global([data-phone]) .line { flex-wrap: wrap; row-gap: 0; }
   :global([data-phone]) .id { flex: 0 1 auto; max-width: calc(100% - 90px); }
   :global([data-phone]) .project { order: 1; flex: 1 0 100%; padding-left: 18px; white-space: normal; overflow-wrap: anywhere; }
+  :global([data-phone]) .dot { display: none; }
   :global([data-phone]) .aside { flex: none; }
 </style>

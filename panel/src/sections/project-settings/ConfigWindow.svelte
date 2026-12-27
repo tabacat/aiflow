@@ -263,7 +263,7 @@
   :global([data-phone]) footer :global(.btn) { padding: 4px 8px; white-space: normal; line-height: 1.2; }
   /* A low screen, turned or with the keyboard: everything but the buttons scrolls. */
   @media (max-height: 620px) {
-    :global([data-phone]) .window { display: block; overflow-y: auto; }
+    :global([data-phone]) .window { display: block; overflow-y: auto; scroll-padding-bottom: 120px; } /* a field in focus stays above the buttons */
     :global([data-phone]) .main { display: block; }
     :global([data-phone]) .main > :global(select) { width: calc(100% - 24px); }
     :global([data-phone]) .body { overflow: visible; }
