@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aiflow.Core;
+using Aiflow.Queue;
 using Aiflow.Queue.Prompts;
 using static Aiflow.Core.Lang;
 
@@ -101,210 +102,15 @@ public static partial class EnqueueCommand
             }
         }
 
-        // the lock of the queue pass: the checks and the writes go in one piece
-        var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, c.Clock);
-        if (!tickLock.Acquire(120))
+        var queued = QueueIntake.Enqueue(new IntakeCall(store, () => tasks)
         {
-            throw new AiflowError(L("очередь занята дольше 2 минут, повторите позже", "the queue is busy for more than 2 minutes, try again later"));
-        }
-
-        var noDesign = new List<string>(); // why a task that asked for the interface design does not get it
-        var resolved = new List<string>(); // dependencies named by an id alone and found in a neighbour project
-        try
-        {
-            var existing = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-            foreach (var t in store.Tasks())
-            {
-                existing[JsonRead.Str(t["id"])] = t;
-            }
-
-            var parent = !string.IsNullOrEmpty(splitOf) ? existing.GetValueOrDefault(splitOf) : null;
-            if (!string.IsNullOrEmpty(goalId))
-            {
-                var goal = existing.GetValueOrDefault(goalId);
-                if (goal is null || JsonRead.Str(goal["kind"]) != "goal" || IsTerminal(goal))
-                {
-                    throw new AiflowError($"--goal: no goal {goalId} in work, nothing is queued");
-                }
-
-                // tasks queued while the goal session decides the round belong to the next round; tasks queued later
-                // (after an amendment of the user) to the current one
-                var n = Goals.RoundOfNewTask(goal);
-                foreach (var t in tasks)
-                {
-                    if (JsonRead.Str(t["kind"]) != "task")
-                    {
-                        throw new AiflowError($"--goal: {JsonRead.Str(t["id"])} is kind {JsonRead.Str(t["kind"])}; the tasks of a goal are ordinary tasks");
-                    }
-
-                    t["goal"] = goalId;
-                    t["goal_round"] = n;
-                }
-            }
-
-            if (!string.IsNullOrEmpty(splitOf))
-            {
-                if (parent is null || IsTerminal(parent))
-                {
-                    throw new AiflowError($"--split-of: no task {splitOf} in work, nothing is queued");
-                }
-
-                foreach (var t in tasks)
-                {
-                    // a part is the same task of the user: the design and the models go with it
-                    t["split_of"] = splitOf;
-                    foreach (var f in new[] { "ui", "goal", "goal_round" }.Concat(Models.ModelFields))
-                    {
-                        if (!JsonRead.Truthy(t[f]) && JsonRead.Truthy(parent[f]))
-                        {
-                            t[f] = parent[f]!.DeepClone();
-                        }
-                    }
-
-                    // the user already gave the approval to the whole task, so a task session can pass it on
-                    if (TaskStates.IsAutoApproved(parent) && TaskStates.WhyNoAutoApprove(t) is null)
-                    {
-                        t[TaskKeys.AutoApprove] = parent[TaskKeys.AutoApprove]!.DeepClone();
-                    }
-                }
-            }
-
-            var fixer = existing.Values.FirstOrDefault(x => JsonRead.Truthy(x["base_fix"]) && !IsTerminal(x)) is { } fx ? JsonRead.Str(fx["id"]) : null;
-            foreach (var t in tasks)
-            {
-                var tid = JsonRead.Str(t["id"]);
-                if (existing.TryGetValue(tid, out var old) && !IsTerminal(old))
-                {
-                    throw new AiflowError(L($"задача {tid} уже есть в очереди", $"task {tid} is already in the queue"));
-                }
-
-                if (JsonRead.Truthy(t["base_fix"]) && fixer is not null)
-                {
-                    throw new AiflowError($"{fixer} already fixes the red base branch, nothing is queued. Add the user's "
-                                          + $"words to it: aiflow amend {fixer} --file <file>");
-                }
-
-                var depends = t["depends_on"] as JsonArray ?? [];
-                for (var i = 0; i < depends.Count; i++)
-                {
-                    var d = JsonRead.Str(depends[i]);
-                    if (Deps.SplitDep(d).Project is null && !ids.Contains(d) && !existing.ContainsKey(d))
-                    {
-                        try
-                        {
-                            d = ForeignDep(store, homeRoot, d);
-                        }
-                        catch (AiflowError e)
-                        {
-                            throw new AiflowError($"{tid}: {e.Message}");
-                        }
-
-                        depends[i] = d;
-                        resolved.Add(d);
-                    }
-
-                    if (Deps.SplitDep(d).Project is not null)
-                    {
-                        var other = Deps.DepTask(store, d).Task;
-                        if (other is null || other.Count == 0 || JsonRead.Str(other["state"]) == "cancelled")
-                        {
-                            throw new AiflowError(L($"{tid}: зависимости {d} нет или она снята", $"{tid}: dependency {d} does not exist or is cancelled"));
-                        }
-
-                        if (!string.IsNullOrEmpty(then) && project is not null && d == $"{homeName}/{then}")
-                        {
-                            throw new AiflowError(L($"{tid} ждёт {d}, а --then {then} ставит {then} ждать {tid}: получится круг. Оставьте что-то одно",
-                                $"{tid} waits for {d}, and --then {then} makes {then} wait for {tid}: that is a cycle. Keep only one"));
-                        }
-
-                        continue;
-                    }
-
-                    if (!ids.Contains(d) && JsonRead.Str(existing[d]["state"]) == "cancelled")
-                    {
-                        throw new AiflowError(L($"{tid}: зависимость {d} снята — она не выполнится", $"{tid}: dependency {d} is cancelled, it will not be done"));
-                    }
-                }
-            }
-
-            foreach (var t in tasks.Where(t => designAsked.Contains(JsonRead.Str(t["id"]))))
-            {
-                if (WhyNoDesign(store, t) is { } why)
-                {
-                    t.Remove(TaskKeys.Design);
-                    noDesign.Add($"{JsonRead.Str(t["id"])}: {why}");
-                }
-            }
-
-            var cycle = DependencyCycle(tasks);
-            if (cycle.Count > 0)
-            {
-                throw new AiflowError(L("зависимости замкнуты в цикл: ", "the dependencies form a cycle: ") + string.Join(" → ", cycle));
-            }
-
-            foreach (var t in tasks)
-            {
-                var tid = JsonRead.Str(t["id"]);
-                var old = Path.Combine(store.Runs, tid);
-                if (Directory.Exists(old) || File.Exists(old))
-                {
-                    // a finished task with the same id goes to the archive with its reports
-                    var arch = Path.Combine(store.Runs, ".archive", $"{tid}-{Time.Now(c.Clock):yyyyMMdd-HHmmss}");
-                    Directory.CreateDirectory(Path.GetDirectoryName(arch)!);
-                    if (Directory.Exists(old))
-                    {
-                        Directory.Move(old, arch);
-                    }
-                    else
-                    {
-                        File.Move(old, arch); // a file with the name of the task goes there too
-                    }
-                }
-
-                store.SaveTask(t);
-                store.Event("enqueued", tid, L($"{tid}: поставлена в очередь", $"{tid}: queued")
-                                             + (JsonRead.Truthy(t["complexity"]) ? $" ({JsonRead.Str(t["complexity"])})" : string.Empty));
-            }
-
-            if (parent is not null)
-            {
-                var into = new List<string>();
-                foreach (var x in (parent["split_into"] as JsonArray ?? []).Select(JsonRead.Str).Concat(ids))
-                {
-                    if (!into.Contains(x))
-                    {
-                        into.Add(x);
-                    }
-                }
-
-                parent["split_into"] = new JsonArray([.. into.Select(x => (JsonNode?)x)]);
-                var firstTitle = (a.Str("title") ?? string.Empty).Trim();
-                if (firstTitle.Length > 0)
-                {
-                    // the task became the first part: its old title describes the whole work
-                    parent["title"] = firstTitle;
-                }
-
-                if (parent["history"] is not JsonArray history)
-                {
-                    parent["history"] = history = [];
-                }
-
-                history.Add(new JsonObject
-                {
-                    ["at"] = Time.Iso(c.Clock),
-                    ["event"] = "split",
-                    ["into"] = new JsonArray([.. ids.Select(x => (JsonNode?)x)]),
-                });
-                store.SaveTask(parent);
-                store.Event("split", splitOf!, L($"{splitOf}: задача разбита — она остаётся первой частью, остальные части: ",
-                    $"{splitOf}: the task is split, it stays the first part; the other parts: ") + string.Join(", ", ids));
-            }
-        }
-        finally
-        {
-            tickLock.Release();
-        }
+            DesignAsked = designAsked,
+            SplitOf = splitOf,
+            SplitTitle = a.Str("title"),
+            Goal = goalId,
+            HomeRoot = homeRoot,
+            Then = project is not null ? then : null,
+        }, c.Clock);
 
         if (single)
         {
@@ -313,12 +119,12 @@ public static partial class EnqueueCommand
 
         var where = project is not null ? L(" проекта ", " in the project ") + project : string.Empty;
         c.Print(L($"В очереди{where}: {tasks.Count} — ", $"Queued{where}: {tasks.Count}: ") + string.Join(", ", ids));
-        foreach (var line in noDesign)
+        foreach (var line in queued.NoDesign)
         {
             c.Print(L("Без этапа «дизайн интерфейса» — ", "Without the stage \"interface design\": ") + line);
         }
 
-        foreach (var d in resolved.Distinct())
+        foreach (var d in queued.Resolved.Distinct())
         {
             var (p, i) = Deps.SplitDep(d);
             c.Print(L($"Зависимость {i} — задача проекта {p}: записана как {d}. Планирование начнётся, когда она пойдёт "
@@ -357,96 +163,6 @@ public static partial class EnqueueCommand
         }
 
         return 0;
-    }
-
-    /// <summary>
-    /// A cycle in <c>depends_on</c> inside the batch (existing tasks cannot close one: they do not name new tasks).
-    /// Returns the path of the cycle, or an empty list.
-    /// </summary>
-    public static List<string> DependencyCycle(IReadOnlyList<JsonObject> tasks)
-    {
-        var deps = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var t in tasks)
-        {
-            deps[JsonRead.Str(t["id"])] = [.. (t["depends_on"] as JsonArray ?? []).Select(JsonRead.Str)];
-        }
-
-        var done = new HashSet<string>(StringComparer.Ordinal);
-
-        List<string> Walk(string node, List<string> path)
-        {
-            var at = path.IndexOf(node);
-            if (at >= 0)
-            {
-                return [.. path[at..], node];
-            }
-
-            if (done.Contains(node) || !deps.TryGetValue(node, out var next))
-            {
-                return [];
-            }
-
-            foreach (var d in next)
-            {
-                var found = Walk(d, [.. path, node]);
-                if (found.Count > 0)
-                {
-                    return found;
-                }
-            }
-
-            done.Add(node);
-            return [];
-        }
-
-        foreach (var tid in deps.Keys)
-        {
-            var found = Walk(tid, []);
-            if (found.Count > 0)
-            {
-                return found;
-            }
-        }
-
-        return [];
-    }
-
-    /// <summary>
-    /// A dependency named by an id alone that the project of the task does not have is a task of a neighbour project:
-    /// returns <c>"project/id"</c>. The project the command was called from goes first; then the others, when exactly
-    /// one of them has a task with this id.
-    /// </summary>
-    public static string ForeignDep(Store store, string homeRoot, string dep)
-    {
-        var others = Deps.Neighbours(store.Root);
-        var found = others.OrderBy(kv => kv.Key, StringComparer.Ordinal)
-            .Where(kv => new Store(kv.Value).Task(dep) is { } t && t["state"] is { } st && JsonRead.Str(st) != "cancelled")
-            .Select(kv => kv.Key)
-            .ToList();
-        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var home = !string.Equals(RealPath.Resolve(homeRoot), RealPath.Resolve(store.Root), cmp) ? CliContext.Name(homeRoot) : null;
-        if (home is not null && found.Contains(home))
-        {
-            return $"{home}/{dep}";
-        }
-
-        if (found.Count == 1)
-        {
-            return $"{found[0]}/{dep}";
-        }
-
-        if (found.Count > 0)
-        {
-            var list = string.Join(", ", found);
-            throw new AiflowError(L($"зависимость {dep}: задача с таким id есть в проектах {list} — напишите <проект>/{dep}",
-                $"dependency {dep}: a task with this id is in the projects {list}: write <project>/{dep}"));
-        }
-
-        var name = CliContext.Name(store.Root);
-        throw new AiflowError(L($"неизвестная зависимость {dep}: такой задачи нет ни в проекте {name}, ни в соседних",
-                                  $"unknown dependency {dep}: there is no such task in the project {name} or in the others")
-                              + (others.Count > 0 ? $" ({string.Join(", ", others.Keys.Order(StringComparer.Ordinal))})" : string.Empty)
-                              + L(". Задача другого проекта пишется как <проект>/<id>", ". A task of another project is written as <project>/<id>"));
     }
 
     /// <summary>The file with the messages of the user in this session (the prompt hook writes them).</summary>
@@ -599,13 +315,6 @@ public static partial class EnqueueCommand
     public static string Hyperlink(string url, string label) => $"\u001b]8;;{url}\u001b\\{label}\u001b]8;;\u001b\\";
 
     private static bool IsTerminal(JsonObject t) => TaskStates.Terminal.Contains(JsonRead.Str(t["state"]));
-
-    // the task goes the usual way then: the stage needs the preview of the project and a user who decides
-    private static string? WhyNoDesign(Store store, JsonObject t) =>
-        JsonRead.Str(t["kind"]) != "task" ? L("он есть только у обычных задач (kind: task)", "only ordinary tasks (kind: task) have it")
-        : JsonRead.Truthy(t["goal"]) ? L("у задач цели его нет: решать там некому", "tasks of a goal do not have it: nobody is there to decide")
-        : !DesignStage.Available(store.Config()) ? DesignStage.NoPreviewText()
-        : null;
 
     // the tasks of the call: one object or a list, from a file or stdin, in UTF-8 with or without a BOM; designAsked:
     // the ids that asked for the interface design, also where the normalization drops the request

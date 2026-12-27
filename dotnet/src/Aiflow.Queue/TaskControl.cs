@@ -322,13 +322,8 @@ public static partial class TaskControl
             }
 
             var prev = t["state"]?.DeepClone();
-            if (t["history"] is not JsonArray history)
-            {
-                t["history"] = history = [];
-            }
-
             var origin = together.GetValueOrDefault(tid);
-            history.Add(new JsonObject
+            TaskHistory.Add(t, new JsonObject
             {
                 ["at"] = Time.Iso(clock),
                 ["from"] = prev,

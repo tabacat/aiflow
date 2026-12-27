@@ -108,13 +108,8 @@ public partial class Dispatcher
 
     // -- helpers
 
-    /// <summary>
-    /// The plan of this task is approved by the queue: the user turned on automatic approval for it, or it is a goal task
-    /// with goal_auto_approve.
-    /// </summary>
-    public bool AutoApproves(JsonObject t) =>
-        TaskStates.IsAutoApproved(t)
-        || (JsonRead.Truthy(t["goal"]) && (!Cfg.ContainsKey("goal_auto_approve") || JsonRead.Truthy(Cfg["goal_auto_approve"])));
+    /// <summary><see cref="TaskStates.AutoApproves"/> with the config of this pass.</summary>
+    public bool AutoApproves(JsonObject t) => TaskStates.AutoApproves(t, Cfg);
 
     /// <summary>An event of the pass; a <paramref name="key"/> already in <c>notified</c> is not sent again.</summary>
     public void Emit(JsonObject? t, string kind, string text, string? key = null)
@@ -154,14 +149,13 @@ public partial class Dispatcher
             return;
         }
 
-        var history = SetDefaultArray(t, "history");
         var entry = new JsonObject { ["at"] = Iso(), ["from"] = old?.DeepClone(), ["to"] = state, ["note"] = note };
         if (code.Length > 0)
         {
             entry["code"] = code;
         }
 
-        history.Add(entry);
+        var history = TaskHistory.Add(t, entry);
         var seen = TaskStates.VisitedStations(t);
         foreach (var s in new[] { JsonRead.AsString(old), state })
         {

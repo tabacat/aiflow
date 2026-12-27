@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Commands;
 using Aiflow.Core;
+using Aiflow.Queue;
 
 namespace Aiflow.Tests;
 
@@ -81,9 +82,9 @@ public sealed class EnqueueCommandTests : CliCase
     {
         static JsonObject Mk(string id, params string[] deps) =>
             new() { ["id"] = id, ["depends_on"] = new JsonArray([.. deps.Select(d => (JsonNode?)d)]) };
-        Assert.Empty(EnqueueCommand.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c")]));
-        Assert.Equal(["a", "a"], EnqueueCommand.DependencyCycle([Mk("a", "a")]));
-        var cycle = EnqueueCommand.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c", "a"), Mk("d", "x")]);
+        Assert.Empty(QueueIntake.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c")]));
+        Assert.Equal(["a", "a"], QueueIntake.DependencyCycle([Mk("a", "a")]));
+        var cycle = QueueIntake.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c", "a"), Mk("d", "x")]);
         Assert.Equal(cycle[0], cycle[^1]);
         Assert.Equal(["a", "b", "c"], cycle.ToHashSet().Order());
     }

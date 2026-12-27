@@ -292,6 +292,14 @@ public static partial class TaskStates
     /// <summary>The user turned on automatic approval for the task (<see cref="TaskKeys.AutoApprove"/>).</summary>
     public static bool IsAutoApproved(JsonObject t) => JsonRead.Truthy(t[TaskKeys.AutoApprove]);
 
+    /// <summary>
+    /// The plan of this task is approved by the queue: the user turned on automatic approval for it, or it is a goal task
+    /// with <c>goal_auto_approve</c> of the project.
+    /// </summary>
+    public static bool AutoApproves(JsonObject t, JsonObject cfg) =>
+        IsAutoApproved(t)
+        || (JsonRead.Truthy(t["goal"]) && (!cfg.ContainsKey("goal_auto_approve") || JsonRead.Truthy(cfg["goal_auto_approve"])));
+
     /// <summary>Why the task cannot have automatic approval; null: it can.</summary>
     public static string? WhyNoAutoApprove(JsonObject t) =>
         Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) ? Lang.L("задача уже завершена", "the task is already finished")
