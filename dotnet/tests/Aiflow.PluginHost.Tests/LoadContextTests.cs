@@ -119,6 +119,7 @@ public sealed class LoadContextTests : IDisposable
 
         Assert.Contains(reason, stderr.ToString(), StringComparison.Ordinal);
         Assert.Equal(mode == "throw", stdout.ToString().Contains("the board is closed", StringComparison.Ordinal));
+        Assert.Contains("goodbye", stdout.ToString(), StringComparison.Ordinal); // a plugin that was started is always stopped
     }
 
     [Fact]

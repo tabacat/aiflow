@@ -61,6 +61,7 @@ public sealed class TestPlugin : IAppPlugin
         }
 
         await File.WriteAllTextAsync(Path.Combine(_context!.DataFolder, "stopped"), "yes", cancellationToken);
+        _context.Log.Info("goodbye");
     }
 
     private Task<TabResponse> AnswerAsync(TabRequest request, CancellationToken cancellation) => _mode == "throw"

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Aiflow.Core;
+using Aiflow.Plugin;
 
 namespace Aiflow.PluginHost;
 
@@ -31,13 +32,30 @@ public static class PluginCheck
                 manifest.Rights.Contains(PluginRights.Secrets) ? new MemorySecrets() : null, tab);
             using var stopping = new CancellationTokenSource();
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
-            if (tab is not null)
+            try
             {
-                Task.Run(() => RequestPageAsync(folder, manifest, tab, log, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
+                if (tab is not null)
+                {
+                    Task.Run(() => RequestPageAsync(folder, manifest, tab, log, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
+                }
+            }
+            catch
+            {
+                try
+                {
+                    Stop(plugin, stopping);
+                }
+#pragma warning disable CA1031 // the failure of the page is the answer, the one of the stop only goes to the log
+                catch (Exception e)
+#pragma warning restore CA1031
+                {
+                    log.Error(Lang.L("остановка не удалась", "the stop failed"), e);
+                }
+
+                throw;
             }
 
-            stopping.Cancel();
-            Task.Run(() => plugin.StopAsync(CancellationToken.None)).WaitAsync(Limit).GetAwaiter().GetResult();
+            Stop(plugin, stopping);
 
             var findings = PackageInspector.Inspect(folder, manifest, PluginRights.App);
             foreach (var problem in findings.Problems)
@@ -64,6 +82,12 @@ public static class PluginCheck
         {
             TryDelete(data);
         }
+    }
+
+    private static void Stop(IAppPlugin plugin, CancellationTokenSource stopping)
+    {
+        stopping.Cancel();
+        Task.Run(() => plugin.StopAsync(CancellationToken.None)).WaitAsync(Limit).GetAwaiter().GetResult();
     }
 
     /// <summary>Asks the tab server for the page, for the script of aiflow and once for the plugin itself.</summary>
