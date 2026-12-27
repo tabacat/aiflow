@@ -494,6 +494,24 @@ public sealed class UsageLimitInTheJournalTests : ProjectCase
     }
 
     [Fact]
+    public void ARetryOfAnEarlierStopDoesNothing()
+    {
+        Start();
+        Report("a", "planner", "blocked", summary: "нет доступа");
+        Tick();
+        Assert.Equal("needs_human", State("a"));
+
+        Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a", ["stop_at"] = Ago(60) });
+        Tick();
+        Assert.Equal("needs_human", State("a"));
+        Assert.Empty(Claude.Resumed);
+
+        Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a", ["stop_at"] = JsonRead.Str(Task("a")["state_at"]) });
+        Tick();
+        Assert.NotEqual("needs_human", State("a"));
+    }
+
+    [Fact]
     public void LostConnectionToTheApiIsRetriedNotAsked()
     {
         var a = Start();

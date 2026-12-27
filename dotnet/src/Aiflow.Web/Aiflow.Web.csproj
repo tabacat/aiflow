@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- The icons and the manifests of the installed panel app. -->
     <EmbeddedResource Include="Panel\web\*" WithCulture="false" LogicalName="panel/web/%(Filename)%(Extension)" />
+    <!-- The service worker of the server panel; its tests are in panel/src/lib/push-worker.test.ts. -->
+    <EmbeddedResource Include="Push\sw.js" WithCulture="false" LogicalName="push/sw.js" />
   </ItemGroup>
   <!-- The page itself: the build of panel/ in the root of the repository. -->
   <Import Project="Panel.targets" />

@@ -148,12 +148,64 @@ public sealed class PushEventsTests
         Assert.NotEqual(Of(Note("after_merge_failed", "t1", "a"), "tag"), Of(Note("after_merge_failed", "t1", "b"), "tag"));
     }
 
+    public static TheoryData<string, SnapshotTask?, string?> Buttons => new()
+    {
+        { "plan_ready", new("plan_review", false, false, "v1", null), "approve v1" },
+        { "plan_updated", new("plan_review", false, false, "v2", null), "approve v2" },
+        { "plan_ready", new("plan_review", true, false, "v1", null), null }, // open questions
+        { "plan_ready", new("plan_review", false, true, "v1", null), null }, // approved already
+        { "plan_ready", new("in_progress", false, false, "v1", null), null },
+        { "plan_ready", new("plan_review", false, false, null, null), null }, // an older node
+        { "plan_ready", null, null },
+        { "needs_input", new("plan_review", false, false, "v1", null), null },
+        { "needs_human", new("needs_human", false, false, null, "s1"), "retry s1" },
+        { "needs_human", new("needs_human", false, false, null, null), null },
+        { "needs_human", new("planning", false, false, null, "s1"), null },
+    };
+
+    [Theory]
+    [MemberData(nameof(Buttons))]
+    public void A_button_is_there_only_when_it_can_work_now(string kind, SnapshotTask? row, string? button)
+    {
+        var note = new PushTexts("en").Event(Event("x", kind: kind), PushEvents.GroupOf(kind)!, "node/shop", "Web shop", row);
+
+        var payload = JsonDocument.Parse(note.Payload).RootElement;
+        Assert.Equal(button is not null, payload.TryGetProperty("act", out var act));
+        Assert.Equal(button is not null, payload.TryGetProperty("actions", out var actions));
+        if (button is not null)
+        {
+            Assert.Equal(button, act.GetProperty("action").GetString() + " " + act.GetProperty("value").GetString());
+            Assert.Equal(("node/shop", "t1"), (act.GetProperty("project").GetString(), act.GetProperty("id").GetString()));
+            Assert.Equal(act.GetProperty("action").GetString(), Assert.Single(actions.EnumerateArray()).GetProperty("action").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Reader_takes_what_the_buttons_need()
+    {
+        const string body = """
+            {"seq": 1, "now": "2026-12-07T15:00:00+03:00", "projects": [{"key": "shop", "tasks": [
+              {"id": "t1", "state": "plan_review", "questions": ["a"], "plan_approved": true, "plan_at": "v1", "stop_at": null},
+              {"id": "t2", "state": "needs_human", "questions": [], "plan_approved": false, "plan_at": null, "stop_at": "s1"},
+              {"id": "t3", "state_at": "x"}, {"id": "t3", "state": "second"}]}]}
+            """;
+
+        var (snapshot, _) = await SnapshotReader.ReadAsync(Encoding.UTF8.GetBytes(body), CancellationToken.None);
+
+        var tasks = snapshot!.Projects[0].Tasks;
+        Assert.Equal(new SnapshotTask("plan_review", true, true, "v1", null), tasks["t1"]);
+        Assert.Equal(new SnapshotTask("needs_human", false, false, null, "s1"), tasks["t2"]);
+        Assert.Equal(new SnapshotTask(null, false, false, null, null), tasks["t3"]);
+    }
+
     [Fact]
     public void A_payload_always_fits_into_a_push_message()
     {
         var note = new PushTexts("ru").Event(
-            Event(new string('я', 5000), 0, new string('з', 200)), PushEvents.Question, new string('n', 43) + "/" + new string('p', 64), new string('ж', 500));
+            Event(new string('я', 5000), 0, new string('з', 200), "plan_ready"), PushEvents.Plan, new string('n', 43) + "/" + new string('p', 64),
+            new string('ж', 500), new SnapshotTask("plan_review", false, false, "2026-12-07T12:00:00+00:00", null));
 
+        Assert.Contains("\"act\"", note.Payload, StringComparison.Ordinal);
         Assert.InRange(Encoding.UTF8.GetByteCount(note.Payload), 1, PushEncryption.MaxPlaintext);
     }
 }

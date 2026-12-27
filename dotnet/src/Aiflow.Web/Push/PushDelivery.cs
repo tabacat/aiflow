@@ -17,6 +17,9 @@ public sealed class PushDelivery(
     /// <summary>A device whose page has not been open for so long is forgotten.</summary>
     public static readonly TimeSpan DeviceLifetime = TimeSpan.FromDays(60);
 
+    /// <summary>A notification that is older stays on the device as it is.</summary>
+    public static readonly TimeSpan ShownLifetime = TimeSpan.FromDays(30);
+
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ShortestWait = TimeSpan.FromSeconds(1);
@@ -69,6 +72,8 @@ public sealed class PushDelivery(
         var oldest = now - DeviceLifetime;
         await db.PushMessages.Where(m => m.ExpiresAt <= now).ExecuteDeleteAsync(ct);
         await db.PushDevices.Where(d => d.SyncedAt <= oldest).ExecuteDeleteAsync(ct);
+        var forgotten = now - ShownLifetime;
+        await db.PushShown.Where(s => s.CreatedAt <= forgotten).ExecuteDeleteAsync(ct);
         await EndSignInsAsync(db, now, ct);
 
         var waiting = await db.PushMessages.AsNoTracking().OrderBy(m => m.Id)
@@ -128,7 +133,11 @@ public sealed class PushDelivery(
             var device = await db.PushDevices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
             var message = await db.PushMessages.AsNoTracking().Where(m => m.DeviceId == id && m.NextAttemptAt <= now)
                 .OrderBy(m => m.Id).FirstOrDefaultAsync(ct);
-            if (device is not null && message is not null)
+            if (message is { Quiet: true } && !await db.PushShown.AnyAsync(s => s.DeviceId == id && s.Tag == message.Tag && s.Shown, ct))
+            {
+                await RemoveAsync(db, message, sent: false, ct); // nothing to change: it would come as a new notification
+            }
+            else if (device is not null && message is not null)
             {
                 await KeepAsync(db, message, await sender.SendAsync(device, message, ct), ct);
             }
@@ -169,7 +178,25 @@ public sealed class PushDelivery(
             return;
         }
 
-        await db.PushMessages.Where(m => m.Id == message.Id).ExecuteDeleteAsync(ct);
+        await RemoveAsync(db, message, result.Outcome == PushOutcome.Sent, ct);
         await PushDevices.KeepResultAsync(db, message.DeviceId, result, logger, ct);
+    }
+
+    /// <summary>The message is done. The row of its notification follows: it is on the device now, or it is changed for good.</summary>
+    private static async Task RemoveAsync(AiflowDbContext db, PushMessage message, bool sent, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var queued = await db.PushMessages.Where(m => m.Id == message.Id).ExecuteDeleteAsync(ct) > 0;
+        var row = db.PushShown.Where(s => s.DeviceId == message.DeviceId && s.Tag == message.Tag);
+        if (!message.Quiet && sent)
+        {
+            await row.ExecuteUpdateAsync(s => s.SetProperty(x => x.Shown, true), ct);
+        }
+        else if (message.Quiet && queued) // else the task waits again or has a new event: the row is about that
+        {
+            await row.ExecuteDeleteAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
     }
 }

@@ -18,6 +18,8 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
 
     public DbSet<PushMessage> PushMessages => Set<PushMessage>();
 
+    public DbSet<PushShown> PushShown => Set<PushShown>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Node>(e =>
@@ -79,6 +81,16 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
             e.ToTable("PushMessages");
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.HasOne(x => x.Device).WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PushShown>(e =>
+        {
+            e.ToTable("PushShown");
+            e.HasKey(x => new { x.DeviceId, x.Tag });
+            e.Property(x => x.NodeId).HasMaxLength(43);
+            e.Property(x => x.Project).HasMaxLength(64);
+            e.HasIndex(x => x.NodeId);
             e.HasOne(x => x.Device).WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
     }

@@ -237,6 +237,13 @@ namespace Aiflow.Server.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Quiet")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tag")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Topic")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -246,6 +253,53 @@ namespace Aiflow.Server.Data.Migrations
                     b.HasIndex("DeviceId");
 
                     b.ToTable("PushMessages", (string)null);
+                });
+
+            modelBuilder.Entity("Aiflow.Server.Data.PushShown", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Tag")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NodeId")
+                        .HasMaxLength(43)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Project")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Shown")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Task")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Waited")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("DeviceId", "Tag");
+
+                    b.HasIndex("NodeId");
+
+                    b.ToTable("PushShown", (string)null);
                 });
 
             modelBuilder.Entity("Aiflow.Server.Data.Snapshot", b =>
@@ -292,6 +346,17 @@ namespace Aiflow.Server.Data.Migrations
                 });
 
             modelBuilder.Entity("Aiflow.Server.Data.PushMessage", b =>
+                {
+                    b.HasOne("Aiflow.Server.Data.PushDevice", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+                });
+
+            modelBuilder.Entity("Aiflow.Server.Data.PushShown", b =>
                 {
                     b.HasOne("Aiflow.Server.Data.PushDevice", "Device")
                         .WithMany()

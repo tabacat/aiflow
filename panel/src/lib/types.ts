@@ -300,6 +300,9 @@ export interface Task {
   wants_paths: string[];
   questions: string[];
   plan_approved?: boolean;
+  /** The version of the plan or of the stop that waits: `value` of approve and retry. */
+  plan_at?: string | null;
+  stop_at?: string | null;
   asks_paths: boolean;
 }
 

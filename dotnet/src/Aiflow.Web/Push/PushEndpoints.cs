@@ -14,7 +14,7 @@ namespace Aiflow.Server.Push;
 /// <summary>The notifications of the browser in front of the user: <c>/api/push</c>. A device of another user is <c>404</c>.</summary>
 public static class PushEndpoints
 {
-    /// <summary>The test notification goes away by itself after so long.</summary>
+    /// <summary>The test notification changes by itself after so long, as one of a task that no longer waits.</summary>
     public static readonly TimeSpan TestTime = TimeSpan.FromSeconds(60);
 
     private const int MaxBodyBytes = 128 * 1024;
@@ -29,6 +29,7 @@ public static class PushEndpoints
             Configured(options.Value) ? Results.Json(new { public_key = key.Public }) : NotConfigured());
         api.MapPost("/push/devices", AddAsync);
         api.MapPost("/push/devices/sync", SyncAsync);
+        api.MapPost("/push/devices/gone", GoneAsync);
         api.MapPatch("/push/devices/{id:guid}", ChangeAsync);
         api.MapDelete("/push/devices/{id:guid}", RemoveAsync);
         api.MapPost("/push/devices/{id:guid}/test", TestAsync);
@@ -84,6 +85,23 @@ public static class PushEndpoints
             && await devices.SyncAsync(await SignInOf(context), endpoint, context.RequestAborted) is { } device
                 ? Results.Json(Dto(device), NodeProtocol.Json)
                 : NotFound();
+    }
+
+    /// <summary>The service worker of the device says that it shows a notification no more.</summary>
+    private static async Task<IResult> GoneAsync(HttpContext context, PushDevices devices)
+    {
+        var (root, error) = await BodyReader.ReadObjectAsync(context, MaxBodyBytes);
+        if (error is not null)
+        {
+            return ErrorOf(error);
+        }
+
+        if (Text(root, "endpoint") is not { } endpoint || Text(root, "tag") is not { } tag)
+        {
+            return Bad("endpoint and tag must be strings.");
+        }
+
+        return await devices.GoneAsync(AuditLog.ActorOf(context.User), endpoint, tag, context.RequestAborted) ? Results.Json(new { }) : NotFound();
     }
 
     private static async Task<IResult> ChangeAsync(Guid id, HttpContext context, PushDevices devices)
@@ -146,14 +164,17 @@ public static class PushEndpoints
             return NotFound();
         }
 
-        var result = await sender.SendAsync(device, PushQueue.Message(id, texts.Test(), time.GetUtcNow().UtcDateTime), ct);
+        var note = texts.Test();
+        await devices.StartTestAsync(id, note, ct);
+        var result = await sender.SendAsync(device, PushQueue.Message(id, note, time.GetUtcNow().UtcDateTime), ct);
         await devices.KeepResultAsync(id, result, ct);
         if (result.Outcome != PushOutcome.Sent)
         {
+            await devices.DropTestAsync(id, note, ct);
             return ApiError.Result(StatusCodes.Status502BadGateway, "push_failed", $"The push service did not take the message. {result.Reason}");
         }
 
-        await devices.QueueAsync(id, PushTexts.CloseTest(), TestTime, ct);
+        await devices.FinishTestAsync(id, texts.TestOver(), TestTime, ct);
         signal.Wake();
         return Results.Json(new { });
     }

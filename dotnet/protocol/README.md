@@ -113,6 +113,11 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
   `local_only`, an unknown action name or a malformed command gets `bad_command`. A command past
   `expires_at` gets `expired`; a project that is missing or has `"remote": false` gets `unknown_project`.
   `enqueue` takes `value = {title, text}` and answers `{ok, id}`; `get_settings` has no `test_command`.
+- `approve` and `retry` with a non-empty string `value` act only on what the user saw: `approve` needs the state
+  `plan_review` and `value` = `plan_at` of the task row, `retry` the state `needs_human` and `value` = `stop_at` of the row.
+  Otherwise the result is an error with a text, and nothing is done. Both are checked again when a queue pass applies them.
+  `approve` with `value` can answer `queued: true`: a queue pass is running, and the next one approves the plan. With `value`
+  null there is no such check. A node before this rule ignores `value`; its task rows have neither `plan_at` nor `stop_at`.
 - `task`, when given, is one name: not `.` or `..`, no `/`, `\`, `:` or control character. Another value gets
   `bad_command`. Dependencies in `value` can still be `<project>/<id>`.
 - `get_project_config` leaves out the options that are changed only on the machine of the project (its commands and

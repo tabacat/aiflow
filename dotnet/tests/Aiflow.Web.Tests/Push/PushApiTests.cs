@@ -144,7 +144,7 @@ public sealed class PushApiTests : IDisposable
     }
 
     [Fact]
-    public async Task The_test_notification_has_a_button_and_goes_away_by_itself()
+    public async Task The_test_notification_has_a_button_and_changes_quietly_unless_it_was_removed()
     {
         using var user = await _case.Host.UserAsync();
         var path = $"/api/push/devices/{await PushCase.SubscribeAsync(user, _browser)}/test";
@@ -156,7 +156,15 @@ public sealed class PushApiTests : IDisposable
         _case.Advance(PushEndpoints.TestTime);
         var messages = await _case.ReceivedAsync(_browser);
         Assert.Equal(2, messages.Count);
-        Assert.Equal(shown.GetProperty("tag").GetString(), messages[1].GetProperty("close").GetString());
+        Assert.Equal(
+            (shown.GetProperty("tag").GetString(), "The test is over", true),
+            (messages[1].GetProperty("tag").GetString(), messages[1].GetProperty("body").GetString(), messages[1].GetProperty("quiet").GetBoolean()));
+
+        await user.PostAsync(path, null);
+        await user.PostAsync(path, null);
+        Assert.Single(_case.Queue()); // one change for both
+        await user.PostAsJsonAsync("/api/push/devices/gone", new { endpoint = _browser.Endpoint, tag = shown.GetProperty("tag").GetString() });
+        Assert.Empty(_case.Queue());
     }
 
     [Fact]
@@ -174,6 +182,7 @@ public sealed class PushApiTests : IDisposable
         Assert.Contains($"{PushBrowser.Host}: HTTP 403", text, StringComparison.Ordinal);
         Assert.DoesNotContain("/fcm/send/", text, StringComparison.Ordinal);
         Assert.Empty(_case.Queue());
+        Assert.Empty(_case.Host.WithDb(db => db.PushShown.ToList()));
     }
 
     [Fact]

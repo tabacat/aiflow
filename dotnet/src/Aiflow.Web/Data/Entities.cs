@@ -126,11 +126,52 @@ public class PushMessage
 
     public required string Topic { get; set; }
 
+    /// <summary>The notification of the device that it shows or changes.</summary>
+    public required string Tag { get; set; }
+
+    /// <summary>It changes a notification without a sound (<see cref="PushShown"/>).</summary>
+    public bool Quiet { get; set; }
+
     public DateTime ExpiresAt { get; set; }
 
     public int Attempts { get; set; }
 
     public DateTime NextAttemptAt { get; set; }
+}
+
+/// <summary>
+/// A notification of a task that is on a device or on the way to it. When the task no longer waits for the user, it is changed
+/// once without a sound (<see cref="Push.PushQueue"/>).
+/// </summary>
+public class PushShown
+{
+    public Guid DeviceId { get; set; }
+
+    public PushDevice? Device { get; set; }
+
+    public required string Tag { get; set; }
+
+    /// <summary>Null, like <see cref="Project"/> and <see cref="Task"/>: the test notification.</summary>
+    public string? NodeId { get; set; }
+
+    /// <summary>The key of the snapshot, without the node.</summary>
+    public string? Project { get; set; }
+
+    public string? Task { get; set; }
+
+    public required string Title { get; set; }
+
+    public required string Body { get; set; }
+
+    public required string Url { get; set; }
+
+    /// <summary>The push service took a notification with this tag, and the user has not removed it.</summary>
+    public bool Shown { get; set; }
+
+    /// <summary>The task has waited for the user since the notification.</summary>
+    public bool Waited { get; set; }
+
+    public DateTime CreatedAt { get; set; }
 }
 
 public class AuditEntry

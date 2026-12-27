@@ -163,6 +163,86 @@ public sealed class PanelActionsTests : PanelCase
         Assert.False(JsonRead.Truthy(Store.Task("a")!["plan_approved"]));
     }
 
+    private void AddPlan(string planAt)
+    {
+        Gh.AddPr(7, "a");
+        Add("a", new JsonObject { ["state"] = "plan_review", ["pr"] = 7, ["plan_at"] = planAt });
+    }
+
+    private void AssertNotApproved()
+    {
+        Assert.False(JsonRead.Truthy(Store.Task("a")!["plan_approved"]));
+        Assert.DoesNotContain("plan-approved", Gh.Labels(7));
+    }
+
+    [Fact]
+    public void Approve_of_a_given_plan_never_approves_another_one()
+    {
+        AddPlan("v2");
+
+        var (status, body) = Run("approve", new JsonObject { ["id"] = "a", ["value"] = "v1" });
+        Assert.NotEqual(200, status);
+        Assert.Contains("план изменился", JsonRead.Str(body["error"]), StringComparison.Ordinal);
+        AssertNotApproved();
+
+        Assert.Equal(200, Run("approve", new JsonObject { ["id"] = "a", ["value"] = "v2" }).Status);
+        Assert.True(JsonRead.Truthy(Store.Task("a")!["plan_approved"]));
+        Assert.Contains("plan-approved", Gh.Labels(7));
+
+        Add("a", new JsonObject { ["state"] = "in_progress", ["pr"] = 7, ["plan_at"] = "v2" });
+        Assert.Contains("уже не ждёт", JsonRead.Str(Run("approve", new JsonObject { ["id"] = "a", ["value"] = "v2" }).Body["error"]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Approve_of_a_plan_that_changes_while_a_pass_holds_the_lock_is_refused()
+    {
+        AddPlan("v1");
+        var pass = new FileLock(Path.Combine(Store.Runs, "tick.lock"), staleMinutes: 15);
+        Assert.True(pass.Acquire(1));
+        var approve = Task.Run(() => Run("approve", new JsonObject { ["id"] = "a", ["value"] = "v1" }));
+        await Task.Delay(500); // it waits for the lock now
+        AssertNotApproved();
+        Add("a", new JsonObject { ["state"] = "plan_review", ["pr"] = 7, ["plan_at"] = "v2" });
+        pass.Release();
+
+        Assert.NotEqual(200, (await approve).Status);
+        AssertNotApproved();
+    }
+
+    [Fact]
+    public void Approve_of_a_given_plan_during_a_long_pass_goes_to_the_queue_without_a_label()
+    {
+        AddPlan("v1");
+        var pass = new FileLock(Path.Combine(Store.Runs, "tick.lock"), staleMinutes: 15);
+        Assert.True(pass.Acquire(1));
+        try
+        {
+            var (status, body) = Run("approve", new JsonObject { ["id"] = "a", ["value"] = "v1" });
+            Assert.Equal((200, true), (status, JsonRead.Truthy(body["queued"])));
+        }
+        finally
+        {
+            pass.Release();
+        }
+
+        AssertNotApproved();
+        Assert.Equal(1, Wakes);
+        var cmd = TakeCommands().Single();
+        Assert.Equal(("approve", "a", "v1"), (JsonRead.Str(cmd["cmd"]), JsonRead.Str(cmd["id"]), JsonRead.Str(cmd["plan_at"])));
+    }
+
+    [Fact]
+    public void Retry_of_a_given_stop_never_retries_another_one()
+    {
+        Add("a", new JsonObject { ["state"] = "needs_human", ["state_at"] = "s2" });
+
+        Assert.Contains("уже не ждёт", JsonRead.Str(Run("retry", new JsonObject { ["id"] = "a", ["value"] = "s1" }).Body["error"]), StringComparison.Ordinal);
+        Assert.Empty(TakeCommands());
+
+        Assert.Equal(200, Run("retry", new JsonObject { ["id"] = "a", ["value"] = "s2" }).Status);
+        Assert.Equal("s2", JsonRead.Str(TakeCommands().Single()["stop_at"])); // the pass checks it again
+    }
+
     [Fact]
     public void Description_is_one_line_and_its_event_is_in_the_language_of_the_interface()
     {

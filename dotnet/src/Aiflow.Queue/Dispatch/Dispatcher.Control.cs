@@ -419,8 +419,13 @@ public partial class Dispatcher
                 Amend(t, c);
                 break;
             case "retry" when t is not null:
-                RetryByPerson(t);
-                Store.SaveTask(t);
+                // from the button of a notification: only for the stop that it told about
+                if (JsonRead.AsString(c["stop_at"]) is not { } stopAt || NotifiedVersion.SameStop(t, stopAt))
+                {
+                    RetryByPerson(t);
+                    Store.SaveTask(t);
+                }
+
                 break;
             case "hold" or "unhold" when t is not null:
                 Hold(t, kind == "hold", JsonRead.AsString(JsonRead.Or(c["reason"], null)) ?? string.Empty);
@@ -429,6 +434,11 @@ public partial class Dispatcher
                 // the approval by the button of a notification waits for the pass, so that it can be taken back
                 try
                 {
+                    if (JsonRead.AsString(c["plan_at"]) is { } planAt)
+                    {
+                        NotifiedVersion.RequirePlan(Store, t, planAt);
+                    }
+
                     PlanApproval.ApprovePlan(Store, JsonRead.Str(t["id"]), Gh);
                 }
                 catch (AiflowError e)

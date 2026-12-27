@@ -8,29 +8,6 @@ export interface Subscription {
   key: string;
 }
 
-/** How the worker took a notification away. A field is missing when the worker did not get that far. */
-export interface CloseResult {
-  /** When the message came. */
-  at: number;
-  tag: string;
-  /** The tags of all notifications that the browser gave before the close. */
-  all?: string[];
-  /** The notifications with `tag`: before the close, right after it, a second later. */
-  found?: number;
-  left?: number;
-  later?: number;
-  error?: string;
-}
-
-/** What the worker has written down on this device (PushWorker.cs of the server). */
-export interface PushLog {
-  /** When the last test notification was shown. */
-  test: number | null;
-  close: CloseResult | null;
-  /** When the page read it. */
-  read: number;
-}
-
 export interface BrowserPush {
   supported(): boolean;
   permission(): NotificationPermission;
@@ -42,7 +19,6 @@ export interface BrowserPush {
   unsubscribe(): Promise<void>;
   /** Puts the worker that the server has now in place of an older one. */
   update(): Promise<void>;
-  log(): Promise<PushLog>;
   /** The user has pressed a notification, and the worker shows this page: `listener` gets the query of its link. */
   onopen(listener: (query: string) => void): () => void;
 }
@@ -52,11 +28,6 @@ const base64Url = (buffer: ArrayBuffer | null | undefined): string =>
 
 const current = async (): Promise<PushSubscription | null> =>
   (await (await navigator.serviceWorker?.getRegistration("/"))?.pushManager?.getSubscription()) ?? null;
-
-const logged = async <R,>(name: string): Promise<R | null> => {
-  const answer = await (await caches.open("aiflow-push-log")).match(`/push-log/${name}`);
-  return answer ? ((await answer.json()) as R) : null;
-};
 
 const read = (subscription: PushSubscription): Subscription => ({
   endpoint: subscription.endpoint,
@@ -89,11 +60,6 @@ export const browserPush: BrowserPush = {
 
   async update() {
     await (await navigator.serviceWorker.getRegistration("/"))?.update();
-  },
-
-  async log() {
-    const [test, close] = await Promise.all([logged<{ at: number }>("test"), logged<CloseResult>("close")]);
-    return { test: test?.at ?? null, close, read: Date.now() };
   },
 
   onopen(listener) {
