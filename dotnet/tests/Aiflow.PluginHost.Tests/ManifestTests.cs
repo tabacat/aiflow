@@ -11,7 +11,7 @@ public sealed class ManifestTests
     {
         var manifest = PluginManifest.Parse(Good);
 
-        Assert.Equal(("acme-board", "acme-board", string.Empty, "1.2.0", new PluginApi(1, 0), "Acme.dll"),
+        Assert.Equal(("acme-board", new PluginText("acme-board"), new PluginText(string.Empty), "1.2.0", new PluginApi(1, 0), "Acme.dll"),
             (manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry));
         Assert.Equal(["secrets"], manifest.Rights);
     }

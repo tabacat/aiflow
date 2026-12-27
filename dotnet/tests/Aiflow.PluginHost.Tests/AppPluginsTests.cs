@@ -8,7 +8,12 @@ using Aiflow.Testing;
 
 namespace Aiflow.PluginHost.Tests;
 
+/// <summary>A test of this collection changes <c>AIFLOW_LANG</c> of the process: nothing else runs beside it.</summary>
+[CollectionDefinition(nameof(OwnLanguage), DisableParallelization = true)]
+public sealed class OwnLanguage;
+
 /// <summary>From a source to a running process: the plugins of the service with the real <c>aiflow plugin-host</c>.</summary>
+[Collection(nameof(OwnLanguage))]
 public sealed class AppPluginsTests : IDisposable
 {
     private const string Id = "acme-test";
@@ -258,6 +263,33 @@ public sealed class AppPluginsTests : IDisposable
         UntilState("running");
         Thread.Sleep(1000); // an unconfirmed event would have come again
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
+    }
+
+    [Fact]
+    public async Task A_running_plugin_is_named_in_the_language_of_the_moment()
+    {
+        var old = Environment.GetEnvironmentVariable("AIFLOW_LANG");
+        try
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", "en");
+            var source = _packages.Copy("dev", m => m["name"] = new JsonObject { ["en"] = "Acme Test", ["ru"] = "Тест Acme" });
+            _plugins.AddSource(source);
+            Install(source);
+            UntilState("running");
+
+            foreach (var (language, name) in new[] { ("en", "Acme Test"), ("ru", "Тест Acme") })
+            {
+                Environment.SetEnvironmentVariable("AIFLOW_LANG", language); // the process of the plugin runs on
+                var answer = await CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "notify" });
+
+                Assert.False(answer.IsError, answer.Text);
+                Assert.Equal($"aiflow · {name}", _toasts.Items[^1].Title);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", old);
+        }
     }
 
     private Task<ToolResult> CallAsync(string tool, string caller, bool readOnly = false, JsonNode? arguments = null, string plugin = Id) =>

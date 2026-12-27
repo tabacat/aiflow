@@ -186,6 +186,41 @@ public sealed class AppPluginActionsTests : PanelCase
     }
 
     [Fact]
+    public void The_texts_follow_the_language_of_aiflow_without_an_install()
+    {
+        WriteSource("1.0.0", "secrets");
+        var file = Path.Combine(Source, "plugin.json");
+        var manifest = AiflowJson.Read(file)!;
+        manifest["name"] = new JsonObject { ["en"] = "Board", ["ru"] = "Доска" };
+        manifest["description"] = new JsonObject { ["en"] = "Ideas", ["ru"] = "Идеи" };
+        AiflowJson.Write(file, manifest);
+        var list = Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+
+        static void Speak(string language)
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", language); // the case puts the old one back
+            Lang.Forget();
+        }
+
+        static (string?, string?) Both(JsonNode one) => ((string?)one["name"], (string?)one["description"]);
+        JsonNode Offer(JsonObject answer) => Assert.Single((JsonArray)answer["offered"]!)!;
+
+        Assert.Equal(("Board", "Ideas"), Both(Offer(list)));
+        Speak("ru");
+        Assert.Equal(("Доска", "Идеи"), Both(Offer(Ok("get_app_plugins"))));
+        var package = Prepare();
+        Assert.Equal("Доска", (string?)package["name"]);
+        Ok("install_app_plugin", InstallOf(package));
+
+        foreach (var (language, name, description) in new[] { ("ru", "Доска", "Идеи"), ("en", "Board", "Ideas") })
+        {
+            Speak(language);
+            Assert.Equal((name, description), Both(Row(Ok("get_app_plugins"))));
+            Assert.Equal(name, (string?)Assert.Single(_hosts[0].Plugins.Plugins())!["name"]);
+        }
+    }
+
+    [Fact]
     public void A_critical_right_needs_its_own_consent_and_an_accepted_one_not_again()
     {
         WriteSource("1.0.0", "secrets", "rules");

@@ -6,12 +6,10 @@ using static Aiflow.Core.Lang;
 namespace Aiflow.PluginHost;
 
 /// <summary><c>plugin.json</c> in the root of a package.</summary>
-public sealed partial record PluginManifest(string Id, string Name, string Description, string Version, PluginApi Api, string Entry,
+public sealed partial record PluginManifest(string Id, PluginText Name, PluginText Description, string Version, PluginApi Api, string Entry,
     IReadOnlyList<string> Rights)
 {
     public const string FileName = "plugin.json";
-
-    private const int MaxText = 300;
 
     /// <summary>The tools for agents; only with the right <c>agents.tools</c>.</summary>
     public IReadOnlyList<PluginTool> Tools { get; init; } = [];
@@ -90,17 +88,11 @@ public sealed partial record PluginManifest(string Id, string Name, string Descr
             rights.AddRange(items.Select(r => JsonRead.AsString(r)!).Distinct(StringComparer.Ordinal));
         }
 
-        return new PluginManifest(id!, Text(json["name"], id!), Text(json["description"], string.Empty), version!, api, entry, rights)
+        return new PluginManifest(id!, PluginText.Read(json["name"], id!), PluginText.Read(json["description"], string.Empty), version!, api,
+            entry, rights)
         {
             Tools = PluginTool.Parse(json["tools"], rights),
         };
-    }
-
-    /// <summary>A text for a person, on one line and not too long.</summary>
-    public static string Text(JsonNode? node, string fallback)
-    {
-        var line = string.Join(' ', (JsonRead.AsString(node) ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return line.Length == 0 ? fallback : line.Length > MaxText ? line[..MaxText] : line;
     }
 
     private static AiflowError Broken(string what) => new($"{FileName}: {what}");
