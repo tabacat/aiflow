@@ -3,7 +3,7 @@
   "name": "Acme Test",
   "description": "A plugin for the tests",
   "version": "1.0.0",
-  "api": "1.0",
+  "api": "1.1",
   "entry": "Aiflow.TestPlugin.dll",
-  "rights": ["secrets"]
+  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications"]
 }

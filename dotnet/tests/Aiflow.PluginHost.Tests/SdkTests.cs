@@ -12,8 +12,50 @@ public sealed class SdkTests : IDisposable
 
     private void Write(string name, string text) => File.WriteAllText(Path.Combine(_dir, name), text);
 
-    [Fact]
-    public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output()
+    private const string OldCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Secrets;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping) =>
+                context.Log.Info($"{(await context.Api<ISecrets>().NamesAsync(stopping)).Count} secrets");
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
+    private const string QueueCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Events;
+        using Aiflow.Plugin.Notifications;
+        using Aiflow.Plugin.Projects;
+        using Aiflow.Plugin.Tasks;
+        using Aiflow.Plugin.Tasks.Create;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+            {
+                var projects = await context.Api<IProjects>().ListAsync(stopping);
+                var tasks = await context.Api<ITasks>().ListAsync(cancellationToken: stopping);
+                context.Log.Info($"{projects.Count} projects, {tasks.Tasks.Count} tasks");
+                await context.Api<ITaskQueue>().EnqueueAsync(new NewTask { Project = "webshop", Key = "1", Title = "Paint", Text = "White" }, stopping);
+                var batch = await context.Api<IEvents>().ReadAsync(cancellationToken: stopping);
+                await context.Api<IEvents>().ConfirmAsync(batch.Last, stopping);
+                await context.Api<INotifications>().ShowAsync(new Notification { Title = "Ready", Text = "All painted" }, stopping);
+            }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
+    /// <summary>A plugin for the first API, and one with every right of the queue in the check, where nothing is changed.</summary>
+    [Theory]
+    [InlineData("1.0", """["secrets"]""", OldCode, "0 secrets")]
+    [InlineData("1.1", """["projects","tasks.read","tasks.create","events","notifications"]""", QueueCode,
+        "0 projects, 0 tasks", "a task for webshop: Paint (1)", "a notification: Ready: All painted")]
+    public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output(string api, string rights, string code, params string[] says)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var feed = Path.Combine(RepoPaths.Root, "dotnet", "src", "Aiflow.Plugin.Sdk", "bin", configuration);
@@ -38,26 +80,17 @@ public sealed class SdkTests : IDisposable
               </ItemGroup>
             </Project>
             """);
-        Write("plugin.json", """{"id":"acme-hello","version":"1.0.0","api":"1.0","entry":"Acme.Hello.dll","rights":["secrets"]}""");
-        Write("Hello.cs", """
-            using Aiflow.Plugin;
-            using Aiflow.Plugin.Secrets;
-
-            public sealed class Hello : IAppPlugin
-            {
-                public async Task StartAsync(IPluginContext context, CancellationToken stopping) =>
-                    context.Log.Info($"{(await context.Api<ISecrets>().NamesAsync(stopping)).Count} secrets");
-
-                public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-            }
-            """);
+        Write("plugin.json", $$"""{"id":"acme-hello","version":"1.0.0","api":"{{api}}","entry":"Acme.Hello.dll","rights":{{rights}}}""");
+        Write("Hello.cs", code);
 
         Build();
 
         var output = Path.Combine(_dir, "bin", "Debug", "net10.0");
         Assert.Equal(["Acme.Hello.dll"], Directory.GetFiles(output, "*.dll").Select(Path.GetFileName));
         var stderr = new StringWriter();
-        Assert.True(PluginCheck.Run(output, TextWriter.Null, stderr) == 0, stderr.ToString());
+        var stdout = new StringWriter();
+        Assert.True(PluginCheck.Run(output, stdout, stderr) == 0, stderr.ToString());
+        Assert.All(says, line => Assert.Contains(line, stdout.ToString(), StringComparison.Ordinal));
     }
 
     private void Build()

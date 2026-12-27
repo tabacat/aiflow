@@ -121,6 +121,14 @@ test("automatic approval: the chip is on the row while it is on, and the menu tu
   expect(sent).toEqual([true, false].map((value) => ({ action: "auto_approve", project: "shop", id: "a", value })));
 });
 
+test("the row names the plugin that queued the task, and its id when it has no name here", async () => {
+  const { update } = await open([webshop([makeTask("a", { queued_by: "acme-board" }), makeTask("mine", { queued_by: null })])]);
+  expect(inRow("a").getByText("plugin: acme-board")).toBeTruthy();
+  expect(rowOf("mine").textContent).not.toContain("plugin:");
+  await update((state) => void (state.app_plugins = [{ id: "acme-board", name: "Acme Board", version: "1.2.0", state: "running" }]));
+  expect(inRow("a").getByText("plugin: Acme Board")).toBeTruthy();
+});
+
 describe("a new state", () => {
   test("a row that changed is the same element, with its focus and its open menu", async () => {
     const { update } = await open([webshop([makeTask("a"), makeTask("b")])]);

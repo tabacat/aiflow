@@ -60,7 +60,7 @@ public sealed class ServiceClient
         return output;
     }
 
-    /// <summary>The same projects with the time when each was added; null when the registry has none.</summary>
+    /// <summary>The same projects, each with the time when it was added: null in a registry of an old version.</summary>
     public IReadOnlyList<(string Root, DateTimeOffset? AddedAt)> ProjectsAdded()
     {
         var added = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);

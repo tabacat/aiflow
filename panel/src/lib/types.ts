@@ -273,6 +273,8 @@ export interface Task {
   label: string;
   kind: "task" | "goal" | (string & {});
   answer: string | null;
+  /** The id of the app plugin that queued the task. */
+  queued_by?: string | null;
   /** The step of the board, 0 (queued) to 7 (done). */
   stage: number;
   skipped: number[];

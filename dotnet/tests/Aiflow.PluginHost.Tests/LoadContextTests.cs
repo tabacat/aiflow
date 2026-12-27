@@ -26,9 +26,15 @@ public sealed class LoadContextTests : IDisposable
         Assert.Same(typeof(Plugin.Secrets.ISecrets).Assembly, context.LoadFromAssemblyName(new AssemblyName("Aiflow.Plugin.Secrets")));
     }
 
-    [Fact]
-    public void A_contract_without_its_right_is_refused_with_the_name_of_the_right() =>
-        Assert.Contains("secrets", Refusal(Context(), "Aiflow.Plugin.Secrets"), StringComparison.Ordinal);
+    [Theory]
+    [MemberData(nameof(InspectorTests.Contracts), MemberType = typeof(InspectorTests))]
+    public void A_contract_without_its_right_is_refused_with_the_name_of_the_right(string right, Type contract)
+    {
+        var assembly = contract.Assembly.GetName().Name!;
+
+        Assert.Matches($"[«\"]{right}[»\"]", Refusal(Context([.. Packages.Rights.Except([right])]), assembly));
+        Assert.Same(contract.Assembly, Context(right).LoadFromAssemblyName(new AssemblyName(assembly)));
+    }
 
     [Theory]
     [InlineData("Aiflow.Plugin.Future")]
@@ -67,7 +73,7 @@ public sealed class LoadContextTests : IDisposable
     [Fact]
     public void The_test_plugin_uses_its_own_copy_of_a_library_that_the_app_has_too()
     {
-        var plugin = PluginLoader.Load(Packages.Built, Packages.TestPlugin, ["secrets"], PluginRights.App);
+        var plugin = PluginLoader.Load(Packages.Built, Packages.TestPlugin, Packages.Rights, PluginRights.App);
 
         var context = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(plugin.GetType().Assembly)!;
         var yaml = context.LoadFromAssemblyName(new AssemblyName("YamlDotNet"));
@@ -78,7 +84,7 @@ public sealed class LoadContextTests : IDisposable
     [Fact]
     public void A_plugin_does_not_load_without_a_right_that_it_uses()
     {
-        var error = Assert.Throws<PluginLoadException>(() => PluginLoader.Load(Packages.Built, Packages.TestPlugin, [], PluginRights.App));
+        var error = Assert.Throws<PluginLoadException>(() => PluginLoader.Load(Packages.Built, Packages.TestPlugin, Packages.Rights[1..], PluginRights.App));
 
         Assert.Contains("secrets", error.Message, StringComparison.Ordinal);
     }
@@ -108,7 +114,7 @@ public sealed class LoadContextTests : IDisposable
     public void The_check_names_the_missing_right_and_an_other_api()
     {
         var stderr = new StringWriter();
-        Assert.Equal(1, PluginCheck.Run(_packages.Copy("noright", m => m["rights"] = new System.Text.Json.Nodes.JsonArray()), TextWriter.Null, stderr));
+        Assert.Equal(1, PluginCheck.Run(_packages.Copy("noright", m => m["rights"]!.AsArray().RemoveAt(0)), TextWriter.Null, stderr));
         Assert.Contains("secrets", stderr.ToString(), StringComparison.Ordinal);
 
         stderr = new StringWriter();

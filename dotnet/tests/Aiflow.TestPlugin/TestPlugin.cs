@@ -1,12 +1,18 @@
 using Aiflow.Plugin;
+using Aiflow.Plugin.Events;
+using Aiflow.Plugin.Notifications;
+using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Tasks;
+using Aiflow.Plugin.Tasks.Create;
 
 namespace Aiflow.TestPlugin;
 
 /// <summary>
 /// Does what the file <c>mode</c> of its data folder says: nothing special without it, <c>crash</c> (an exception on a thread
 /// after the start), <c>fail</c> (an exception in the start), <c>hang</c> (every thread of the pool is taken after the start),
-/// <c>slow-stop</c> (the stop never ends). The file <c>started</c> gets a line with the process id at each start.
+/// <c>slow-stop</c> (the stop never ends), <c>queue</c> (queues a task in the first project, tells about it and writes the file
+/// <c>queued</c>), <c>listen</c> (writes each event as a line of the file <c>events</c>). The file <c>started</c> gets a line with the process id at each start.
 /// </summary>
 public sealed class TestPlugin : IAppPlugin
 {
@@ -27,8 +33,18 @@ public sealed class TestPlugin : IAppPlugin
         context.Log.Info($"{yaml["greeting"]} from {context.Id} {context.Version}, a secret of {token!.Length} characters");
         Console.WriteLine("a line of the console");
 
+        var projects = await context.Api<IProjects>().ListAsync(stopping);
+        var tasks = await context.Api<ITasks>().ListAsync(new TaskFilter { Unfinished = true }, stopping);
+        context.Log.Info($"{projects.Count} projects, {tasks.Tasks.Count} tasks");
+
         switch (_mode)
         {
+            case "queue":
+                await QueueAsync(context, projects[0].Id, stopping);
+                break;
+            case "listen":
+                _ = ListenAsync(context, stopping);
+                break;
             case "fail":
                 throw new InvalidOperationException("the board is closed");
             case "crash":
@@ -52,6 +68,27 @@ public sealed class TestPlugin : IAppPlugin
         }
 
         await File.WriteAllTextAsync(Path.Combine(_context!.DataFolder, "stopped"), "yes", cancellationToken);
+    }
+
+    private static async Task QueueAsync(IPluginContext context, string project, CancellationToken stopping)
+    {
+        var task = new NewTask { Project = project, Key = "idea-1", Title = "Paint the fence", Text = "White, both sides." };
+        var queued = await context.Api<ITaskQueue>().EnqueueAsync(task, stopping);
+        var read = await context.Api<ITasks>().GetAsync(queued.Project, queued.Id, stopping);
+        await context.Api<INotifications>().ShowAsync(new Notification { Title = "Queued", Text = task.Title, Project = project, Task = queued.Id }, stopping);
+        await File.WriteAllTextAsync(Path.Combine(context.DataFolder, "queued"), $"{queued.Id} {queued.Created} {read!.State} {read.QueuedBy!.Key}", stopping);
+    }
+
+    private static async Task ListenAsync(IPluginContext context, CancellationToken stopping)
+    {
+        var events = context.Api<IEvents>();
+        while (!stopping.IsCancellationRequested)
+        {
+            var batch = await events.ReadAsync(cancellationToken: stopping);
+            await File.AppendAllLinesAsync(Path.Combine(context.DataFolder, "events"),
+                batch.Events.Select(e => $"{e.Type} {e.Task} {e.QueuedBy?.Key} {batch.Missed}"), stopping);
+            await events.ConfirmAsync(batch.Last, stopping);
+        }
     }
 
     private static void TakeEveryThread()

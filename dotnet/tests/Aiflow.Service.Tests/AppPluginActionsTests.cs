@@ -13,7 +13,8 @@ namespace Aiflow.Service.Tests;
 public sealed class AppPluginActionsTests : PanelCase
 {
     private static readonly PluginRights Rights = new(new PluginRight("secrets", "Aiflow.Plugin.Secrets"),
-        new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true));
+        new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true), new PluginRight("tasks.create", "Aiflow.Plugin.Tasks.Create"),
+        new PluginRight("events", "Aiflow.Plugin.Events"));
 
     private readonly List<ServiceHost> _hosts = [];
     private readonly FakeWeb _web = new();
@@ -239,6 +240,55 @@ public sealed class AppPluginActionsTests : PanelCase
 
         Assert.Empty((JsonArray)Ok("remove_app_plugin", new JsonObject { ["id"] = "acme", ["data"] = true })["plugins"]!);
         Assert.Contains("acme", Refused("restart_app_plugin", new JsonObject { ["id"] = "acme" }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_user_changes_the_task_limit_and_an_update_keeps_it()
+    {
+        WriteSource("1.0.0", "tasks.create");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Assert.Equal(10, (int?)Row(Ok("install_app_plugin", InstallOf(Prepare())))["task_limit"]);
+        JsonObject Limit(JsonNode? value) => new() { ["id"] = "acme", ["value"] = value };
+
+        Assert.Equal(3, (int?)Row(Ok("set_app_plugin_task_limit", Limit(3)))["task_limit"]);
+        foreach (var wrong in new JsonNode?[] { 0, 101, 2.5, "5", null })
+        {
+            Refused("set_app_plugin_task_limit", Limit(wrong));
+        }
+
+        WriteSource("1.1.0", "tasks.create");
+        var row = Row(Ok("install_app_plugin", InstallOf(Prepare())));
+        Assert.Equal(("1.1.0", 3), ((string?)row["version"], (int?)row["task_limit"]));
+
+        WriteSource("1.2.0");
+        Assert.False(Row(Ok("install_app_plugin", InstallOf(Prepare()))).ContainsKey("task_limit"));
+        Assert.Contains("tasks.create", Refused("set_app_plugin_task_limit", Limit(3)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_journal_is_there_for_the_right_and_a_pass_fills_it()
+    {
+        AiflowJson.Write(Path.Combine(Home, "projects.json"), new JsonObject { ["projects"] = new JsonArray(new JsonObject { ["root"] = Root }) });
+        var folder = Path.GetDirectoryName(StoreFile)!;
+        var file = Path.Combine(folder, EventJournal.FileName);
+        WriteSource("1.0.0");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        Add("before");
+        _hosts[0].TickProject(Root, forced: true, many: false);
+        Assert.False(File.Exists(file));
+
+        WriteSource("1.1.0", "events");
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        Add("later");
+        _hosts[0].TickProject(Root, forced: true, many: false);
+        using (var journal = new EventJournal(folder, () => [], Clock, _ => { }))
+        {
+            Assert.Equal("later", Assert.Single((await journal.ReadAsync("acme", 100, TimeSpan.Zero, default)).Events).Task);
+        }
+
+        Ok("remove_app_plugin", new JsonObject { ["id"] = "acme", ["data"] = true });
+        Assert.False(File.Exists(file));
     }
 
     [Fact]

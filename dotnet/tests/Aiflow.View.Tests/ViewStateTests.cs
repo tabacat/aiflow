@@ -52,6 +52,16 @@ public sealed class ViewStateTests : ViewCase
         Assert.Contains("\nАвтоодобрение (план одобряет очередь): on\n", Status.Text(State(), Clock) + "\n", StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheRowNamesThePluginThatQueuedTheTaskAndNotItsKey()
+    {
+        AddNew("mine");
+        AddNew("a", new JsonObject { ["queued_by"] = new JsonObject { ["plugin"] = "acme", ["key"] = "s-secret-key" } });
+        Assert.Null(Row("mine")["queued_by"]);
+        Assert.Equal("acme", (string?)Row("a")["queued_by"]);
+        Assert.DoesNotContain("s-secret-key", State().ToJsonString(), StringComparison.Ordinal);
+    }
+
     // -- the PR and the last activity
 
     [Fact]

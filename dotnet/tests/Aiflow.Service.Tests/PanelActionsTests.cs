@@ -432,6 +432,8 @@ public sealed class PanelActionsTests : PanelCase
         Assert.Equal("сделать", JsonRead.AsString(Store.Task("fix-the-cart-total")!["text"]));
         Assert.Contains("remote: bob", JsonRead.Str(LoggedEvents().Last(e => JsonRead.AsString(e["kind"]) == "enqueued")["text"]),
             StringComparison.Ordinal);
+        Run("enqueue", Json("""{"value": {"title": "forged", "text": "x", "queued_by": {"plugin": "acme", "key": "1"}}}"""));
+        Assert.False(Store.Task("forged")!.ContainsKey("queued_by")); // only the service says that a plugin queued it
         Assert.Equal(400, Run("enqueue", new JsonObject { ["value"] = new JsonObject { ["title"] = "x", ["text"] = " " } }).Status);
         Assert.Equal(400, Run("enqueue", new JsonObject { ["value"] = "text" }).Status);
     }
