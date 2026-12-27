@@ -27,7 +27,7 @@ public sealed record CatalogVersion(string Version, PluginApi Api, string? MinAi
 }
 
 /// <summary>A plugin of a catalog, its versions from the newest one.</summary>
-public sealed record CatalogPlugin(string Id, string Name, string Description, IReadOnlyList<CatalogVersion> Versions)
+public sealed record CatalogPlugin(string Id, PluginText Name, PluginText Description, IReadOnlyList<CatalogVersion> Versions)
 {
     /// <summary>The newest version that this aiflow runs, or null.</summary>
     public CatalogVersion? Best(string aiflow) => Versions.FirstOrDefault(v => v.Problem(aiflow) is null);
@@ -91,7 +91,7 @@ public sealed partial record PluginCatalog(IReadOnlyList<CatalogPlugin> Plugins,
             }
 
             versions.Sort((a, b) => ServiceClient.CompareVersions(b.Version, a.Version));
-            plugins.Add(new CatalogPlugin(id!, PluginManifest.Text(plugin["name"], id!), PluginManifest.Text(plugin["description"], string.Empty), versions));
+            plugins.Add(new CatalogPlugin(id!, PluginText.Read(plugin["name"], id!), PluginText.Read(plugin["description"], string.Empty), versions));
         }
 
         return new PluginCatalog(plugins, skipped);

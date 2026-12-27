@@ -101,7 +101,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             return [.. _store.Read().Plugins.Select(p =>
             {
-                var plugin = new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["version"] = p.Version, ["state"] = StateOf(p).State };
+                var plugin = new JsonObject { ["id"] = p.Id, ["name"] = p.Name.Current, ["version"] = p.Version, ["state"] = StateOf(p).State };
                 if (p.Rights.Contains(PluginRights.Tab))
                 {
                     plugin["tab"] = TabOf(p);
@@ -158,8 +158,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 var offer = new JsonObject
                 {
                     ["id"] = plugin.Id,
-                    ["name"] = plugin.Name,
-                    ["description"] = plugin.Description,
+                    ["name"] = plugin.Name.Current,
+                    ["description"] = plugin.Description.Current,
                     ["version"] = (best ?? plugin.Versions[0]).Version,
                     ["source"] = address,
                 };
@@ -231,7 +231,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             ["token"] = package.Token,
             ["id"] = id,
-            ["name"] = package.Manifest.Name,
+            ["name"] = package.Manifest.Name.Current,
             ["version"] = package.Manifest.Version,
             ["source"] = address,
             ["rights"] = PluginStore.Texts(package.Manifest.Rights),
@@ -492,8 +492,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         var row = new JsonObject
         {
             ["id"] = plugin.Id,
-            ["name"] = plugin.Name,
-            ["description"] = plugin.Description,
+            ["name"] = plugin.Name.Current,
+            ["description"] = plugin.Description.Current,
             ["version"] = plugin.Version,
             ["source"] = plugin.Source,
             ["enabled"] = plugin.Enabled,
@@ -625,7 +625,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             case "tasks.read.get":
                 return _tasks.Get(JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } task ? PluginJson.Of(task) : null;
             case "tasks.create.enqueue":
-                return PluginJson.Of(await _tasks.EnqueueAsync(plugin.Id, plugin.Name, PluginJson.To<NewTask>(args),
+                return PluginJson.Of(await _tasks.EnqueueAsync(plugin.Id, plugin.Name.Current, PluginJson.To<NewTask>(args),
                     () => _store.Read().Find(plugin.Id)?.TaskLimit ?? InstalledPlugin.DefaultTaskLimit, cancellation).ConfigureAwait(false));
             case "events.read":
                 return PluginJson.Of(await Journal().ReadAsync(plugin.Id, (int)Math.Clamp(JsonRead.Int(args["max"]) ?? 100, 1, 500), EventWait, cancellation)
@@ -634,7 +634,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 Journal().Confirm(plugin.Id, JsonRead.Int(args["last"]) ?? 0);
                 return null;
             case "notifications.show":
-                _notices.Show(plugin.Id, plugin.Name, PluginJson.To<Notification>(args));
+                _notices.Show(plugin.Id, plugin.Name.Current, PluginJson.To<Notification>(args));
                 return null;
             default:
                 throw PluginApiCalls.NoCall(method);

@@ -11,7 +11,7 @@ namespace Aiflow.Service.Plugins;
 /// what the user agreed to; the process of the plugin gets these and not those of the package. <paramref name="TaskLimit"/>:
 /// the largest number of its unfinished tasks that the user set; null: <see cref="DefaultTaskLimit"/>.
 /// </summary>
-public sealed record InstalledPlugin(string Id, string Name, string Description, string Version, PluginApi Api, string Entry, string Folder,
+public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Description, string Version, PluginApi Api, string Entry, string Folder,
     string Source, string Sha256, bool Enabled, IReadOnlyList<string> Rights, int? TaskLimit = null)
 {
     public const int DefaultTaskLimit = 10;
@@ -99,8 +99,8 @@ public sealed class PluginStore(string home)
         {
             var plugin = new JsonObject
             {
-                ["name"] = p.Name,
-                ["description"] = p.Description,
+                ["name"] = p.Name.Json(),
+                ["description"] = p.Description.Json(),
                 ["version"] = p.Version,
                 ["api"] = p.Api.ToString(),
                 ["entry"] = p.Entry,
@@ -173,7 +173,7 @@ public sealed class PluginStore(string home)
             throw Damaged(L($"запись плагина {id}", $"the entry of the plugin {id}"));
         }
 
-        return new InstalledPlugin(id, PluginManifest.Text(p["name"], id), PluginManifest.Text(p["description"], string.Empty),
+        return new InstalledPlugin(id, PluginText.Read(p["name"], id), PluginText.Read(p["description"], string.Empty),
             JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
             [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]));
     }
