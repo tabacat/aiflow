@@ -162,19 +162,26 @@ describe("questions", () => {
     expect(sent()).toEqual({ sid: "s1", ask_id: "q1", reply: ["A"] });
   });
 
-  test("with parts open the input field answers the current part, when it takes own words", async () => {
+  test("with parts open the text of the input field goes as a message in place of the answers", async () => {
     const q = ask({ questions: parts });
     await start([q], { status: "waiting" });
-    chat.text = "by price";
+    chat.pick(q, "A", true);
+    chat.move(q, 1);
+    chat.text = "do it another way";
+    service.action = () => { open()[0]!.events(event({ kind: "answer", ask_id: "q1", reply: "cancel" })); return json({ ok: true }); };
     await chat.send();
-    expect([chat.text, chat.draftOf(q).step, service.actions.length]).toEqual(["", 1, 0]);
-    chat.text = "all";
+    expect(service.actions).toEqual([{ action: "session_send", project: "shop-api", value: { sid: "s1", text: "do it another way", task: "search-suggest" } }]);
+    expect([chat.text, chat.unsent, chat.pending]).toEqual(["", false, null]);
+  });
+
+  test("a message that was not sent leaves the choices in the card", async () => {
+    const q = ask({ questions: parts });
+    await start([q], { status: "waiting" });
+    chat.pick(q, "A", true);
+    chat.text = "do it another way";
+    service.action = () => json({ error: "no" }, 409);
     await chat.send();
-    expect([chat.text, service.actions.length]).toEqual(["all", 0]);
-    expect(toasts.text).toBe("This question takes no own answer: pick an option");
-    chat.pick(q, "X", true);
-    await chat.answer(q);
-    expect(sent()).toMatchObject({ reply: ["by price", "X"] });
+    expect([chat.text, chat.draftOf(q).picked[0]]).toEqual(["do it another way", ["A"]]);
   });
 
   test("a permission sends its short answer", async () => {

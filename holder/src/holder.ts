@@ -592,8 +592,9 @@ export class Holder implements Sink {
   }
 
   /**
-   * A user message: an answer while an ask waits (a question gets it as a custom answer, a permission is rejected
-   * with it as the message), a message into the running turn, or a new turn. During a turn a message of the user waits
+   * A user message: an answer while an ask waits (a single question gets it as a custom answer, a permission is rejected
+   * with it as the message; it is no answer to several questions, so it withdraws them and goes into the turn), a
+   * message into the running turn, or a new turn. During a turn a message of the user waits
    * until the agent can take it, during a compaction every message waits for its end. A message of the queue is never
    * the user's answer: it withdraws an open question and goes into the turn; one `with_answer` waits for the answer.
    */
@@ -665,18 +666,21 @@ export class Holder implements Sink {
     const full = forAgent(messages);
     const source = messages[0].source;
     const ids = idsOf(messages);
+    let atOnce = false;
     if (this.pendingAsk) {
       const ask = this.pendingAsk;
-      if (ask.kind === "permission" || source !== "queue") {
+      const several = (ask.questions?.length ?? 0) > 1;
+      if (ask.kind === "permission" || (source !== "queue" && !several)) {
         await this.answer(ask.id, ask.kind === "permission" ? "reject" : [], text);
         return;
       }
       await this.withdraw(ask);
       await this.releasing; // the messages that waited for the end of the question came first
+      atOnce = adapter.midTurn !== "never"; // the agent was told that a message follows
     }
     this.disarmIdle();
     const busy = this.inTurn;
-    if (busy && source === "panel" && !adapter.waits?.()) {
+    if (busy && source === "panel" && !atOnce && !adapter.waits?.()) {
       this.enqueue(messages);
       return;
     }
