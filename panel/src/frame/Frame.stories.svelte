@@ -7,7 +7,9 @@
 </script>
 
 <Story name="Board" args={{ fixture: "board" }} />
-<Story name="Loading" args={{ fixture: "board", answers: "never" }} />
+<Story name="Connected to a server" args={{ fixture: "board", node: { origin: "https://aiflow.example.com", status: "approved", state: "подключена" } }} />
+<Story name="Server fails" args={{ fixture: "board", node: { origin: "https://aiflow.example.com", status: "approved", error: true, state: "подключена: ошибка — HTTP 502" } }} />
+<Story name="Loading"args={{ fixture: "board", answers: "never" }} />
 <Story name="No connection" args={{ fixture: "board", answers: "nothing" }} />
 <Story name="Connection lost" args={{ fixture: "board", answers: "once" }} />
 <Story name="Error of the service" args={{ fixture: "board", answers: "error" }} />

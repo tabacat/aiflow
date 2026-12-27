@@ -7,6 +7,7 @@ import type { DockNode } from "../kit/dock.ts";
 import { addScrim } from "../kit/scrims.svelte.ts";
 import { setLang } from "../lib/lang.svelte.ts";
 import type { Panel, PanelOptions } from "../lib/panel.svelte.ts";
+import type { NodeLink } from "../lib/types.ts";
 import { makeProject, makeState, makeTask } from "../sections/board/testing.ts";
 import Frame from "./Frame.svelte";
 
@@ -107,6 +108,39 @@ test("the server has no coordinator and no way to add a project, but a log out",
   await vi.advanceTimersByTimeAsync(0);
   expect(logout).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
+});
+
+describe("the status in the header", () => {
+  const status = () => within(document.querySelector("header")!).getByRole("status").textContent;
+  const linked = (node: NodeLink): Routes => ({ "GET /api/state": () => ({ ...fixture("board"), node }) });
+  const origin = "https://hub.example.com";
+
+  test("nothing while all is well and the computer has no server, also on the server itself", async () => {
+    await open();
+    expect(status()).toBe("");
+    cleanup();
+    await open({}, { mode: "server" });
+    expect(status()).toBe("");
+  });
+
+  test("the server of the computer, and what is wrong with it", async () => {
+    await open(linked({ origin, status: "approved", state: "connected" }));
+    expect(status()).toBe("server hub.example.com · connected");
+    cleanup();
+    await open(linked({ origin, status: "approved", error: true, state: "connected: error: HTTP 502" }));
+    expect(status()).toBe("server hub.example.com · connected: error: HTTP 502");
+    cleanup();
+    await open(linked({ origin, status: "revoked", state: "revoked by the server" }));
+    expect(status()).toBe("server hub.example.com · revoked by the server");
+  });
+
+  test("a service that does not answer comes before the server", async () => {
+    let works = true;
+    await open({ "GET /api/state": () => { if (!works) throw new TypeError("network"); return { ...fixture("board"), node: { origin, status: "approved" } }; } });
+    works = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status()).toMatch(/^the service does not respond · data as of /);
+  });
 });
 
 describe("the notifications of the server", () => {
