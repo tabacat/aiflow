@@ -13,7 +13,7 @@
   import { setPanel, type Panel } from "../lib/panel.svelte.ts";
   import { findProject, projectName, waitingCount } from "../lib/tasks.ts";
   import { markPhone } from "../lib/phone.svelte.ts";
-  import { type PanelId, sortProjects, type TabName } from "../lib/ui.svelte.ts";
+  import { type FixedTab, isPluginTab, type PanelId, pluginOf, sortProjects, type TabName } from "../lib/ui.svelte.ts";
   import { AuditPage } from "../sections/audit/index.ts";
   import { BoardWindows, CurrentSteps, goToTask, openAddProject, stepCounts } from "../sections/board/index.ts";
   import {
@@ -21,7 +21,8 @@
   } from "../sections/console/index.ts";
   import { EventsPage } from "../sections/events/index.ts";
   import { NodesPage } from "../sections/nodes/index.ts";
-  import { getPreviews, Preview, PreviewWindow } from "../sections/preview/index.ts";
+  import { PluginTab } from "../sections/plugins/index.ts";
+  import { getPreviews, Preview,PreviewWindow } from "../sections/preview/index.ts";
   import { ProjectSettingsWindow } from "../sections/project-settings/index.ts";
   import { SettingsPage, SettingsWindows, startPush } from "../sections/settings/index.ts";
   import { StatsPage } from "../sections/stats/index.ts";
@@ -46,7 +47,7 @@
   const { store, ui, server } = panel;
   const head = new Head(panel);
 
-  const PAGES: Record<TabName, Component> = {
+  const PAGES: Record<FixedTab, Component> = {
     tasks: TasksPage, usage: UsagePage, stats: StatsPage, events: EventsPage, nodes: NodesPage, audit: AuditPage, settings: SettingsPage,
   };
 
@@ -58,10 +59,16 @@
   // A page starts when its tab opens for the first time and then stays: what the user typed there must not go.
   let opened = $state<TabName[]>([]);
   $effect.pre(() => {
-    const { tab } = ui;
-    if (!untrack(() => opened.includes(tab))) opened.push(tab);
+    const { tab, tabs } = ui;
+    untrack(() => {
+      if (!opened.includes(tab)) opened.push(tab);
+      // The tab of a plugin can go.
+      if (!opened.every((one) => one === tab || tabs.includes(one))) opened = opened.filter((one) => one === tab || tabs.includes(one));
+    });
   });
-  const pages = $derived(ui.tabs.filter((tab) => opened.includes(tab)).map((tab) => ({ tab, Page: PAGES[tab] })));
+  const pages = $derived(ui.tabs.filter((tab) => !isPluginTab(tab)).filter((tab) => opened.includes(tab)).map((tab) => ({ tab, Page: PAGES[tab] })));
+  /** In the order of their opening: a frame that moves in the page loads again. */
+  const plugins = $derived(opened.filter(isPluginTab));
 
   const offline = $derived(store.trouble !== null);
   /** The page is a window of one console or one preview. */
@@ -239,11 +246,17 @@
 {#snippet tabsStrip()}<ConsoleRail />{/snippet}
 {#snippet centre()}
   {#if !server}<div class="place" hidden={!ui.preview}><Preview /></div>{/if}
-  <div class="board" hidden={ui.preview}>
+  {#each plugins as tab (tab)}
+    <div role={ui.phone ? "region" : "tabpanel"} id="panel-{tab}" aria-labelledby={ui.phone ? undefined : `tab-${tab}`} aria-label={ui.phone ? tabName(tab, store.state) : undefined} class="plugin" hidden={ui.preview || ui.tab !== tab}>
+      {#if store.trouble && ui.tab === tab}<div class="trouble"><Banner trouble={store.trouble} /></div>{/if}
+      <div class="body"><PluginTab id={pluginOf(tab)} /></div>
+    </div>
+  {/each}
+  <div class="board" hidden={ui.preview || isPluginTab(ui.tab)}>
     {#if store.trouble}<Banner trouble={store.trouble} />{/if}
     {#each pages as { tab, Page } (tab)}
       <!-- The bar of a phone has no tabs that could give the page its name. -->
-      <div role={ui.phone ? "region" : "tabpanel"} id="panel-{tab}" aria-labelledby={ui.phone ? undefined : `tab-${tab}`} aria-label={ui.phone ? tabName(tab) : undefined} class={{ offline, narrow: tab === "nodes" || tab === "audit" }} hidden={ui.tab !== tab}>
+      <div role={ui.phone ? "region" : "tabpanel"} id="panel-{tab}" aria-labelledby={ui.phone ? undefined : `tab-${tab}`} aria-label={ui.phone ? tabName(tab, store.state) : undefined} class={{ offline, narrow: tab === "nodes" || tab === "audit" }} hidden={ui.tab !== tab}>
         <Page />
       </div>
     {/each}
@@ -256,7 +269,7 @@
   {:else if detached}
     <PreviewWindow />
   {:else}
-    {#if ui.phone}<PhoneHead title={tabName(ui.tab)} {selection} onselection={() => (sheet = "projects")} />
+    {#if ui.phone}<PhoneHead title={tabName(ui.tab, store.state)} {selection} onselection={() => (sheet = "projects")} />
     {:else}<Header {head} bind:stepsButton ontoggle={toggleDrawer} />{/if}
     <main>
       <Dock bind:this={dock} bind:layout={() => (ui.docked ? ui.layout : narrow), setLayout} {panels} {centre} initial={ui.defaultLayout} expanded={(ui.docked && ui.expanded) || undefined}
@@ -270,7 +283,7 @@
     {#if sheet === "projects"}
       <Sheet title={T("Проекты", "Projects")} onclose={() => (sheet = null)}><div class="list"><ProjectsPanel onpick={() => (sheet = null)} /></div></Sheet>
     {:else if sheet === "more"}
-      <PhoneMore pages={ui.tabs.filter((tab) => tab !== "tasks" && tab !== "events").map((tab) => ({ tab, label: tabName(tab) }))} current={ui.tab} status={head.status}
+      <PhoneMore pages={ui.tabs.filter((tab) => tab !== "tasks" && tab !== "events").map((tab) => ({ tab, label: tabName(tab, store.state) }))} current={ui.tab} status={head.status}
         onpage={showPage} oninstall={head.offer ? () => { sheet = null; void head.install(); } : undefined} onlogout={server ? head.logOut : undefined} onclose={() => (sheet = null)} />
     {/if}
     <BoardWindows />
@@ -288,6 +301,11 @@
   main { --head-h: 0px; flex: 1; min-height: 0; background: var(--bg); }
   .board { min-width: 0; padding: 16px 24px 40px; }
   .place { height: 100%; }
+  /* The page of a plugin takes the whole place and scrolls by itself. */
+  .plugin { height: 100%; display: flex; flex-direction: column; }
+  .plugin[hidden] { display: none; }
+  .trouble { flex: none; padding: 16px 16px 0; }
+  .body { flex: 1; min-height: 0; }
   /* These two follow the size of their panel (`@container dock`). Not the tabs: their menu is fixed, see Dock.svelte. */
   .sized { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; container: dock / size; }
   .strip { flex: none; }

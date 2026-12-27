@@ -6,14 +6,15 @@ import { isSilent } from "../lib/api.ts";
 import { clock } from "../lib/format.ts";
 import { T } from "../lib/lang.svelte.ts";
 import type { Panel } from "../lib/panel.svelte.ts";
-import type { TabName } from "../lib/ui.svelte.ts";
+import type { PanelState } from "../lib/types.ts";
+import { type FixedTab, isPluginTab, pluginOf, type TabName } from "../lib/ui.svelte.ts";
 
 interface InstallPrompt extends Event {
   prompt: () => void;
   userChoice: Promise<unknown>;
 }
 
-const NAMES: Record<TabName, () => string> = {
+const NAMES: Record<FixedTab, () => string> = {
   tasks: () => T("Задачи", "Tasks"),
   usage: () => T("Расход", "Usage"),
   stats: () => T("Статистика", "Statistics"),
@@ -22,7 +23,12 @@ const NAMES: Record<TabName, () => string> = {
   audit: () => T("Журнал", "Audit log"),
   settings: () => T("Настройки", "Settings"),
 };
-export const tabName = (tab: TabName): string => NAMES[tab]();
+/** A plugin has its own name, in `state`. */
+export function tabName(tab: TabName, state: PanelState | null): string {
+  if (!isPluginTab(tab)) return NAMES[tab]();
+  const id = pluginOf(tab);
+  return state?.app_plugins?.find((plugin) => plugin.id === id)?.name ?? id;
+}
 
 export interface Status {
   text: string;

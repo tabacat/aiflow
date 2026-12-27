@@ -15,11 +15,15 @@
 - Ручной запуск CI/CD: `GH.Workflows.cs` (`ManualWorkflows`, `Runs`, `RunWorkflow`) и `ManualTrigger` (входы `workflow_dispatch` из текста файла, YamlDotNet) в `Aiflow.Tools`. Список держит проход очереди (`Dispatcher.Base.cs`, запись `manual_workflows` в `queue.json` с веткой и коммитом, раз в 10 минут и при новом коммите ветки), `ViewState` отдаёт его проекту. На `base_ci`, паузу и починку список не влияет. Действие `run_workflow` (`PanelActions.Workflows.cs`) запускает только то, что есть в списке, и только на базовой ветке; команда очереди `workflow_started` на 3 минуты включает чтение запусков на каждом проходе. `NodeClient` до запуска пишет в `seen.json` ответ «неизвестно, проверьте на GitHub»: команда, доставленная повторно после падения, второй раз не запускает.
 
 - Плагины приложения (`app plugin`; не плагин aiflow для агентских CLI): руководство — `docs/plugins.md`. Контракты —
-  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
+  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`, `Aiflow.Plugin.Tab`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
   процесс плагина и проверка пакета — `src/Aiflow.PluginHost/`. Служба — `src/Aiflow.Service/Plugins/`: `AppPlugins`
   (всё состояние и действия), `PluginSource` (GitHub через `gh`, https, папка), `PluginCatalog`, `PluginPackages`
   (скачать, распаковать, проверить), `PluginStore` (`<home>/app-plugins/`), `PluginRunner` (надзор за процессом),
-  `PluginApiCalls` (права проверяются на каждый вызов по списку службы). Новое право: сборка контракта, строка в
+  `PluginApiCalls` (права проверяются на каждый вызов по списку службы). Вкладка плагина (право `tab`): `TabServer` в процессе плагина отдаёт файлы `tab/`, свои
+  `aiflow.js` и `aiflow.css` (`src/Aiflow.PluginHost/Tab/`) и передаёт `api/` обработчику `ITab`; пускает только `Host`
+  `localhost:<порт>`, токен в пути и для `api/` — свой `Origin`. Токен новый на каждый запуск, адрес страницы — `tab.page` в
+  `app_plugins` состояния; на сервер он не уходит. В панели — `panel/src/sections/plugins/` (фрейм, `postMessage`
+  `aiflow:ready` и `aiflow:look`), вкладка `plugin:<id>` — `lib/ui.svelte.ts`. Новое право: сборка контракта, строка в
   `PluginRights.App`, ссылка в `Aiflow.Plugin.Sdk`, вызовы в `PluginApiCalls`, клиент в `PluginContext`, слова в
   `panel/src/sections/settings/plugins/texts.ts`, таблица в `docs/plugins.md`. Тестовый плагин — `tests/Aiflow.TestPlugin/`.
 

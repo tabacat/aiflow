@@ -18,12 +18,14 @@
     busy?: boolean;
     /** The border of a panel is on the move: over a frame the page would not see the pointer. */
     still?: boolean;
+    /** The frame with the page: the messages go through it. */
+    frame?: HTMLIFrameElement | undefined;
     onenable: () => void;
     onrestart: () => void;
     onreload: () => void;
     onsettings: () => void;
   }
-  let { name, status, src, error, busy = false, still = false, onenable, onrestart, onreload, onsettings }: Props = $props();
+  let { name, status, src, error, busy = false, still = false, frame = $bindable(), onenable, onrestart, onreload, onsettings }: Props = $props();
 
   const stopped = $derived.by(() => {
     switch (status) {
@@ -42,7 +44,7 @@
   {#if src && (status === "loading" || status === "ready" || status === "silent")}
     {#key src}
       <!-- Without the right to navigate the top page: a link in the plugin must not take the panel away. -->
-      <iframe {src} title={name} class={{ still, waits: status !== "ready" }} inert={status !== "ready"}
+      <iframe bind:this={frame} {src} title={name} class={{ still, waits: status !== "ready" }} inert={status !== "ready"}
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     {/key}
   {/if}

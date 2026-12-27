@@ -7,10 +7,16 @@ import { isPhone } from "./phone.svelte.ts";
 import { readJson, readText, writeJson, writeText } from "./storage.ts";
 import type { Mode, PanelState, Project } from "./types.ts";
 
-export type TabName = "tasks" | "usage" | "stats" | "events" | "nodes" | "audit" | "settings";
+export type FixedTab = "tasks" | "usage" | "stats" | "events" | "nodes" | "audit" | "settings";
+/** The tab of an app plugin, by the id of the plugin. */
+export type PluginTabName = `plugin:${string}`;
+export type TabName = FixedTab | PluginTabName;
+const PLUGIN = "plugin:";
+export const isPluginTab = (tab: string): tab is PluginTabName => tab.startsWith(PLUGIN) && tab.length > PLUGIN.length;
+export const pluginOf = (tab: PluginTabName): string => tab.slice(PLUGIN.length);
 
 /** Statistics is only in the service; the server has the nodes and the audit log. */
-export const TABS: Record<Mode, TabName[]> = {
+export const TABS: Record<Mode, FixedTab[]> = {
   local: ["tasks", "usage", "stats", "events", "settings"],
   server: ["tasks", "usage", "events", "nodes", "audit", "settings"],
 };
@@ -77,8 +83,17 @@ function readSavedLayout(): DockNode | null {
 }
 
 export class Ui {
-  readonly tabs: TabName[];
+  readonly #mode: Mode;
+  /** The tabs of the plugins. Null before the first state: any of them can be there. */
+  #plugins = $state.raw<PluginTabName[] | null>(null);
+  /** The plugins stand before the settings. */
+  readonly tabs: TabName[] = $derived.by(() => {
+    const fixed = TABS[this.#mode];
+    return [...fixed.slice(0, -1), ...(this.#plugins ?? []), ...fixed.slice(-1)];
+  });
   tab = $state<TabName>("tasks");
+  /** The section that the settings have to show when they open; they take it away. */
+  settingsSection = $state<string | null>(null);
 
   /** The selection on the left: a project, a group or (both empty) all projects. */
   project = $state(readText("aiflow.selProject") ?? "");
@@ -111,7 +126,7 @@ export class Ui {
   leavePreview: () => void = () => undefined;
 
   constructor(mode: Mode, hash = "") {
-    this.tabs = TABS[mode];
+    this.#mode = mode;
     this.tab = this.#toTab(hash.slice(1)) ?? this.#toTab(readText("aiflow.tab")) ?? "tasks";
     const sort = readText("aiflow.projSort") as ProjectSort;
     if (PROJECT_SORTS.includes(sort)) this.projectSort = sort;
@@ -122,6 +137,7 @@ export class Ui {
   }
 
   #toTab(name: string | null): TabName | undefined {
+    if (name && !this.#plugins && this.#mode === "local" && isPluginTab(name)) return name;
     return this.tabs.find((tab) => tab === name);
   }
 
@@ -272,6 +288,12 @@ export class Ui {
     if (location.hash.slice(1) !== tab) history.replaceState(null, "", `#${tab}`);
   }
 
+  /** Opens the settings at a section. */
+  openSettings(section: string): void {
+    this.settingsSection = section;
+    this.showTab("settings");
+  }
+
   select(selection: { project: string } | { group: string } | null): void {
     this.project = selection && "project" in selection ? selection.project : "";
     this.group = selection && "group" in selection ? selection.group : "";
@@ -280,8 +302,12 @@ export class Ui {
     writeText("aiflow.selGroup", this.group);
   }
 
-  /** A selected project or group that is no longer there: all projects again. */
+  /** The tabs of the plugins. A selected project or group that is no longer there: all projects again. */
   follow(state: PanelState): void {
+    const plugins = this.#mode === "local" ? (state.app_plugins ?? []).filter(({ tab }) => tab).map(({ id }): PluginTabName => `${PLUGIN}${id}`) : [];
+    if (plugins.join() !== this.#plugins?.join()) this.#plugins = plugins;
+    // The choice stays saved: the plugin can be back at the next start of the panel.
+    if (isPluginTab(this.tab) && !plugins.includes(this.tab)) this.tab = "tasks";
     const lost = this.project
       ? !state.projects.some((project) => project.key === this.project)
       : this.group && !(state.project_groups ?? []).some((group) => group.id === this.group);

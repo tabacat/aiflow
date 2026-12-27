@@ -5,8 +5,8 @@ namespace Aiflow.PluginHost;
 
 /// <summary>
 /// <c>aiflow --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
-/// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. For authors and for CI, which runs it in the
-/// published single file. The aiflow home is not touched.
+/// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. For authors
+/// and for CI, which runs it in the published single file. The aiflow home is not touched.
 /// </summary>
 public static class PluginCheck
 {

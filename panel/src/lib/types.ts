@@ -13,12 +13,21 @@ export interface PanelState {
   node?: NodeLink | null;
   limits?: Limits | null;
   /** Local panel: the plugins of the app in short. The settings read the rest. */
-  app_plugins?: { id: string; name: string; version: string; state: string }[];
+  app_plugins?: PluginState[];
   /** Only the server: the limits of each computer that sends them. */
   node_limits?: NodeLimits[];
   /** On the server the ids and the keys begin with the computer, as the keys of the projects do. */
   project_groups?: ProjectGroup[];
   projects: Project[];
+}
+
+export interface PluginState {
+  id: string;
+  name: string;
+  version: string;
+  state: string;
+  /** The plugin has a tab: the address of its page while there is one, new at each start, and why there is none. */
+  tab?: { page?: string; error?: string };
 }
 
 export interface NodeLink {

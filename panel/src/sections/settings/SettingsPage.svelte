@@ -66,6 +66,12 @@
     void untrack(settings.load);
     void untrack(tools(panel).load);
   });
+  $effect(() => {
+    const section = shown && ui.settingsSection;
+    if (!section) return;
+    ui.settingsSection = null;
+    untrack(() => show(section));
+  });
   // The state has the plugins in short: a change of it (a plugin started or failed) is a reason to read the list again.
   const plugins = $derived(shown && store.state && !noPlugins ? JSON.stringify(store.state.app_plugins ?? []) : "");
   $effect(() => {

@@ -37,6 +37,49 @@ describe("tabs", () => {
   });
 });
 
+describe("the tabs of the plugins", () => {
+  const plugin = (id: string, tab = true) => ({ id, name: id, version: "1.0.0", state: "running", ...(tab && { tab: {} }) });
+  const state = (...app_plugins: ReturnType<typeof plugin>[]) => ({ ...fixture("board"), app_plugins });
+  const listed = (ui: Ui) => ui.tabs.filter((tab) => tab.startsWith("plugin:"));
+
+  test("they stand before the settings while the plugins with a page are there", () => {
+    const ui = new Ui("local");
+    ui.follow(state(plugin("acme"), plugin("quiet", false), plugin("board")));
+    expect(ui.tabs).toEqual(["tasks", "usage", "stats", "events", "plugin:acme", "plugin:board", "settings"]);
+    ui.follow(state(plugin("board")));
+    expect(listed(ui)).toEqual(["plugin:board"]);
+    ui.follow(fixture("board"));
+    expect(listed(ui)).toEqual([]);
+    expect(listed(new Ui("local"))).toEqual([]);
+  });
+
+  test.each(["address", "saved"])("one from the %s opens before the first state and stays", (from) => {
+    if (from === "saved") localStorage.setItem("aiflow.tab", "plugin:acme");
+    const ui = new Ui("local", from === "address" ? "#plugin:acme" : "");
+    expect(ui.tab).toBe("plugin:acme");
+    ui.follow(state(plugin("acme")));
+    expect(ui.tab).toBe("plugin:acme");
+  });
+
+  test("without its plugin the tasks open, and the choice stays saved", () => {
+    const ui = new Ui("local");
+    ui.follow(state(plugin("acme")));
+    ui.showTab("plugin:acme");
+    ui.follow(state());
+    expect(ui.tab).toBe("tasks");
+    expect(localStorage.getItem("aiflow.tab")).toBe("plugin:acme");
+    ui.showTab("plugin:acme");
+    expect(ui.tab).toBe("tasks");
+  });
+
+  test("the server has none", () => {
+    const ui = new Ui("server", "#plugin:acme");
+    expect(ui.tab).toBe("tasks");
+    ui.follow({ ...fixture("board", "server"), app_plugins: [plugin("acme")] });
+    expect(listed(ui)).toEqual([]);
+  });
+});
+
 describe("the layout of the panels", () => {
   afterEach(() => vi.unstubAllGlobals());
   const wide = () => vi.stubGlobal("innerWidth", 1920);
