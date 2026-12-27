@@ -87,7 +87,7 @@
     <div class="buttons">
       <WaitButtons {project} {task} show={buttons} />
       {#if paused}
-        <Button size="s" variant="primary" disabled={actions.isBusy(project.key, task.id)} onclick={() => actions.act({ action: "unhold", project: project.key, id: task.id })}>{T("Продолжить", "Resume")}</Button>
+        <Button size="s" variant="primary" disabled={actions.isBusy(project.key, task.id)} onclick={() => actions.act({ action: "unhold", project: project.key, id: task.id })}>{T("Снять с паузы", "Resume")}</Button>
       {/if}
     </div>
   {/if}

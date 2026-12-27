@@ -2,13 +2,12 @@
   import Button from "../kit/Button.svelte";
   import Icon from "../kit/Icon.svelte";
   import Waiting from "../kit/Waiting.svelte";
-  import { isSilent } from "../lib/api.ts";
   import { T } from "../lib/lang.svelte.ts";
   import { getPanel } from "../lib/panel.svelte.ts";
   import type { ProjectSort } from "../lib/ui.svelte.ts";
   import { openAddProject, openLegend, ProjectList } from "../sections/board/index.ts";
   import { openCoordinator } from "../sections/console/index.ts";
-  import { holdsOf, LimitHolds, LimitsCard, type ShownHold } from "../sections/limits/index.ts";
+  import { allowLimit, holdsOf, LimitHolds, LimitsCard } from "../sections/limits/index.ts";
   import { waitingTexts } from "./texts.ts";
 
   /**
@@ -17,23 +16,9 @@
    */
   let { onpick }: { onpick?: () => void } = $props();
   const panel = getPanel();
-  const { api, store, ui, server } = panel;
+  const { store, ui, server } = panel;
   const add = $derived(T("Добавить проект", "Add project"));
   const legend = $derived(T("Что значат индикаторы", "What the indicators mean"));
-
-  /** → why it did not work. The new state is loaded before the button is free again. */
-  async function allowLimit({ provider, windows, project }: ShownHold): Promise<string | null> {
-    try {
-      const { limits } = await api.action({ action: "allow_limit", provider, windows: windows.map(({ id }) => id), ...(project && { project }) });
-      const { state } = store;
-      // The next snapshot of the computer comes later than its answer.
-      if (state?.node_limits && limits) store.state = { ...state, node_limits: state.node_limits.map((told) => (told.project === project ? { ...told, limits } : told)) };
-      else await store.load();
-    } catch (error) {
-      if (!isSilent(error)) return T("Не получилось: ", "Failed: ") + (error as Error).message;
-    }
-    return null;
-  }
 </script>
 
 <div class="top">
@@ -64,7 +49,7 @@
     <Waiting small failed={!!store.trouble} title={waitingTexts(server, !!store.trouble).title} />
   {/if}
 </div>
-<div class="limits"><LimitHolds holds={holdsOf(store.state)} allow={allowLimit} /><LimitsCard /></div>
+<div class="limits"><LimitHolds holds={holdsOf(store.state)} allow={(hold) => allowLimit(panel, hold)} /><LimitsCard /></div>
 
 <style>
   .offline { opacity: .6; }

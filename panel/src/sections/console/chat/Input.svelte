@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from "../../../kit/Button.svelte";
   import { toast, toastError } from "../../../kit/toast.svelte.ts";
   import { T } from "../../../lib/lang.svelte.ts";
   import Glyph from "../Glyph.svelte";
@@ -7,10 +6,7 @@
   import type { Chat } from "./chat.svelte.ts";
   import Field from "./Field.svelte";
 
-  /**
-   * The message to the session; a message continues an ended one. A button also continues it without a message: it delivers
-   * what was not taken before a failure. A read-only session has a line that says so instead.
-   */
+  /** The message to the session; a message continues an ended one. A read-only session has a line that says so instead. */
   let { chat }: { chat: Chat } = $props();
   let picker = $state<HTMLInputElement>();
   let box = $state<HTMLElement>();
@@ -95,9 +91,6 @@
         {/if}
       {/if}
       <span class="hint">{T("Enter — отправить · Shift+Enter — новая строка", "Enter — send · Shift+Enter — new line")}</span>
-      {#if chat.ended && !chat.text.trim() && !chat.files.length}
-        <Button size="s" disabled={chat.sending} onclick={() => void chat.resume()}>{T("Продолжить сессию", "Continue the session")}</Button>
-      {/if}
       {#if chat.running}
         <button type="button" class="square stop" onclick={() => void chat.interrupt()} aria-label={T("Остановить ход", "Stop the turn")}
           title={T("Остановить ход", "Stop the turn")}><i></i></button>

@@ -43,6 +43,9 @@
 </Story>
 <Story name="Usage limit" args={{ waits: "limit", at: new Date(Date.now() + 2 * 36e5).toISOString() }}>{#snippet template(args)}{@render stage([args as Args])}{/snippet}</Story>
 <Story name="Usage limit still in force" args={{ waits: "limit", at: null }}>{#snippet template(args)}{@render stage([args as Args])}{/snippet}</Story>
+<Story name="Session stopped before it arrived" args={{ waits: "stopped", onsendnow: undefined, onagain: nothing }}>
+  {#snippet template(args)}{@render stage([args as Args])}{/snippet}
+</Story>
 <Story name="On its way" args={{ waits: "pause", sending: true, taking: true }}>{#snippet template(args)}{@render stage([args as Args])}{/snippet}</Story>
 <Story name="Agent starts, or read only" args={{ ontakeback: undefined, onsendnow: undefined }}>{#snippet template(args)}{@render stage([args as Args])}{/snippet}</Story>
 
