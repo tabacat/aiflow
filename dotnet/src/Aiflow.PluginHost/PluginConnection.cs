@@ -17,6 +17,9 @@ public sealed class PluginCallException(string code, string message) : Exception
     /// <summary>The plugin cannot be loaded: another start gives the same.</summary>
     public const string Load = "load";
 
+    /// <summary>The plugin reached a limit.</summary>
+    public const string Limit = "limit";
+
     /// <summary>The call itself failed.</summary>
     public const string Failed = "failed";
 
@@ -242,7 +245,16 @@ public sealed class PluginConnection : IDisposable
                 reply["error"] = new JsonObject { ["code"] = PluginCallException.Failed, ["message"] = $"{e.GetType().Name}: {e.Message}" };
             }
 
-            await SendAsync(reply, CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await SendAsync(reply, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (PluginCallException e) when (e.Code == PluginCallException.Failed)
+            {
+                // the answer is too long: the other side must not wait for it for ever
+                await SendAsync(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = e.Code, ["message"] = e.Message } },
+                    CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (PluginCallException)
         {

@@ -15,6 +15,12 @@ public sealed class InspectorTests : IDisposable
         return _packages.Dir;
     }
 
+    private static void AddPage(string folder)
+    {
+        Directory.CreateDirectory(Path.Combine(folder, "tab"));
+        File.WriteAllText(Path.Combine(folder, "tab", "index.html"), "<!doctype html>");
+    }
+
     [Fact]
     public void The_test_plugin_is_well_and_reaches_files()
     {
@@ -27,16 +33,42 @@ public sealed class InspectorTests : IDisposable
         Assert.DoesNotContain("processes", findings.Touches);
     }
 
-    [Fact]
-    public void A_contract_without_its_right_is_named_with_the_right()
+    /// <summary>The rights and an interface of the one assembly that each opens.</summary>
+    public static TheoryData<string, Type> Contracts => new()
     {
-        var folder = Folder(typeof(Plugin.Secrets.ISecrets));
+        { "secrets", typeof(Plugin.Secrets.ISecrets) },
+        { "projects", typeof(Plugin.Projects.IProjects) },
+        { "tasks.read", typeof(Plugin.Tasks.ITasks) },
+        { "tasks.create", typeof(Plugin.Tasks.Create.ITaskQueue) },
+        { "events", typeof(Plugin.Events.IEvents) },
+        { "notifications", typeof(Plugin.Notifications.INotifications) },
+        { "tab", typeof(Plugin.Tab.ITab) },
+    };
 
-        var problem = Assert.Single(Inspect(folder).Problems);
+    [Theory]
+    [MemberData(nameof(Contracts))]
+    public void A_contract_without_its_right_is_named_with_the_right(string right, Type contract)
+    {
+        var folder = Folder(contract);
+        AddPage(folder);
 
-        Assert.Contains("Aiflow.Plugin.Secrets", problem, StringComparison.Ordinal);
-        Assert.Matches("[«\"]secrets[»\"]", problem);
-        Assert.Empty(Inspect(folder, "secrets").Problems);
+        var problem = Assert.Single(Inspect(folder, [.. Packages.Rights.Except([right])]).Problems);
+
+        Assert.Contains(contract.Assembly.GetName().Name!, problem, StringComparison.Ordinal);
+        Assert.Matches($"[«\"]{right}[»\"]", problem);
+        Assert.Empty(Inspect(folder, right).Problems);
+    }
+
+    [Fact]
+    public void A_right_needs_the_api_that_brought_it()
+    {
+        PackageFindings Old(params string[] rights) =>
+            PackageInspector.Inspect(Folder(), Packages.Manifest("Acme.dll", rights) with { Api = new PluginApi(1, 0) }, PluginRights.App);
+
+        Assert.Empty(Old("secrets").Problems);
+        var problem = Assert.Single(Old("secrets", "events").Problems);
+        Assert.Contains("events", problem, StringComparison.Ordinal);
+        Assert.Contains("1.1", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -46,8 +78,7 @@ public sealed class InspectorTests : IDisposable
         Assert.Matches("[«\"]tab[»\"]", Assert.Single(Inspect(folder).Problems));
         Assert.Contains("tab/index.html", Assert.Single(Inspect(folder, "tab").Problems), StringComparison.Ordinal);
 
-        Directory.CreateDirectory(Path.Combine(folder, "tab"));
-        File.WriteAllText(Path.Combine(folder, "tab", "index.html"), "<!doctype html>");
+        AddPage(folder);
         Assert.Empty(Inspect(folder, "tab").Problems);
     }
 
@@ -65,7 +96,7 @@ public sealed class InspectorTests : IDisposable
 
     [Fact]
     public void An_unknown_right_asks_for_a_newer_aiflow() =>
-        Assert.Contains("tasks.read", Assert.Single(Inspect(Folder(), "tasks.read").Problems), StringComparison.Ordinal);
+        Assert.Contains("plans.approve", Assert.Single(Inspect(Folder(), "plans.approve").Problems), StringComparison.Ordinal);
 
     [Fact]
     public void A_contract_inside_the_package_is_refused_also_under_another_file_name()

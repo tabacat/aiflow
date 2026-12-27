@@ -234,7 +234,7 @@ public static class DemoFixture
     /// </summary>
     public static JsonObject AppPlugins()
     {
-        static JsonObject Installed(string id, string name, string description, string state) => new()
+        static JsonObject Installed(string id, string name, string description, string state, params string[] rights) => new()
         {
             ["id"] = id,
             ["name"] = name,
@@ -243,14 +243,17 @@ public static class DemoFixture
             ["source"] = PluginSource,
             ["enabled"] = true,
             ["state"] = state,
-            ["rights"] = new JsonArray("secrets"),
+            ["rights"] = new JsonArray([.. rights.Select(r => (JsonNode)r)]),
         };
 
-        var failed = Installed("acme-mail", "Acme Mail", Lang.L("Письма о задачах команде", "Mails about tasks to the team"), "failed");
+        var board = Installed("acme-board", "Acme Board", Lang.L("Доска идей с приоритетами", "A board of ideas with priorities"), "running",
+            "projects", "tasks.read", "tasks.create");
+        board["task_limit"] = 10;
+        var failed = Installed("acme-mail", "Acme Mail", Lang.L("Письма о задачах команде", "Mails about tasks to the team"), "failed", "secrets", "events");
         failed["error"] = Lang.L("процесс плагина завершился", "the process of the plugin ended");
         return new JsonObject
         {
-            ["plugins"] = new JsonArray(Installed("acme-board", "Acme Board", Lang.L("Доска идей с приоритетами", "A board of ideas with priorities"), "running"), failed),
+            ["plugins"] = new JsonArray(board, failed),
             ["offered"] = new JsonArray(new JsonObject
             {
                 ["id"] = "time-report",

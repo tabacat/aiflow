@@ -13,20 +13,17 @@ dotnet build "$root/dotnet/tests/Aiflow.TestPlugin" --configuration Release -war
 cp -R "$root/dotnet/tests/Aiflow.TestPlugin/bin/Release/net10.0" "$work/plugin"
 AIFLOW_LANG=en "$exe" --check-plugin "$work/plugin"
 
-rights=$(sed -n -E 's/.*"rights": *\[([^]]*)\].*/\1/p' "$work/plugin/plugin.json" | tr -d ' "' | tr ',' ' ')
-[ -n "$rights" ]
+rights=$(sed -n -E 's/.*"rights": *\[([^]]*)\].*/\1/p' "$work/plugin/plugin.json" | tr -d '" \r' | tr ',' ' ')
+test -n "$rights"
 for right in $rights; do
-  kept=""
-  for other in $rights; do
-    [ "$other" = "$right" ] || kept="$kept${kept:+, }\"$other\""
-  done
+  rest=$(for other in $rights; do [ "$other" = "$right" ] || printf '"%s",' "$other"; done)
   rm -rf "$work/noright"
   cp -R "$work/plugin" "$work/noright"
-  sed -i -E "s/\"rights\": *\[[^]]*\]/\"rights\": [$kept]/" "$work/noright/plugin.json"
+  sed -i -E "s/\"rights\": *\[[^]]*\]/\"rights\": [${rest%,}]/" "$work/noright/plugin.json"
   if AIFLOW_LANG=en "$exe" --check-plugin "$work/noright" 2>"$work/refusal"; then
     echo "a plugin without its right $right was not refused"
     exit 1
   fi
   cat "$work/refusal"
-  grep -q "\"$right\"" "$work/refusal"
+  grep -qF "\"$right\"" "$work/refusal"
 done

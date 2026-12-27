@@ -43,6 +43,7 @@ export function brickTasks(): Task[] {
     makeTask("paused", { ...at, title: T("На паузе", "Paused"), hold: { at: minutesAgo(12), reason: "manual" } }),
     makeTask("auto", { ...at, title: T("План одобрит очередь", "The queue approves the plan"), state: "planning", stage: 1, auto_approve: true, session: { ...session, role: "planner" } }),
     makeTask("queued", { ...at, title: T("В очереди", "Queued"), state: "new", stage: 0 }),
+    makeTask("by-plugin", { ...at, title: T("Поставлена плагином", "Queued by a plugin"), state: "new", stage: 0, queued_by: "acme-board" }),
     makeTask("blocked", { ...at, title: T("Ждёт другие задачи", "Waits for other tasks"), state: "new", stage: 0, depends_on: ["working", "stuck", "docs/other"], waits_for: ["working", "stuck", "docs/other"] }),
     makeTask("merged", { ...at, title: T("Смержена, скрипт упал", "Merged, a script failed"), state: "merged", stage: 7, ...PR, pr_state: "merged", step_scripts: scripts("ok", "fail") }),
     makeTask("done", { ...at, title: T("Выполнена без PR", "Done without a PR"), state: "done", stage: 7 }),

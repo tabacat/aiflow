@@ -22,7 +22,14 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | --- | --- | --- |
 | (none) | `Aiflow.Plugin` | start and stop, id, version, language, log, data folder |
 | `secrets` | `Aiflow.Plugin.Secrets` | keys and passwords of the plugin in a file that only the user reads |
+| `projects` | `Aiflow.Plugin.Projects` | the list of all projects |
+| `tasks.read` | `Aiflow.Plugin.Tasks` | the tasks of all projects and their states |
+| `tasks.create` | `Aiflow.Plugin.Tasks.Create` | new tasks in the queue |
+| `events` | `Aiflow.Plugin.Events` | what happens to the tasks, also while the plugin was off |
+| `notifications` | `Aiflow.Plugin.Notifications` | notifications on the desktop |
 | `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
+
+`secrets` is there since the API 1.0, the others since 1.1: put at least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -68,7 +75,7 @@ package: aiflow has them.
   "name": "Acme Hello",
   "description": "Says hello every minute",
   "version": "1.0.0",
-  "api": "1.0",
+  "api": "1.1",
   "entry": "Acme.Hello.dll",
   "rights": ["secrets"]
 }
@@ -78,7 +85,7 @@ package: aiflow has them.
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.1` (`tab` came with it) |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.1` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
 
@@ -135,6 +142,99 @@ what is wrong. **This runs your code.**
 **6. The install from your folder.** In Settings → Plugins add the full path of `bin/Debug/net10.0` as a source. A folder
 with `plugin.json` is a source with this one plugin. Press "Install…", read the rights, agree. After the next build press
 "Check for updates": aiflow compares the files, so the version may stay the same.
+
+## The queue of the user
+
+Each right gives one interface: `context.Api<ITasks>()`. A failed call throws `PluginException`, a call without its right
+`PluginRightException`, a call above a limit `PluginLimitException`; the text says what is wrong, in the language of aiflow.
+States, event types and reasons are texts with constants (`TaskState`, `EventType`, `NeedsUserReason`): a newer aiflow can
+have more, so ignore what you do not know.
+
+**`projects`: the projects.** Every other contract names a project by its `Id`.
+
+```csharp
+foreach (var project in await context.Api<IProjects>().ListAsync(stopping))
+{
+    context.Log.Info($"{project.Id}: {project.Name} in {project.Folder}");
+}
+```
+
+**`tasks.read`: the tasks.** A list has the newest change first and at most 500 tasks; `More` says that there are others.
+The text of a task comes only from `GetAsync`.
+
+```csharp
+var tasks = context.Api<ITasks>();
+var open = await tasks.ListAsync(new TaskFilter { Project = project.Id, Unfinished = true }, stopping);
+var first = open.Tasks.Count > 0 ? await tasks.GetAsync(project.Id, open.Tasks[0].Id, stopping) : null;
+```
+
+**`tasks.create`: a new task.**
+
+```csharp
+var queued = await context.Api<ITaskQueue>().EnqueueAsync(new NewTask
+{
+    Project = project.Id,
+    Key = "idea-17",
+    Title = "Export the report to CSV",
+    Text = "The user wants the monthly report as a CSV file. Dates in ISO, a semicolon between the fields.",
+}, stopping);
+context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there already");
+```
+
+- It is a usual task: the plan and the merge follow the rules of the project. A plugin cannot approve, open protected paths
+  or choose the models.
+- `Key` (1 to 200 characters) is your name for the task. While the task with this key is not finished, the same key returns
+  it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
+- A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
+  plugin; `PluginLimitException` says it.
+- The panel shows the name of the plugin at the task.
+
+**`events`: what happened.** Read, handle, confirm. What is not confirmed comes again, also after a restart, so handle an
+event twice without harm.
+
+```csharp
+var events = context.Api<IEvents>();
+while (true)
+{
+    var batch = await events.ReadAsync(cancellationToken: stopping); // waits up to 30 seconds for an event
+    if (batch.Missed)
+    {
+        // events are lost: read the tasks themselves
+    }
+
+    foreach (var e in batch.Events.Where(e => e.Type == EventType.Finished && e.QueuedBy?.Plugin == context.Id))
+    {
+        context.Log.Info($"{e.QueuedBy!.Key}: {e.To}, PR {e.PullRequest}");
+    }
+
+    await events.ConfirmAsync(batch.Last, stopping);
+}
+```
+
+| Type | When |
+| --- | --- |
+| `task.queued` | a new task |
+| `task.state_changed` | another state: `From`, `To` |
+| `task.needs_user` | the task waits for the user; `Reason`: `stopped`, or `plan` for a plan that the user must approve |
+| `task.finished` | merged, done or cancelled: `To` says which |
+
+One change can give several events. A plugin gets what happens after its install (or after the update that brought the
+right), in order. aiflow keeps the events for 30 days; a plugin that was off longer gets `Missed`.
+
+**`notifications`: a notification on the desktop.**
+
+```csharp
+await context.Api<INotifications>().ShowAsync(new Notification
+{
+    Title = "Export", Text = "The report is ready", Project = project.Id, Task = queued.Id,
+}, stopping);
+```
+
+The title is `aiflow · <the name of the plugin>`, yours stands before the text. A click opens the task, without `Task` the
+panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitException`. When the user turned notifications
+off, nothing is shown and the call does not fail.
+
+In `aiflow --check-plugin` there are no projects, tasks and events; new tasks and notifications are only printed.
 
 ## A tab in the panel
 
@@ -259,7 +359,8 @@ the button. It never installs or updates anything by itself.
 - **Language.** `context.Language` is the language of aiflow at the start of the plugin; it does not change while it runs.
 
 Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins and their accepted rights) and for
-each id `versions/`, `data/` (`context.DataFolder`), `secrets.json` and `log.txt`. "Remove" keeps the data and the secrets
+each id `versions/`, `data/` (`context.DataFolder`), `secrets.json` and `log.txt`; `events.db` has the events of the
+queue while a plugin with that right is installed. "Remove" keeps the data and the secrets
 unless the user ticks the box.
 
 ## Libraries and versions
@@ -269,5 +370,5 @@ unless the user ticks the box.
 - .NET and ASP.NET Core come from aiflow. Other assemblies of aiflow are not available.
 - The names `Aiflow.Plugin` and `Aiflow.Plugin.*` belong to the contracts; a package with such a file is refused.
 - The API version is `major.minor`. aiflow runs a plugin with the same major and a minor that is not newer than its own.
-  Within a major the contracts only grow.
+  Within a major the contracts only grow. A plugin for 1.0 runs in every aiflow with an API 1.x.
 - Each plugin that is on takes about 60–80 MB of memory.

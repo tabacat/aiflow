@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Commands;
 using Aiflow.Core;
+using Aiflow.Queue;
 
 namespace Aiflow.Tests;
 
@@ -23,6 +24,33 @@ public sealed class EnqueueCommandTests : CliCase
         Assert.Equal(0, code);
         Assert.StartsWith("В очереди: 1 — a\n", stdout);
         Assert.Equal("сделать экспорт", JsonRead.Str(Task("a")["text"]));
+    }
+
+    [Fact]
+    public void ACallerCannotSayThatAPluginQueuedTheTask()
+    {
+        Assert.Equal(0, Run("enqueue", WriteTasks(new JsonObject
+        {
+            ["id"] = "a",
+            ["text"] = "x",
+            ["queued_by"] = new JsonObject { ["plugin"] = "acme", ["key"] = "1" },
+        })).Code);
+        Assert.False(Task("a").ContainsKey("queued_by"));
+    }
+
+    [Fact]
+    public void OnlyTheCreationAndTheStatesHaveANumberInTheHistory()
+    {
+        Assert.Equal(0, Run("enqueue", WriteTasks(new JsonObject { ["id"] = "a", ["text"] = "x" })).Code);
+        Assert.Equal(0, Run("model", "a", "--worker", "opus").Code);
+        Assert.Equal(0, Run("allow-path", "a", "db/**").Code); // it can run a pass, and that changes the state
+        Assert.Equal(0, Run("enqueue", "--split-of", "a", WriteTasks(new JsonObject { ["id"] = "b", ["text"] = "y" })).Code);
+
+        var history = ((JsonArray)Task("a")["history"]!).OfType<JsonObject>().ToList();
+        var others = history.Where(h => h.ContainsKey("note") && JsonRead.Str(h["from"]) == JsonRead.Str(h["to"]) || h.ContainsKey("into")).ToList();
+        Assert.Equal(3, others.Count); // the models, the paths, the split
+        Assert.All(others, h => Assert.False(h.ContainsKey("seq")));
+        Assert.Equal(Enumerable.Range(1, history.Count - 3), history.Except(others).Select(h => (int)(JsonRead.Int(h["seq"]) ?? 0)));
     }
 
     [Fact]
@@ -81,9 +109,9 @@ public sealed class EnqueueCommandTests : CliCase
     {
         static JsonObject Mk(string id, params string[] deps) =>
             new() { ["id"] = id, ["depends_on"] = new JsonArray([.. deps.Select(d => (JsonNode?)d)]) };
-        Assert.Empty(EnqueueCommand.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c")]));
-        Assert.Equal(["a", "a"], EnqueueCommand.DependencyCycle([Mk("a", "a")]));
-        var cycle = EnqueueCommand.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c", "a"), Mk("d", "x")]);
+        Assert.Empty(QueueIntake.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c")]));
+        Assert.Equal(["a", "a"], QueueIntake.DependencyCycle([Mk("a", "a")]));
+        var cycle = QueueIntake.DependencyCycle([Mk("a", "b"), Mk("b", "c"), Mk("c", "a"), Mk("d", "x")]);
         Assert.Equal(cycle[0], cycle[^1]);
         Assert.Equal(["a", "b", "c"], cycle.ToHashSet().Order());
     }

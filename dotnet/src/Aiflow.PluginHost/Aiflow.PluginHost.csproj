@@ -7,6 +7,11 @@
     <ProjectReference Include="..\Aiflow.Core\Aiflow.Core.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin\Aiflow.Plugin.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Projects\Aiflow.Plugin.Projects.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Tasks\Aiflow.Plugin.Tasks.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Tasks.Create\Aiflow.Plugin.Tasks.Create.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" />
   </ItemGroup>
   <ItemGroup>

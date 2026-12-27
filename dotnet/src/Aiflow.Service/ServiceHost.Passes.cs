@@ -119,6 +119,7 @@ public sealed partial class ServiceHost
             Failed(store, k, cfg, e, project);
         }
 
+        Plugins.Noted(root); // the pass is over, also a failed one: its transitions become events
         _nextAt[k] = Now + GlobalSettings.Read().TickSeconds;
         return ran;
     }

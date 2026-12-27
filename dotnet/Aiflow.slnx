@@ -8,6 +8,11 @@
     <Project Path="src/Aiflow.Service/Aiflow.Service.csproj" />
     <Project Path="src/Aiflow.Plugin/Aiflow.Plugin.csproj" />
     <Project Path="src/Aiflow.Plugin.Secrets/Aiflow.Plugin.Secrets.csproj" />
+    <Project Path="src/Aiflow.Plugin.Projects/Aiflow.Plugin.Projects.csproj" />
+    <Project Path="src/Aiflow.Plugin.Tasks/Aiflow.Plugin.Tasks.csproj" />
+    <Project Path="src/Aiflow.Plugin.Tasks.Create/Aiflow.Plugin.Tasks.Create.csproj" />
+    <Project Path="src/Aiflow.Plugin.Events/Aiflow.Plugin.Events.csproj" />
+    <Project Path="src/Aiflow.Plugin.Notifications/Aiflow.Plugin.Notifications.csproj" />
     <Project Path="src/Aiflow.Plugin.Tab/Aiflow.Plugin.Tab.csproj" />
     <Project Path="src/Aiflow.Plugin.Sdk/Aiflow.Plugin.Sdk.csproj" />
     <Project Path="src/Aiflow.PluginHost/Aiflow.PluginHost.csproj" />

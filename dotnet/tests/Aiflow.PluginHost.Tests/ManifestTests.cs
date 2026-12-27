@@ -66,7 +66,7 @@ public sealed class ManifestTests
     [Fact]
     public void The_contracts_have_the_version_of_the_api_and_not_of_the_app()
     {
-        foreach (var contract in new[] { typeof(Plugin.IAppPlugin), typeof(Plugin.Secrets.ISecrets) })
+        foreach (var contract in InspectorTests.Contracts.Select(row => (Type)row[1]).Append(typeof(Plugin.IAppPlugin)))
         {
             Assert.Equal(new Version(PluginApi.Current.Major, 0, 0, 0), contract.Assembly.GetName().Version);
         }

@@ -116,7 +116,7 @@ public static class TaskIntake
         task["usage"] = new JsonObject();
         task["created_at"] = now;
         task["state_at"] = now;
-        task["history"] = new JsonArray(new JsonObject { ["at"] = now, ["event"] = "created", ["by"] = "intake" });
+        TaskHistory.Add(task, new JsonObject { ["at"] = now, ["event"] = "created", ["by"] = "intake" });
         if (IsTrue(raw[TaskKeys.AutoApprove]))
         {
             if (TaskStates.WhyNoAutoApprove(task) is { } why)

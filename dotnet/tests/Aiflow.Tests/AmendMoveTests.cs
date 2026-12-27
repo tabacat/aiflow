@@ -28,6 +28,7 @@ public sealed class AmendMoveTests : CliCase
         Assert.True(JsonRead.Truthy(items[1]!["moved_at"]));
         var last = (JsonObject)((JsonArray)Task("panel-x")["history"]!)[^1]!;
         Assert.Equal("amendment_moved", JsonRead.Str(last["event"]));
+        Assert.False(last.ContainsKey("seq")); // no transition
         Assert.Equal([2L], ((JsonArray)last["n"]!).Select(n => JsonRead.Int(n) ?? 0));
         Assert.Equal("panel-y", JsonRead.Str(last["to"]));
     }

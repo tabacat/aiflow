@@ -49,13 +49,16 @@ public sealed class RunnerTests : IDisposable
     {
         Directory.CreateDirectory(Data);
         File.WriteAllText(Path.Combine(Data, "mode"), mode);
-        rights ??= ["secrets", "tab"];
+        rights ??= Packages.Rights;
         var plugin = new InstalledPlugin("acme-test", "Acme", string.Empty, "1.0.0", PluginApi.Current, Packages.TestPlugin, "1", _dir, "00", true, rights);
         var runner = new PluginRunner(new PluginLaunch([Exe, "plugin-host"], plugin, folder ?? Packages.Built, Data,
-            new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")), new PluginLog(LogFile), times ?? Quick), () => { });
+            new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json"), NoProjectsAsync), new PluginLog(LogFile), times ?? Quick), () => { });
         _runners.Add(runner);
         return runner;
     }
+
+    private static Task<JsonNode?> NoProjectsAsync(string method, JsonObject args, CancellationToken cancellation) =>
+        Task.FromResult<JsonNode?>(method == "projects.list" ? new JsonArray() : new JsonObject());
 
     private void Until(Func<bool> condition, string what)
     {
@@ -200,7 +203,7 @@ public sealed class RunnerTests : IDisposable
     [Fact]
     public void A_plugin_that_cannot_be_loaded_is_not_started_again()
     {
-        var runner = Start(rights: ["tab"]);
+        var runner = Start(rights: Packages.Rights[1..]);
 
         UntilState(runner, PluginRunner.Failed);
 
@@ -225,7 +228,7 @@ public sealed class RunnerTests : IDisposable
         await process.StandardInput.FlushAsync();
         await server.WaitForConnectionAsync().WaitAsync(Limit);
         using var lines = new JsonLines(server);
-        using var connection = await StartedAsync(lines, ["secrets", "tab"]);
+        using var connection = await StartedAsync(lines, Packages.Rights);
 
         if (byStdin)
         {
@@ -254,7 +257,7 @@ public sealed class RunnerTests : IDisposable
             ["tab_token"] = "acme",
             ["rights"] = new JsonArray([.. rights.Select(r => (JsonNode)r)]),
         });
-        var connection = new PluginConnection(lines, new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")).AnswerAsync);
+        var connection = new PluginConnection(lines, new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json"), NoProjectsAsync).AnswerAsync);
         await connection.CallAsync("start", []).WaitAsync(Limit);
         return connection;
     }
@@ -269,14 +272,22 @@ public sealed class RunnerTests : IDisposable
     }
 
     /// <summary>The process believes that it has the right, the service knows better.</summary>
-    [Fact]
-    public async Task The_service_refuses_a_call_without_the_right_by_itself()
+    [Theory]
+    [InlineData("secrets", "secrets.get")]
+    [InlineData("projects", "projects.list")]
+    [InlineData("tasks.read", "tasks.read.list")]
+    [InlineData("tasks.read", "tasks.read.get")]
+    [InlineData("tasks.create", "tasks.create.enqueue")]
+    [InlineData("events", "events.read")]
+    [InlineData("events", "events.confirm")]
+    [InlineData("notifications", "notifications.show")]
+    public async Task The_service_refuses_a_call_without_the_right_by_itself(string right, string method)
     {
-        var calls = new PluginApiCalls([], Path.Combine(_dir, "secrets.json"));
+        var calls = new PluginApiCalls([.. Packages.Rights.Except([right])], Path.Combine(_dir, "secrets.json"), NoProjectsAsync);
 
-        var error = await Assert.ThrowsAsync<PluginCallException>(() => calls.AnswerAsync("secrets.get", new JsonObject { ["name"] = "token" }, default));
+        var error = await Assert.ThrowsAsync<PluginCallException>(() => calls.AnswerAsync(method, new JsonObject { ["name"] = "token" }, default));
 
         Assert.Equal(PluginCallException.Right, error.Code);
-        Assert.Contains("secrets", error.Message, StringComparison.Ordinal);
+        Assert.Matches($"[«\"]{right}[»\"]", error.Message);
     }
 }
