@@ -450,8 +450,8 @@ public static partial class ReviewTexts
     /// </summary>
     public static string ProtectedPathFinding(string id, string file) =>
         "A change to a protected path without a permission in the task. If the task needs this change, do not revert "
-        + $"it: keep it in the branch, run aiflow report with the status blocked and the summary `protected path {file}: "
-        + $"<why the task needs it>`, and end your turn. A human allows the path: `aiflow allow-path {id} '{file}'` (a "
+        + $"it: keep it in the branch, run aiflow report with --status blocked --paths '{file}' and why the task needs it "
+        + $"in --summary, and end your turn. A human allows the path: `aiflow allow-path {id} '{file}'` (a "
         + "button in the panel). Revert only a change that the task does not need, and say so in your reply.";
 
     /// <summary>The task went without a plan: the planner gave it to the worker or did it itself.</summary>

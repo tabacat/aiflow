@@ -289,7 +289,6 @@ public static partial class ViewState
         var (stage, skipped) = BoardPosition(t, JsonRead.Truthy(pr), pending, IsMerging(store, t) || ApprovalPending(store, t));
         var maxRounds = cfgRounds + Count(t["extra_rounds"]);
         var wanted = ProtectedPaths.WantedPaths(t, review, cfg);
-        var reason = Text(t["human_reason"]) ?? string.Empty;
         var activity = Activity(store, t, st, terminal, doingSelf, waitsFor, reworking, unplanned, q, curState, maxRounds, clock, reviews);
         var row = new JsonObject
         {
@@ -358,8 +357,7 @@ public static partial class ViewState
             // what the button of a notification is about: approve and retry take it as `value` (NotifiedVersion)
             ["plan_at"] = st == "plan_review" ? C(t["plan_at"]) : null,
             ["stop_at"] = st == "needs_human" ? C(t["state_at"]) : null,
-            ["asks_paths"] = wanted.Count > 0 || (JsonRead.Truthy(t["path_asked"]) && !terminal)
-                || (st == "needs_human" && ProtectedPaths.PathAskRegex().IsMatch(reason) && !ProtectedPaths.DeniedRegex().IsMatch(reason)),
+            ["asks_paths"] = wanted.Count > 0,
         };
         // only for a task that can have it: the panel shows the menu item by the presence of the key
         if (TaskStates.WhyNoAutoApprove(t) is null)

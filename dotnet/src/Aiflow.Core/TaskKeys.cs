@@ -366,11 +366,8 @@ public static class TaskKeys
     /// <summary>What to tell the session on retry.</summary>
     public const string RetryNote = "retry_note";
 
-    /// <summary>Protected paths the session asked for.</summary>
+    /// <summary>Protected paths the session asked for (report --paths): the panel shows "Allow paths…".</summary>
     public const string PathRequest = "path_request";
-
-    /// <summary>The session asked for a protected path: the panel shows "Allow paths…".</summary>
-    public const string PathAsked = "path_asked";
 
     /// <summary>Protected paths the user allowed, not told to the session yet.</summary>
     public const string PathsToTell = "paths_to_tell";
@@ -412,7 +409,7 @@ public static class TaskKeys
         DepsChecked, DepsPublished, DepsWaitMerge,
         ReadyAt, ReviewWait, AutoReview, ReviewRetried, ExtraRounds, FilesCache, Ci, CiChecks, PrLines, PrState,
         CiWake, ApprovedSha, ApprovedAt, AwaitingMerge,
-        HumanReason, HumanAction, HumanWatch, RetryRequested, RetryPending, RetryNote, PathRequest, PathAsked,
+        HumanReason, HumanAction, HumanWatch, RetryRequested, RetryPending, RetryNote, PathRequest,
         PathsToTell,
         Notified, BatchAnnounced, Cleaned, WorktreeDrop, WorktreeDropped,
         WorktreeBack,

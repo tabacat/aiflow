@@ -457,8 +457,9 @@ The **Tasks** tab:
   and a “What to do” line. Buttons: approve the plan, retry, open the session. By default (`session_open: panel`)
   the session opens as a tab of the panel's console in the right column; “In an external terminal” in
   the task's “⋯” menu opens the same chat in a terminal (in Windows Terminal, as a tab of the shared
-  `aiflow` window with the task name in the title). When a task needs permission to change protected paths (it says so in “needs you”, or
-  its plan asks for `aiflow allow-path <id> <glob>`), the item has an **“Allow paths…”** button. While
+  `aiflow` window with the task name in the title). When a task needs permission to change protected paths (the agent asked with
+  `aiflow report … --paths '<glob>'`, or a review finding names a protected file; words in its messages do not
+  count), the item has an **“Allow paths…”** button. While
   the service is busy with a pass, the permission is queued as a command and applied right after the
   pass; until then the task shows as busy and its buttons are disabled.
 - **Projects.** Each has its own pause and a “Give a task” button. The button opens the chat with the

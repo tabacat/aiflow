@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Aiflow.Core;
 using Aiflow.Tools;
 using P = Aiflow.Queue.Prompts.Prompts;
@@ -30,6 +29,8 @@ public partial class Dispatcher
             // until this moment the planner saw the amendments (Amendments.Unplanned)
             t["plan_at"] = JsonRead.Truthy(rep["at"]) ? rep["at"]!.DeepClone() : Iso();
         }
+
+        NotePathRequest(t, rep);
 
         return rep;
     }
@@ -218,27 +219,24 @@ public partial class Dispatcher
         return qs;
     }
 
-    /// <summary>
-    /// The session asks to allow a protected path: remember it, the panel shows the button "Allow paths…". The paths
-    /// come from the command <c>aiflow allow-path &lt;task&gt; &lt;path&gt;</c>, from quoted text with a slash and from
-    /// the names after "protected path" (<see cref="ProtectedPaths.NamedPaths"/>); without them the button is shown in any case.
-    /// </summary>
-    public static void NotePathAsk(JsonObject t, string? said)
+    // the protected paths that the session asks for (report --paths): a plan states all that it needs, a stop adds its own.
+    // A report can be taken twice (VerifyPr), so both are repeatable.
+    private static void NotePathRequest(JsonObject t, JsonObject rep)
     {
-        if (string.IsNullOrEmpty(said) || !ProtectedPaths.PathAskRegex().IsMatch(said)
-            || ProtectedPaths.DeniedRegex().IsMatch(said))
+        var status = JsonRead.AsString(rep["status"]);
+        if (status == "plan_ready")
         {
-            return;
+            t.Remove("path_request");
         }
 
-        var asked = AllowPathArg().Matches(said).Select(m => m.Groups[1].Value).ToList();
-        var quoted = QuotedPath().Matches(said).Select(m => LeadingDotSlash().Replace(m.Groups[1].Value, string.Empty));
-        asked.AddRange(quoted.Where(p => p.Length > 0 && !p.EndsWith('/'))); // a whole folder without ** is not offered: files only
-        asked.AddRange(ProtectedPaths.NamedPaths(said));
-        asked = [.. asked.Where(p => p.Length > 0 && !p.Contains("allow-path", StringComparison.Ordinal))];
-        t["path_request"] = MergePaths(t, asked);
-        t["path_asked"] = true;
+        if (status is "plan_ready" or "blocked" && AskedPaths(rep) is { Count: > 0 } asked)
+        {
+            t["path_request"] = MergePaths(t, asked);
+        }
     }
+
+    private static List<string> AskedPaths(JsonObject rep) =>
+        (JsonRead.Or(rep["paths"], null) as JsonArray ?? []).Select(JsonRead.Str).ToList();
 
     /// <summary>
     /// Tell the user "the plan is ready". When the plan does not have the user's amendment yet, it is not said: there
@@ -246,12 +244,6 @@ public partial class Dispatcher
     /// </summary>
     public void AnnouncePlan(JsonObject t, string text, string key)
     {
-        var e = Cur(t, "planner");
-        if (e is not null)
-        {
-            NotePathAsk(t, Transcripts.LastWords(SessionUuid(e), 2000));
-        }
-
         var waits = Amendments.Unplanned(t);
         if (waits.Count > 0)
         {
@@ -283,27 +275,23 @@ public partial class Dispatcher
 
     /// <summary>
     /// The task waits for a human. <paramref name="reason"/> is what happened, <paramref name="action"/> a key of
-    /// <see cref="HumanCodes.WhatToDo"/>: what the human must do.
+    /// <see cref="HumanCodes.WhatToDo"/>: what the human must do. <paramref name="report"/> is the report that stops the
+    /// task, if one does: a <c>blocked</c> one that asks for a protected path makes the action <c>paths</c>.
     /// </summary>
-    public void ToHuman(JsonObject t, string? reason, string action = "")
+    public void ToHuman(JsonObject t, string? reason, string action = "", JsonObject? report = null)
     {
         ReleaseLock(t);
         var full = reason ?? string.Empty;
         var shortReason = HumanCodes.ShortReason(reason);
         var text = shortReason.Length > 0 ? shortReason : Lang.L("нужен человек", "needs you");
-        if (ProtectedPaths.DeniedRegex().IsMatch(full))
-        {
-            action = "denied"; // Claude Code denied the action: the paths button does not help, even with the word "protected"
-        }
-        else if (full.ToLowerInvariant().Contains("защищ", StringComparison.Ordinal)
-            || full.ToLowerInvariant().Contains("protected", StringComparison.Ordinal))
+        if (report is not null && JsonRead.AsString(report["status"]) == "blocked"
+            && AskedPaths(report).Any(p => !ProtectedPaths.Allows(t, Cfg, p)))
         {
             action = "paths";
-            var asked = ProtectedPaths.RequestedPaths(full);
-            if (asked.Count > 0)
-            {
-                t["path_request"] = MergePaths(t, asked); // the panel puts them into "Allow paths…"
-            }
+        }
+        else if (ProtectedPaths.DeniedRegex().IsMatch(full))
+        {
+            action = "denied"; // Claude Code denied the action: a permission for a path does not help
         }
 
         var id = JsonRead.Str(t["id"]);
@@ -364,13 +352,4 @@ public partial class Dispatcher
 
     // without the white space at both ends
     private static string Trimmed(string s) => s.Trim();
-
-    [GeneratedRegex(@"allow-path\s+[\w.\-]+\s+[`""']?([^`""'\s]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex AllowPathArg();
-
-    [GeneratedRegex(@"[`""']([^`""'\s]+/[^`""'\s]*)[`""']", RegexOptions.CultureInvariant)]
-    private static partial Regex QuotedPath();
-
-    [GeneratedRegex(@"^(\./)+", RegexOptions.CultureInvariant)]
-    private static partial Regex LeadingDotSlash();
 }

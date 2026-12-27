@@ -286,6 +286,27 @@ public sealed class AutoApprovePathTests : GoalCase
         Tick();
     }
 
+    // the planner stops and asks for this protected path; the events of the pass that reads it
+    private List<JsonObject> AsksFor(string path)
+    {
+        Report("a", "planner", "blocked", summary: "нужен раннер", paths: [path]);
+        Claude.FinishTurn(Sid("a", "planner"));
+        return Tick();
+    }
+
+    [Fact]
+    public void A_path_of_the_plan_is_allowed_when_the_queue_approves_it()
+    {
+        Start(flag: true);
+        Plan("a", 12, paths: [Ci]);
+        Tick();
+        Tick();
+
+        Assert.Contains(State("a"), new[] { "approved", "in_progress" });
+        Assert.Equal([Ci], Granted("a"));
+        Assert.False(Task("a").ContainsKey("path_request"));
+    }
+
     private void AssertGranted()
     {
         Assert.Equal([Ci], Granted("a"));
@@ -303,7 +324,7 @@ public sealed class AutoApprovePathTests : GoalCase
     {
         Start(flag: true);
 
-        var events = Stop("a", "asks", $"protected path {Ci}: сборке нужен раннер");
+        var events = AsksFor(Ci);
         Tick();
 
         Assert.DoesNotContain("needs_human", Kinds(events));
@@ -314,7 +335,7 @@ public sealed class AutoApprovePathTests : GoalCase
     public void A_task_that_already_stopped_for_a_path_goes_on_when_the_flag_is_turned_on()
     {
         Start(flag: false);
-        Assert.Contains("needs_human", Kinds(Stop("a", "asks", $"protected path {Ci}: нужен")));
+        Assert.Contains("needs_human", Kinds(AsksFor(Ci)));
         Assert.Empty(Granted("a"));
 
         Store.Command(new JsonObject { ["cmd"] = "auto_approve", ["id"] = "a", ["on"] = true, ["by"] = "cli" });
@@ -329,7 +350,7 @@ public sealed class AutoApprovePathTests : GoalCase
     {
         Start(flag: true);
 
-        var events = Stop("a", "asks", $"protected path {Kept}: нужен");
+        var events = AsksFor(Kept);
         Tick();
 
         Assert.Contains("needs_human", Kinds(events));

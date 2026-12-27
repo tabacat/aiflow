@@ -13,70 +13,6 @@ public static partial class ProtectedPaths
     public const int MaxPaths = 20;
 
     /// <summary>
-    /// The paths a session asks for: named after "protected path" and quoted in <c>`…`</c>, <c>"…"</c>, <c>'…'</c> with
-    /// a slash. A whole folder (<c>docs/x/</c>) is not taken: only files and patterns.
-    /// </summary>
-    public static List<string> RequestedPaths(string? text)
-    {
-        text ??= string.Empty;
-        var found = new List<string>();
-        foreach (Match m in PathNamedRegex().Matches(text))
-        {
-            foreach (var raw in SplitRegex().Split(m.Groups[1].Value))
-            {
-                var part = raw.Trim('`', '\'', '"', '(', ')').TrimEnd('.', ';'); // not a leading dot: .github/…
-                if (part.Length > 0 && (part.Contains('/') || part.Contains('*') || ExtensionRegex().IsMatch(part)))
-                {
-                    found.Add(part);
-                }
-            }
-        }
-
-        foreach (Match q in QuotedRegex().Matches(text))
-        {
-            found.Add(q.Groups[1].Value);
-        }
-
-        var output = new List<string>();
-        foreach (var raw in found)
-        {
-            var f = LeadingDotSlashRegex().Replace(raw, string.Empty, 1);
-            if (f.EndsWith('/') || output.Contains(f))
-            {
-                continue;
-            }
-
-            output.Add(f);
-        }
-
-        return output;
-    }
-
-    /// <summary>
-    /// The paths named right after "protected path", in the form that the prompts ask for (<c>protected path
-    /// 'package.json': why</c>). A file in the repository root counts too: a name without a slash. In a free text (without
-    /// the colon or the dash after the paths) only a quoted name with a dot, a slash or <c>*</c> is a path.
-    /// </summary>
-    public static List<string> NamedPaths(string? text)
-    {
-        var output = new List<string>();
-        foreach (Match m in PathListRegex().Matches(text ?? string.Empty))
-        {
-            foreach (var raw in m.Groups[1].Captures.Select(c => c.Value))
-            {
-                var path = LeadingDotSlashRegex().Replace(raw.Trim('`', '\'', '"'), string.Empty, 1);
-                var isPath = m.Groups[2].Success || (path != raw && path.AsSpan().ContainsAny("./*"));
-                if (isPath && path.Length > 0 && !path.EndsWith('/') && !output.Contains(path))
-                {
-                    output.Add(path);
-                }
-            }
-        }
-
-        return output;
-    }
-
-    /// <summary>
     /// Protected paths the task needs and does not have yet: the protected files of the last review's findings and the
     /// session's own request. A finished task needs none.
     /// </summary>
@@ -219,9 +155,8 @@ public static partial class ProtectedPaths
         {
             t["path_request"] = new JsonArray([.. open.Select(x => (JsonNode)x)]);
         }
-        else if (refused.Count == 0)
+        else
         {
-            t.Remove("path_asked");
             t.Remove("path_request");
         }
 
@@ -269,7 +204,7 @@ public static partial class ProtectedPaths
             t["allowed_protected_paths"] = allowed = [];
         }
 
-        var changed = JsonRead.Truthy(t["path_asked"]) || JsonRead.Truthy(t["path_request"]);
+        var changed = JsonRead.Truthy(t["path_request"]);
         foreach (var g in paths)
         {
             if (!allowed.Any(a => JsonRead.AsString(a) == g))
@@ -279,7 +214,6 @@ public static partial class ProtectedPaths
             }
         }
 
-        t.Remove("path_asked");
         t.Remove("path_request");
         var joined = string.Join(", ", paths);
         if (changed)
@@ -315,40 +249,14 @@ public static partial class ProtectedPaths
         return waits;
     }
 
-    /// <summary>The text asks for a protected path.</summary>
-    [GeneratedRegex("защищ|protected|allow-path", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    public static partial Regex PathAskRegex();
-
     /// <summary>Claude Code itself refused (the auto mode classifier, a permission rule): no path helps.</summary>
     [GeneratedRegex(@"classifier (?:denied|blocked)|auto[- ]mode classifier|permission (?:rule )?denied|"
         + @"denied (?:the|this) (?:write|edit|bash|command)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     public static partial Regex DeniedRegex();
-
-    /// <summary>"Protected path &lt;glob&gt;: &lt;why&gt;", as a session asks for a path.</summary>
-    [GeneratedRegex(@"(?:protected paths?|защищённы[йе] пут(?:ь|и))\s*[:\-—]?\s*(.+?)(?::\s|\s[—-]\s|$)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    public static partial Regex PathNamedRegex();
-
-    // group 1: each path (quoted, or a name with a dot, a slash or *); group 2: the end of the list before the reason
-    [GeneratedRegex("""(?:protected paths?|защищённы[йе] пут(?:ь|и))\s*:?\s*(?:(?:,\s*|\s+(?:and|и)\s+)?([`"'][^`"'\s]+[`"']|[^\s`"',:]*[./*][^\s`"',:]*))+(\s*:(?=\s|$)|\s+[—–-]\s)?""",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex PathListRegex();
 
     private static List<string> Strings(JsonNode? node) =>
         (JsonRead.Or(node, null) as JsonArray ?? []).Select(JsonRead.Str).ToList();
 
     [GeneratedRegex("^[A-Za-z]:", RegexOptions.CultureInvariant)]
     private static partial Regex DriveRegex();
-
-    [GeneratedRegex(@"[,\s]+(?:and\s+|и\s+)?", RegexOptions.CultureInvariant)]
-    private static partial Regex SplitRegex();
-
-    [GeneratedRegex(@"\.\w+$", RegexOptions.CultureInvariant)]
-    private static partial Regex ExtensionRegex();
-
-    [GeneratedRegex("""[`"']([^`"'\s]+/[^`"'\s]*)[`"']""", RegexOptions.CultureInvariant)]
-    private static partial Regex QuotedRegex();
-
-    [GeneratedRegex(@"^(\./)+", RegexOptions.CultureInvariant)]
-    private static partial Regex LeadingDotSlashRegex();
 }
