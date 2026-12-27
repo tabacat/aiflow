@@ -111,6 +111,9 @@ internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, IPluginLog
 
     public Action? After { get; set; }
 
+    /// <summary>What happens while the plugin reads the list of its tasks.</summary>
+    public Action? Listing { get; set; }
+
     public void Set(int index, string state, long? pr = null) =>
         Tasks[index] = Tasks[index] with { State = state, PullRequest = pr, ChangedAt = Clock.Now };
 
@@ -120,6 +123,7 @@ internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, IPluginLog
     public Task<TaskList> ListAsync(TaskFilter? filter = null, CancellationToken cancellationToken = default)
     {
         Assert.True(filter is { Own: true });
+        Listing?.Invoke();
         return Task.FromResult(new TaskList
         {
             Tasks = [.. Tasks.Where(t => Known.Contains(t.Project) && (!filter.Unfinished || Unfinished(t)) && !(t.ChangedAt < filter.ChangedSince))],

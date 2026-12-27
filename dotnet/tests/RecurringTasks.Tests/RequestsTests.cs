@@ -50,6 +50,8 @@ public sealed class RequestsTests : IDisposable
     [InlineData("never", "schedule", """{"kind":"cron","cron":"0 0 30 2 *"}""")]
     [InlineData("days", "schedule", """{"kind":"week","time":"09:00"}""")]
     [InlineData("every", "schedule", """{"kind":"hours","start":"2030-01-01T09:00"}""")]
+    [InlineData("start", "schedule", """{"kind":"hours","every":5}""")]
+    [InlineData("time", "schedule", """{"kind":"week","days":[1],"time":"24:00"}""")]
     [InlineData("json", "schedule", "7")]
     public async Task A_wrong_field_is_named(string code, string field, string? value)
     {
@@ -110,6 +112,19 @@ public sealed class RequestsTests : IDisposable
         _bench.Aiflow.Set(0, TaskState.Done);
         await _bench.LookAsync();
         Assert.Equal(TaskRun.BySchedule, Assert.Single(_bench.Records.Find(id)!.Runs).Reason);
+    }
+
+    [Fact]
+    public async Task Run_now_of_a_record_that_changes_meanwhile_starts_nothing()
+    {
+        var id = await _bench.AddAsync();
+        _bench.Now = _bench.Now.AddHours(1); // its run is due, and the new schedule drops it
+        _bench.Aiflow.Listing = () => _bench.AskAsync("PUT", $"records/{id}", Bench.Form("0 7 * * *")).Wait();
+
+        await RefusedAsync(409, "changed", "POST", $"records/{id}/run");
+
+        Assert.Empty(_bench.Aiflow.Asked);
+        Assert.Empty(_bench.Records.Find(id)!.Runs);
     }
 
     [Fact]
