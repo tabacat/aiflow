@@ -186,7 +186,20 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
         var folder = Path.Combine(cwd, ".agents");
         Directory.CreateDirectory(folder);
         Merge(Path.Combine(folder, "hooks.json"), file => file[Group] = Hooks(aiflow));
-        Merge(Path.Combine(folder, "mcp_config.json"), file =>
+        var config = Path.Combine(folder, "mcp_config.json");
+        if (SessionRun.Of(record) is not null)
+        {
+            // the server of the run comes with the session (`launch.mcp_servers`): its secret must not be in the working copy
+            if (File.Exists(config))
+            {
+                Merge(config, file => (file["mcpServers"] as JsonObject)?.Remove(Group));
+            }
+
+            Exclude(cwd, ".agents/hooks.json");
+            return;
+        }
+
+        Merge(config, file =>
         {
             if (file["mcpServers"] is not JsonObject servers)
             {

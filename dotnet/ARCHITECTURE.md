@@ -32,6 +32,15 @@
   исключение) и канал процесса, метод `tool` (`ToolChannel`: не больше 8 вызовов плагина сразу, остальные ждут в службе). В
   процессе плагина `AgentTools` зовёт метод `IAgentTools` или скрипт (`ToolScripts`: без оболочки, аргументы на stdin,
   дерево процессов убивается по времени).
+  Запуск агента плагина (пока без очереди: его создают только тесты). Уровни `read`/`write` и какой CLI их держит —
+  `Aiflow.Core/AgentAccess`; файлы запуска `.aiflow/<id>/agent/` (`run.json` не меняется, `state.json` пишет служба, в файле
+  только хэш секрета) и имена инструментов для модели — `AgentRunFiles`; проверка результата по схеме — `JsonSchemaCheck`.
+  Сессия: `LaunchSpec.Run` → блок `run` записи (`Tools/Sessions/SessionRun`), из него каждый старт заново строит права и
+  MCP-сервер `aiflow_run` (Claude Code, opencode, Codex — в конфиге сессии, CLI на ACP — `launch.mcp_servers`; opencode 2
+  ждёт его по `launch.wait_mcp`); уровень, режим, папки и CLI такой сессии не меняются. Сервер — скрытая команда
+  `aiflow agent-mcp` (`Service/Mcp/RunMcpServer`): список инструментов берёт из `run.json`, каждый вызов — своё соединение с
+  каналом `aiflow-run-<ключ>` (`AgentRunChannel`, отдельно от канала службы: вызов идёт минуты). Проверяет вызов и принимает
+  `submit_result` — `AgentRunCalls`, дальше `PluginToolCalls`.
   Новое право:
   сборка контракта, строка в `PluginRights.App` с минором API, `PluginApi.Current`, ссылка в `Aiflow.Plugin.Sdk`, клиент и
   заглушка для `--check-plugin` в `PluginApis`, вызовы в `AppPlugins.QueueCalls`, слова в

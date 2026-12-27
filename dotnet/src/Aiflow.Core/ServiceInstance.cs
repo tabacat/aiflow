@@ -44,6 +44,15 @@ public static class ServiceInstance
     public static string PipeName(string home) => $"aiflow-{Key(home)}";
 
     /// <summary>
+    /// The name of the pipe of the service for the runs of plugin agents: a call takes as long as its tool does, so it never
+    /// holds a listener of <see cref="PipeName"/>.
+    /// </summary>
+    public static string RunPipeName(string home) => $"aiflow-run-{Key(home)}";
+
+    /// <summary>The longest message line of <see cref="RunPipeName"/>, in bytes: a result of 1 MB with each character escaped.</summary>
+    public const int MaxRunLine = 8 * 1024 * 1024;
+
+    /// <summary>
     /// The guard of the home is held: a service runs or starts. The mutex is taken and given back at once (a mutex
     /// that outlives its process on Unix is not "running"); a held one, or one of another account, is held.
     /// </summary>
@@ -123,21 +132,21 @@ public static class ServiceInstance
         }
     }
 
-    /// <summary>Writes one line (UTF-8, <c>\n</c> at the end); a longer one than <see cref="MaxLine"/> is refused.</summary>
-    public static async Task WriteLineAsync(Stream stream, string line, CancellationToken token)
+    /// <summary>Writes one line (UTF-8, <c>\n</c> at the end); a longer one than <paramref name="most"/> bytes is refused.</summary>
+    public static async Task WriteLineAsync(Stream stream, string line, CancellationToken token, int most = MaxLine)
     {
         var bytes = Encoding.UTF8.GetBytes(line.Replace("\n", string.Empty, StringComparison.Ordinal) + "\n");
-        if (bytes.Length > MaxLine)
+        if (bytes.Length > most)
         {
-            throw new InvalidDataException("the message is longer than 64 KiB");
+            throw TooLong(most);
         }
 
         await stream.WriteAsync(bytes, token).ConfigureAwait(false);
         await stream.FlushAsync(token).ConfigureAwait(false);
     }
 
-    /// <summary>Reads one line up to its <c>\n</c> (or the end of the stream); null at once at the end; longer than <see cref="MaxLine"/>: an error.</summary>
-    public static async Task<string?> ReadLineAsync(Stream stream, CancellationToken token)
+    /// <summary>Reads one line up to its <c>\n</c> (or the end of the stream); null at once at the end; longer than <paramref name="most"/> bytes: an error.</summary>
+    public static async Task<string?> ReadLineAsync(Stream stream, CancellationToken token, int most = MaxLine)
     {
         using var line = new MemoryStream();
         var buffer = new byte[4096];
@@ -151,9 +160,9 @@ public static class ServiceInstance
 
             var end = Array.IndexOf(buffer, (byte)'\n', 0, n);
             line.Write(buffer, 0, end < 0 ? n : end);
-            if (line.Length > MaxLine)
+            if (line.Length > most)
             {
-                throw new InvalidDataException("the message is longer than 64 KiB");
+                throw TooLong(most);
             }
 
             if (end >= 0)
@@ -162,6 +171,8 @@ public static class ServiceInstance
             }
         }
     }
+
+    private static InvalidDataException TooLong(int most) => new($"the message is longer than {most / 1024} KiB");
 
     private static Mutex? Acquire(string name, TimeSpan wait, out bool denied)
     {

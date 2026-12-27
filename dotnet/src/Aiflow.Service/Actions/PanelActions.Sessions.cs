@@ -116,10 +116,10 @@ public sealed partial class PanelActions
             var (ok, error) = cli.Window(sid, tokens);
             return ok ? Ok(new JsonObject { ["sid"] = sid, ["window"] = tokens }) : Error(409, error ?? string.Empty);
         });
-        handlers["session_tools"] = (s, b, _) => SessionAction(s, b, (_, sid, _) =>
+        handlers["session_tools"] = (s, b, _) => SessionAction(s, b, (cli, sid, _) =>
         {
             var own = SpecOf(sid);
-            var tools = _c.ToolsDetector.Ready().Where(t => t.Id != own.Id).Prepend(own);
+            var tools = cli.BoundError(sid) is null ? _c.ToolsDetector.Ready().Where(t => t.Id != own.Id).Prepend(own) : [own];
             return Ok(new JsonObject
             {
                 ["tool"] = own.Id,
@@ -274,6 +274,11 @@ public sealed partial class PanelActions
         if (value["tool"] is null || JsonRead.AsString(value["tool"]) == spec.Id)
         {
             return null;
+        }
+
+        if (own.BoundError(sid) is { } bound)
+        {
+            return bound;
         }
 
         var tool = JsonRead.Str(value["tool"]);

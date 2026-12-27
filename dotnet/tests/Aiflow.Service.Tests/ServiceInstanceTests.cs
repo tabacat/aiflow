@@ -1,5 +1,7 @@
+using System.IO.Pipes;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Service.Plugins;
 using Aiflow.Testing;
 
 namespace Aiflow.Service.Tests;
@@ -86,6 +88,40 @@ public sealed class ServiceInstanceTests : ServiceCase
         Assert.Equal("unknown command: dance", JsonRead.Str(unknown["error"]));
         Assert.False(ServiceInstance.Ok(notHttp));
         Assert.NotNull(ServiceInstance.Ping(Home)); // the server goes on
+        Stop(host, serve);
+    }
+
+    [Fact]
+    public async Task Open_calls_of_plugin_agents_hold_neither_the_service_channel_nor_each_other()
+    {
+        var (host, serve) = StartHost();
+        async Task<NamedPipeClientStream> OpenAsync()
+        {
+            var pipe = new NamedPipeClientStream(".", ServiceInstance.RunPipeName(Home), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await pipe.ConnectAsync(10_000);
+            return pipe;
+        }
+
+        var open = new List<NamedPipeClientStream>();
+        for (var i = 0; i < 10; i++)
+        {
+            open.Add(await OpenAsync());
+        }
+
+        Assert.NotNull(ServiceInstance.Ping(Home, TimeSpan.FromSeconds(2)));
+        await using (var pipe = await OpenAsync())
+        {
+            await ServiceInstance.WriteLineAsync(pipe, AiflowJson.Line(AgentRunCalls.Request(AgentRunCalls.Call, Root, "paint", "s", "idea")), CancellationToken.None);
+            var reply = (JsonObject)JsonNode.Parse((await ServiceInstance.ReadLineAsync(pipe, CancellationToken.None))!)!;
+            Assert.True((bool)reply["error"]!);
+            Assert.Contains("проекта", JsonRead.Str(reply["text"]), StringComparison.Ordinal); // nobody registered it
+        }
+
+        foreach (var pipe in open)
+        {
+            await pipe.DisposeAsync();
+        }
+
         Stop(host, serve);
     }
 

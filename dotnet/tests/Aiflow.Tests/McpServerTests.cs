@@ -405,6 +405,15 @@ public sealed class McpServerTests : CliCase
         Assert.Equal((0, string.Empty), (empty.Code, empty.Out));
     }
 
+    [Fact]
+    public void TheServerOfARunNeedsTheEnvironmentOfItsSession()
+    {
+        var (code, output, err) = RunWithInput("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n", "agent-mcp");
+        Assert.Equal((1, string.Empty), (code, output));
+        Assert.Contains("AIFLOW_RUN_ROOT", err, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent-mcp", Run("--help").Out, StringComparison.Ordinal);
+    }
+
     private static byte[] Bytes(string head, byte[] raw, string tail) => [.. Encoding.UTF8.GetBytes(head), .. raw, .. Encoding.UTF8.GetBytes(tail)];
 
     private static HttpResponseMessage Json(string body) =>

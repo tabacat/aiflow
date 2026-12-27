@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 
@@ -109,21 +108,19 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
     {
         if (name is not ("aiflow_tasks" or "aiflow_usage"))
         {
-            return Failure($"unknown tool: {name}");
+            return McpLines.Text($"unknown tool: {name}", isError: true);
         }
 
         try
         {
             var (data, text) = name == "aiflow_tasks" ? _tools.Tasks(args) : _tools.Usage(args);
-            return new JsonObject
-            {
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
-                ["structuredContent"] = data,
-            };
+            var result = McpLines.Text(text);
+            result["structuredContent"] = data;
+            return result;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return Failure($"aiflow: {e.Message}");
+            return McpLines.Text($"aiflow: {e.Message}", isError: true);
         }
     }
 
@@ -142,10 +139,9 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
         switch (JsonRead.AsString(method))
         {
             case "initialize":
-                var want = JsonRead.AsString(args["protocolVersion"]);
                 result = new JsonObject
                 {
-                    ["protocolVersion"] = want is not null && Protocols.Contains(want) ? want : Protocols[0],
+                    ["protocolVersion"] = McpLines.Protocol(args),
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject(), ["resources"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "aiflow", ["title"] = "aiflow", ["version"] = BuildInfo.Current },
                 };
@@ -174,7 +170,7 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
             case "resources/read":
                 if (JsonRead.AsString(args["uri"]) != AppUri)
                 {
-                    return Error(id, -32002, "resource not found");
+                    return McpLines.Error(id, -32002, "resource not found");
                 }
 
                 result = new JsonObject
@@ -190,10 +186,10 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
                 break;
             default:
                 // server/discover too: a client of a newer protocol goes on to initialize after this error
-                return Error(id, -32601, $"method not found: {JsonRead.Str(method)}");
+                return McpLines.Error(id, -32601, $"method not found: {JsonRead.Str(method)}");
         }
 
-        return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id.DeepClone(), ["result"] = result };
+        return McpLines.Result(id, result);
     }
 
     /// <summary>
@@ -203,77 +199,14 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
     /// </summary>
     public int Serve(Stream stdin, TextWriter stdout)
     {
-        var strict = new UTF8Encoding(false, true);
-        using var input = new BufferedStream(stdin);
-        var line = new List<byte>();
-        while (true)
+        void Send(JsonObject answer) => McpLines.Write(stdout, answer);
+        McpLines.Read(stdin, message =>
         {
-            var next = input.ReadByte();
-            if (next >= 0 && next != '\n')
+            if (Handle(message) is { } answer)
             {
-                line.Add((byte)next);
-                continue;
+                Send(answer);
             }
-
-            var answer = Answer(line, strict);
-            line.Clear();
-            if (answer is not null)
-            {
-                stdout.Write(AiflowJson.Line(answer) + "\n");
-                stdout.Flush();
-            }
-
-            if (next < 0)
-            {
-                return 0;
-            }
-        }
+        }, Send);
+        return 0;
     }
-
-    private JsonObject? Answer(List<byte> raw, UTF8Encoding strict)
-    {
-        var start = 0;
-        var end = raw.Count;
-        while (start < end && IsSpace(raw[start]))
-        {
-            start++;
-        }
-
-        while (end > start && IsSpace(raw[end - 1]))
-        {
-            end--;
-        }
-
-        if (start == end)
-        {
-            return null;
-        }
-
-        JsonNode? msg;
-        try
-        {
-            msg = AiflowJson.Parse(strict.GetString([.. raw.Skip(start).Take(end - start)]));
-        }
-        catch (Exception e) when (e is JsonException or ArgumentException)
-        {
-            return Error(null, -32700, "parse error");
-        }
-
-        return msg is JsonObject obj ? Handle(obj) : null;
-    }
-
-    private static bool IsSpace(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r' or 0x0b or 0x0c;
-
-    private static JsonObject Failure(string text) => new()
-    {
-        ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
-        ["isError"] = true,
-    };
-
-    private static JsonObject Error(JsonNode? id, int code, string message) => new()
-    {
-        ["jsonrpc"] = "2.0",
-        ["id"] = id?.DeepClone(),
-        ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
-    };
 }
