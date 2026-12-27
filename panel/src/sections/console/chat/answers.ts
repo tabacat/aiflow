@@ -45,7 +45,14 @@ export function writeOwn(ask: AskEvent, draft: Draft, text: string): void {
   if (text.trim() && !questionsOf(ask)[i]!.multiple) draft.picked[i] = [];
 }
 
-/** What session_answer sends. */
+/** The current part goes without an answer: a choice made before is taken back. */
+export function clear(ask: AskEvent, draft: Draft): void {
+  const i = stepOf(ask, draft);
+  draft.picked[i] = [];
+  draft.own[i] = "";
+}
+
+/** What session_answer sends. A skipped part of several is an empty string, a skipped single question an empty list. */
 export function answerValue(ask: AskEvent, draft: Draft): { ask_id: string; reply: string | string[]; text?: string } {
   const questions = questionsOf(ask);
   const picked = (i: number) => [...(draft.picked[i] ?? [])];

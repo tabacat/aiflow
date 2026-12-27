@@ -572,6 +572,30 @@ describe("the chat", () => {
     expect(screen.getAllByText(/^Answer: /).map((one) => one.textContent)).toEqual(["Answer: По алфавиту", "Answer: Товары, Бренды"]);
   });
 
+  test("a question can be skipped, also after a choice; the skipped one says so afterwards", async () => {
+    await open();
+    await fireEvent.click(screen.getAllByRole("radio")[1]!);
+    await fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await fireEvent.click(screen.getAllByRole("checkbox")[0]!);
+    await fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await settle();
+    expect(service.actions).toMatchObject([{ action: "session_answer", value: { reply: ["По алфавиту", ""] } }]);
+    await come(event({ kind: "answer", ask_id: "que_1", reply: "По алфавиту", replies: ["По алфавиту", ""], seq: 1000 }));
+    expect(screen.getAllByText(/^Answer: |^Skipped$/).map((one) => one.textContent)).toEqual(["Answer: По алфавиту", "Skipped"]);
+  });
+
+  test("a single question can be skipped, a permission cannot", async () => {
+    await open(history([event({ kind: "ask", id: "q1", ask_kind: "question", text: "Which?", options: ["A", "B"] })], { status: "waiting" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await settle();
+    expect(service.actions).toMatchObject([{ action: "session_answer", value: { ask_id: "q1", reply: [] } }]);
+    await come(event({ kind: "answer", ask_id: "q1", reply: "", seq: 1000 }));
+    expect(screen.getByText("Skipped")).toBeTruthy();
+    await come(event({ kind: "ask", id: "p1", ask_kind: "permission", text: "Run it?", options: ["once", "reject"], seq: 1001 }));
+    expect(screen.getByText("Run it?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+  });
+
   test("a question that was closed without an answer says so", async () => {
     const asked = (id: string) => event({ kind: "ask", id, ask_kind: "question", text: `${id}?`, options: ["A", "B"] });
     await open(history([asked("q1"), event({ kind: "answer", ask_id: "q1", reply: "cancel" }), asked("q2")], { status: "stopped" }));

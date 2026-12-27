@@ -175,6 +175,18 @@ describe("opencode 2", () => {
     expect(last[1]).toMatchObject({ kind: "answer", ask_id: "frm_2", text: "green" });
   });
 
+  test("a form of several questions: each gets its own choices, a skipped one is left out", async () => {
+    const r = make(2);
+    await started(r);
+    await r.holder.send("go", "queue");
+    const field = (key: string, type: string, ...labels: string[]) => ({ key, title: key, type, options: labels.map((label) => ({ value: label, label })), custom: true });
+    const fields = [field("color", "string", "Red", "Blue"), field("show", "multiselect", "Name", "Name, short", "Price"), field("size", "multiselect", "S", "L")];
+    r.fake.push({ type: "form.created", data: { form: { id: "frm_1", sessionID: S, title: "Questions", metadata: { kind: "question" }, fields } } });
+    await until(() => r.record().status === "waiting");
+    await r.holder.command({ cmd: "answer", ask_id: "frm_1", reply: ["", "Name, short, Price", "as it is, S"] });
+    expect(r.fake.calls("POST", `/api/session/${S}/form/frm_1/reply`)[0].body).toEqual({ answer: { show: ["Name, short", "Price"], size: ["as it is, S"] } });
+  });
+
   test("a message to a running turn steers it without a new turn", async () => {
     const r = make(2);
     await started(r);

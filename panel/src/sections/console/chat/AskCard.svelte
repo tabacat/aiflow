@@ -22,7 +22,14 @@
 
   /** The next part, and after the last one the answer goes. */
   function goOn() {
-    if (!ready) return;
+    if (ready) next();
+  }
+  function skip() {
+    if (chat.sending) return;
+    chat.clear(ask);
+    next();
+  }
+  function next() {
     if (step < questions.length - 1) chat.move(ask, 1);
     else if (!chat.sending) void chat.answer(ask);
   }
@@ -33,7 +40,7 @@
   }
 </script>
 
-{#snippet given(text: string | undefined)}<div class="answer">{T("Ответ: ", "Answer: ")}{text || "—"}</div>{/snippet}
+{#snippet given(text: string | undefined)}<div class="answer">{#if text}{T("Ответ: ", "Answer: ")}{text}{:else}{T("Пропущено", "Skipped")}{/if}</div>{/snippet}
 
 <div class={["card", { done: !waits }]}>
   <div class="mark">{T("Сессия спрашивает", "The session asks")}</div>
@@ -68,6 +75,7 @@
     </div>
     <div class="buttons">
       {#if step > 0}<Button size="s" onclick={() => chat.move(ask, -1)}>{T("Назад", "Back")}</Button>{/if}
+      {#if ask.ask_kind !== "permission"}<Button size="s" disabled={chat.sending} onclick={skip}>{T("Пропустить", "Skip")}</Button>{/if}
       {#if step === questions.length - 1}
         <Button size="s" disabled={!ready || chat.sending} onclick={goOn}>{T("Ответить", "Answer")}</Button>
       {:else}

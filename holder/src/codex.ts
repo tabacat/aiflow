@@ -408,7 +408,7 @@ export class Codex implements Adapter {
           const questions = userQuestions(p.params);
           const per = perQuestion(questions, reply, text);
           questions.forEach((q, i) => {
-            if (per[i]) {
+            if (per[i]?.length) {
               answers[q.key] = { answers: per[i] };
             }
           });

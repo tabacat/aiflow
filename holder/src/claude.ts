@@ -916,11 +916,11 @@ export class Claude implements Adapter {
         if (text === Withdrawn) {
           return { behavior: "deny", message: Withdrawn };
         }
-        if (!text && (reply === "reject" || !reply.length)) {
+        const given = !text && reply === "reject" ? [] : perQuestion(questions, reply, text);
+        if (!given.some((one) => one.length)) {
           return { behavior: "deny", message: "The user declined to answer." };
         }
-        const given = perQuestion(questions, reply, text);
-        const answers = Object.fromEntries(questions.flatMap((q, i) => (given[i]?.length ? [[q.key, given[i].join(", ")]] : [])));
+        const answers = Object.fromEntries(questions.flatMap((q, i) => (given[i] ? [[q.key, given[i].join(", ") || Skipped]] : [])));
         return { behavior: "allow", updatedInput: { ...input, answers } };
       });
     }
@@ -995,6 +995,9 @@ export class Claude implements Adapter {
     }
   }
 }
+
+// the CLI tells the agent only the answers that it gets: without words the agent does not know that a question was skipped
+const Skipped = "(the user skipped this question)";
 
 const cancelled = (): PermissionResult => ({ behavior: "deny", message: "The user stopped the turn." });
 

@@ -917,7 +917,7 @@ export class Holder implements Sink {
     if (text) {
       this.said(text, "answer");
     }
-    const shown = Array.isArray(value) ? value.join(", ") : value;
+    const shown = Array.isArray(value) ? value.filter(Boolean).join(", ") : value; // a skipped question has an empty entry
     const parts = ask.questions?.length ?? 0;
     const replies = !text && parts > 1 && Array.isArray(value) && value.length === parts ? { replies: value } : {};
     this.write({ kind: "answer", ask_id: ask.id, reply: shown || (text ? "custom" : ""), ...replies, ...(text ? { text } : {}) });

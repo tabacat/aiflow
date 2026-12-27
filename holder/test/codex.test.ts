@@ -212,6 +212,13 @@ describe("codex session", () => {
     await r.holder.send("both, api first", "panel");
     await until(() => r.fake.answers.has(second));
     expect(r.fake.answers.get(second)).toEqual({ answers: { q1: { answers: ["both, api first"] } } });
+
+    const two = [...questions, { ...questions[0], id: "q2" }];
+    const third = r.fake.request("item/tool/requestUserInput", { threadId: "thr_1", turnId: "turn_1", itemId: "k", questions: two });
+    await until(() => r.record().status === "waiting");
+    await r.holder.answer(r.record().waiting_for?.id ?? "", ["", "api"]);
+    await until(() => r.fake.answers.has(third));
+    expect(r.fake.answers.get(third)).toEqual({ answers: { q2: { answers: ["api"] } } }); // the first one was skipped
     await r.holder.end("test");
   });
 
