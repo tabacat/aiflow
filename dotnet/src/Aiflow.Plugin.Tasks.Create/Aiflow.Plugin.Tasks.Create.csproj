@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the right `tasks.create`. It has no field that weakens a rule of the project. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

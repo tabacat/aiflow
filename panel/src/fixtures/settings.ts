@@ -15,7 +15,7 @@ export const settingsRoutes = (handlers: Handlers = {}, sent?: Record<string, un
 const SOURCE = "github:acme/aiflow-plugins";
 export const pluginsAnswer = (): PluginsAnswer => ({
   plugins: [
-    { id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: SOURCE, enabled: true, state: "running", rights: ["secrets"] },
+    { id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: SOURCE, enabled: true, state: "running", rights: ["secrets", "tasks.create"], task_limit: 10 },
   ],
   offered: [{ id: "time-report", name: "Time Report", description: "Отчёт по времени задач за неделю", version: "2.0.1", source: SOURCE }],
   sources: [{ address: SOURCE, kind: "github", count: 2 }],
@@ -44,6 +44,7 @@ export function settingsActions(): Handlers {
     },
     enable_app_plugin: ({ id, enabled }) => plugin(id, { enabled: !!enabled, state: enabled ? "starting" : "off" }),
     restart_app_plugin: ({ id }) => plugin(id, { state: "starting" }),
+    set_app_plugin_task_limit: ({ id, value }) => plugin(id, { task_limit: Number(value) }),
     remove_app_plugin: ({ id }) => (plugins = { ...plugins, plugins: plugins.plugins.filter((one) => one.id !== id) }),
     get_app_plugin_log: () => ({ log: "2026-01-01T10:00:00+00:00 hello\n" }),
     get_machine_settings: () => machine,

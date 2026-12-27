@@ -146,7 +146,8 @@ public static class HostProcess
             var log = new ConsoleLog(Console.Out);
             var tab = rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
             var context = new PluginContext(JsonRead.Str(setup["id"]), JsonRead.Str(setup["version"]), JsonRead.Str(setup["language"]),
-                JsonRead.Str(setup["data"]), log, rights.Contains(PluginRights.Secrets) ? new SecretsClient(connection.CallAsync) : null, tab);
+                JsonRead.Str(setup["data"]), log, rights,
+                right => right == PluginRights.Tab ? tab! : PluginApis.Client(right, connection.CallAsync));
             lock (_gate)
             {
                 _plugin = plugin;

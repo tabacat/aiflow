@@ -1,7 +1,12 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Plugin.Notifications;
+using Aiflow.Plugin.Projects;
+using Aiflow.Plugin.Tasks;
+using Aiflow.Plugin.Tasks.Create;
 using Aiflow.PluginHost;
+using Aiflow.Server.Modes;
 using static Aiflow.Core.Lang;
 
 namespace Aiflow.Service.Plugins;
@@ -16,6 +21,9 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     /// <summary>The time between two readings of the sources.</summary>
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromHours(6);
 
+    /// <summary>How long a reading of events without any waits for them.</summary>
+    private static readonly TimeSpan EventWait = TimeSpan.FromSeconds(30);
+
     private const int LogBytes = 256 * 1024;
 
     private readonly ServiceSeams _seams;
@@ -24,6 +32,9 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly Action _changed;
     private readonly Action<string> _log;
     private readonly PluginRights _rights;
+    private readonly PluginAccess _access;
+    private readonly PluginTasks _tasks;
+    private readonly PluginNotices _notices;
 
     // held while the installed plugins change: the file, the folders and the processes together
     private readonly Lock _change = new();
@@ -31,17 +42,27 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly ConcurrentDictionary<string, PreparedPackage> _prepared = new(StringComparer.Ordinal); // by the id of the plugin
     private readonly ConcurrentDictionary<string, SourceRead> _read = new(StringComparer.Ordinal); // by the address
 
+    // there while an installed plugin has the right `events`; _change guards the field
+    private volatile EventJournal? _journal;
+    private volatile bool _journalDue = true; // it is not in step with plugins.json: not opened yet, or that failed
+
     private readonly Lock _refreshGate = new();
     private Task _refresh = Task.CompletedTask;
     private Timer? _timer;
     private volatile bool _closed;
 
-    /// <summary><paramref name="changed"/>: the state for the panel changed.</summary>
-    public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log)
+    /// <summary>
+    /// <paramref name="changed"/>: the state for the panel changed. <paramref name="access"/>: the queue for the API of the
+    /// plugins; null: there are no projects.
+    /// </summary>
+    public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log, PluginAccess? access = null)
     {
         (_seams, _home, _changed, _log) = (seams, home, changed, log);
         _store = new PluginStore(home);
         _rights = seams.PluginRights;
+        _access = access ?? new PluginAccess(() => [], _ => { }, new ToastQueue(seams, new ChangeFeed()), () => new ToastPanel(string.Empty));
+        _tasks = new PluginTasks(_access, seams.Clock);
+        _notices = new PluginNotices(_access, home, seams.Clock);
     }
 
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
@@ -240,7 +261,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             }
 
             var plugin = new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
-                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights);
+                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit);
             var folder = _store.Package(plugin);
             if (Directory.Exists(folder))
             {
@@ -250,6 +271,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
 
             Move(package.Folder, folder);
             StopRunner(plugin.Id);
+            // before plugins.json: after a crash between the two an installed plugin has its starting point
+            SyncJournal(_store.Read().With(plugin), installed?.Rights.Contains(PluginRights.Events) == true ? null : plugin.Id);
             _store.Change(f => f.With(plugin));
             _prepared.TryRemove(KeyValuePair.Create(plugin.Id, package));
             Drop(package);
@@ -273,6 +296,53 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         _changed();
     }
 
+    /// <summary>The largest number of unfinished tasks of the plugin; those above it go on, new ones are refused.</summary>
+    public void SetTaskLimit(string id, double limit)
+    {
+        if (limit is not (>= 1 and <= InstalledPlugin.MaxTaskLimit) || limit % 1 != 0)
+        {
+            throw new AiflowError(L($"нужно целое число от 1 до {InstalledPlugin.MaxTaskLimit}", $"a whole number from 1 to {InstalledPlugin.MaxTaskLimit} is needed"));
+        }
+
+        lock (_change)
+        {
+            var plugin = Installed(id);
+            if (!plugin.Rights.Contains(PluginRights.TasksCreate))
+            {
+                throw new AiflowError(PluginRights.Refusal(PluginRights.TasksCreate));
+            }
+
+            _store.Change(f => f.With(plugin with { TaskLimit = (int)limit }));
+        }
+    }
+
+    /// <summary>A queue pass of the project is over: its transitions go into the event journal. It never throws.</summary>
+    public void Noted(string root)
+    {
+        try
+        {
+            if (_journalDue)
+            {
+                lock (_change)
+                {
+                    SyncJournal(_store.Read());
+                }
+            }
+
+            if (_journal is { } journal && _access.Projects().FirstOrDefault(p => p.Id == PanelLinks.ProjectKey(root)) is { } project)
+            {
+                journal.Scan(project);
+            }
+        }
+#pragma warning disable CA1031 // the journal must not stop the passes; the next one finds the same transitions
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            _journalDue = true;
+            _log($"plugins: {EventJournal.FileName}: {e.Message}");
+        }
+    }
+
     /// <summary>Starts the plugin again, with the count of its failures from zero.</summary>
     public void Restart(string id)
     {
@@ -293,7 +363,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             Installed(id);
             StopRunner(id);
-            _store.Change(f => f with { Plugins = [.. f.Plugins.Where(p => p.Id != id)] });
+            SyncJournal(_store.Change(f => f with { Plugins = [.. f.Plugins.Where(p => p.Id != id)] }));
             PluginPackages.Delete(data ? _store.Of(id) : _store.Versions(id));
             if (_prepared.TryRemove(id, out var package))
             {
@@ -316,6 +386,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             Task.WaitAll([.. _runners.Values.Select(r => r.StopAsync())]);
             _runners.Clear();
+            _journal?.Dispose();
+            _journal = null;
         }
     }
 
@@ -395,6 +467,11 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             row["error"] = error;
         }
 
+        if (plugin.Rights.Contains(PluginRights.TasksCreate))
+        {
+            row["task_limit"] = plugin.TaskLimit ?? InstalledPlugin.DefaultTaskLimit;
+        }
+
         var newest = _read.GetValueOrDefault(plugin.Source)?.Catalog?.Plugins.FirstOrDefault(p => p.Id == plugin.Id)?.Best(_seams.OwnVersion);
         // the plugin of an author keeps its version while he works on it: there the files count
         if (newest is not null && (newest.File is null ? newest.Sha256 != plugin.Sha256 : ServiceClient.CompareVersions(newest.Version, plugin.Version) > 0))
@@ -446,12 +523,85 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     {
         lock (_change)
         {
-            foreach (var plugin in _store.Read().Plugins.Where(p => !_runners.ContainsKey(p.Id)))
+            var file = _store.Read();
+            if (_journalDue)
+            {
+                SyncJournal(file); // before the plugins: they find what happened while the service was off
+            }
+
+            foreach (var plugin in file.Plugins.Where(p => !_runners.ContainsKey(p.Id)))
             {
                 StartRunner(plugin);
             }
         }
     }
+
+    // Under _change. The journal and its readers follow the installed plugins; fresh: the plugin gets the right only now.
+    private void SyncJournal(PluginsFile file, string? fresh = null)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        try
+        {
+            List<string> readers = [.. file.Plugins.Where(p => p.Rights.Contains(PluginRights.Events)).Select(p => p.Id)];
+            if (readers.Count == 0)
+            {
+                _journal?.Dispose();
+                _journal = null;
+                EventJournal.Delete(_store.Root);
+            }
+            else
+            {
+                _journal ??= new EventJournal(_store.Root, _access.Projects, _seams.Clock, _log);
+                _journal.SetReaders(readers, fresh);
+                _journal.Scan();
+            }
+
+            _journalDue = false;
+        }
+#pragma warning disable CA1031 // a plugin without events is better than no plugins; the next pass tries again
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            _journal?.Dispose();
+            _journal = null;
+            _journalDue = true;
+            _log($"plugins: {EventJournal.FileName}: {e.Message}");
+        }
+    }
+
+    // the calls of a plugin beside its secrets; the right of each is checked already
+    private PluginConnection.Handler QueueCalls(InstalledPlugin plugin) => async (method, args, cancellation) =>
+    {
+        switch (method)
+        {
+            case "projects.list":
+                return new JsonArray([.. _access.Projects().Select(p => (JsonNode)PluginJson.Of(new ProjectInfo { Id = p.Id, Name = p.Name, Folder = p.Root }))]);
+            case "tasks.read.list":
+                return PluginJson.Of(_tasks.List(plugin.Id, PluginJson.To<TaskFilter>(args)));
+            case "tasks.read.get":
+                return _tasks.Get(JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } task ? PluginJson.Of(task) : null;
+            case "tasks.create.enqueue":
+                return PluginJson.Of(await _tasks.EnqueueAsync(plugin.Id, plugin.Name, PluginJson.To<NewTask>(args),
+                    () => _store.Read().Find(plugin.Id)?.TaskLimit ?? InstalledPlugin.DefaultTaskLimit, cancellation).ConfigureAwait(false));
+            case "events.read":
+                return PluginJson.Of(await Journal().ReadAsync(plugin.Id, (int)Math.Clamp(JsonRead.Int(args["max"]) ?? 100, 1, 500), EventWait, cancellation)
+                    .ConfigureAwait(false));
+            case "events.confirm":
+                Journal().Confirm(plugin.Id, JsonRead.Int(args["last"]) ?? 0);
+                return null;
+            case "notifications.show":
+                _notices.Show(plugin.Id, plugin.Name, PluginJson.To<Notification>(args));
+                return null;
+            default:
+                throw PluginApiCalls.NoCall(method);
+        }
+    };
+
+    private EventJournal Journal() => _journal ?? throw PluginAccess.Failed(L("журнал событий недоступен", "the events are not available"));
 
     // under _change
     private void StartRunner(InstalledPlugin plugin)
@@ -463,7 +613,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
 
         var command = _seams.PluginCommand ?? [_seams.Executable ?? "aiflow", "plugin-host"];
         _runners[plugin.Id] = new PluginRunner(new PluginLaunch(command, plugin, _store.Package(plugin), _store.Data(plugin.Id),
-            new PluginApiCalls(plugin.Rights, _store.Secrets(plugin.Id)), new PluginLog(_store.Log(plugin.Id)), _seams.PluginTimes), _changed);
+            new PluginApiCalls(plugin.Rights, _store.Secrets(plugin.Id), QueueCalls(plugin)), new PluginLog(_store.Log(plugin.Id)), _seams.PluginTimes), _changed);
     }
 
     // under _change

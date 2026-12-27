@@ -21,6 +21,8 @@
     onrestart: (id: string) => void;
     onlog: (id: string) => void;
     onremove: (id: string, data: boolean) => void;
+    /** The new largest number of unfinished tasks; a text is a refusal. */
+    onlimit: (id: string, value: number | null) => Promise<void | string> | void;
     /** Downloads and checks the package of an install or an update; the answer comes back as `consent`. */
     onprepare: (id: string, source: string) => void;
     onagree: () => Promise<void | string> | void;
@@ -29,7 +31,7 @@
     onaddsource: (address: string) => Promise<void | string> | void;
     onremovesource: (address: string) => void;
   }
-  let { plugins, offered = [], sources = [], error = "", busy = [], consent = null, onenable, onrestart, onlog, onremove, onprepare, onagree, ondecline, onrefresh, onaddsource,
+  let { plugins, offered = [], sources = [], error = "", busy = [], consent = null, onenable, onrestart, onlog, onremove, onlimit, onprepare, onagree, ondecline, onrefresh, onaddsource,
     onremovesource }: Props = $props();
 
   let address = $state("");
@@ -54,7 +56,8 @@
   {#if error}<span class="error" role="alert">{error}</span>{/if}
   {#each plugins as plugin (plugin.id)}
     <PluginRow {plugin} busy={busy.includes(plugin.id)} onenable={(enabled) => onenable(plugin.id, enabled)} onupdate={() => onprepare(plugin.id, plugin.source)}
-      onrestart={() => onrestart(plugin.id)} onlog={() => onlog(plugin.id)} onremove={(data) => onremove(plugin.id, data)} />
+      onrestart={() => onrestart(plugin.id)} onlog={() => onlog(plugin.id)} onremove={(data) => onremove(plugin.id, data)}
+      onlimit={(value) => onlimit(plugin.id, value)} />
   {:else}
     <span class="hint">{sources.length ? T("Ни один плагин не установлен.", "No plugin is installed.") : T("Плагинов пока нет. Добавьте источник: репозиторий или папку с файлом index.json.", "There are no plugins yet. Add a source: a repository or a folder with an index.json file.")}</span>
   {/each}

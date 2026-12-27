@@ -2,9 +2,10 @@ namespace Aiflow.PluginHost;
 
 /// <summary>
 /// A right of a plugin: its name in <c>plugin.json</c>, the one contract assembly it opens, and whether it lets the plugin
-/// decide in place of the user (such a right needs a consent of its own).
+/// decide in place of the user (such a right needs a consent of its own). <paramref name="Minor"/>: the minor of the API that
+/// brought it.
 /// </summary>
-public sealed record PluginRight(string Name, string Assembly, bool Critical = false);
+public sealed record PluginRight(string Name, string Assembly, bool Critical = false, int Minor = 0);
 
 /// <summary>The rights this app knows. One right is one assembly.</summary>
 public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
@@ -14,13 +15,30 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
 
     public const string Secrets = "secrets";
 
+    public const string Projects = "projects";
+
+    public const string TasksRead = "tasks.read";
+
+    public const string TasksCreate = "tasks.create";
+
+    public const string Events = "events";
+
+    public const string Notifications = "notifications";
+
     public const string Tab = "tab";
 
     /// <summary>
     /// The rights of this version. No right lets a plugin change plugins: the sources, the rights and the installs belong to
     /// the user.
     /// </summary>
-    public static readonly PluginRights App = new(new PluginRight(Secrets, "Aiflow.Plugin.Secrets"), new PluginRight(Tab, "Aiflow.Plugin.Tab"));
+    public static readonly PluginRights App = new(
+        new PluginRight(Secrets, "Aiflow.Plugin.Secrets"),
+        new PluginRight(Projects, "Aiflow.Plugin.Projects", Minor: 1),
+        new PluginRight(TasksRead, "Aiflow.Plugin.Tasks", Minor: 1),
+        new PluginRight(TasksCreate, "Aiflow.Plugin.Tasks.Create", Minor: 1),
+        new PluginRight(Events, "Aiflow.Plugin.Events", Minor: 1),
+        new PluginRight(Notifications, "Aiflow.Plugin.Notifications", Minor: 1),
+        new PluginRight(Tab, "Aiflow.Plugin.Tab", Minor: 1));
 
     /// <summary>The refusal of a call without its right.</summary>
     public static string Refusal(string right) => Core.Lang.L($"у плагина нет права «{right}»", $"the plugin has no right \"{right}\"");
@@ -36,6 +54,18 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
     /// <summary>The right that opens this contract, or null.</summary>
     public PluginRight? OfAssembly(string assembly) =>
         all.FirstOrDefault(r => r.Assembly.Equals(assembly, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Why a manifest cannot have its <paramref name="names"/> with this <paramref name="api"/>: an aiflow of that API does
+    /// not know the right, so the plugin must ask for a newer one.
+    /// </summary>
+    public IEnumerable<string> TooNew(PluginApi api, IEnumerable<string> names) =>
+        from name in names
+        let right = Find(name)
+        where right is not null && api.Minor < right.Minor
+        let needed = new PluginApi(api.Major, right.Minor)
+        select Core.Lang.L($"право «{name}» есть с API {needed}, а в {PluginManifest.FileName} указан {api}: поднимите api",
+            $"the right \"{name}\" came with the API {needed}, {PluginManifest.FileName} has {api}: raise api");
 
     /// <summary>The critical ones of <paramref name="rights"/>, in their order.</summary>
     public IReadOnlyList<string> Critical(IEnumerable<string> rights) => [.. rights.Where(name => Find(name) is { Critical: true })];

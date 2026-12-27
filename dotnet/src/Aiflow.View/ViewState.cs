@@ -358,6 +358,8 @@ public static partial class ViewState
             ["plan_at"] = st == "plan_review" ? C(t["plan_at"]) : null,
             ["stop_at"] = st == "needs_human" ? C(t["state_at"]) : null,
             ["asks_paths"] = wanted.Count > 0,
+            // the plugin that queued the task; its key for the task is a name of its own work and stays here
+            ["queued_by"] = C((t[TaskKeys.QueuedBy] as JsonObject)?["plugin"]),
         };
         // only for a task that can have it: the panel shows the menu item by the presence of the key
         if (TaskStates.WhyNoAutoApprove(t) is null)

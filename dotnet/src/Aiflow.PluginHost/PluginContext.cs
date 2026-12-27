@@ -1,15 +1,14 @@
-using System.Text.Json.Nodes;
-using Aiflow.Core;
 using Aiflow.Plugin;
-using Aiflow.Plugin.Secrets;
-using Aiflow.Plugin.Tab;
 using static Aiflow.Core.Lang;
 
 namespace Aiflow.PluginHost;
 
-/// <summary>What the plugin gets at its start. <paramref name="secrets"/> and <paramref name="tab"/>: null without the right.</summary>
-internal sealed class PluginContext(string id, string version, string language, string dataFolder, IPluginLog log, ISecrets? secrets, ITab? tab)
-    : IPluginContext
+/// <summary>
+/// What the plugin gets at its start. <paramref name="api"/> makes the implementation of a right; it is asked only for
+/// <paramref name="rights"/>.
+/// </summary>
+internal sealed class PluginContext(string id, string version, string language, string dataFolder, IPluginLog log,
+    IReadOnlyCollection<string> rights, Func<string, object> api) : IPluginContext
 {
     public string Id => id;
 
@@ -24,14 +23,9 @@ internal sealed class PluginContext(string id, string version, string language, 
     public T Api<T>()
         where T : class
     {
-        if (typeof(T) == typeof(ISecrets))
+        if (PluginApis.RightOf(typeof(T)) is { } right)
         {
-            return (T)(secrets ?? throw new PluginRightException(PluginRights.Refusal(PluginRights.Secrets)));
-        }
-
-        if (typeof(T) == typeof(ITab))
-        {
-            return (T)(tab ?? throw new PluginRightException(PluginRights.Refusal(PluginRights.Tab)));
+            return rights.Contains(right) ? (T)api(right) : throw new PluginRightException(PluginRights.Refusal(right));
         }
 
         throw new PluginException(L($"в aiflow нет API {typeof(T).FullName}", $"aiflow has no API {typeof(T).FullName}"));
@@ -47,57 +41,4 @@ internal sealed class ConsoleLog(TextWriter output) : IPluginLog
 
     public void Error(string message, Exception? exception = null) =>
         output.WriteLine("[error] " + message + (exception is null ? string.Empty : Environment.NewLine + exception));
-}
-
-/// <summary><see cref="ISecrets"/> through the channel: the service keeps the file and checks the right again.</summary>
-internal sealed class SecretsClient(Func<string, JsonObject, CancellationToken, Task<JsonNode?>> call) : ISecrets
-{
-    public async Task<string?> GetAsync(string name, CancellationToken cancellationToken = default) =>
-        JsonRead.AsString(await Call("secrets.get", new JsonObject { ["name"] = name }, cancellationToken).ConfigureAwait(false));
-
-    public Task SetAsync(string name, string value, CancellationToken cancellationToken = default) =>
-        Call("secrets.set", new JsonObject { ["name"] = name, ["value"] = value }, cancellationToken);
-
-    public Task RemoveAsync(string name, CancellationToken cancellationToken = default) =>
-        Call("secrets.remove", new JsonObject { ["name"] = name }, cancellationToken);
-
-    public async Task<IReadOnlyList<string>> NamesAsync(CancellationToken cancellationToken = default) =>
-        await Call("secrets.names", [], cancellationToken).ConfigureAwait(false) is JsonArray names
-            ? [.. names.Select(n => JsonRead.Str(n))]
-            : [];
-
-    private async Task<JsonNode?> Call(string method, JsonObject args, CancellationToken cancellation)
-    {
-        try
-        {
-            return await call(method, args, cancellation).ConfigureAwait(false);
-        }
-        catch (PluginCallException e)
-        {
-            throw e.Code == PluginCallException.Right ? new PluginRightException(e.Message, e) : new PluginException(e.Message, e);
-        }
-    }
-}
-
-/// <summary>The secrets of <c>--check-plugin</c>: nothing is stored.</summary>
-internal sealed class MemorySecrets : ISecrets
-{
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal);
-
-    public Task<string?> GetAsync(string name, CancellationToken cancellationToken = default) => Task.FromResult(_values.GetValueOrDefault(name));
-
-    public Task SetAsync(string name, string value, CancellationToken cancellationToken = default)
-    {
-        _values[name] = value;
-        return Task.CompletedTask;
-    }
-
-    public Task RemoveAsync(string name, CancellationToken cancellationToken = default)
-    {
-        _values.TryRemove(name, out _);
-        return Task.CompletedTask;
-    }
-
-    public Task<IReadOnlyList<string>> NamesAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<string>>([.. _values.Keys]);
 }

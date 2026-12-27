@@ -334,7 +334,7 @@ public sealed class StoreTests : IDisposable
             + "\"allowed_protected_paths\": [], \"state\": \"new\", \"pr\": null, "
             + "\"sessions\": {\"planner\": [], \"worker\": []}, \"usage\": {}, "
             + "\"created_at\": \"2026-12-13T12:00:00+00:00\", \"state_at\": \"2026-12-13T12:00:00+00:00\", "
-            + "\"history\": [{\"at\": \"2026-12-13T12:00:00+00:00\", \"event\": \"created\", \"by\": \"intake\"}]}",
+            + "\"history\": [{\"at\": \"2026-12-13T12:00:00+00:00\", \"event\": \"created\", \"by\": \"intake\", \"seq\": 1}]}",
             AiflowJson.Line(t));
 
         var goal = TaskIntake.NormalizeTask(new JsonObject

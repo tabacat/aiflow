@@ -20,6 +20,8 @@ export interface AppPlugin {
   /** Why it does not run: for `failed` and `incompatible`, and for `starting` after a failure. */
   error?: string;
   rights: string[];
+  /** How many unfinished tasks it can have at the same time. Only with the right `tasks.create`. */
+  task_limit?: number;
   /** A newer version in the source that this aiflow can run. */
   latest?: string;
 }

@@ -31,6 +31,7 @@ public static class PackageInspector
             problems.Add(L($"этот aiflow не знает права «{right}»: обновите aiflow", $"this aiflow does not know the right \"{right}\": update aiflow"));
         }
 
+        problems.AddRange(rights.TooNew(manifest.Api, manifest.Rights));
         if (!File.Exists(Path.Combine(folder, manifest.Entry)))
         {
             problems.Add(L($"в пакете нет {manifest.Entry} (entry)", $"the package has no {manifest.Entry} (entry)"));

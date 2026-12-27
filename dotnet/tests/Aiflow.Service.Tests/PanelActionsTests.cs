@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Queue;
 using Aiflow.Server.Modes;
 using Aiflow.Service.Actions;
 
@@ -431,6 +432,8 @@ public sealed class PanelActionsTests : PanelCase
         Assert.Equal("сделать", JsonRead.AsString(Store.Task("fix-the-cart-total")!["text"]));
         Assert.Contains("remote: bob", JsonRead.Str(LoggedEvents().Last(e => JsonRead.AsString(e["kind"]) == "enqueued")["text"]),
             StringComparison.Ordinal);
+        Run("enqueue", Json("""{"value": {"title": "forged", "text": "x", "queued_by": {"plugin": "acme", "key": "1"}}}"""));
+        Assert.False(Store.Task("forged")!.ContainsKey("queued_by")); // only the service says that a plugin queued it
         Assert.Equal(400, Run("enqueue", new JsonObject { ["value"] = new JsonObject { ["title"] = "x", ["text"] = " " } }).Status);
         Assert.Equal(400, Run("enqueue", new JsonObject { ["value"] = "text" }).Status);
     }
@@ -502,13 +505,13 @@ public sealed class PanelActionsTests : PanelCase
     [Fact]
     public void Task_id_of_a_title_cuts_and_numbers()
     {
-        Assert.Matches("^task-[0-9a-f]{6}$", ActionTexts.TaskIdFor(Store, string.Empty));
+        Assert.Matches("^task-[0-9a-f]{6}$", QueueIntake.TaskIdFor(Store, string.Empty));
         var forty = new string('a', 45);
-        Assert.Equal(new string('a', 40), ActionTexts.TaskIdFor(Store, forty));
+        Assert.Equal(new string('a', 40), QueueIntake.TaskIdFor(Store, forty));
         Add(new string('a', 40));
-        Assert.Equal(new string('a', 38) + "-2", ActionTexts.TaskIdFor(Store, forty));
+        Assert.Equal(new string('a', 38) + "-2", QueueIntake.TaskIdFor(Store, forty));
         Directory.CreateDirectory(Path.Combine(Store.Runs, "taken"));
-        Assert.Equal("taken-2", ActionTexts.TaskIdFor(Store, "Taken"));
+        Assert.Equal("taken-2", QueueIntake.TaskIdFor(Store, "Taken"));
     }
 
     [Fact]

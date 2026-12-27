@@ -8,10 +8,16 @@ namespace Aiflow.Service.Plugins;
 
 /// <summary>
 /// An installed plugin. <paramref name="Folder"/>: the name of its folder in <c>versions/</c>. <paramref name="Rights"/>:
-/// what the user agreed to; the process of the plugin gets these and not those of the package.
+/// what the user agreed to; the process of the plugin gets these and not those of the package. <paramref name="TaskLimit"/>:
+/// the largest number of its unfinished tasks that the user set; null: <see cref="DefaultTaskLimit"/>.
 /// </summary>
 public sealed record InstalledPlugin(string Id, string Name, string Description, string Version, PluginApi Api, string Entry, string Folder,
-    string Source, string Sha256, bool Enabled, IReadOnlyList<string> Rights);
+    string Source, string Sha256, bool Enabled, IReadOnlyList<string> Rights, int? TaskLimit = null)
+{
+    public const int DefaultTaskLimit = 10;
+
+    public const int MaxTaskLimit = 100;
+}
 
 /// <summary>The content of <c>plugins.json</c>.</summary>
 public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins)
@@ -91,7 +97,7 @@ public sealed class PluginStore(string home)
         var plugins = new JsonObject();
         foreach (var p in file.Plugins)
         {
-            plugins[p.Id] = new JsonObject
+            var plugin = new JsonObject
             {
                 ["name"] = p.Name,
                 ["description"] = p.Description,
@@ -104,6 +110,12 @@ public sealed class PluginStore(string home)
                 ["enabled"] = p.Enabled,
                 ["rights"] = Texts(p.Rights),
             };
+            if (p.TaskLimit is { } limit)
+            {
+                plugin["task_limit"] = limit;
+            }
+
+            plugins[p.Id] = plugin;
         }
 
         return new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
@@ -155,14 +167,15 @@ public sealed class PluginStore(string home)
             || JsonRead.AsString(p["folder"]) is not { Length: > 0 } folder || Path.GetFileName(folder) != folder || folder is "." or ".."
             || JsonRead.AsString(p["source"]) is not { } source || JsonRead.AsString(p["sha256"]) is not { } sha
             || p["enabled"]?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)
-            || p["rights"] is not JsonArray rights || rights.Any(r => JsonRead.AsString(r) is null))
+            || p["rights"] is not JsonArray rights || rights.Any(r => JsonRead.AsString(r) is null)
+            || (p["task_limit"] is { } limit && JsonRead.Int(limit) is not (>= 1 and <= InstalledPlugin.MaxTaskLimit)))
         {
             throw Damaged(L($"запись плагина {id}", $"the entry of the plugin {id}"));
         }
 
         return new InstalledPlugin(id, PluginManifest.Text(p["name"], id), PluginManifest.Text(p["description"], string.Empty),
             JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
-            [.. rights.Select(r => JsonRead.AsString(r)!)]);
+            [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]));
     }
 
     private AiflowError Damaged(string why) => new(L($"Файл {FilePath} повреждён: {why}. Плагины не запущены; исправьте или удалите файл.",

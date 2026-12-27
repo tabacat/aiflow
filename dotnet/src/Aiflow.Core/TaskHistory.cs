@@ -1,0 +1,34 @@
+using System.Text.Json.Nodes;
+
+namespace Aiflow.Core;
+
+/// <summary>
+/// The numbered transitions in the history of a task. The creation and each change of the state go through
+/// <see cref="Add"/>; the other entries of the history (models, allowed paths, a split) have no number and are no
+/// transitions.
+/// </summary>
+public static class TaskHistory
+{
+    /// <summary>The number of a transition in its history entry: 1 for the creation, then one more each time.</summary>
+    public const string Seq = "seq";
+
+    /// <summary>Adds a transition with the next number. The caller cuts the history after it, never before.</summary>
+    public static JsonArray Add(JsonObject task, JsonObject entry)
+    {
+        if (task[TaskKeys.History] is not JsonArray history)
+        {
+            task[TaskKeys.History] = history = [];
+        }
+
+        entry[Seq] = Transitions(task).Select(t => t.Seq).DefaultIfEmpty().Max() + 1;
+        history.Add(entry);
+        return history;
+    }
+
+    /// <summary>The numbered transitions of the task that its history still has.</summary>
+    public static IEnumerable<(long Seq, JsonObject Entry)> Transitions(JsonObject task) =>
+        from entry in (task[TaskKeys.History] as JsonArray ?? []).OfType<JsonObject>()
+        let seq = JsonRead.Int(entry[Seq])
+        where seq is not null
+        select (seq.Value, entry);
+}

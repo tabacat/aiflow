@@ -7,7 +7,8 @@ namespace Aiflow.PluginHost;
 /// <summary>
 /// <c>aiflow --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
 /// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. For authors
-/// and for CI, which runs it in the published single file. The aiflow home is not touched.
+/// and for CI, which runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and
+/// events, and what the plugin queues or shows goes to the output.
 /// </summary>
 public static class PluginCheck
 {
@@ -24,12 +25,17 @@ public static class PluginCheck
                 throw new AiflowError(old);
             }
 
+            if (PluginRights.App.TooNew(manifest.Api, manifest.Rights).FirstOrDefault() is { } tooNew)
+            {
+                throw new AiflowError(tooNew);
+            }
+
             Directory.CreateDirectory(data);
             var plugin = PluginLoader.Load(folder, manifest.Entry, manifest.Rights, PluginRights.App);
             var log = new ConsoleLog(stdout);
             var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
-            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log,
-                manifest.Rights.Contains(PluginRights.Secrets) ? new MemorySecrets() : null, tab);
+            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights,
+                right => right == PluginRights.Tab ? tab! : PluginApis.StandIn(right, stdout));
             using var stopping = new CancellationTokenSource();
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
             try
