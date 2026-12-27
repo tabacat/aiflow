@@ -60,6 +60,18 @@ public sealed class ServiceClient
         return output;
     }
 
+    /// <summary>The same projects with the time when each was added; null when the registry has none.</summary>
+    public IReadOnlyList<(string Root, DateTimeOffset? AddedAt)> ProjectsAdded()
+    {
+        var added = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
+        foreach (var e in Entries())
+        {
+            added.TryAdd(Norm(JsonRead.Str(e["root"])), Time.ParseIso(JsonRead.AsString(e["added_at"])));
+        }
+
+        return [.. Projects().Select(root => (root, added.GetValueOrDefault(root)))];
+    }
+
     /// <summary>
     /// The roots in the registry for a caller that deletes what is not in it: null when the file is missing or damaged, and
     /// then nothing is known about the projects.

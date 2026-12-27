@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the right `tasks.read`. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

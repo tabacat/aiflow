@@ -143,7 +143,7 @@ public static class HostProcess
 
             var context = new PluginContext(JsonRead.Str(setup["id"]), JsonRead.Str(setup["version"]), JsonRead.Str(setup["language"]),
                 JsonRead.Str(setup["data"]), new ConsoleLog(Console.Out),
-                rights.Contains(PluginRights.Secrets) ? new SecretsClient(connection.CallAsync) : null);
+                rights, right => PluginApis.Client(right, connection.CallAsync));
             lock (_gate)
             {
                 _plugin = plugin;
