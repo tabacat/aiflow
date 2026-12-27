@@ -115,7 +115,7 @@ export function prChip(task: Task): ChipView {
 type BaseState = "ok" | "fail" | "run";
 type BaseCi = NonNullable<Project["base_ci"]> & { state: BaseState };
 
-export const isBaseState =(state: string): state is BaseState => state === "ok" || state === "fail" || state === "run";
+export const isBaseState = (state: string): state is BaseState => state === "ok" || state === "fail" || state === "run";
 
 function baseCi(project: Project): BaseCi | null {
   const ci = project.base_ci;
@@ -124,7 +124,7 @@ function baseCi(project: Project): BaseCi | null {
 
 const baseBuckets = (ci: BaseCi): Bucket[] => (ci.workflows?.length ? ci.workflows.map((one) => one.state) : [ci.state]).map((state) => (isBaseState(state) ? state : "queue"));
 
-export const colour =(state: BaseState): string => (state === "ok" ? T("зелёный", "green") : state === "fail" ? T("красный", "red") : T("идёт", "running"));
+export const colour = (state: BaseState): string => (state === "ok" ? T("зелёный", "green") : state === "fail" ? T("красный", "red") : T("идёт", "running"));
 const verb = (state: BaseState): string => (state === "ok" ? T("прошёл", "passed") : state === "fail" ? T("упал", "failed") : T("идёт", "running"));
 
 /** In the header of a project. Null: the branch has no checks, and nothing can be started. */

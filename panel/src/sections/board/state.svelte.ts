@@ -263,7 +263,7 @@ export class BoardState {
     const anchor = this.ci?.anchor;
     this.ci = null;
     this.run = null;
-    if (!back|| !anchor?.isConnected) return;
+    if (!back || !anchor?.isConnected) return;
     this.#returning = true; // the focus alone opens the window
     anchor.focus({ preventScroll: true });
     this.#returning = false;
