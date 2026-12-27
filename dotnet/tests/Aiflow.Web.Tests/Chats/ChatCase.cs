@@ -143,12 +143,13 @@ public abstract class ChatCase : IAsyncLifetime
         }
     });
 
-    /// <summary>The socket of the node in its session; <paramref name="requestId"/> and <paramref name="path"/> are what it seals.</summary>
-    protected Task<HubSocket> NodeAsync(string? requestId = null, string path = NodeProtocol.PathPrefix + "/live")
+    /// <summary>The socket of the node in its session; <paramref name="requestId"/> and <paramref name="path"/> are what it seals.
+    /// The connection is open for the client before the hub attaches it, so this waits until the hub counts the node as live.</summary>
+    protected async Task<HubSocket> NodeAsync(string? requestId = null, string path = NodeProtocol.PathPrefix + "/live")
     {
         requestId ??= NodeKey.NewSecret();
         var keys = Host.KeysOf(Token);
-        return OpenAsync(
+        var node = await OpenAsync(
             NodeProtocol.PathPrefix + "/live",
             headers =>
             {
@@ -158,6 +159,14 @@ public abstract class ChatCase : IAsyncLifetime
                 headers[SealedRequests.SealHeader] = Base64Url.EncodeToString(keys.SealRequest("GET", path, Token, requestId, []));
             },
             keys.Socket(Token, requestId, server: false));
+        var hub = Host.App.Services.GetRequiredService<ChatHub>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!hub.IsLive(Node.NodeId))
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+
+        return node;
     }
 
     /// <summary>The page follows <see cref="Sid"/> as its chat <paramref name="sub"/>.</summary>

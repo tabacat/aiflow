@@ -13,7 +13,7 @@ namespace Aiflow.Service.Actions;
 
 /// <summary>
 /// The actions on a session in a holder: <c>session_send</c>, <c>session_unsend</c>, <c>session_answer</c>, <c>session_interrupt</c>,
-/// <c>session_continue</c>, <c>session_window</c> (the compaction threshold of this session), <c>session_model</c> (its model
+/// <c>session_continue</c> (with <c>now</c> the messages that wait go at once, also when the agent asks something or works), <c>session_window</c> (the compaction threshold of this session), <c>session_model</c> (its model
 /// and effort from the next turn on; with the <c>tool</c> of another CLI the chat goes on in a new session there,
 /// <see cref="ChatMove"/>), <c>session_tools</c> (the CLIs it can have), <c>session_models</c> (what its CLI, or
 /// <c>tool</c>, offers) and <c>session_edit</c> (another text for the message whose answer the user stopped). The body is
@@ -100,9 +100,9 @@ public sealed partial class PanelActions
             var (ok, error) = cli.Interrupt(sid);
             return ok ? Ok(new JsonObject { ["sid"] = sid }) : Error(409, error ?? string.Empty);
         });
-        handlers["session_continue"] = (s, b, _) => SessionAction(s, b, (cli, sid, _) =>
+        handlers["session_continue"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>
         {
-            var (done, error) = cli.Continue(sid);
+            var (done, error) = JsonRead.Truthy(v["now"]) ? cli.SendNow(sid) : cli.Continue(sid);
             return done is null ? Error(409, error) : Ok(new JsonObject { ["sid"] = sid });
         });
         handlers["session_window"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>

@@ -6,6 +6,7 @@
   import { getPanel } from "../../lib/panel.svelte.ts";
   import { readJson, writeJson } from "../../lib/storage.ts";
   import type { Usage } from "../../lib/types.ts";
+  import { ProviderCards, subscriptionsOf } from "../limits/index.ts";
   import { usageColumns } from "./columns.ts";
   import { serverUsage, unpricedText, type ModelRow } from "./usage.ts";
 
@@ -13,6 +14,8 @@
 
   const { store, ui } = getPanel();
   const usage = $derived(store.state && serverUsage(store.state, ui.projectSort));
+
+  const subscriptions = $derived(subscriptionsOf(store.state));
 
   const saved = readJson(STORED);
   const closed = new SvelteSet<string>(Array.isArray(saved) ? saved.map(String) : []);
@@ -38,6 +41,12 @@
   {/each}
 {/snippet}
 
+{#if subscriptions}
+  <section>
+    <h2>{T("Лимиты", "Limits")}</h2>
+    <ProviderCards {subscriptions} />
+  </section>
+{/if}
 {#if usage && !usage.projects.length}
   <p class="empty">{T("Расхода токенов пока нет.", "No token usage yet.")}</p>
 {:else if usage}

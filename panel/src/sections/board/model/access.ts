@@ -7,7 +7,7 @@ export interface Access {
   sessions: boolean;
   /** A session in a terminal outside the panel. */
   terminals: boolean;
-  /** Groups of projects. */
+  /** Putting the project into a group: on the server its computer has to know this action. */
   groups: boolean;
   /** Adding a project to the panel and removing it. */
   projects: boolean;
@@ -26,5 +26,5 @@ export interface Access {
 /** Without a project: what does not depend on it. */
 export function accessOf(mode: Mode, project?: Project): Access {
   const local = mode === "local";
-  return { sessions: local || !!project?.chats, terminals: local, groups: local, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local };
+  return { sessions: local || !!project?.chats, terminals: local, groups: local || !!project?.node?.groups, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local };
 }

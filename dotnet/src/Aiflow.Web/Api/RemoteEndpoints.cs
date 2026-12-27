@@ -41,9 +41,12 @@ public static class RemoteEndpoints
     {
         var mode = services.GetRequiredService<AuthMode>();
         var projects = new JsonArray();
+        var tops = new List<JsonObject>();
         foreach (var source in services.GetServices<IProjectSource>())
         {
-            foreach (var project in await source.ProjectsAsync(ct))
+            var (read, top) = await source.StateAsync(ct);
+            tops.Add(top);
+            foreach (var project in read)
             {
                 projects.Add(project);
             }
@@ -70,6 +73,11 @@ public static class RemoteEndpoints
         {
             var keys = projects.OfType<JsonObject>().Select(p => p["key"]?.GetValue<string>()).OfType<string>().ToHashSet(StringComparer.Ordinal);
             state["project_groups"] = ProjectGroups.ToJson(ProjectGroups.Visible(GlobalSettings.ReadGroups(), keys.Contains));
+        }
+
+        foreach (var (name, value) in tops.SelectMany(top => top))
+        {
+            state[name] = value?.DeepClone();
         }
 
         state["projects"] = projects;

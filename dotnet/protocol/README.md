@@ -21,7 +21,7 @@ the owner of the server itself reads everything the node sends.
   pattern, minLength, maxLength, format, items, minItems, contains, title, description, $schema, $id`.
   All objects have `additionalProperties: false`: the schema describes v2 exactly. Clients ignore
   unknown fields in responses; a new field in v2 comes with a schema update. The exceptions are a
-  project of `state.request` (and its tasks and events) and the `status` and `events` of `live.node`:
+  project of `state.request` (and its tasks and events), its `limits` and the `status` and `events` of `live.node`:
   they are objects of the local panel, and v2 fixes only the fields that the schema names.
 
 ## Basics
@@ -92,7 +92,10 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
 | `sealed-answer` | the same, then the HTTP status |
 
 - `PUT /node/v2/state` — `state.request` (gzip inside the plaintext allowed, 10 MB before and after decompression) →
-  `accepted.response`. A stale `seq` is ignored. The node is online while its last request is under 90 s old.
+  `accepted.response`. A stale `seq` is ignored. It is sent when the snapshot changed: after a queue pass and at once after
+  a change of the groups, a permission and the start or the end of a wait at a limit; and at each heartbeat. A change of
+  `limits` that only the clock or a new read with the same use made does not count. The node is online while its last
+  request is under 90 s old.
 - `POST /node/v2/commands/poll` — `commands-poll.request` (`wait` ≤ 30) → `commands.response`, empty after the wait.
 - `POST /node/v2/commands/<id>/result` — `command-result.request` (1 MB) → `accepted.response`.
 - `POST /node/v2/files/<id>` — empty → the bytes of an attached file as they are, at most 10 MB; 404 `not_found` (no such
@@ -123,6 +126,10 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
   `session_unsend` answers without the text of the message.
 - In `session_send` and `session_edit` a line `Attached: ~/…` or `Attached: <project>/…` becomes the full path again when
   it is an attached file of a task of the project or of a session. Any other text stays as it is.
+- `project_groups` and `allow_limit` are about the whole computer: `project` only names it, and it can be one that is not
+  set up. `value` has the fields of the local request with local keys, `task` is null. `project_groups` knows only the
+  projects and the groups of the snapshot, and answers `{ok, project_groups}` with the groups as the snapshot has them;
+  `allow_limit` answers `{ok, limits}`.
 - While chats through the server are off on the node, all of these get `chats_off`.
 
 ## Files of a message

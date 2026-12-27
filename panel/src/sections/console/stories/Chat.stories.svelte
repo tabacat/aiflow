@@ -130,6 +130,16 @@
     queued: [{ id: "m1", text: "And check the empty query" }, { id: "m2", text: "Then write what has changed in the docs, the page about the search needs it" }],
   }),
 }} />
+<Story name="Amendment that waits for the answer" args={{
+  history: after([{ kind: "text", text: "I know how the index works. One decision is yours." }, QUESTION], {
+    status: "waiting", queued: [{ id: "m1", text: "The user amended task search-suggest:\n\nShow **ten** rows, not eight.", source: "queue" }],
+  }),
+}} />
+<Story name="Message that waits for the end of a compaction" args={{
+  history: after([{ kind: "user", text: "Start with the second one", source: "panel" }], {
+    status: "running", compacting: true, live: true, turn_at: new Date(Date.now() - 95_000).toISOString(), queued: [{ id: "m1", text: "And check the empty query", source: "panel" }],
+  }),
+}} />
 <Story name="Messages held back by the usage limit" args={{
   history: after([{ kind: "turn_end", reason: "error", error: "You've hit your session limit" }], {
     status: "failed", limit: { at: new Date(Date.now() + 2 * 36e5).toISOString() },

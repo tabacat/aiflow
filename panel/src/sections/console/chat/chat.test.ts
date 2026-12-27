@@ -346,6 +346,12 @@ describe("what the user sends", () => {
     expect(service.actions.map(({ action, value }) => [action, value])).toEqual([["session_interrupt", { sid: "s1" }], ["session_continue", { sid: "s1" }]]);
   });
 
+  test("send now asks for the messages that wait, not only for a continuation", async () => {
+    await start([], { status: "running", queued: [{ id: "m1", text: "look" }] });
+    await chat.sendNow();
+    expect(service.actions).toMatchObject([{ action: "session_continue", value: { sid: "s1", now: true } }]);
+  });
+
   describe("a changed message", () => {
     const said = () => [event({ kind: "turn_start" }), event({ kind: "user", text: "look", source: "panel" }), event({ kind: "turn_end", reason: "interrupted" })];
     const edit = { turn: 1, rewind: true };

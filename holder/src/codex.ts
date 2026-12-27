@@ -141,8 +141,14 @@ export interface CodexLimits {
   state: "ok" | "no_login" | "no_limits" | "unavailable";
   /** The plan as codex names it. */
   plan: string | null;
+  /** The ids of the workspace and of the user when codex tells them: aiflow makes a fingerprint of the two. */
+  account_id: string | null;
+  user_id: string | null;
   windows: Record<string, LimitWindow>;
 }
+
+/** An answer without windows. */
+const noWindows = (state: CodexLimits["state"], plan: string | null = null): CodexLimits => ({ state, plan, account_id: null, user_id: null, windows: {} });
 
 /**
  * Asks codex for the usage windows of its account, without a thread. Rejects when it does not answer within `ms` (all
@@ -154,14 +160,14 @@ export async function readLimits(rpc: JsonRpc, ms: number): Promise<CodexLimits>
   await handshake(rpc, left());
   const answer = obj(await rpc.request("account/read", {}, left()));
   if (answer.account === null) {
-    return { state: "no_login", plan: null, windows: {} };
+    return noWindows("no_login");
   }
   const account = obj(answer.account);
   if (typeof account.type !== "string") {
     throw new Error("account/read: an unknown answer"); // the answer itself is not named: it has the email of the user
   }
   if (account.type !== "chatgpt") {
-    return { state: "no_limits", plan: null, windows: {} };
+    return noWindows("no_limits");
   }
   const plan = str(account.planType) || null;
   let limits: Obj;
@@ -169,7 +175,7 @@ export async function readLimits(rpc: JsonRpc, ms: number): Promise<CodexLimits>
     limits = obj(await rpc.request("account/rateLimits/read", { excludeResetCreditDetails: true }, left()));
   } catch (e) {
     if (e instanceof RpcError && obj(e.data).reason === "usageUnavailable") {
-      return { state: "unavailable", plan, windows: {} };
+      return noWindows("unavailable", plan);
     }
     throw e;
   }
@@ -177,7 +183,13 @@ export async function readLimits(rpc: JsonRpc, ms: number): Promise<CodexLimits>
   if (!ofSubscription(snapshot) || !("primary" in snapshot || "secondary" in snapshot)) {
     throw new Error("account/rateLimits/read: the answer has no usage limits of the subscription");
   }
-  return { state: "ok", plan: plan ?? (str(snapshot.planType) || null), windows: limitWindows(snapshot) };
+  return {
+    state: "ok",
+    plan: plan ?? (str(snapshot.planType) || null),
+    account_id: str(limits.accountId) || null,
+    user_id: str(answer.userId) || null,
+    windows: limitWindows(snapshot),
+  };
 }
 
 /** How long a stopped app-server gets to end. */

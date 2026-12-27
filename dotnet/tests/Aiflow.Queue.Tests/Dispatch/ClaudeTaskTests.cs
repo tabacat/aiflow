@@ -113,6 +113,122 @@ public sealed class ClaudeTaskTests : ProjectCase
         Assert.False(File.Exists(Path.Combine(AiflowPaths.InboxDirs().Item1, Conversation("a", "worker") + ".json")));
     }
 
+    // the planner of the task `a` asks the user, and an amendment comes; the events of the pass that hands it over
+    private List<JsonObject> AmendDuringAQuestion(JsonObject? fields = null)
+    {
+        _cc.KeepHolder = true;
+        _cc.RunTurns = true;
+        _cc.AskNext = "question";
+        Add("a", fields);
+        Tick();
+        Amend("a", "ещё одно");
+        return [.. Tick()];
+    }
+
+    private JsonObject Amendment => (JsonObject)Task("a")["amendments"]![0]!;
+
+    private int Given => _cc.Turns.Count(t => JsonRead.Str(t["prompt"]).Contains("ещё одно", StringComparison.Ordinal));
+
+    [Fact]
+    public void An_amendment_waits_for_the_answer_to_an_open_question()
+    {
+        AmendDuringAQuestion();
+        Tick();
+
+        var sid = Sid("a", "planner");
+        var sent = Assert.Single(_cc.Channel); // handed over once, and the question is still open
+        Assert.Equal(("send", "queue", true), (JsonRead.Str(sent["cmd"]), JsonRead.Str(sent["source"]), JsonRead.Truthy(sent["with_answer"])));
+        Assert.Equal(HostedSessions.Waiting, JsonRead.Str(HostedSessions.Read(sid)!["status"]));
+        Assert.False(JsonRead.Truthy(Amendment["delivered_at"]));
+        Assert.Equal((sid, JsonRead.Str(sent["id"])), (JsonRead.Str(Amendment["held"]!["sid"]), JsonRead.Str(Amendment["held"]!["id"])));
+        Assert.True(JsonRead.Truthy(Task("a")["revising"]));
+        Assert.Equal(0, Given);
+
+        Assert.True(((HolderCli)_cc.Cli).Answer(sid, "a1", new JsonArray("README"), null).Ok);
+        Assert.Contains("amend_delivered", Kinds(Tick()));
+
+        Assert.Equal("answer", JsonRead.Str(Amendment["via"]));
+        Assert.True(JsonRead.Truthy(Amendment["delivered_at"]));
+        Assert.False(Amendment.ContainsKey("held"));
+        Tick();
+        Assert.Equal(1, Given);
+    }
+
+    [Fact]
+    public void A_worker_that_asks_goes_on_with_the_amendment_in_its_stage()
+    {
+        AmendDuringAQuestion(new JsonObject { ["kind"] = "session" });
+
+        Assert.Equal("in_progress", State("a"));
+        Assert.True(Amendment.ContainsKey("held"));
+        Assert.Contains("needs_input", Kinds(Tick())); // the user still learns about the question
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("gone")]
+    [InlineData("another")]
+    public void An_amendment_that_its_session_lost_is_undelivered_again(string how)
+    {
+        AmendDuringAQuestion();
+        Assert.True(Amendment.ContainsKey("held"));
+        var sid = Sid("a", "planner");
+        switch (how)
+        {
+            case "stop":
+                Assert.True(_cc.Cli.Stop(sid));
+                break;
+            case "gone":
+                HostedSessions.Remove(sid);
+                break;
+            default:
+                var (next, _) = _cc.Cli.Launch(new LaunchSpec { Name = "planner: a", Prompt = "go" });
+                var t = Task("a");
+                ((JsonArray)t["sessions"]!["planner"]!).Add(new JsonObject { ["id"] = next, ["session_id"] = Uuid, ["tool"] = CliCatalog.Claude });
+                Store.SaveTask(t);
+                break;
+        }
+
+        Tick();
+        Tick();
+        Tick();
+
+        Assert.False(Amendment.ContainsKey("held"));
+        if (how == "gone")
+        {
+            Assert.False(JsonRead.Truthy(Amendment["delivered_at"])); // there is no session to go on with
+            Patch("a", new JsonObject { ["state"] = "new", ["sessions"] = new JsonObject { ["planner"] = new JsonArray() } });
+            Tick();
+        }
+
+        Assert.True(JsonRead.Truthy(Amendment["delivered_at"]));
+        Assert.NotEqual("answer", JsonRead.Str(Amendment["via"]));
+        Assert.Equal(1, Given); // a session that goes on or a new one has it, once
+    }
+
+    [Fact]
+    public void A_task_of_a_goal_gets_an_amendment_at_once()
+    {
+        AmendDuringAQuestion(new JsonObject { ["goal"] = "g" });
+
+        Assert.False(JsonRead.Truthy(Assert.Single(_cc.Channel)["with_answer"])); // it withdraws the question
+        Assert.Equal("wake", JsonRead.Str(Amendment["via"]));
+        Assert.Equal(1, Given);
+    }
+
+    [Fact]
+    public void A_holder_of_an_older_aiflow_takes_the_amendment_at_once()
+    {
+        _cc.OldHolder = true;
+        var events = AmendDuringAQuestion();
+        Tick();
+
+        Assert.Contains("amend_delivered", Kinds(events));
+        Assert.Equal("send", JsonRead.Str(Amendment["via"]));
+        Assert.False(Amendment.ContainsKey("held"));
+        Assert.Equal(1, Given);
+    }
+
     [Fact]
     public void A_pass_without_claude_works_and_only_the_launch_on_it_fails()
     {

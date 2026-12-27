@@ -46,10 +46,9 @@ public sealed class SessionFeed(string? home = null) : ISessionFeed
         status["window_setting"] = record["window_setting"]?.DeepClone();
         status["compact"] = JsonRead.Truthy(record["compact"]);
         status["compacting"] = JsonRead.Truthy(record["compacting"]);
-        status["queued"] = new JsonArray([.. HolderStart.Waiting(record).Select(m => (JsonNode?)new JsonObject { ["id"] = m.Id, ["text"] = m.Text })]);
+        status["queued"] = Messages(HolderStart.Queued(record));
         // the status is `running` from the claim of a start on, seconds before the log has these messages
-        status["arriving"] = new JsonArray([.. HolderStart.Arriving(record).Select(m =>
-            (JsonNode?)new JsonObject { ["id"] = m.Id, ["text"] = m.Text, ["source"] = m.Source })]);
+        status["arriving"] = Messages(HolderStart.Arriving(record));
         // the usage limit holds those messages back; `at` null: aiflow does not send them by itself any more
         status["limit"] = HolderStart.AtLimit(record) && record["holder"] is not JsonObject && record["starting"] is not JsonObject && HolderStart.AnyWaits(record)
             ? new JsonObject { ["at"] = !HolderStart.GaveUp(record) && HolderStart.SendAt(record, home) is { } at ? Time.Iso(at) : null }
@@ -62,6 +61,9 @@ public sealed class SessionFeed(string? home = null) : ISessionFeed
             : null;
         return status;
     }
+
+    private static JsonArray Messages(IEnumerable<PendingMessage> messages) => new([.. messages.Select(m =>
+        (JsonNode?)new JsonObject { ["id"] = m.Id, ["text"] = m.Text, ["source"] = m.Source })]);
 
     private bool HasEvents(string sid) =>
         HostedSessions.ToolOf(sid) is not null && HostedSessions.Read(sid, home) is { } record && HolderEvents.IsFormat(record);

@@ -1,0 +1,74 @@
+{
+  "plugin_version": "0.3.0",
+  "lang": "en",
+  "now": "2026-12-26T10:00:05Z",
+  "seq": 1798279205123,
+  "projects": [
+    {
+      "key": "3f9a1c07be",
+      "name": "webshop",
+      "tasks": [],
+      "events": []
+    },
+    {
+      "key": "81d2e4f6a0",
+      "name": "shared-lib",
+      "tasks": [],
+      "events": []
+    }
+  ],
+  "project_groups": [
+    {
+      "id": "g0a1b2c3d",
+      "name": "Shop",
+      "keys": ["3f9a1c07be", "81d2e4f6a0"],
+      "collapsed": false
+    }
+  ],
+  "limits": {
+    "warn_percent": 90,
+    "providers": [
+      {
+        "id": "claude",
+        "name": "Claude",
+        "plan": null,
+        "source": "claude_api",
+        "status": "ok",
+        "reason": null,
+        "account": "5d41402abc4b2a76b9719d911017c592",
+        "note": null,
+        "fetched_at": "2026-12-26T09:58:00+00:00",
+        "state": "high",
+        "windows": [
+          {
+            "id": "five_hour",
+            "state": "high",
+            "used_percent": 92,
+            "resets_at": "2026-12-26T12:00:00+00:00",
+            "window_seconds": 18000,
+            "started_at": "2026-12-26T07:00:00+00:00",
+            "elapsed": 0.6,
+            "target_percent": 60,
+            "runs_out_at": null
+          }
+        ]
+      }
+    ],
+    "holds": [
+      {
+        "provider": "claude",
+        "name": "Claude",
+        "at": "2026-12-26T09:58:10+00:00",
+        "windows": [
+          {
+            "id": "five_hour",
+            "used_percent": 92,
+            "threshold_percent": 90,
+            "resets_at": "2026-12-26T12:00:00+00:00"
+          }
+        ],
+        "waiting": 1
+      }
+    ]
+  }
+}

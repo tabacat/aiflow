@@ -225,7 +225,7 @@
   .place { height: 100%; }
   /* These two follow the size of their panel (`@container dock`). Not the tabs: their menu is fixed, see Dock.svelte. */
   .sized { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; container: dock / size; }
-  .strip { flex: none; padding-top: 6px; background: var(--tabs-bg); border-bottom: 1px solid var(--rule); }
+  .strip { flex: none; }
   .strip[hidden] { display: none; }
   .waits { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13.5px; }
   .narrow { max-width: 1280px; }

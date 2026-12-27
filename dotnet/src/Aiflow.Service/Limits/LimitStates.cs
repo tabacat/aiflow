@@ -11,7 +11,7 @@ namespace Aiflow.Service.Limits;
 /// limits: { warn_percent, providers: [ {
 ///   id: "claude"|"opencode"|"codex", name, plan: string|null, source: "claude_code"|"claude_api"|"opencode_api"|"codex_app_server",
 ///   status: "ok"|"no_data"|"error", reason: null|"no_snapshot"|"no_subscription"|"no_key"|"unauthorized"|"not_covered"|"network"|"bad_response"|"no_login"|"rate_limited"|"no_limits"|"unavailable",
-///   note: string|null (localized), fetched_at: ISO|null, state: worst window state among ok/pace/high/out, or null,
+///   account: string|null (<see cref="SubscriptionAccount"/>), note: string|null (localized), fetched_at: ISO|null, state: worst window state among ok/pace/high/out, or null,
 ///   windows: [ { id: "five_hour"|"week"|"month", state: "no_data"|"idle"|"ok"|"pace"|"high"|"out",
 ///     used_percent: 0..100|null, resets_at: ISO|null, window_seconds, started_at: ISO|null,
 ///     elapsed: 0..1|null, target_percent: int|null, runs_out_at: ISO|null } ] } ],
@@ -57,6 +57,7 @@ public static class LimitStates
             ["source"] = p.Source,
             ["status"] = p.Status,
             ["reason"] = p.Reason,
+            ["account"] = p.Account,
             ["note"] = p.Id == Subscriptions.Codex ? CodexNote(p) : Note(p.Reason),
             ["fetched_at"] = p.FetchedAt is { } at ? Time.Iso(at) : null,
             ["state"] = Worst(windows),

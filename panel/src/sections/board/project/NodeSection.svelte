@@ -13,8 +13,8 @@
     <h2><i class={{ online: node.online }}></i>{node.name || node.id || T("нода", "node")}</h2>
     <span class="about">
       {#if node.online}{T("в сети", "online")}{:else}<span class="offline">{T("офлайн", "offline")}</span>{/if}
-      {#if node.last_seen}· {(node.online ? T("был в сети ", "last seen ") : T("снимок от ", "snapshot from ")) + fullTime(node.last_seen)}{/if}
-      {#if node.plugin_version}· {T("плагин ", "plugin ")}{node.plugin_version}{/if}
+      {#if !node.online && node.last_seen}· {T("снимок от ", "snapshot from ")}{fullTime(node.last_seen)}{/if}
+      {#if node.plugin_version}· {T("клиент ", "client ")}{node.plugin_version}{/if}
     </span>
   </div>
   {#each projects as project (project.key)}<ProjectSection {project} />{/each}

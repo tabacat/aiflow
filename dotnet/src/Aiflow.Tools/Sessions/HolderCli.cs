@@ -126,6 +126,50 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
     public (string? Sid, string Output) Send(string sid, string text, string source) =>
         Open(sid, new PendingMessage(HolderStart.NewId(), text, source), refuseRunning: false);
 
+    /// <summary>
+    /// An amendment of the task, a message of the queue that leaves an open question of the agent open and waits for its end.
+    /// <c>Held</c>: the message with the id <c>Id</c> waits in the record, and <see cref="HolderStart.StateOf"/> tells later
+    /// what became of it. False: the agent has it; so says also a holder of an older aiflow, which withdraws the question.
+    /// </summary>
+    public (string? Sid, string Output, string Id, bool Held) SendAmendment(string sid, string text)
+    {
+        var message = new PendingMessage(HolderStart.NewId(), text, "queue", WithAnswer: true);
+        var (sent, output) = Open(sid, message, refuseRunning: false, out var held);
+        if (sent is null && HostedSessions.Read(sid, Home) is { } record && HolderStart.StateOf(record, message.Id) == WaitState.Waits)
+        {
+            return (sid, string.Empty, message.Id, true); // only the reply is lost: a second send would give it twice
+        }
+
+        return (sent, output, message.Id, held);
+    }
+
+    /// <summary>
+    /// The messages that wait go to the agent at once: a live holder withdraws the open question or stops the turn for them,
+    /// without one the session is continued.
+    /// </summary>
+    public (string? Sid, string Output) SendNow(string sid)
+    {
+        if (HostedSessions.Read(sid, Home) is not { } record || !Live(record))
+        {
+            return Continue(sid);
+        }
+
+        var reply = Call(record, new JsonObject { ["cmd"] = "send_now" });
+        if (Ok(reply))
+        {
+            return (sid, string.Empty);
+        }
+
+        if ((JsonRead.AsString(reply["error"]) ?? string.Empty).StartsWith("unknown command", StringComparison.Ordinal) && HolderStart.AnyWaits(record))
+        {
+            // a holder of an older aiflow: the end of the turn also closes the question, and the messages start the next turn
+            var (stopped, error) = Interrupt(sid);
+            return stopped ? (sid, string.Empty) : (null, error ?? string.Empty);
+        }
+
+        return (null, ErrorOf(reply));
+    }
+
     /// <summary>The answer to the pending ask <paramref name="askId"/>: <c>once</c>, <c>always</c>, <c>reject</c> or labels.</summary>
     public (bool Ok, string? Error) Answer(string sid, string askId, JsonNode? reply, string? text)
     {
@@ -639,8 +683,13 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
 
     // delivers the message (null: only opens the session): one locked change of the record decides whether it goes to the
     // holder, to a start in progress or to a new holder
-    private (string? Sid, string Output) Open(string sid, PendingMessage? message, bool refuseRunning)
+    private (string? Sid, string Output) Open(string sid, PendingMessage? message, bool refuseRunning) =>
+        Open(sid, message, refuseRunning, out _);
+
+    // `held`: the message waits in the record, the agent has not accepted it yet
+    private (string? Sid, string Output) Open(string sid, PendingMessage? message, bool refuseRunning, out bool held)
     {
+        held = false;
         Prepared? ready = null;
         var claim = HolderStart.NewId();
         while (true)
@@ -693,6 +742,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             switch (found)
             {
                 case Found.Claimed:
+                    held = message is not null;
                     return Spawn(record, ready!, claim, message);
                 case Found.Nothing:
                     (ready, var error) = Prepare(sid, record);
@@ -704,9 +754,18 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
                     continue;
                 case Found.Holder when message is not null:
                     // the lock is free: the holder writes the record while it takes the message
-                    var reply = Call(record, new JsonObject { ["cmd"] = "send", ["text"] = message.Text, ["source"] = message.Source });
+                    var command = new JsonObject { ["cmd"] = "send", ["text"] = message.Text, ["source"] = message.Source };
+                    if (message.WithAnswer)
+                    {
+                        command["id"] = message.Id;
+                        command["with_answer"] = true;
+                    }
+
+                    var reply = Call(record, command);
+                    held = JsonRead.Truthy(reply["held"]);
                     return Ok(reply) ? (sid, string.Empty) : (null, ErrorOf(reply));
                 default:
+                    held = message is not null;
                     return message is null && refuseRunning && JsonRead.AsString(record["status"]) is HostedSessions.Running or HostedSessions.Waiting
                         ? (null, Lang.L("ход сессии ещё идёт", "a turn of the session is still running"))
                         : (sid, string.Empty);
