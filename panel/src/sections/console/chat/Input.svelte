@@ -2,6 +2,7 @@
   import { toast, toastError } from "../../../kit/toast.svelte.ts";
   import { T } from "../../../lib/lang.svelte.ts";
   import Glyph from "../Glyph.svelte";
+  import { questionsOf } from "./answers.ts";
   import Attachment from "./Attachment.svelte";
   import type { Chat } from "./chat.svelte.ts";
   import Field from "./Field.svelte";
@@ -22,6 +23,7 @@
   const touch = matchMedia("(pointer: coarse)").matches;
   const placeholder = $derived(none ? T("Сессии ещё нет — писать можно, когда она начнётся", "No session yet — you can write once it starts")
     : chat.cutOff ? T("Здесь этот чат сейчас недоступен", "This chat is not available here now")
+    : chat.pending && questionsOf(chat.pending).length > 1 ? T("Сообщение вместо ответов на вопросы…", "A message instead of the answers…")
     : chat.pending ? T("Свой ответ на вопрос сессии…", "Your own answer to the session's question…")
     : chat.ended ? T("Сообщение продолжит сессию…", "A message continues the session…")
     : T("Сообщение в сессию…", "Message to the session…"));

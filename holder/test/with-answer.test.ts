@@ -91,6 +91,20 @@ describe("an amendment during an ask", () => {
     expect(r.fake.prompts).toEqual(["go", "amendment am1", "amendment am2"]);
   });
 
+  test("goes before the user's own text that replaces several questions", async () => {
+    const r = await claude();
+    const [color] = Color.questions;
+    const ask = r.fake.ask("AskUserQuestion", { questions: [color, { ...color, question: "Which size?", header: "Size" }] });
+    await asked(r);
+    await amend(r);
+    await r.holder.send("do it another way", "panel");
+    expect(await ask).toEqual(Withdrawal);
+    expect(r.fake.prompts).toEqual(["go", "amendment am1", "do it another way"]);
+    expect(r.lines().find((l) => l.kind === "answer")).toMatchObject({ reply: "cancel" });
+    expect(at(r, { kind: "user", text: "do it another way", source: "panel" })).toBeGreaterThan(-1);
+    expect(turns(r)).toBe(1);
+  });
+
   test("goes with another message of the queue, which withdraws the question", async () => {
     const r = await claude();
     const ask = r.fake.ask("AskUserQuestion", Color);

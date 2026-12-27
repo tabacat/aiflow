@@ -11,7 +11,7 @@ import { getPreviews } from "../../preview/index.ts";
 import { openLink } from "../links.ts";
 import { readUrl } from "../read-url.ts";
 import { HOME } from "../session.ts";
-import { answerValue, clear, draftText, emptyDraft, isWithdrawn, pick, questionsOf, stepOf, writeOwn, type Draft } from "./answers.ts";
+import { answerValue, clear, draftText, emptyDraft, isWithdrawn, pick, stepOf, writeOwn, type Draft } from "./answers.ts";
 import { contextInfo } from "./context.ts";
 import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
 import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
@@ -413,25 +413,12 @@ export class Chat {
   }
 
   /**
-   * The text of the input field. With a question of several parts open it is the user's own answer to the current part. While the
-   * chat moves to another CLI it stays in the field: the old session takes nothing any more.
+   * The text of the input field. It goes in place of the answers to an open question: what was picked in the card is dropped. While
+   * the chat moves to another CLI it stays in the field: the old session takes nothing any more.
    */
   async send(): Promise<void> {
     const { text, files, sid } = this;
     if (this.sending || this.cutOff || this.modelSaving || !sid || (!text.trim() && !files.length)) return;
-    const ask = this.pending;
-    if (ask && questionsOf(ask).length > 1) {
-      const questions = questionsOf(ask);
-      const draft = this.#edit(ask);
-      const at = stepOf(ask, draft);
-      if (!questions[at]!.custom)
-        return toast(T("У этого вопроса нет своего ответа: выберите вариант", "This question takes no own answer: pick an option"));
-      draft.own[at] = text.trim();
-      this.text = "";
-      if (at < questions.length - 1) draft.step = at + 1;
-      else await this.answer(ask);
-      return;
-    }
     // a message that came back can have more than the limit together with the files of the next one
     if (this.onServer && files.length > MAX_FILES)
       return toastError(T(`В сообщении не больше ${MAX_FILES} файлов: уберите лишние`, `A message takes at most ${MAX_FILES} files: remove some`));
@@ -451,8 +438,15 @@ export class Chat {
       return this.#giveBack(sid, text, files);
     }
     const value = { sid, text, ...(this.#task ? { task: this.#task } : {}), ...(contents.length ? { files: contents } : {}) };
+    const ask = this.pending;
+    const draft = ask && this.#drafts[ask.id];
+    if (draft) delete this.#drafts[ask.id]; // before the question closes: a closed one leaves its draft to the field
     const sent = await this.#act({ action: "session_send", value }, T("Сообщение не ушло: ", "The message was not sent: "));
-    if (!sent) this.#giveBack(sid, text, files);
+    if (sent) return;
+    this.#giveBack(sid, text, files);
+    if (!draft || this.sid !== sid) return;
+    this.#drafts[ask.id] ??= draft;
+    this.#keepDrafts();
   }
 
   /**
