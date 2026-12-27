@@ -94,6 +94,10 @@ public static class AiflowArgs
         hd.Add("--reason", "why the task is paused");
         var uh = ap.AddParser(sub, "unhold", "resume a paused task", Tasks);
         uh.Add("id", "task id");
+        var aa = ap.AddParser(sub, "auto-approve", "the queue approves the plans of these tasks without the user", Tasks);
+        aa.Add("ids", "task ids", nargs: Nargs.ZeroOrMore);
+        aa.Add("--all", "all unfinished tasks of this project that can have it", ArgKind.StoreTrue);
+        aa.Add("--off", "turn it off: the user approves the next plan", ArgKind.StoreTrue);
         var cn = ap.AddParser(sub, "cancel", "cancel tasks: stop their sessions and close the PRs", Tasks);
         cn.Add("ids", "task ids", nargs: Nargs.OneOrMore);
         cn.Add("--keep-pr", "do not close the PR", ArgKind.StoreTrue);

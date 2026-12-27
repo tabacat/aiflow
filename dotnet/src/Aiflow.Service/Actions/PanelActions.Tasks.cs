@@ -210,6 +210,37 @@ public sealed partial class PanelActions
         });
     }
 
+    /// <summary>
+    /// <c>auto_approve</c>: the value turns automatic approval of the task on (<c>true</c>) or off (<c>false</c>); a queue
+    /// pass applies it.
+    /// </summary>
+    private (int, JsonObject) AutoApprove(Store store, JsonObject body, string origin)
+    {
+        var tid = Id(body);
+        if (tid is null || store.Task(tid) is not { } t)
+        {
+            return Unknown();
+        }
+
+        if (body["value"] is not JsonValue v || !v.TryGetValue<bool>(out var on))
+        {
+            return Error(400, L("нужно значение true или false", "the value must be true or false"));
+        }
+
+        if (TaskStates.WhyNoAutoApprove(t) is { } why)
+        {
+            return Error(400, L("автоодобрение недоступно: ", "automatic approval is not available: ") + why);
+        }
+
+        return Command(store, new JsonObject
+        {
+            ["cmd"] = "auto_approve",
+            ["id"] = tid,
+            ["on"] = on,
+            ["by"] = ActionTexts.RemoteUser(origin) is { } user ? $"remote: {user}" : "panel",
+        });
+    }
+
     private (int, JsonObject) Amend(Store store, JsonObject body, string origin)
     {
         var tid = Id(body);

@@ -26,7 +26,7 @@ public sealed class LocalActions(IReadOnlyDictionary<string, ActionHandler> hand
     /// <summary>The actions with which the user takes up a task.</summary>
     public static readonly IReadOnlySet<string> HandlesTask = new HashSet<string>(StringComparer.Ordinal)
     {
-        "retry", "approve", "cancel", "hold", "amend", "add_files", "after", "open_session", "open_reviewer", "allow_paths",
+        "retry", "approve", "cancel", "hold", "auto_approve", "amend", "add_files", "after", "open_session", "open_reviewer", "allow_paths",
     };
 
     /// <summary>

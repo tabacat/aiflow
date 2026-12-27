@@ -45,6 +45,7 @@ public static class Cli
         ["fix-base"] = QueueControlCommands.FixBase,
         ["hold"] = QueueControlCommands.Hold,
         ["unhold"] = QueueControlCommands.Hold,
+        ["auto-approve"] = AutoApproveCommand.Run,
         ["retry"] = QueueControlCommands.Retry,
         ["cancel"] = TaskControlCommands.Cancel,
         ["allow-path"] = TaskControlCommands.AllowPath,
