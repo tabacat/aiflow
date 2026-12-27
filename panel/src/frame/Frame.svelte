@@ -15,7 +15,7 @@
   import { markPhone } from "../lib/phone.svelte.ts";
   import { type PanelId, sortProjects, type TabName } from "../lib/ui.svelte.ts";
   import { AuditPage } from "../sections/audit/index.ts";
-  import { BoardWindows, CurrentSteps, openAddProject, stepCounts } from "../sections/board/index.ts";
+  import { BoardWindows, CurrentSteps, goToTask, openAddProject, stepCounts } from "../sections/board/index.ts";
   import {
     ChatScreen, ConsoleEmpty, ConsolePanel, ConsoleRail, ConsoleTabs, ConsoleWindow, ConsoleWindows, Dot, getConsoles, openProjectChat, openSession, placeName, sessionPanel, tabDot, tabInfo,
   } from "../sections/console/index.ts";
@@ -23,7 +23,7 @@
   import { NodesPage } from "../sections/nodes/index.ts";
   import { getPreviews, Preview, PreviewWindow } from "../sections/preview/index.ts";
   import { ProjectSettingsWindow } from "../sections/project-settings/index.ts";
-  import { SettingsPage, SettingsWindows } from "../sections/settings/index.ts";
+  import { SettingsPage, SettingsWindows, startPush } from "../sections/settings/index.ts";
   import { StatsPage } from "../sections/stats/index.ts";
   import { UsagePage } from "../sections/usage/index.ts";
   import Banner from "./Banner.svelte";
@@ -117,8 +117,9 @@
   /** What a phone shows over the page. */
   let sheet = $state<"more" | "projects" | null>(null);
   $effect.pre(() => {
-    // The list of projects belongs to the board: a link in it can lead to another page.
-    if (!ui.phone || (ui.tab !== "tasks" && untrack(() => sheet) === "projects")) sheet = null;
+    // Another page can come from a link in the sheet or from a notification.
+    void [ui.phone, ui.tab];
+    sheet = null;
   });
   const selection = $derived.by(() => {
     if (ui.tab !== "tasks") return undefined;
@@ -161,7 +162,9 @@
         openSession: (project, task) => openSession(panel, project, task),
         openProjectChat: (project) => openProjectChat(panel, project),
         openAddProject: () => openAddProject(panel),
+        goToTask: (project, task) => goToTask(panel, project, task),
       }).start());
+    if (server) void startPush(panel);
     return () => stops.forEach((stop) => stop());
   });
 

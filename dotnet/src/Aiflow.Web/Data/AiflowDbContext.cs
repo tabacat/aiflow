@@ -12,6 +12,12 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
 
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
+    public DbSet<PushMark> PushMarks => Set<PushMark>();
+
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+
+    public DbSet<PushMessage> PushMessages => Set<PushMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Node>(e =>
@@ -48,6 +54,32 @@ public class AiflowDbContext(DbContextOptions<AiflowDbContext> options) : DbCont
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedOnAdd();
             e.HasIndex(x => x.At);
+        });
+
+        modelBuilder.Entity<PushMark>(e =>
+        {
+            e.ToTable("PushMarks");
+            e.HasKey(x => new { x.NodeId, x.Project });
+            e.Property(x => x.NodeId).HasMaxLength(43);
+            e.Property(x => x.Project).HasMaxLength(64);
+            e.HasOne(x => x.Node).WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PushDevice>(e =>
+        {
+            e.ToTable("PushDevices");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => x.Endpoint).IsUnique();
+            e.HasIndex(x => x.User);
+        });
+
+        modelBuilder.Entity<PushMessage>(e =>
+        {
+            e.ToTable("PushMessages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.HasOne(x => x.Device).WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

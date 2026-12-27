@@ -94,6 +94,7 @@ export class Head {
       if (!isSilent(error)) toastError(T(`Не вышло: ${(error as Error).message}`, `Failed: ${(error as Error).message}`));
       return;
     }
+    await this.#panel.push.unsubscribe().catch(() => undefined); // the server has already forgotten it
     this.#panel.reload();
   };
 }

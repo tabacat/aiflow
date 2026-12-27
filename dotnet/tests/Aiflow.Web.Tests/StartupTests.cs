@@ -34,7 +34,7 @@ public sealed class StartupTests : IDisposable
         connection.Open();
 
         var tables = Query(connection, "SELECT name FROM sqlite_master WHERE type = 'table'");
-        foreach (var table in new[] { "Nodes", "Snapshots", "Commands", "Audit" })
+        foreach (var table in new[] { "Nodes", "Snapshots", "Commands", "Audit", "PushMarks", "PushDevices", "PushMessages" })
         {
             Assert.Contains(table, tables);
         }

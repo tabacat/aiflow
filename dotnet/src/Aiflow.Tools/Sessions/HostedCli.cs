@@ -227,7 +227,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             }
 
             var current = Crashed(record) ?? record;
-            map[JsonRead.Str(current["sid"])] = HostedSessions.Entry(current);
+            map[JsonRead.Str(current["sid"])] = HostedSessions.Entry(current, Home);
         }
 
         return map;

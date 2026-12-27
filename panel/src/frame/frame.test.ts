@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/sve
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeActions, fakePanel, fixture, json, type Routes } from "../fixtures/index.ts";
+import { FakePush, SERVER_KEY } from "../fixtures/push.ts";
 import type { DockNode } from "../kit/dock.ts";
 import { addScrim } from "../kit/scrims.svelte.ts";
 import { setLang } from "../lib/lang.svelte.ts";
@@ -106,6 +107,42 @@ test("the server has no coordinator and no way to add a project, but a log out",
   await vi.advanceTimersByTimeAsync(0);
   expect(logout).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
+});
+
+describe("the notifications of the server", () => {
+  const device = { id: "d1", events: ["question"], projects: null, last_error: null };
+  const routes = (): Routes => ({ "GET /api/push": () => ({ public_key: SERVER_KEY }), "POST /api/push/devices/sync": vi.fn(() => device) });
+
+  test("a page that opens tells the server that this browser is in use", async () => {
+    const served = routes();
+    await open(served, { mode: "server", push: FakePush.subscribed() });
+    expect(served["POST /api/push/devices/sync"]).toHaveBeenCalledOnce();
+    cleanup();
+    await open(served, { push: FakePush.subscribed() }); // the local panel has none
+    expect(served["POST /api/push/devices/sync"]).toHaveBeenCalledOnce();
+  });
+
+  test("a log out ends the subscription after the answer of the server, and a failure of the browser does not stop it", async () => {
+    const push = FakePush.subscribed();
+    const reload = vi.fn();
+    let works = false;
+    await open({ ...routes(), "POST /api/logout": () => (works ? {} : json({ error: "busy" }, 500)) }, { mode: "server", reload, push });
+    await press("Log out");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(push.subscription).not.toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+
+    works = true;
+    await press("Log out");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(push.subscription).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+
+    push.sticks = true;
+    await press("Log out");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("states without a board", () => {
