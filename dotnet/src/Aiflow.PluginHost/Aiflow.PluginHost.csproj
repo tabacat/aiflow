@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- What the page of a plugin gets from aiflow (TabServer). -->

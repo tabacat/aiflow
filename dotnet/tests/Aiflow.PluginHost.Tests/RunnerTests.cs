@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Service;
 using Aiflow.Service.Plugins;
 using Aiflow.Testing;
@@ -210,6 +211,83 @@ public sealed class RunnerTests : IDisposable
         Assert.Contains("secrets", runner.Error, StringComparison.Ordinal);
         Assert.Empty(Starts);
         Assert.Single(LogText.Split('\n'), line => line.Contains("[aiflow]", StringComparison.Ordinal));
+    }
+
+    private static Task<ToolResult> CallAsync(PluginRunner runner, string folder, string tool, string input = "{}") => runner.Tools!.CallAsync(
+        PluginManifest.Read(folder).Tools.Single(t => t.Name == tool), new ToolCall { Tool = tool, Input = input }, CancellationToken.None);
+
+    /// <summary>The process lives on: the same one after more than the allowed silence, so its pings were answered.</summary>
+    private void AssertLives(PluginRunner runner)
+    {
+        Thread.Sleep(Quick.Silence + TimeSpan.FromSeconds(1));
+        Assert.Equal(PluginRunner.Running, runner.State);
+        Assert.True(Alive(Assert.Single(Starts)));
+    }
+
+    [Fact]
+    public async Task After_a_timeout_of_a_script_and_of_a_method_the_plugin_goes_on()
+    {
+        using var packages = new Packages();
+        var folder = packages.Copy("slow", m => m["tools"]!.AsArray().ToList().ForEach(t => t!["timeout"] = 2));
+        File.WriteAllText(Path.Combine(folder, "tools", "publish.sh"), "sleep 300");
+        File.WriteAllText(Path.Combine(folder, "tools", "publish.ps1"), "Start-Sleep 300");
+        var runner = Start(folder: folder);
+        UntilState(runner, PluginRunner.Running);
+
+        var answers = await Task.WhenAll(CallAsync(runner, folder, "publish"), CallAsync(runner, folder, "idea", """{"do":"wait"}""")).WaitAsync(Limit);
+
+        Assert.All(answers, a => Assert.True(a.IsError));
+        Assert.Contains("publish", answers[0].Text, StringComparison.Ordinal);
+        AssertLives(runner);
+        Assert.False((await CallAsync(runner, folder, "idea")).IsError);
+    }
+
+    [Fact]
+    public async Task The_ninth_call_waits_and_the_pings_do_not()
+    {
+        var runner = Start();
+        UntilState(runner, PluginRunner.Running);
+        string[] Waiting() => File.Exists(Path.Combine(Data, "waiting")) ? File.ReadAllLines(Path.Combine(Data, "waiting")) : [];
+
+        // more than the channel answers at the same time
+        List<Task<ToolResult>> calls = [.. Enumerable.Range(0, 40).Select(_ => CallAsync(runner, Packages.Built, "idea", """{"do":"wait"}"""))];
+        AssertLives(runner);
+        Assert.Equal(PluginTool.Parallel, Waiting().Length);
+        Assert.DoesNotContain(calls, c => c.IsCompleted);
+
+        File.WriteAllText(Path.Combine(Data, "go"), "go");
+        Assert.All(await Task.WhenAll(calls).WaitAsync(Limit), a => Assert.False(a.IsError, a.Text));
+        Assert.Equal(40, Waiting().Length);
+    }
+
+    [Fact]
+    public async Task A_restart_ends_the_call_with_the_reason_and_it_is_not_repeated()
+    {
+        var runner = Start();
+        UntilState(runner, PluginRunner.Running);
+        var waits = CallAsync(runner, Packages.Built, "idea", """{"do":"wait"}""");
+        Until(() => File.Exists(Path.Combine(Data, "waiting")), "no call");
+
+        var exits = await CallAsync(runner, Packages.Built, "idea", """{"do":"exit"}""").WaitAsync(Limit);
+
+        Assert.True(exits.IsError);
+        Assert.Equal(exits, await waits.WaitAsync(Limit));
+        Until(() => Starts.Count == 2 && runner.State == PluginRunner.Running, "no restart");
+        Assert.Single(File.ReadAllLines(Path.Combine(Data, "waiting")));
+        Assert.False((await CallAsync(runner, Packages.Built, "idea")).IsError);
+    }
+
+    [Fact]
+    public void A_tool_without_a_method_is_a_failed_start_that_names_it()
+    {
+        using var packages = new Packages();
+        var folder = packages.Copy("lost", m => m["tools"]!.AsArray().Add(new JsonObject { ["name"] = "lost", ["description"] = "Lost", ["access"] = "read" }));
+
+        var runner = Start(folder: folder);
+
+        UntilState(runner, PluginRunner.Failed);
+        Assert.Contains("lost", runner.Error, StringComparison.Ordinal);
+        Assert.Single(Starts); // another start gives the same
     }
 
     /// <summary>The service is the parent of a real process and goes away: by the end of stdin or by the end of the pipe alone.</summary>

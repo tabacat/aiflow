@@ -1,20 +1,25 @@
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Tools;
 
 namespace Aiflow.PluginHost;
 
 /// <summary>
 /// <c>aiflow --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
-/// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. For authors
-/// and for CI, which runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and
-/// events, and what the plugin queues or shows goes to the output.
+/// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. With
+/// <c>--tool &lt;name&gt; [--input &lt;file&gt;]</c> it also calls one tool and prints the answer. For authors and for CI, which
+/// runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and events, and what the
+/// plugin queues or shows goes to the output.
 /// </summary>
 public static class PluginCheck
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
-    public static int Run(string folder, TextWriter stdout, TextWriter stderr)
+    /// <param name="tool">The name of the tool to call, or null.</param>
+    /// <param name="input">The file with its arguments; null: <c>{}</c>.</param>
+    public static int Run(string folder, TextWriter stdout, TextWriter stderr, string? tool = null, string? input = null)
     {
         var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Environment.ProcessId}");
         try
@@ -30,16 +35,36 @@ public static class PluginCheck
                 throw new AiflowError(tooNew);
             }
 
+            if (manifest.Tools.SelectMany(t => t.FileProblems(folder)).FirstOrDefault() is { } missing)
+            {
+                throw new AiflowError(missing);
+            }
+
+            var called = tool is null ? null : manifest.Tools.FirstOrDefault(t => t.Name == tool) ?? throw new AiflowError(AgentTools.NoTool(tool));
+            var call = new ToolCall { Tool = tool ?? string.Empty, Input = Arguments(input) };
+
             Directory.CreateDirectory(data);
             var plugin = PluginLoader.Load(folder, manifest.Entry, manifest.Rights, PluginRights.App);
             var log = new ConsoleLog(stdout);
-            var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
-            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights,
-                right => right == PluginRights.Tab ? tab! : PluginApis.StandIn(right, stdout));
             using var stopping = new CancellationTokenSource();
+            var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
+            var tools = new AgentTools(manifest.Tools, folder, data, log, stopping.Token);
+            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights, right => right switch
+            {
+                PluginRights.Tab => tab!,
+                PluginRights.AgentsTools => tools,
+                _ => PluginApis.StandIn(right, stdout),
+            });
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
+            ToolResult? answer = null;
             try
             {
+                tools.Started();
+                if (called is not null)
+                {
+                    answer = Task.Run(() => tools.CallAsync(call, TimeSpan.FromSeconds(called.Timeout))).GetAwaiter().GetResult();
+                }
+
                 if (tab is not null)
                 {
                     Task.Run(() => RequestPageAsync(folder, manifest, tab, log, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
@@ -51,7 +76,7 @@ public static class PluginCheck
                 {
                     Stop(plugin, stopping);
                 }
-#pragma warning disable CA1031 // the failure of the page is the answer, the one of the stop only goes to the log
+#pragma warning disable CA1031 // the failure of the page or of a tool is the answer, the one of the stop only goes to the log
                 catch (Exception e)
 #pragma warning restore CA1031
                 {
@@ -69,7 +94,16 @@ public static class PluginCheck
                 stderr.Write($"plugin: {problem}\n");
             }
 
-            if (findings.Problems.Count > 0)
+            if (answer is { IsError: true })
+            {
+                stderr.Write($"plugin: {tool}: {answer.Text}\n");
+            }
+            else if (answer is not null)
+            {
+                stdout.Write(answer.Text.TrimEnd() + "\n");
+            }
+
+            if (findings.Problems.Count > 0 || answer is { IsError: true })
             {
                 return 1;
             }
@@ -87,6 +121,25 @@ public static class PluginCheck
         finally
         {
             TryDelete(data);
+        }
+    }
+
+    private static string Arguments(string? file)
+    {
+        if (file is null)
+        {
+            return PluginTool.Arguments(null);
+        }
+
+        try
+        {
+            return AiflowJson.TryParse(File.ReadAllText(file), out var node) && node is JsonObject arguments
+                ? PluginTool.Arguments(arguments)
+                : throw new AiflowError($"{file}: {Lang.L("это не объект JSON", "it is not a JSON object")}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new AiflowError(e.Message);
         }
     }
 

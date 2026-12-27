@@ -3,7 +3,24 @@
   "name": "Acme Test",
   "description": "A plugin for the tests",
   "version": "1.0.0",
-  "api": "1.1",
+  "api": "1.2",
   "entry": "Aiflow.TestPlugin.dll",
-  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab"]
+  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools"],
+  "tools": [
+    {
+      "name": "idea",
+      "description": "Finds an idea by its number",
+      "access": "read",
+      "shared": true,
+      "input": { "type": "object", "properties": { "do": { "type": "string" } } }
+    },
+    {
+      "name": "publish",
+      "description": "Publishes an idea",
+      "access": "write",
+      "input": { "type": "object" },
+      "script": ["sh", "{package}/tools/publish.sh"],
+      "script_windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{package}/tools/publish.ps1"]
+    }
+  ]
 }
