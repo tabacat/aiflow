@@ -23,15 +23,15 @@
     terminals?: string[];
     /** The chat of this task is open next to its preview. A story of this Storybook stands for the page of the task. */
     preview?: { project: string; task: string };
-    /** The link of the computer to a server; the panel on the server itself has none. */
-    node?: NodeLink;
+    /** The link of the computer to a server, in the language of the toolbar; the panel on the server itself has none. */
+    node?: () => NodeLink;
   }
   let { fixture, answers = "always", prepare, layout, wide = false, terminal, terminals, preview, node }: Props = $props();
   const story = new URL("iframe.html?id=kit-button--variants&viewMode=story", location.href).href;
 
   function make(mode: Mode) {
     let asked = 0;
-    const service = new StoryService(() => ({ ...state(fixture, mode), ...(node && mode !== "server" && { node }) }), {
+    const service = new StoryService(() => ({ ...state(fixture, mode), ...(node && mode !== "server" && { node: node() }) }), {
       ...(terminals && { terminals: terminals.map((task) => terminalOf("shop-api", task)) }), ...(terminal && { terminals: [terminalOf("analytics", terminal)] }), ...(preview && { preview: { ...preview, url: story } }),
     });
     /** What stands in the way of every answer, or nothing. */

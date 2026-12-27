@@ -111,7 +111,10 @@ test("the server has no coordinator and no way to add a project, but a log out",
 });
 
 describe("the status in the header", () => {
-  const status = () => within(document.querySelector("header")!).getByRole("status").textContent;
+  const line = () => within(document.querySelector("header")!).getByRole("status");
+  const status = () => line().textContent;
+  /** The colour of the line and of its dot. */
+  const tone = () => ["ok", "bad", "idle"].filter((name) => line().firstElementChild?.classList.contains(name));
   const linked = (node: NodeLink): Routes => ({ "GET /api/state": () => ({ ...fixture("board"), node }) });
   const origin = "https://hub.example.com";
 
@@ -123,15 +126,15 @@ describe("the status in the header", () => {
     expect(status()).toBe("");
   });
 
-  test("the server of the computer, and what is wrong with it", async () => {
-    await open(linked({ origin, status: "approved", state: "connected" }));
-    expect(status()).toBe("server hub.example.com · connected");
-    cleanup();
-    await open(linked({ origin, status: "approved", error: true, state: "connected: error: HTTP 502" }));
-    expect(status()).toBe("server hub.example.com · connected: error: HTTP 502");
-    cleanup();
-    await open(linked({ origin, status: "revoked", state: "revoked by the server" }));
-    expect(status()).toBe("server hub.example.com · revoked by the server");
+  test.each<[NodeLink, string]>([
+    [{ status: "approved", state: "connected" }, "ok"],
+    [{ status: "approved", error: true, state: "connected: error: HTTP 502" }, "bad"],
+    [{ status: "revoked", state: "revoked by the server" }, "bad"],
+    [{ status: "outdated", state: "connect again with a code from the panel of the server" }, "bad"],
+    [{ status: "not_joined", state: "not connected" }, "bad"],
+  ])("the server of the computer: %o is %s", async (node, expected) => {
+    await open(linked({ origin, ...node }));
+    expect([status(), tone()]).toEqual([`server hub.example.com · ${node.state}`, [expected]]);
   });
 
   test("a service that does not answer comes before the server", async () => {
@@ -140,6 +143,7 @@ describe("the status in the header", () => {
     works = false;
     await vi.advanceTimersByTimeAsync(5000);
     expect(status()).toMatch(/^the service does not respond · data as of /);
+    expect(tone()).toEqual(["bad"]);
   });
 });
 
