@@ -1,12 +1,14 @@
+using System.Security.Cryptography;
 using Aiflow.Core;
+using Aiflow.Plugin;
 
 namespace Aiflow.PluginHost;
 
 /// <summary>
 /// <c>aiflow --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
-/// <c>plugin.json</c>, starts and stops it, then makes the check of the install. For authors and for CI, which runs it in the
-/// published single file. The aiflow home is not touched: the API has no projects, tasks and events, and what the plugin
-/// queues or shows goes to the output.
+/// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. For authors
+/// and for CI, which runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and
+/// events, and what the plugin queues or shows goes to the output.
 /// </summary>
 public static class PluginCheck
 {
@@ -30,12 +32,36 @@ public static class PluginCheck
 
             Directory.CreateDirectory(data);
             var plugin = PluginLoader.Load(folder, manifest.Entry, manifest.Rights, PluginRights.App);
-            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, new ConsoleLog(stdout),
-                manifest.Rights, right => PluginApis.StandIn(right, stdout));
+            var log = new ConsoleLog(stdout);
+            var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
+            var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights,
+                right => right == PluginRights.Tab ? tab! : PluginApis.StandIn(right, stdout));
             using var stopping = new CancellationTokenSource();
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
-            stopping.Cancel();
-            Task.Run(() => plugin.StopAsync(CancellationToken.None)).WaitAsync(Limit).GetAwaiter().GetResult();
+            try
+            {
+                if (tab is not null)
+                {
+                    Task.Run(() => RequestPageAsync(folder, manifest, tab, log, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
+                }
+            }
+            catch
+            {
+                try
+                {
+                    Stop(plugin, stopping);
+                }
+#pragma warning disable CA1031 // the failure of the page is the answer, the one of the stop only goes to the log
+                catch (Exception e)
+#pragma warning restore CA1031
+                {
+                    log.Error(Lang.L("остановка не удалась", "the stop failed"), e);
+                }
+
+                throw;
+            }
+
+            Stop(plugin, stopping);
 
             var findings = PackageInspector.Inspect(folder, manifest, PluginRights.App);
             foreach (var problem in findings.Problems)
@@ -61,6 +87,38 @@ public static class PluginCheck
         finally
         {
             TryDelete(data);
+        }
+    }
+
+    private static void Stop(IAppPlugin plugin, CancellationTokenSource stopping)
+    {
+        stopping.Cancel();
+        Task.Run(() => plugin.StopAsync(CancellationToken.None)).WaitAsync(Limit).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Asks the tab server for the page, for the script of aiflow and once for the plugin itself.</summary>
+    private static async Task RequestPageAsync(string folder, PluginManifest manifest, TabHandler tab, ConsoleLog log, CancellationToken stopping)
+    {
+        if (PackageInspector.NoPage(folder, manifest) is { } missing)
+        {
+            throw new AiflowError(missing);
+        }
+
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        await using var server = await TabServer.StartAsync(folder, token, tab, log, stopping).ConfigureAwait(false);
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        foreach (var path in new[] { string.Empty, "aiflow.js", "api/" })
+        {
+            // the server listens on 127.0.0.1 only: by the name a computer can try IPv6 first and wait
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{server.Port}/{token}/{path}");
+            request.Headers.Host = $"localhost:{server.Port}";
+            using var answer = await http.SendAsync(request, stopping).ConfigureAwait(false);
+            var status = (int)answer.StatusCode;
+            if (path == "api/" ? status >= 500 : status != 200)
+            {
+                var shown = path.Length == 0 ? $"{TabServer.Folder}/{TabServer.Index}" : path;
+                throw new AiflowError(Lang.L($"вкладка: {shown} отвечает {status}", $"the tab: {shown} answers {status}"));
+            }
         }
     }
 

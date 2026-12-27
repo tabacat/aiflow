@@ -27,6 +27,7 @@ COPY dotnet/src/Aiflow.Plugin.Tasks/Aiflow.Plugin.Tasks.csproj src/Aiflow.Plugin
 COPY dotnet/src/Aiflow.Plugin.Tasks.Create/Aiflow.Plugin.Tasks.Create.csproj src/Aiflow.Plugin.Tasks.Create/
 COPY dotnet/src/Aiflow.Plugin.Events/Aiflow.Plugin.Events.csproj src/Aiflow.Plugin.Events/
 COPY dotnet/src/Aiflow.Plugin.Notifications/Aiflow.Plugin.Notifications.csproj src/Aiflow.Plugin.Notifications/
+COPY dotnet/src/Aiflow.Plugin.Tab/Aiflow.Plugin.Tab.csproj src/Aiflow.Plugin.Tab/
 COPY dotnet/src/Aiflow.PluginHost/Aiflow.PluginHost.csproj src/Aiflow.PluginHost/
 RUN dotnet restore src/Aiflow/Aiflow.csproj
 

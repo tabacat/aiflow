@@ -11,7 +11,7 @@ internal sealed class Packages : IDisposable
     public const string TestPlugin = "Aiflow.TestPlugin.dll";
 
     /// <summary>The rights in the manifest of the test plugin.</summary>
-    public static readonly string[] Rights = ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications"];
+    public static readonly string[] Rights = ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab"];
 
     public string Dir { get; } = Directory.CreateTempSubdirectory("aiflow-packages-").FullName;
 
@@ -32,10 +32,11 @@ internal sealed class Packages : IDisposable
     public string Copy(string name, Action<JsonObject>? manifest = null)
     {
         var folder = Path.Combine(Dir, name);
-        Directory.CreateDirectory(folder);
-        foreach (var file in Directory.GetFiles(Built))
+        foreach (var file in Directory.GetFiles(Built, "*", SearchOption.AllDirectories))
         {
-            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            var copy = Path.Combine(folder, Path.GetRelativePath(Built, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
         }
 
         if (manifest is not null)

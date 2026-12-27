@@ -54,7 +54,7 @@ public sealed class PluginRunner
     private readonly Action _changed;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
-    private volatile Status _status = new(Starting, string.Empty);
+    private volatile Status _status = new(Starting, string.Empty, string.Empty);
 
     /// <summary>Starts the plugin. <paramref name="changed"/>: its state changed.</summary>
     public PluginRunner(PluginLaunch launch, Action changed)
@@ -68,6 +68,9 @@ public sealed class PluginRunner
 
     /// <summary>Why it failed, or empty.</summary>
     public string Error => _status.Error;
+
+    /// <summary>The address of the page of the plugin while its process runs, or empty. Each start gives another one.</summary>
+    public string Page => _status.Page;
 
     /// <summary>Stops the plugin; ends when its process is gone.</summary>
     public async Task StopAsync()
@@ -121,7 +124,7 @@ public sealed class PluginRunner
         var output = Task.CompletedTask;
         try
         {
-            var (pipe, token) = (Secret(), Secret());
+            var (pipe, token, tabToken) = (Secret(), Secret(), Secret());
             await using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             Directory.CreateDirectory(_launch.Data);
@@ -137,10 +140,10 @@ public sealed class PluginRunner
             PluginConnection? connection = null;
             try
             {
-                connection = await Before(ended, ConnectAsync(server, token, starting.Token)).ConfigureAwait(false);
-                await Before(ended, connection.CallAsync("start", [], starting.Token)).ConfigureAwait(false);
+                connection = await Before(ended, ConnectAsync(server, token, tabToken, starting.Token)).ConfigureAwait(false);
+                var port = JsonRead.Int(await Before(ended, connection.CallAsync("start", [], starting.Token)).ConfigureAwait(false));
                 worked.Start();
-                Set(Running);
+                Set(Running, page: port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/");
                 await WatchAsync(connection, ended).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
@@ -211,7 +214,7 @@ public sealed class PluginRunner
         }
     }
 
-    private async Task<PluginConnection> ConnectAsync(NamedPipeServerStream server, string token, CancellationToken cancellation)
+    private async Task<PluginConnection> ConnectAsync(NamedPipeServerStream server, string token, string tabToken, CancellationToken cancellation)
     {
         await server.WaitForConnectionAsync(cancellation).ConfigureAwait(false);
         var lines = new JsonLines(server);
@@ -230,6 +233,7 @@ public sealed class PluginRunner
             ["data"] = _launch.Data,
             ["language"] = Lang.Current,
             ["rights"] = PluginStore.Texts(_launch.Plugin.Rights),
+            ["tab_token"] = tabToken,
         }, cancellation).ConfigureAwait(false);
         return new PluginConnection(lines, _launch.Api.AnswerAsync);
     }
@@ -285,13 +289,13 @@ public sealed class PluginRunner
 
     private static string Secret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
-    private void Set(string state, string error = "")
+    private void Set(string state, string error = "", string page = "")
     {
-        _status = new Status(state, error);
+        _status = new Status(state, error, page);
         _changed();
     }
 
-    private sealed record Status(string State, string Error);
+    private sealed record Status(string State, string Error, string Page);
 
     /// <summary>The end of a process. <paramref name="Final"/>: another start gives the same.</summary>
     private sealed record Failure(string Reason, TimeSpan Worked, bool Final = false);

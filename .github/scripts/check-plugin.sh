@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The published single file loads an app plugin: check-plugin.sh <aiflow executable>. It checks what the unit tests cannot:
-# the plugin finds the contracts and .NET inside the single file. The same package without one of its rights in plugin.json
-# must be refused with the name of that right.
+# the plugin finds the contracts and .NET inside the single file, and its page is served from there. The same package without
+# one of its rights in plugin.json must be refused with the name of that right.
 set -euo pipefail
 
 exe=$1

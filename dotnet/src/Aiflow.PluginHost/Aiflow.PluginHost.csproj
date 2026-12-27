@@ -12,6 +12,12 @@
     <ProjectReference Include="..\Aiflow.Plugin.Tasks.Create\Aiflow.Plugin.Tasks.Create.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What the page of a plugin gets from aiflow (TabServer). -->
+    <EmbeddedResource Include="Tab\aiflow.js" LogicalName="aiflow.js" />
+    <EmbeddedResource Include="Tab\aiflow.css" LogicalName="aiflow.css" />
   </ItemGroup>
   <!-- The names of the .NET assemblies: in the single file they lie in one bundle with those of the app, and only these are for
        a plugin (PluginLoadContext). -->

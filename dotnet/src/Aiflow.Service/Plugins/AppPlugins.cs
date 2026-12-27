@@ -94,12 +94,15 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     {
         try
         {
-            return [.. _store.Read().Plugins.Select(p => (JsonNode)new JsonObject
+            return [.. _store.Read().Plugins.Select(p =>
             {
-                ["id"] = p.Id,
-                ["name"] = p.Name,
-                ["version"] = p.Version,
-                ["state"] = StateOf(p).State,
+                var plugin = new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["version"] = p.Version, ["state"] = StateOf(p).State };
+                if (p.Rights.Contains(PluginRights.Tab))
+                {
+                    plugin["tab"] = TabOf(p);
+                }
+
+                return (JsonNode)plugin;
             })];
         }
         catch (AiflowError)
@@ -493,6 +496,27 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
 
         return !plugin.Enabled || runner is null ? (PluginRunner.Off, string.Empty) : (runner.State, runner.Error);
+    }
+
+    /// <summary>
+    /// The page and why there is none. Not from <see cref="StateOf"/>: a plugin that waits for the consent runs on with its old
+    /// version.
+    /// </summary>
+    private JsonObject TabOf(InstalledPlugin plugin)
+    {
+        var runner = _runners.GetValueOrDefault(plugin.Id);
+        var tab = new JsonObject();
+        if (runner?.Page is { Length: > 0 } page)
+        {
+            tab["page"] = page;
+        }
+
+        if ((plugin.Api.Problem(PluginApi.Current) ?? runner?.Error) is { Length: > 0 } error)
+        {
+            tab["error"] = error;
+        }
+
+        return tab;
     }
 
     private void StartEnabled()

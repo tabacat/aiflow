@@ -27,6 +27,7 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `tasks.create` | `Aiflow.Plugin.Tasks.Create` | new tasks in the queue |
 | `events` | `Aiflow.Plugin.Events` | what happens to the tasks, also while the plugin was off |
 | `notifications` | `Aiflow.Plugin.Notifications` | notifications on the desktop |
+| `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
 
 `secrets` is there since the API 1.0, the others since 1.1: put at least that version in `api`, or the package is refused.
 
@@ -135,7 +136,7 @@ dotnet build
 aiflow --check-plugin bin/Debug/net10.0
 ```
 
-It checks the package, starts the plugin with an empty data folder, stops it and prints `plugin: ok acme-hello 1.0.0`, or
+It checks the package, starts the plugin with an empty data folder, asks for the page of its tab if it has one, stops it and prints `plugin: ok acme-hello 1.0.0`, or
 what is wrong. **This runs your code.**
 
 **6. The install from your folder.** In Settings → Plugins add the full path of `bin/Debug/net10.0` as a source. A folder
@@ -234,6 +235,76 @@ panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitExcep
 off, nothing is shown and the call does not fail.
 
 In `aiflow --check-plugin` there are no projects, tasks and events; new tasks and notifications are only printed.
+
+## A tab in the panel
+
+With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`.
+The page is yours: any HTML, scripts and styles from the folder `tab/` of the package. `tab/index.html` must be there.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="aiflow.css">
+<script src="aiflow.js"></script>
+<h1>Ideas</h1>
+<ul></ul>
+<script>
+  fetch("api/ideas").then((answer) => answer.json()).then((ideas) => {
+    for (const idea of ideas) document.querySelector("ul").append(Object.assign(document.createElement("li"), { textContent: idea }));
+  });
+</script>
+```
+
+The plugin answers what the page asks for under `api/`:
+
+```csharp
+using Aiflow.Plugin.Tab;
+
+context.Api<ITab>().OnRequest(async (request, cancellation) => (request.Method, request.Path) switch
+{
+    ("GET", "ideas") => TabResponse.Json(await LoadAsync(cancellation)),
+    ("POST", "ideas") => TabResponse.Json(await AddAsync(request.Json<Idea>(), cancellation), 201),
+    _ => TabResponse.NotFound(),
+});
+```
+
+Register the handler in `StartAsync`. Requests can come at the same time. The files of the page need no handler; without one
+every `api/` request gets 404. An exception is 500 for the page, and its text goes to the log of the plugin.
+
+**Include the folder in the build:**
+
+```xml
+<None Update="plugin.json;tab/**" CopyToOutputDirectory="PreserveNewest" />
+```
+
+**Every address is relative** (`api/ideas`, `board.js`), never `/api/ideas`: the page is at
+`http://localhost:<port>/<token>/`, and the port and the token are new at each start of the plugin. For the same reason
+`localStorage` and cookies are lost with each start: keep the data in the plugin.
+
+**`aiflow.js` is necessary.** aiflow serves it and `aiflow.css` beside your files. The script tells the panel that the page is
+there; a page that has not said so in 15 seconds counts as one that does not answer. It also takes over the look of the panel:
+
+- `lang` and `color-scheme` of the root element;
+- the variables `--aiflow-bg`, `--aiflow-surface`, `--aiflow-surface-2`, `--aiflow-ink`, `--aiflow-muted`, `--aiflow-line`,
+  `--aiflow-line-strong`, `--aiflow-link`, `--aiflow-ok`, `--aiflow-warn`, `--aiflow-fail`, `--aiflow-focus`, `--aiflow-font`
+  and `--aiflow-mono`;
+- the event `aiflow:look` of the window after each change of the theme or the language, with `detail: {scheme, language}`:
+  `scheme` is `light` or `dark`, `language` is `ru` or `en`.
+
+`aiflow.css` is optional: the body, links, buttons and fields in these colours.
+
+Limits and rules:
+
+- Call `api/` with `fetch`, not with the submit of a form: the browser hides the origin of a form, and the request is refused.
+- A body has at most 4 MB in each direction. aiflow sends nothing to the page by itself: a page that shows news asks again.
+- The names `api/`, `aiflow.js` and `aiflow.css` in `tab/` belong to aiflow. Files and folders that begin with a dot are not
+  served.
+- The page cannot move the panel to another address; a link to another site needs `target="_blank"`.
+- Only this page can call the plugin from a browser. Other programs of the user are not kept out: do not take the token for a
+  password.
+- The tab is only in the local panel, opened at `127.0.0.1`. The panel on the server does not have it.
+
+`aiflow --check-plugin` also asks for the page, for `aiflow.js` and once for `api/`: 404 is a good answer there, 500 is not.
 
 ## A catalog for others
 

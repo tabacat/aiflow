@@ -81,12 +81,15 @@ public sealed class LoadContextTests : IDisposable
         Assert.NotSame(Assembly.Load("YamlDotNet"), yaml);
     }
 
-    [Fact]
-    public void A_plugin_does_not_load_without_a_right_that_it_uses()
+    [Theory]
+    [InlineData("secrets")]
+    [InlineData("tab")]
+    public void A_plugin_does_not_load_without_a_right_that_it_uses(string missing)
     {
-        var error = Assert.Throws<PluginLoadException>(() => PluginLoader.Load(Packages.Built, Packages.TestPlugin, Packages.Rights[1..], PluginRights.App));
+        var error = Assert.Throws<PluginLoadException>(() =>
+            PluginLoader.Load(Packages.Built, Packages.TestPlugin, [.. Packages.Rights.Except([missing])], PluginRights.App));
 
-        Assert.Contains("secrets", error.Message, StringComparison.Ordinal);
+        Assert.Matches($"[«\"]{missing}[»\"]", error.Message);
     }
 
     [Fact]
@@ -108,6 +111,34 @@ public sealed class LoadContextTests : IDisposable
 
         Assert.Contains("plugin: ok acme-test 1.0.0", stdout.ToString(), StringComparison.Ordinal);
         Assert.Equal(string.Empty, stderr.ToString());
+    }
+
+    [Theory]
+    [InlineData("no-handler", 0, "")]
+    [InlineData("throw", 1, "api/")]
+    public void The_check_asks_for_the_page_and_the_plugin(string mode, int code, string reason)
+    {
+        var package = _packages.Copy("tab");
+        File.WriteAllText(Path.Combine(package, "mode"), mode);
+        var (stdout, stderr) = (new StringWriter(), new StringWriter());
+
+        Assert.Equal(code, PluginCheck.Run(package, stdout, stderr));
+
+        Assert.Contains(reason, stderr.ToString(), StringComparison.Ordinal);
+        Assert.Equal(mode == "throw", stdout.ToString().Contains("the board is closed", StringComparison.Ordinal));
+        Assert.Contains("goodbye", stdout.ToString(), StringComparison.Ordinal); // a plugin that was started is always stopped
+    }
+
+    [Fact]
+    public void The_check_names_a_missing_page()
+    {
+        var package = _packages.Copy("nopage");
+        File.Delete(Path.Combine(package, "tab", "index.html"));
+        var stderr = new StringWriter();
+
+        Assert.Equal(1, PluginCheck.Run(package, TextWriter.Null, stderr));
+
+        Assert.Contains("tab/index.html", stderr.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -50,11 +50,33 @@ public sealed class SdkTests : IDisposable
         }
         """;
 
-    /// <summary>A plugin for the first API, and one with every right of the queue in the check, where nothing is changed.</summary>
+    private const string TabCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Secrets;
+        using Aiflow.Plugin.Tab;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+            {
+                var names = await context.Api<ISecrets>().NamesAsync(stopping);
+                context.Api<ITab>().OnRequest(async (request, cancellation) =>
+                {
+                    await Task.Yield();
+                    return request.Path == "names" ? TabResponse.Json(names) : TabResponse.NotFound();
+                });
+            }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
+    /// <summary>A plugin for the first API, one with every right of the queue in the check, where nothing is changed, and one with a tab.</summary>
     [Theory]
     [InlineData("1.0", """["secrets"]""", OldCode, "0 secrets")]
     [InlineData("1.1", """["projects","tasks.read","tasks.create","events","notifications"]""", QueueCode,
         "0 projects, 0 tasks", "a task for webshop: Paint (1)", "a notification: Ready: All painted")]
+    [InlineData("1.1", """["secrets","tab"]""", TabCode)]
     public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output(string api, string rights, string code, params string[] says)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
@@ -76,12 +98,14 @@ public sealed class SdkTests : IDisposable
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Aiflow.Plugin.Sdk" Version="{version}" />
-                <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+                <None Update="plugin.json;tab/**" CopyToOutputDirectory="PreserveNewest" />
               </ItemGroup>
             </Project>
             """);
         Write("plugin.json", $$"""{"id":"acme-hello","version":"1.0.0","api":"{{api}}","entry":"Acme.Hello.dll","rights":{{rights}}}""");
         Write("Hello.cs", code);
+        Directory.CreateDirectory(Path.Combine(_dir, "tab"));
+        Write("tab/index.html", "<!doctype html><script src=\"aiflow.js\"></script>");
 
         Build();
 

@@ -6,6 +6,7 @@ using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Notifications;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Tab;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
 
@@ -40,7 +41,10 @@ public static class PluginJson
 /// <summary>A call to the service: the method <c>&lt;right&gt;.&lt;name&gt;</c> and its arguments.</summary>
 internal delegate Task<JsonNode?> PluginCall(string method, JsonObject args, CancellationToken cancellation);
 
-/// <summary>The interface of each right, and what implements it in the plugin process and in <c>--check-plugin</c>.</summary>
+/// <summary>
+/// The interface of each right, and what implements it in the plugin process and in <c>--check-plugin</c>. Only the tab is not
+/// here: its handler (<see cref="TabHandler"/>) stays in the process and makes no call to the service.
+/// </summary>
 internal static class PluginApis
 {
     private static readonly Dictionary<Type, string> Rights = new()
@@ -51,6 +55,7 @@ internal static class PluginApis
         [typeof(ITaskQueue)] = PluginRights.TasksCreate,
         [typeof(IEvents)] = PluginRights.Events,
         [typeof(INotifications)] = PluginRights.Notifications,
+        [typeof(ITab)] = PluginRights.Tab,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>

@@ -37,6 +37,11 @@ public static class PackageInspector
             problems.Add(L($"в пакете нет {manifest.Entry} (entry)", $"the package has no {manifest.Entry} (entry)"));
         }
 
+        if (NoPage(folder, manifest) is { } missing)
+        {
+            problems.Add(missing);
+        }
+
         foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             InspectFile(path, Path.GetRelativePath(folder, path), manifest, rights, problems, touches);
@@ -44,6 +49,13 @@ public static class PackageInspector
 
         return new PackageFindings([.. problems.Distinct(StringComparer.Ordinal)], [.. AllTouches.Where(touches.Contains)]);
     }
+
+    /// <summary>The refusal of a package with the right to a tab and without its page, or null.</summary>
+    internal static string? NoPage(string folder, PluginManifest manifest) =>
+        !manifest.Rights.Contains(PluginRights.Tab) || File.Exists(Path.Combine(folder, TabServer.Folder, TabServer.Index))
+            ? null
+            : L($"у плагина право «{PluginRights.Tab}», а в пакете нет {TabServer.Folder}/{TabServer.Index}",
+                $"the plugin has the right \"{PluginRights.Tab}\", and the package has no {TabServer.Folder}/{TabServer.Index}");
 
     private static void InspectFile(string path, string shown, PluginManifest manifest, PluginRights rights, List<string> problems,
         HashSet<string> touches)

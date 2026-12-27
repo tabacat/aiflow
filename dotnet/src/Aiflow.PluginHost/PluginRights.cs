@@ -25,6 +25,8 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
 
     public const string Notifications = "notifications";
 
+    public const string Tab = "tab";
+
     /// <summary>
     /// The rights of this version. No right lets a plugin change plugins: the sources, the rights and the installs belong to
     /// the user.
@@ -35,7 +37,8 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
         new PluginRight(TasksRead, "Aiflow.Plugin.Tasks", Minor: 1),
         new PluginRight(TasksCreate, "Aiflow.Plugin.Tasks.Create", Minor: 1),
         new PluginRight(Events, "Aiflow.Plugin.Events", Minor: 1),
-        new PluginRight(Notifications, "Aiflow.Plugin.Notifications", Minor: 1));
+        new PluginRight(Notifications, "Aiflow.Plugin.Notifications", Minor: 1),
+        new PluginRight(Tab, "Aiflow.Plugin.Tab", Minor: 1));
 
     /// <summary>The refusal of a call without its right.</summary>
     public static string Refusal(string right) => Core.Lang.L($"у плагина нет права «{right}»", $"the plugin has no right \"{right}\"");

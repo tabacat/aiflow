@@ -15,6 +15,12 @@ public sealed class InspectorTests : IDisposable
         return _packages.Dir;
     }
 
+    private static void AddPage(string folder)
+    {
+        Directory.CreateDirectory(Path.Combine(folder, "tab"));
+        File.WriteAllText(Path.Combine(folder, "tab", "index.html"), "<!doctype html>");
+    }
+
     [Fact]
     public void The_test_plugin_is_well_and_reaches_files()
     {
@@ -36,6 +42,7 @@ public sealed class InspectorTests : IDisposable
         { "tasks.create", typeof(Plugin.Tasks.Create.ITaskQueue) },
         { "events", typeof(Plugin.Events.IEvents) },
         { "notifications", typeof(Plugin.Notifications.INotifications) },
+        { "tab", typeof(Plugin.Tab.ITab) },
     };
 
     [Theory]
@@ -43,6 +50,7 @@ public sealed class InspectorTests : IDisposable
     public void A_contract_without_its_right_is_named_with_the_right(string right, Type contract)
     {
         var folder = Folder(contract);
+        AddPage(folder);
 
         var problem = Assert.Single(Inspect(folder, [.. Packages.Rights.Except([right])]).Problems);
 
@@ -61,6 +69,17 @@ public sealed class InspectorTests : IDisposable
         var problem = Assert.Single(Old("secrets", "events").Problems);
         Assert.Contains("events", problem, StringComparison.Ordinal);
         Assert.Contains("1.1", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_right_to_a_tab_and_the_page_go_together()
+    {
+        var folder = Folder(typeof(Plugin.Tab.ITab));
+        Assert.Matches("[«\"]tab[»\"]", Assert.Single(Inspect(folder).Problems));
+        Assert.Contains("tab/index.html", Assert.Single(Inspect(folder, "tab").Problems), StringComparison.Ordinal);
+
+        AddPage(folder);
+        Assert.Empty(Inspect(folder, "tab").Problems);
     }
 
     [Fact]

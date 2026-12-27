@@ -14,7 +14,8 @@
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Tasks.Create\Aiflow.Plugin.Tasks.Create.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" Private="false" ExcludeAssets="runtime" />
     <PackageReference Include="YamlDotNet" />
-    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugin.json;tab\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

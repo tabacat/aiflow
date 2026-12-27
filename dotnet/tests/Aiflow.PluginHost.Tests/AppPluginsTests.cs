@@ -35,6 +35,8 @@ public sealed class AppPluginsTests : IDisposable
         PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
         PluginTimes = new PluginTimes { Restarts = [] },
         OwnVersion = "9.0.0",
+        PluginRights = new PluginRights([.. Packages.Rights.Select(r => PluginRights.App.Find(r)!),
+            new PluginRight("acme", "Aiflow.Plugin.Acme")]), // one more than the plugin asks for at first
     }, _home, () => Interlocked.Increment(ref _changes), _ => { }, new PluginAccess(() => _projects, _ => { }, _toasts, () => new ToastPanel(string.Empty)));
 
     /// <summary>The service ends and starts again.</summary>
@@ -150,6 +152,37 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Contains("hello from acme-test 1.1.0", _plugins.Log(Id), StringComparison.Ordinal);
     }
 
+    private JsonObject? Tab() => (JsonObject?)Assert.Single(_plugins.Plugins())!["tab"];
+
+    [Fact]
+    public void The_state_has_the_page_also_while_an_update_waits_for_the_consent()
+    {
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+        UntilState("running");
+        var page = (string?)Tab()!["page"];
+        Assert.StartsWith("http://localhost:", page, StringComparison.Ordinal);
+        Assert.Null(Tab()!["error"]);
+
+        var manifest = Path.Combine(source, "plugin.json");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"tab\"", "\"tab\", \"acme\"", StringComparison.Ordinal));
+        _plugins.Prepare(Id, source);
+        Assert.Equal("consent", (string?)Assert.Single(_plugins.Plugins())!["state"]);
+        Assert.Equal(page, (string?)Tab()!["page"]);
+
+        _plugins.Enable(Id, false);
+        Assert.Equal("{}", Tab()!.ToJsonString());
+
+        _plugins.Dispose();
+        var file = Path.Combine(_home, "app-plugins", "plugins.json");
+        var json = JsonNode.Parse(File.ReadAllText(file))!;
+        json["plugins"]![Id]!["rights"] = new JsonArray("secrets");
+        File.WriteAllText(file, json.ToJsonString());
+        Again();
+        Assert.Null(Tab());
+    }
+
     /// <summary>The app was updated and has another API than the installed plugin.</summary>
     [Fact]
     public void A_plugin_of_another_api_is_not_started_and_says_what_to_update()
@@ -170,6 +203,7 @@ public sealed class AppPluginsTests : IDisposable
 
         Assert.Equal("incompatible", (string?)Row()["state"]);
         Assert.Matches("Обновите aiflow|Update aiflow", (string?)Row()["error"]);
+        Assert.Equal((null, (string?)Row()["error"]), ((string?)Tab()!["page"], (string?)Tab()!["error"]));
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "started")));
     }
 
@@ -209,6 +243,7 @@ public sealed class AppPluginsTests : IDisposable
         Install(source);
         UntilState("failed");
         Assert.Contains("the board is closed", (string?)Row()["error"], StringComparison.Ordinal);
+        Assert.Contains("the board is closed", (string?)Tab()!["error"], StringComparison.Ordinal);
 
         File.WriteAllText(Path.Combine(Folder, "data", "mode"), string.Empty);
         _plugins.Restart(Id);

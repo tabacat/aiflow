@@ -70,6 +70,14 @@ describe("the bar", () => {
     expect(shownPages()).toEqual(["panel-tasks"]);
   });
 
+  test("the tab of a plugin is under More, with its name in the header", async () => {
+    await open({ mode: "local" }, { ...fixture("board"), app_plugins: [{ id: "acme", name: "Acme Board", version: "1.0.0", state: "starting", tab: {} }] });
+    await go(/^More/);
+    await press("Acme Board", sheet()!);
+    expect(shownPages()).toEqual(["panel-plugin:acme"]);
+    expect(screen.getByRole("heading", { level: 1, name: "Acme Board" })).toBeTruthy();
+  });
+
   test("Steps opens the drawer and closes it, and gets the focus back; a page closes the drawer", async () => {
     const { ui } = await open();
     await go(/Steps/);

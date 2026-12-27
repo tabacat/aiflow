@@ -3,6 +3,7 @@ import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeActions, fakePanel, fixture, json, type Routes } from "../fixtures/index.ts";
 import { FakePush, SERVER_KEY } from "../fixtures/push.ts";
+import { settingsRoutes } from "../fixtures/settings.ts";
 import type { DockNode } from "../kit/dock.ts";
 import { addScrim } from "../kit/scrims.svelte.ts";
 import { setLang } from "../lib/lang.svelte.ts";
@@ -96,6 +97,62 @@ test("a tab that was open keeps its page when another one shows", async () => {
   expect(document.getElementById("panel-events")).toBe(events);
   expect(events!.hidden).toBe(true);
   expect(document.getElementById("panel-usage")).toBeNull();
+});
+
+describe("the tabs of the plugins", () => {
+  const plugin = (id: string, name: string) => ({ id, name, version: "1.0.0", state: "starting", tab: {} });
+  const acme = plugin("acme", "Acme Board");
+  const zeta = plugin("zeta", "Zeta");
+  let list: typeof acme[];
+  const routes: Routes = { "GET /api/state": () => ({ ...fixture("board"), app_plugins: list }) };
+  const next = async (panel: Panel, ...plugins: typeof acme[]) => {
+    list = plugins;
+    await panel.store.load();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  test("one stands before the settings with the name of the plugin, and its page takes the place of the board", async () => {
+    list = [acme];
+    await open(routes);
+    expect(tabs()).toEqual(["Tasks", "Usage", "Statistics", "Events", "Acme Board", "Settings"]);
+    await fireEvent.click(sections().getByRole("tab", { name: "Acme Board" }));
+    expect(within(screen.getByRole("tabpanel", { name: "Acme Board" })).getByRole("region", { name: "Acme Board" })).toBeTruthy();
+    expect(document.querySelector<HTMLElement>(".board")!.hidden).toBe(true);
+    await fireEvent.click(sections().getByRole("tab", { name: /Tasks/ }));
+    expect(document.querySelector<HTMLElement>(".board")!.hidden).toBe(false);
+    expect(document.getElementById("panel-plugin:acme")!.hidden).toBe(true);
+  });
+
+  test("its button opens the settings at the plugins, also for the first time", async () => {
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => undefined, scrollIntoView: () => undefined }); // jsdom has none
+    list = [{ ...acme, state: "off" }];
+    const panel = await open({ ...settingsRoutes(), ...routes });
+    panel.ui.showTab("plugin:acme");
+    await tick();
+    await press("Plugin settings");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(panel.ui.tab).toBe("settings");
+    expect(screen.getByRole("button", { name: /^Plugins/ }).getAttribute("aria-current")).toBe("true");
+    expect(document.activeElement?.id).toBe("settings-plugins-title");
+  });
+
+  test("an open page is not moved or made again when the list changes, and goes with its plugin", async () => {
+    list = [zeta];
+    const panel = await open(routes);
+    panel.ui.showTab("plugin:zeta");
+    await next(panel, acme, zeta);
+    panel.ui.showTab("plugin:acme");
+    await tick();
+    const pages = () => [...document.querySelectorAll("[id^='panel-plugin:']")];
+    const before = pages();
+    expect(before.map(({ id }) => id)).toEqual(["panel-plugin:zeta", "panel-plugin:acme"]);
+    await next(panel, zeta, acme);
+    expect(pages()).toEqual(before);
+    await next(panel, zeta);
+    expect(pages()).toEqual([before[0]]);
+    expect(panel.ui.tab).toBe("tasks");
+    expect(document.querySelector<HTMLElement>(".board")!.hidden).toBe(false);
+  });
 });
 
 test("the server has no coordinator and no way to add a project, but a log out", async () => {

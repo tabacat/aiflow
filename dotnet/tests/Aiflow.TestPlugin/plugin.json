@@ -5,5 +5,5 @@
   "version": "1.0.0",
   "api": "1.1",
   "entry": "Aiflow.TestPlugin.dll",
-  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications"]
+  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab"]
 }
