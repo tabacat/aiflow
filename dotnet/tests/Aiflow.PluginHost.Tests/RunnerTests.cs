@@ -49,7 +49,7 @@ public sealed class RunnerTests : IDisposable
     {
         Directory.CreateDirectory(Data);
         File.WriteAllText(Path.Combine(Data, "mode"), mode);
-        rights ??= ["secrets"];
+        rights ??= ["secrets", "tab"];
         var plugin = new InstalledPlugin("acme-test", "Acme", string.Empty, "1.0.0", PluginApi.Current, Packages.TestPlugin, "1", _dir, "00", true, rights);
         var runner = new PluginRunner(new PluginLaunch([Exe, "plugin-host"], plugin, folder ?? Packages.Built, Data,
             new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")), new PluginLog(LogFile), times ?? Quick), () => { });
@@ -99,6 +99,49 @@ public sealed class RunnerTests : IDisposable
         Assert.Contains("hello from acme-test 1.0.0", LogText, StringComparison.Ordinal);
         Assert.Contains("a line of the console", LogText, StringComparison.Ordinal);
         Assert.Equal("s3cret", (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "secrets.json")))!["token"]);
+    }
+
+    private static async Task<string> AskAsync(string page, string path)
+    {
+        var address = new Uri(page + path);
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var request = new HttpRequestMessage(HttpMethod.Get, new UriBuilder(address) { Host = "127.0.0.1" }.Uri);
+        request.Headers.Host = address.Authority;
+        using var answer = await http.SendAsync(request);
+        return $"{(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}";
+    }
+
+    [Fact]
+    public async Task The_page_is_there_while_the_process_runs_and_each_start_gives_a_new_address()
+    {
+        var first = Start();
+        UntilState(first, PluginRunner.Running);
+        var page = first.Page;
+        Assert.Matches("^http://localhost:[0-9]+/[0-9a-f]{32}/$", page);
+        Assert.Contains("Acme Test", await AskAsync(page, string.Empty), StringComparison.Ordinal);
+        Assert.Equal("200 GET ", await AskAsync(page, "api/echo"));
+
+        await first.StopAsync();
+        Assert.Equal(string.Empty, first.Page);
+        await Assert.ThrowsAsync<HttpRequestException>(() => AskAsync(page, string.Empty));
+
+        var second = Start();
+        UntilState(second, PluginRunner.Running);
+        Assert.NotEqual(new Uri(page).AbsolutePath, new Uri(second.Page).AbsolutePath);
+    }
+
+    [Fact]
+    public void A_page_that_cannot_be_served_is_a_failed_start()
+    {
+        using var packages = new Packages();
+        var folder = packages.Copy("nopage");
+        Directory.Delete(Path.Combine(folder, "tab"), recursive: true);
+
+        var runner = Start(times: Quick with { Restarts = [] }, folder: folder);
+
+        UntilState(runner, PluginRunner.Failed);
+        Assert.Equal(string.Empty, runner.Page);
+        Assert.NotEqual(string.Empty, runner.Error);
     }
 
     [Fact]
@@ -157,7 +200,7 @@ public sealed class RunnerTests : IDisposable
     [Fact]
     public void A_plugin_that_cannot_be_loaded_is_not_started_again()
     {
-        var runner = Start(rights: []);
+        var runner = Start(rights: ["tab"]);
 
         UntilState(runner, PluginRunner.Failed);
 
@@ -182,7 +225,7 @@ public sealed class RunnerTests : IDisposable
         await process.StandardInput.FlushAsync();
         await server.WaitForConnectionAsync().WaitAsync(Limit);
         using var lines = new JsonLines(server);
-        using var connection = await StartedAsync(lines, ["secrets"]);
+        using var connection = await StartedAsync(lines, ["secrets", "tab"]);
 
         if (byStdin)
         {
@@ -208,6 +251,7 @@ public sealed class RunnerTests : IDisposable
             ["entry"] = Packages.TestPlugin,
             ["data"] = Data,
             ["language"] = "en",
+            ["tab_token"] = "acme",
             ["rights"] = new JsonArray([.. rights.Select(r => (JsonNode)r)]),
         });
         var connection = new PluginConnection(lines, new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")).AnswerAsync);

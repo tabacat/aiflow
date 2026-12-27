@@ -5,6 +5,7 @@
   import { T } from "../lib/lang.svelte.ts";
   import { getPanel } from "../lib/panel.svelte.ts";
   import { waitingCount } from "../lib/tasks.ts";
+  import { isPluginTab } from "../lib/ui.svelte.ts";
   import { stepCounts } from "../sections/board/index.ts";
   import { type Head, tabName } from "./head.svelte.ts";
 
@@ -31,7 +32,7 @@
       {#each ui.tabs as tab (tab)}
         <button type="button" role="tab" id="tab-{tab}" aria-controls="panel-{tab}" aria-selected={ui.tab === tab} tabindex={ui.tab === tab ? 0 : -1}
           onclick={() => ui.showTab(tab)}>
-          {tabName(tab)}{#if tab === "tasks"}<Count value={waiting} title={T(`Ждут вас: ${waiting}`, `Waiting for you: ${waiting}`)} />{/if}
+          {#if isPluginTab(tab)}<span class="plugin" title={tabName(tab, store.state)}>{tabName(tab, store.state)}</span>{:else}{tabName(tab, store.state)}{/if}{#if tab === "tasks"}<Count value={waiting} title={T(`Ждут вас: ${waiting}`, `Waiting for you: ${waiting}`)} />{/if}
         </button>
       {/each}
     </div>
@@ -64,6 +65,8 @@
   }
   .tabs button:hover { background: var(--surface-2); }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
+  /* The author chooses the name: a long one must not push the other tabs away. The line has room for the tails of the letters. */
+  .plugin { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; margin: -.15em 0; }
   .tabs button :global(.count) { min-width: 30px; height: 18px; line-height: 18px; }
   .tools { flex: 1 1 auto; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
   /* It takes the room that the buttons leave and asks for none of its own but the dot: no text of it can wrap the header to one more line. */

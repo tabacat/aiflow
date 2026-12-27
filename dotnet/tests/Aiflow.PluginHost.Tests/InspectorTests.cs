@@ -40,6 +40,18 @@ public sealed class InspectorTests : IDisposable
     }
 
     [Fact]
+    public void The_right_to_a_tab_and_the_page_go_together()
+    {
+        var folder = Folder(typeof(Plugin.Tab.ITab));
+        Assert.Matches("[«\"]tab[»\"]", Assert.Single(Inspect(folder).Problems));
+        Assert.Contains("tab/index.html", Assert.Single(Inspect(folder, "tab").Problems), StringComparison.Ordinal);
+
+        Directory.CreateDirectory(Path.Combine(folder, "tab"));
+        File.WriteAllText(Path.Combine(folder, "tab", "index.html"), "<!doctype html>");
+        Assert.Empty(Inspect(folder, "tab").Problems);
+    }
+
+    [Fact]
     public void A_library_of_the_package_is_checked_too()
     {
         var folder = Folder();

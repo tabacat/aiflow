@@ -26,7 +26,7 @@
     position: relative; z-index: 30; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 4px 8px 4px 16px;
     background: var(--surface); border-bottom: 1px solid var(--rule);
   }
-  h1 { flex: none; margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
+  h1 { flex: none; max-width: 100%; margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button {
     display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent;
     color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; cursor: pointer;

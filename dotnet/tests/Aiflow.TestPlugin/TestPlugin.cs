@@ -1,12 +1,15 @@
 using Aiflow.Plugin;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Tab;
 
 namespace Aiflow.TestPlugin;
 
 /// <summary>
 /// Does what the file <c>mode</c> of its data folder says: nothing special without it, <c>crash</c> (an exception on a thread
 /// after the start), <c>fail</c> (an exception in the start), <c>hang</c> (every thread of the pool is taken after the start),
-/// <c>slow-stop</c> (the stop never ends). The file <c>started</c> gets a line with the process id at each start.
+/// <c>slow-stop</c> (the stop never ends), <c>no-handler</c> (nobody answers the page), <c>throw</c> (every request of the page
+/// fails). <c>--check-plugin</c> has an empty data folder: there the file is in the package. The file <c>started</c> gets a line
+/// with the process id at each start.
 /// </summary>
 public sealed class TestPlugin : IAppPlugin
 {
@@ -17,6 +20,7 @@ public sealed class TestPlugin : IAppPlugin
     {
         _context = context;
         var file = Path.Combine(context.DataFolder, "mode");
+        file = File.Exists(file) ? file : Path.Combine(Path.GetDirectoryName(typeof(TestPlugin).Assembly.Location)!, "mode");
         _mode = File.Exists(file) ? (await File.ReadAllTextAsync(file, stopping)).Trim() : string.Empty;
         await File.AppendAllTextAsync(Path.Combine(context.DataFolder, "started"), $"{Environment.ProcessId}\n", stopping);
 
@@ -26,6 +30,11 @@ public sealed class TestPlugin : IAppPlugin
         var yaml = new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<Dictionary<string, string>>("greeting: hello");
         context.Log.Info($"{yaml["greeting"]} from {context.Id} {context.Version}, a secret of {token!.Length} characters");
         Console.WriteLine("a line of the console");
+
+        if (_mode != "no-handler")
+        {
+            context.Api<ITab>().OnRequest(AnswerAsync);
+        }
 
         switch (_mode)
         {
@@ -52,7 +61,12 @@ public sealed class TestPlugin : IAppPlugin
         }
 
         await File.WriteAllTextAsync(Path.Combine(_context!.DataFolder, "stopped"), "yes", cancellationToken);
+        _context.Log.Info("goodbye");
     }
+
+    private Task<TabResponse> AnswerAsync(TabRequest request, CancellationToken cancellation) => _mode == "throw"
+        ? throw new InvalidOperationException("the board is closed")
+        : Task.FromResult(request.Path == "echo" ? TabResponse.Text($"{request.Method} {request.Text()}") : TabResponse.NotFound());
 
     private static void TakeEveryThread()
     {

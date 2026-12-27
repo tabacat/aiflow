@@ -2,12 +2,13 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Plugin;
 using Aiflow.Plugin.Secrets;
+using Aiflow.Plugin.Tab;
 using static Aiflow.Core.Lang;
 
 namespace Aiflow.PluginHost;
 
-/// <summary>What the plugin gets at its start. <paramref name="secrets"/>: null without the right.</summary>
-internal sealed class PluginContext(string id, string version, string language, string dataFolder, IPluginLog log, ISecrets? secrets)
+/// <summary>What the plugin gets at its start. <paramref name="secrets"/> and <paramref name="tab"/>: null without the right.</summary>
+internal sealed class PluginContext(string id, string version, string language, string dataFolder, IPluginLog log, ISecrets? secrets, ITab? tab)
     : IPluginContext
 {
     public string Id => id;
@@ -26,6 +27,11 @@ internal sealed class PluginContext(string id, string version, string language, 
         if (typeof(T) == typeof(ISecrets))
         {
             return (T)(secrets ?? throw new PluginRightException(PluginRights.Refusal(PluginRights.Secrets)));
+        }
+
+        if (typeof(T) == typeof(ITab))
+        {
+            return (T)(tab ?? throw new PluginRightException(PluginRights.Refusal(PluginRights.Tab)));
         }
 
         throw new PluginException(L($"в aiflow нет API {typeof(T).FullName}", $"aiflow has no API {typeof(T).FullName}"));

@@ -44,7 +44,7 @@
   }
   button:active { background: var(--surface-2); }
   button[aria-current="page"] { background: var(--step); font-weight: 600; }
-  span { flex: 1; }
+  span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   button :global(svg) { color: var(--faint); }
   .out { color: var(--w-fail); }
   p { margin: 0; padding: 10px 20px 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
