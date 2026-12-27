@@ -241,7 +241,9 @@ public static partial class TaskStates
             {
                 var to = JsonRead.AsString(h["to"]);
                 human = to == "needs_human";
-                state = human ? JsonRead.AsString(h["from"]) : to;
+                var from = JsonRead.AsString(h["from"]);
+                // an entry of a task that waits already is no new stop: the step stays
+                state = !human ? to : from == "needs_human" ? state : from;
             }
             else if (JsonRead.AsString(h["event"]) == "created")
             {

@@ -55,6 +55,32 @@ public sealed class ActorTests : IDisposable
     }
 
     [Fact]
+    public void The_stage_the_step_and_the_rounds_of_a_goal_are_read_past_the_act_of_a_plugin()
+    {
+        JsonObject Waiting(string kind, string from, string code)
+        {
+            var t = new JsonObject
+            {
+                ["id"] = "a",
+                ["kind"] = kind,
+                ["state"] = "needs_human",
+                ["history"] = new JsonArray(new JsonObject { ["at"] = "2026-12-13T10:00:00+00:00", ["from"] = from, ["to"] = "needs_human", ["code"] = code }),
+            };
+            Acme.Record(_p.Store, t, "включил", "turned on", new FixedClock(new DateTimeOffset(2026, 12, 13, 11, 0, 0, TimeSpan.Zero)));
+            return t;
+        }
+
+        var task = Waiting("task", "designing", "asks");
+        Assert.Equal(DesignStage.Role, DesignStage.CurrentRoles(task)[0]);
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal([(1, true), (1, true)], TaskStates.StepSpans(task, clock).Select(s => (s.Station, s.Human)));
+        Assert.Equal("1", TaskStates.StepFinder(task, clock)("2026-12-13T11:30:00Z"));
+
+        Assert.True(Goals.OutOfRounds(Waiting("goal", "goal_working", "goal_rounds")));
+        Assert.False(Goals.OutOfRounds(Waiting("goal", "goal_working", "tool")));
+    }
+
+    [Fact]
     public void The_users_permission_of_the_same_path_takes_the_plugin_away_and_ends_the_request()
     {
         var t = Stopped();

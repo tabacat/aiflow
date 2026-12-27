@@ -19,17 +19,8 @@ public static class Goals
     /// The goal stopped because its rounds ran out: it waits for a person, and the last move to <c>needs_human</c> has
     /// the code <c>goal_rounds</c> (the code is kept only in the history; <c>human_reason</c> is the localized text).
     /// </summary>
-    public static bool OutOfRounds(JsonObject t)
-    {
-        if (JsonRead.AsString(t["kind"]) != "goal" || JsonRead.AsString(t["state"]) != "needs_human")
-        {
-            return false;
-        }
-
-        var last = (JsonRead.Or(t["history"], null) as JsonArray ?? []).OfType<JsonObject>()
-            .LastOrDefault(h => JsonRead.AsString(h["to"]) == "needs_human");
-        return JsonRead.AsString(last?["code"]) == "goal_rounds";
-    }
+    public static bool OutOfRounds(JsonObject t) =>
+        JsonRead.AsString(t["kind"]) == "goal" && JsonRead.AsString(t["state"]) == "needs_human" && TaskHistory.StopCode(t) == "goal_rounds";
 
     /// <summary>How many fix tasks for a red base branch a goal gets without a green build in between.</summary>
     public const int BaseFixes = 3;
