@@ -40,10 +40,10 @@ public abstract class GoalCase : BaseCase
         Claude.FinishTurn(Sid("g", "planner"));
     }
 
-    protected void Plan(string tid, int pr, string? body = null)
+    protected void Plan(string tid, int pr, string? body = null, string[]? paths = null)
     {
         Gh.AddPr(pr, tid, body: body ?? FakeGh.Plan);
-        Report(tid, "planner", "plan_ready", pr, complexity: "complex");
+        Report(tid, "planner", "plan_ready", pr, complexity: "complex", paths: paths);
         Claude.FinishTurn(Sid(tid, "planner"));
     }
 

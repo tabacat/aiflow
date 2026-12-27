@@ -510,7 +510,7 @@ public partial class Dispatcher
                 var action = st == "limit_reached" && summary.Contains("CI", StringComparison.Ordinal) ? "ci"
                     : changesRequested ? "changes_requested"
                     : HumanCodes.ReviewActions[st];
-                ToHuman(t, summary.Length > 0 ? summary : Lang.L($"ревью: {st}", $"review: {st}"), action);
+                ToHuman(t, summary.Length > 0 ? summary : Lang.L($"ревью: {st}", $"review: {st}"), action, rep);
                 return;
             }
         }

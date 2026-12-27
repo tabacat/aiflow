@@ -27,7 +27,8 @@ public static class AgentCommands
         }
 
         return Send(c, a.Str("id")!, a.Str("role")!, a.Str("status")!, a.Int("pr"), a.Str("summary") ?? string.Empty,
-            details, a.Str("complexity"), a.Str("model"), a.Str("effort"), a.Str("context"));
+            details, a.Str("complexity"), a.Str("model"), a.Str("effort"), a.Str("context"),
+            a["paths"] as IReadOnlyList<string>);
     }
 
     // the decisions of a goal session: a file that the queue could not read is refused while the session is there to correct it
@@ -43,9 +44,11 @@ public static class AgentCommands
 
     /// <summary>Writes a report, says so and pokes the service.</summary>
     internal static int Send(CliContext c, string id, string role, string status, long? pr, string summary, string details = "",
-        string? complexity = null, string? model = null, string? effort = null, string? context = null)
+        string? complexity = null, string? model = null, string? effort = null, string? context = null,
+        IReadOnlyList<string>? paths = null)
     {
-        var rep = Reports.WriteReport(c.Root, id, role, status, pr, summary, details, complexity, model, effort, c.Clock, context);
+        var rep = Reports.WriteReport(c.Root, id, role, status, pr, summary, details, complexity, model, effort, c.Clock, context,
+            paths);
         c.Print(L("Отчёт записан: ", "Report written: ") + $"{id} {JsonRead.Str(rep["role"])} {JsonRead.Str(rep["status"])}");
         // The planner removed a question from the plan and reported, but the service saw the report only in its turn
         // (up to 45 s): all that time the last notice said "the plan is ready, questions for you: 1".

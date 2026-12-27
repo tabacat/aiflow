@@ -402,7 +402,6 @@ public sealed class AllowPathCommandTests : ControlCase
         {
             ["state"] = "needs_human",
             ["path_request"] = new JsonArray("db/x.sql"),
-            ["path_asked"] = true,
         });
         using var _ = new Releaser(Service());
         var (code, stdout, stderr) = Run("allow-path", "a", " `./db/**` ", "db\\seed.sql");
@@ -411,7 +410,6 @@ public sealed class AllowPathCommandTests : ControlCase
         var t = Task("a");
         Assert.Equal(["db/**", "db/seed.sql"], ((JsonArray)t["allowed_protected_paths"]!).Select(JsonRead.Str));
         Assert.False(t.ContainsKey("path_request"));
-        Assert.False(t.ContainsKey("path_asked"));
         var cmd = Assert.Single(Commands());
         Assert.Equal(("retry", "a"), (JsonRead.Str(cmd["cmd"]), JsonRead.Str(cmd["id"])));
     }

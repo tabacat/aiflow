@@ -182,7 +182,7 @@ public partial class Dispatcher
             if (rep is not null && status is "error" or "blocked")
             {
                 ToHuman(t, JsonRead.Truthy(rep["summary"]) ? JsonRead.Str(rep["summary"])
-                    : Lang.L("планировщик сообщил о проблеме", "the planner reported a problem"), "asks");
+                    : Lang.L("планировщик сообщил о проблеме", "the planner reported a problem"), "asks", rep);
                 return;
             }
 
@@ -441,7 +441,6 @@ public partial class Dispatcher
         if (LooksAfter(GoalOf(t)))
         {
             // the plan asks for a protected path: the worker starts with it and does not stop at the file later
-            NotePathAsk(t, e is null ? null : Transcripts.LastWords(SessionUuid(e), 2000));
             GrantAsked(t);
         }
 

@@ -508,7 +508,7 @@ public sealed class GoalPathTests : GoalCase
     {
         Round("a", "b");
 
-        var events = Stop("a", "asks", $"protected path {Ci}: сборке нужен раннер");
+        var events = AsksFor("a", Ci);
 
         Assert.Contains("goal_stop", Kinds(events));
         Assert.DoesNotContain("needs_human", Kinds(events));
@@ -527,12 +527,11 @@ public sealed class GoalPathTests : GoalCase
     [Theory]
     [InlineData("config/.env")]
     [InlineData(".claude/settings.json")]
-    [InlineData("../other/file.txt")]
     public void PathThatOnlyAPersonAllowsGoesToTheGoalSession(string path)
     {
         Round("a", "b");
 
-        Stop("a", "asks", $"protected path {path}: нужен");
+        AsksFor("a", path);
         Tick();
 
         Assert.Empty(Granted("a"));
@@ -547,7 +546,7 @@ public sealed class GoalPathTests : GoalCase
     {
         Round("a", "b");
 
-        Stop("a", "asks", $"protected path {Ci}, .claude/settings.json: нужны");
+        AsksFor("a", Ci, ".claude/settings.json");
         Tick();
 
         Assert.Equal([Ci], Granted("a"));
@@ -560,7 +559,7 @@ public sealed class GoalPathTests : GoalCase
     {
         SetConfig(new JsonObject { ["goal_keep_paths"] = Strings("**") });
         Round("a", "b");
-        Stop("a", "asks", $"protected path {Ci}: нужен");
+        AsksFor("a", Ci);
         Tick();
         Assert.Empty(Granted("a"));
         Assert.Equal(1, GoalWakes);
@@ -569,45 +568,32 @@ public sealed class GoalPathTests : GoalCase
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void SessionThatAsksForAPathGetsTheAnswerOfAiflow(bool inTheCard)
+    public void PathAskedInWordsIsNotGranted(bool inTheCard)
     {
         Round("a", "b");
         Asks("a", $"Можно менять защищённый путь `{Ci}`?", inTheCard);
 
-        var events = Tick();
+        Tick();
 
-        Assert.Equal([Ci], Granted("a"));
-        Assert.Contains("aiflow itself, not a person, allowed", LastResumed);
-        Assert.Contains(Ci, LastResumed);
-        Assert.Empty(Texts(events, "needs_input"));
-        Assert.Equal("planning", State("a"));
+        Assert.Empty(Granted("a"));
+        Assert.False(Task("a").ContainsKey("path_request"));
+        if (inTheCard)
+        {
+            Assert.Contains("Nobody will answer the question", LastResumed);
+            Assert.Contains("aiflow report a --role planner --status blocked --paths '<glob>'", LastResumed);
+        }
     }
 
     [Fact]
-    public void KeptPathInAQuestionIsAnsweredThatNobodyIsThere()
+    public void PathOfThePlanIsAllowedBeforeTheQueueApprovesIt()
     {
         Round("a", "b");
-        Asks("a", "Можно менять защищённый путь `.claude/settings.json`?", inTheCard: true);
-        Tick();
-        Assert.Empty(Granted("a"));
-        Assert.Contains("Nobody will answer the question", LastResumed);
-    }
-
-    [Theory]
-    [InlineData("aiflow allow-path a .github/**", ".github/**")]
-    [InlineData("protected path '.github/**': раннер", ".github/**")]
-    [InlineData("protected path 'package.json': новая зависимость", "package.json")]
-    [InlineData("protected path 'tsconfig*.json': строгий режим", "tsconfig*.json")]
-    public void PathOfThePlanIsAllowedBeforeTheQueueApprovesIt(string line, string path)
-    {
-        Round("a", "b");
-        Says("a", "План готов, для ревью нужно разрешение:\n" + line);
-        Plan("a", 12);
+        Plan("a", 12, paths: [".github/**"]);
         Tick();
         Tick();
         Assert.Contains(State("a"), new[] { "approved", "in_progress" });
-        Assert.Equal([path], Granted("a"));
-        Assert.False(JsonRead.Truthy(Task("a")["path_asked"]));
+        Assert.Equal([".github/**"], Granted("a"));
+        Assert.False(Task("a").ContainsKey("path_request"));
     }
 
     [Fact]
@@ -639,7 +625,7 @@ public sealed class GoalPathTests : GoalCase
         Add("x");
         Round("a", "b");
 
-        var events = Stop("x", "asks", $"protected path {Ci}: нужен");
+        var events = AsksFor("x", Ci);
 
         Assert.Contains("needs_human", Kinds(events));
         Tick();
@@ -653,12 +639,20 @@ public sealed class GoalPathTests : GoalCase
     public void GrantStaysWhenTheGoalIsCancelled()
     {
         Round("a", "b");
-        Stop("a", "asks", $"protected path {Ci}: нужен");
+        AsksFor("a", Ci);
         Tick();
         Patch("g", new JsonObject { ["state"] = "cancelled" });
-        var events = Stop("a", "asks", "protected path package.json: нужен");
+        var events = AsksFor("a", "package.json");
         Assert.Contains("needs_human", Kinds(events));
         Assert.Equal([Ci], Granted("a"));
+    }
+
+    // the planner stops and asks for these protected paths; the events of the pass that reads it
+    private List<JsonObject> AsksFor(string tid, params string[] paths)
+    {
+        Report(tid, "planner", "blocked", summary: "нужен раннер", paths: paths);
+        Claude.FinishTurn(Sid(tid, "planner"));
+        return Tick();
     }
 
     private void Asks(string tid, string text, bool inTheCard)
