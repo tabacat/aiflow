@@ -24,6 +24,24 @@ public sealed class AgentCommandTests : CliCase
     }
 
     [Fact]
+    public void ReportTakesTheProtectedPathsOnlyWithAStopOrAPlan()
+    {
+        Add("a");
+        var file = Path.Combine(Store.Runs, "a", "report.json");
+        var (code, _, stderr) = Run("report", "a", "--role", "worker", "--status", "done", "--paths", "db/**");
+        Assert.NotEqual(0, code);
+        Assert.Contains("--status blocked", stderr);
+        Assert.Contains("--status plan_ready", stderr);
+        Assert.False(File.Exists(file));
+
+        Assert.Equal(0, Run("report", "a", "--role", "worker", "--status", "blocked", "--paths", ".github/**", "./db/x.sql",
+            "--summary", "why").Code);
+        var rep = (JsonObject)AiflowJson.Read(file)!;
+        Assert.Equal([".github/**", "db/x.sql"], ((JsonArray)rep["paths"]!).Select(JsonRead.Str));
+        Assert.Equal("why", JsonRead.Str(rep["summary"]));
+    }
+
+    [Fact]
     public void GoalSessionReportsItsDecisionsAboutStoppedTasks()
     {
         Add("g", new JsonObject { ["kind"] = "goal", ["state"] = "goal_waiting" });

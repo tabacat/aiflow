@@ -122,7 +122,7 @@ public partial class Dispatcher
             if (status is "error" or "blocked")
             {
                 ToHuman(t, summary.Length > 0 ? summary : Lang.L("сессия обсуждения сообщила о проблеме",
-                    "the discussion session reported a problem"), "asks");
+                    "the discussion session reported a problem"), "asks", rep);
                 return;
             }
         }
