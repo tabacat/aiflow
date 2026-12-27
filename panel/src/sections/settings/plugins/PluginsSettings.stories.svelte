@@ -50,4 +50,5 @@
 }} />
 <Story name="Consent to an install" args={{ plugins: [releases], offered, sources, consent: { ...board, touches: ["network", "files"] } }} />
 <Story name="Consent to new rights" args={{ plugins: [board, releases], sources, consent: { ...board, version: "1.3.0", from: "1.2.0", rights: [...board.rights, "secrets"], added: ["secrets"], touches: ["network", "files", "processes"] } }} />
+<Story name="Consent to critical rights" args={{ plugins: [releases], offered, sources, consent: { ...board, rights: ["tasks.read", "tasks.create", "plans.approve", "merge"], critical: ["plans.approve", "merge"], touches: ["network"] } }} />
 <Story name="Download in progress" args={{ plugins: [releases], offered, sources, busy: ["time-report"] }} />

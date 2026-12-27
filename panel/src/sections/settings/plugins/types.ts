@@ -40,6 +40,8 @@ export interface PluginPackage {
   version: string;
   source: string;
   rights: string[];
+  /** Those of `rights` that let the plugin decide in place of the user: they get a warning and a consent of their own. */
+  critical?: string[];
   /** The rights that the installed version does not have. Only for an update. */
   added?: string[];
   /** What its code reaches by itself, without the API of aiflow. */
