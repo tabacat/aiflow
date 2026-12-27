@@ -176,6 +176,24 @@
 <Story name="Loading" args={{ answers: "never" }} />
 <Story name="No record of the session" args={{ answers: "gone" }} />
 <Story name="No session yet" args={{ session: false }} />
+<Story name="Waits: approval of the plan" args={{ task: { state: "plan_review", needs: "The plan waits for your approval", pr: 61, pr_url: "https://example.com/pull/61", pr_state: "draft" } }} />
+<Story name="Waits: questions of the plan" args={{
+  task: { state: "plan_review", needs: "The plan has questions", questions: ["Which index do I take?", "How many rows does the list show?"] },
+}} />
+<Story name="Waits: stuck on protected paths" args={{
+  task: {
+    state: "needs_human", needs: "protected path `.github/**`: the check of the search index runs in CI. ".repeat(6),
+    action: "Allow the path, then the task goes on.", asks_paths: true, wants_paths: [".github/**"],
+  },
+}} />
+<Story name="Waits: usage limit" args={{ held: true, task: { limit_hold: { provider: "claude", role: "worker", at: "" } } }} />
+<Story name="Waits: task is paused" args={{ task: { hold: { at: "", reason: "user" } } }} />
+<Story name="Waits: on a phone" args={{
+  width: 360, task: { state: "needs_human", needs: "The review does not pass: the reviewer and the worker disagree. ".repeat(5), pr: 61, pr_url: "https://example.com/pull/61" },
+}} />
+<Story name="Session stopped with a message that did not arrive" args={{
+  history: after([], { status: "stopped", queued: [{ id: "m1", text: "And check the empty query" }] }),
+}} />
 <Story name="Context window" args={{ prepare: (chat) => setTimeout(() => (chat.contextOpen = true), 100) }} />
 <Story name="Context almost full" args={{
   history: after([{ kind: "usage", input: 100, output: 100, context: 188_000, window: 1_000_000 }]), prepare: (chat) => setTimeout(() => (chat.contextOpen = true), 100),

@@ -67,7 +67,7 @@ except the avatars of GitHub (images only).
 
 | Section | Entry point |
 | --- | --- |
-| `board` | `ProjectList`, `Board`, `CurrentSteps`, `BoardWindows`, `stepCounts`, `openLegend`, `openAddProject`, `goToTask` |
+| `board` | `ProjectList`, `Board`, `CurrentSteps`, `BoardWindows`, `stepCounts`, `openLegend`, `openAddProject`, `goToTask`, `ChatActions` |
 | `usage`, `stats`, `events`, `nodes`, `audit` | the page of the tab |
 | `settings` | `SettingsPage`; `SettingsWindows` for the wizard of the first run |
 | `limits` | `LimitHolds` and `LimitsCard`, at the bottom of the projects panel; `ProviderCards`, the same limits in detail on the usage page; `subscriptionsOf` and `holdsOf` give them their data in both modes |
@@ -92,6 +92,8 @@ Good to know:
 - `ui.layout` is the layout of a window from 1440 px (`ui.docked`). A change is saved in `aiflow.dock` as `{ "v": 1, "layout": <tree> }`. The ids of the
   sessions with places of their own stand in it too: after a load they wait for the tabs, then the ones without a tab go. In a narrower window the frame
   computes a layout that is not saved: steps and tabs are `ui.column`, in the drawer or beside the preview, with the widths of `aiflow.sideW`, and all sessions are in tabs.
+- The chat of a task has a strip above its message field while the task needs the user (`ChatActions` of `board`, which `TabBody` hands to `ChatView`). What it shows
+  is decided by `chatStrip` (`src/sections/board/model/chatStrip.ts`): no button, question or PR link, no strip.
 - `stepCounts` gives the numbers in the header and on the title of the steps. It must count what `CurrentSteps` shows.
 - `openSession`, `openProjectChat` and `openCoordinator` make the console visible from everywhere with `ui.showPanel`, for `tabs` or for the panel of the session: its stack
   expands with it on top, and in a narrow window the drawer opens. A tab that opens by itself (after a reload, after a restart of the service) changes none of these.

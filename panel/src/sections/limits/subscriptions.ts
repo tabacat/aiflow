@@ -20,6 +20,8 @@ export interface ShownHold extends LimitHold {
   key: string;
   /** Empty: the page does not name it. */
   computer?: string;
+  /** On the server: the id of the computer. */
+  node?: string;
   /** Any project of the computer: it names the computer in the command. */
   project?: string;
   /** Why the button does not work. */
@@ -81,7 +83,7 @@ export function holdsOf(state: PanelState | null): ShownHold[] {
   if (!state?.node_limits) return (state?.limits?.holds ?? []).map((hold) => ({ ...hold, key: hold.provider }));
   const named = severalComputers(state);
   return state.node_limits.flatMap((told) => (told.limits.holds ?? []).map((hold): ShownHold => ({
-    ...hold, key: `${told.node.id} ${hold.provider}`,
+    ...hold, key: `${told.node.id} ${hold.provider}`, node: told.node.id,
     ...(named && { computer: nameOf(told) }),
     ...(told.project && { project: told.project }),
     ...(!told.node.online ? { blocked: "offline" as const } : !told.project && { blocked: "no_project" as const }),

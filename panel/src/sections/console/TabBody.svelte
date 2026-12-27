@@ -1,6 +1,7 @@
 <script lang="ts">
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
+  import { ChatActions } from "../board/index.ts";
   import ChatView from "./chat/ChatView.svelte";
   import { getConsoles } from "./consoles.svelte.ts";
   import { tabNote } from "./info.ts";
@@ -24,8 +25,12 @@
   };
 </script>
 
+<!-- Not in the window of one console: it has no windows of the board. -->
+{#snippet actions()}
+  {#if tab.taskData && tab.projectData && !panel.terminal}<ChatActions project={tab.projectData} task={tab.taskData} sid={tab.sid} />{/if}
+{/snippet}
 {#if tab.chat}
-  <ChatView chat={tab.chat} role={tab.role ?? "worker"} note={tab.state === "none" ? (note?.text ?? "") : ""} shown={shown && isChat} {fresh} />
+  <ChatView chat={tab.chat} role={tab.role ?? "worker"} note={tab.state === "none" ? (note?.text ?? "") : ""} shown={shown && isChat} {fresh} {actions} />
 {/if}
 <!-- Under the terminal: it shows while the terminal has not opened. -->
 {#if note && shown && !isChat}

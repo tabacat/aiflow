@@ -75,7 +75,7 @@
         };
       case "resume":
         return {
-          label: T("Продолжить", "Resume"),
+          label: T("Снять с паузы", "Resume"),
           title: T("Снять задачу с паузы: очередь продолжит её с того же места", "Resume the task: the queue continues it from where it stopped"),
           disabled: busy,
           run: () => void actions.act({ action: "unhold", ...target }),

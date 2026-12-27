@@ -29,9 +29,9 @@
   const queued = $derived(waiting(chat.events, chat.status));
   /** The agent starts and gets them then: they stand above the line that says what it does. */
   const coming = $derived(arriving(chat.events, chat.status));
-  const waits = $derived(chat.status?.limit ? "limit" : chat.pending ? "answer" : chat.status?.status === "running" ? "pause" : undefined);
+  const waits = $derived(chat.status?.limit ? "limit" : chat.ended ? "stopped" : chat.pending ? "answer" : chat.status?.status === "running" ? "pause" : undefined);
   /** A compaction is never stopped for a message. */
-  const canHurry = $derived(!chat.readOnly && !!waits && !(chat.status?.compacting && chat.status.live !== false));
+  const canHurry = $derived(!chat.readOnly && !!waits && waits !== "stopped" && !(chat.status?.compacting && chat.status.live !== false));
   const fromOf = (message: QueuedMessage) => (message.source === "queue" ? senderOf(role) : undefined);
   const older = $derived(chat.earlier[0]?.previous);
   const who = $derived(ROLES[role] ? role : "worker");
@@ -196,7 +196,8 @@
           <WaitingMessage text={message.text} from={fromOf(message)} {onlink}
             waits={i === queued.length - 1 ? waits : undefined} at={chat.status?.limit?.at ?? null}
             taking={chat.unsending !== null} ontakeback={chat.readOnly || message.source === "queue" ? undefined : () => void chat.unsend(message)}
-            sending={chat.sending} onsendnow={canHurry && i === queued.length - 1 ? () => void chat.sendNow() : undefined} />
+            sending={chat.sending} onsendnow={canHurry && i === queued.length - 1 ? () => void chat.sendNow() : undefined}
+            onagain={!chat.readOnly && waits === "stopped" && i === queued.length - 1 ? () => void chat.resume() : undefined} />
         </div>
       {/each}
       {#if chat.trouble}{@render pill(chat.trouble, "error")}{:else if chat.phase === "error"}{@render pill(T("Нет связи со службой — переподключаюсь…", "No connection to the service — reconnecting…"), "error")}{/if}

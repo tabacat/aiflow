@@ -8,7 +8,7 @@
   import { boardOf } from "../state.svelte.ts";
 
   /** What the user can do when a goal waits for an answer or has no rounds left. */
-  let { project, goal }: { project: Project; goal: GoalTask } = $props();
+  let { project, goal, answer = true }: { project: Project; goal: GoalTask; answer?: boolean } = $props();
   const panel = getPanel();
   const board = boardOf(panel);
   const MORE = 5;
@@ -17,7 +17,7 @@
 </script>
 
 {#if goal.goal_info.state === "human"}
-  {#if board.accessOf(project).sessions && goal.session?.id}
+  {#if answer && board.accessOf(project).sessions && goal.session?.id}
     <Button size="s" variant="primary" title={T("Ответ даётся в консоли сессии цели", "The answer is given in the goal session's console")} onclick={() => openSession(panel, project.key, goal.id)}>{T("Ответить", "Answer")}</Button>
   {/if}
   <Button size="s" disabled={busy} onclick={() => (board.dialog = { kind: "rounds", ...target })}>{T("Ещё круги…", "More rounds…")}</Button>

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Attachment } from "svelte/attachments";
   import Button from "../../../kit/Button.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
   import { getPanel } from "../../../lib/panel.svelte.ts";
@@ -14,6 +13,7 @@
   import { questionsOf, waitActions } from "../model/tasks.ts";
   import { boardOf } from "../state.svelte.ts";
   import BlockerChip from "../task/BlockerChip.svelte";
+  import { clipping } from "../task/clip.ts";
   import PrChip from "../task/PrChip.svelte";
   import ServeChips from "../task/ServeChips.svelte";
   import WaitButtons from "../task/WaitButtons.svelte";
@@ -43,15 +43,8 @@
   const expanded = $derived(board.expanded.has(live.ref));
 
   let clipped = $state(false);
-  /** "Show in full" is there only when something is cut off. The content is watched, not the box: the box does not grow. */
-  const measure: Attachment<HTMLElement> = (content) => {
-    const observer = new ResizeObserver(() => {
-      const box = content.parentElement!;
-      if (!expanded) clipped = box.scrollHeight > box.clientHeight + 1;
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  };
+  /** "Show in full" is there only when something is cut off. */
+  const measure = clipping(() => expanded, (cut) => (clipped = cut));
 </script>
 
 <StepCard {live} {showProject} name={stepNames()[task.stage] ?? ""} when={stepSince(task)} tip={T("Показать задачу на доске", "Show the task on the board")}
@@ -94,7 +87,7 @@
       {#each live.look.blockers as blocker, index (index)}<BlockerChip {blocker} from={live.ref} />{/each}
     {/if}
     {#if paused}
-      <Button size="s" variant={main.some((one) => one !== "paths") ? "secondary" : "primary"} disabled={busy} onclick={() => actions.act({ action: "unhold", ...target })}>{T("Продолжить", "Resume")}</Button>
+      <Button size="s" variant={main.some((one) => one !== "paths") ? "secondary" : "primary"} disabled={busy} onclick={() => actions.act({ action: "unhold", ...target })}>{T("Снять с паузы", "Resume")}</Button>
     {/if}
     {#if waits}
       <Button size="s" variant="danger" disabled={busy} onclick={() => (board.dialog = { kind: "cancel", project: project.key, task: task.id })}>{T("Снять", "Cancel")}</Button>

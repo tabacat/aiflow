@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import type { Chat } from "./chat.svelte.ts";
   import ContextWindow from "./ContextWindow.svelte";
   import Feed from "./Feed.svelte";
@@ -20,8 +20,10 @@
     note?: string;
     shown?: boolean;
     fresh?: { busy: boolean; start: () => void } | undefined;
+    /** Stands above the message field. */
+    actions?: Snippet | undefined;
   }
-  let { chat, role, note = "", shown = true, fresh }: Props = $props();
+  let { chat, role, note = "", shown = true, fresh, actions }: Props = $props();
   let modelButton = $state<HTMLButtonElement>();
   let contextButton = $state<HTMLButtonElement>();
 
@@ -40,6 +42,7 @@
   {#if shown && fresh && stale}
     <StaleNotice idleMs={stale.idleMs} tokens={stale.tokens} busy={fresh.busy} onfresh={fresh.start} onclose={() => (chat.staleClosed = stale.turn)} />
   {/if}
+  {#if shown}{@render actions?.()}{/if}
   <Input {chat} />
   <Footer {chat} bind:modelButton bind:contextButton />
   {#if shown && chat.contextOpen && chat.context}<ContextWindow {chat} info={chat.context} button={contextButton} />{/if}

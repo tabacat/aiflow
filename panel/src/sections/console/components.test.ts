@@ -86,13 +86,26 @@ describe("the console on the page", () => {
         await settle();
       }
       expect(document.activeElement).toBe(field());
-      expect(screen.getByRole("button", { name: "Continue the session" })).toBeTruthy();
       await fireEvent.input(field(), { target: { value: "go on" } });
-      expect(screen.queryByRole("button", { name: "Continue the session" })).toBeNull();
       await fireEvent.click(screen.getByRole("button", { name: "Send" }));
       await settle();
       expect(service.actions).toContainEqual(expect.objectContaining({ action: "session_send" }));
     });
+  });
+
+  test("the chat of a task that waits for the approval of its plan has the button, and a press approves", async () => {
+    await open();
+    Object.assign(service.task("search-suggest"), { state: "plan_review", needs: "the plan waits for your approval", pr_url: "https://example.com/pull/61", pr: 61 });
+    await service.tick();
+    service.histories.s1 = history([]);
+    service.action = () => ({ kind: "chat", sid: "s1" });
+    openSession(service.panel, "shop-api", "search-suggest");
+    await settle(100);
+    const strip = within(screen.getByRole("region", { name: "What is needed from you" }));
+    expect(strip.getByRole("link", { name: "PR #61" })).toBeTruthy();
+    await fireEvent.click(strip.getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(service.actions).toContainEqual({ action: "approve", project: "shop-api", id: "search-suggest" });
   });
 
   test("the menu of a tab, by mouse and by keyboard", async () => {
@@ -419,6 +432,34 @@ describe("the chat", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("radiogroup")).toBeNull();
     await chat.send();
     expect(service.actions).toEqual([]);
+  });
+
+  const waiting = { status: "stopped", queued: [{ id: "m1", text: "check the empty query" }] };
+  const button = (name: string) => screen.queryByRole("button", { name });
+
+  test("a message that the stopped session did not get has the button that sends it again", async () => {
+    await open(history([], waiting));
+    expect(button("Send now")).toBeNull();
+    await fireEvent.click(button("Send again")!);
+    await settle();
+    expect(service.actions).toEqual([expect.objectContaining({ action: "session_continue", value: { sid: "s1" } })]);
+  });
+
+  test("a message that waits for a limit can only be sent now", async () => {
+    await open(history([], { ...waiting, limit: { at: null } }));
+    expect(button("Send again")).toBeNull();
+    expect(button("Send now")).toBeTruthy();
+  });
+
+  test.each([
+    ["without a message that waits", history([], { status: "stopped" }), false],
+    ["in a read-only chat", history([], waiting), true],
+  ])("an ended session %s has no button to continue it", async (_, record, readOnly) => {
+    await open(record);
+    chat.readOnly = readOnly;
+    await tick();
+    expect(button("Send again")).toBeNull();
+    expect(button("Continue the session")).toBeNull();
   });
 
   test("a new event leaves the DOM of the other rows", async () => {

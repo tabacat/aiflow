@@ -3,6 +3,7 @@
   import Button from "../../kit/Button.svelte";
   import { T } from "../../lib/lang.svelte.ts";
   import type { LimitHoldWindow } from "../../lib/types.ts";
+  import { holdTip } from "./allow.ts";
   import { percent, resetTime, windowLabel } from "./limits.ts";
   import type { ShownHold } from "./subscriptions.ts";
 
@@ -30,12 +31,6 @@
     return T(`Ждут задачи: ${count}. Задачи на других подписках идут.`, `Tasks waiting: ${count}. Tasks on other subscriptions go on.`);
   }
 
-  function tip({ blocked }: ShownHold): string {
-    if (blocked === "offline") return T("Компьютер офлайн: разрешить можно, когда он вернётся", "The computer is offline: allow the work when it is back");
-    if (blocked === "no_project") return T("У этого компьютера нет проектов на сервере: разрешите в его локальной панели", "This computer has no projects on the server: allow the work in its local panel");
-    return T("Эти пороги не сработают снова до сброса своих окон", "These thresholds do not stop the work again until their windows reset");
-  }
-
   async function press(hold: ShownHold): Promise<void> {
     if (busy.has(hold.key)) return;
     busy.add(hold.key);
@@ -52,7 +47,7 @@
     {#each hold.windows as window (window.id)}<p>{reached(window)}</p>{/each}
     <p class="muted">{waiting(hold.waiting)}</p>
     {#if failed.has(hold.key)}<p class="error" role="alert">{failed.get(hold.key)}</p>{/if}
-    <Button variant="primary" size="s" disabled={busy.has(hold.key) || !!hold.blocked} onclick={() => press(hold)} title={tip(hold)}>
+    <Button variant="primary" size="s" disabled={busy.has(hold.key) || !!hold.blocked} onclick={() => press(hold)} title={holdTip(hold)}>
       {busy.has(hold.key) ? T("Разрешаю…", "Allowing…") : T("Разрешить работу", "Allow the work")}
     </Button>
   </section>

@@ -11,18 +11,23 @@
     text: string;
     /** Who the message is from, when it is not the user's own. */
     from?: string | undefined;
-    /** `answer`: the agent gets it with the answer to its question. `pause`: between two steps. `limit`: the usage limit holds it back. */
-    waits?: "answer" | "pause" | "limit" | undefined;
+    /**
+     * `answer`: the agent gets it with the answer to its question. `pause`: between two steps. `limit`: the usage limit holds it back.
+     * `stopped`: it did not arrive, the session has stopped.
+     */
+    waits?: "answer" | "pause" | "limit" | "stopped" | undefined;
     /** For `limit`, when it goes by itself; null: only the user can send it now. */
     at?: string | null;
     /** The user can take it back into the input field. `taking`: a message is on its way back. */
     ontakeback?: (() => void) | undefined;
     taking?: boolean;
     onsendnow?: (() => void) | undefined;
+    /** For `stopped`: continues the session, which then gets the message. */
+    onagain?: (() => void) | undefined;
     sending?: boolean;
     onlink?: ((href: string, outside: boolean) => void) | undefined;
   }
-  let { text, from, waits, at = null, ontakeback, taking = false, onsendnow, sending = false, onlink }: Props = $props();
+  let { text, from, waits, at = null, ontakeback, taking = false, onsendnow, onagain, sending = false, onlink }: Props = $props();
 
   /** The limit of a week can end on another day. */
   const sentAt = (iso: string) => {
@@ -33,6 +38,7 @@
     waits === "answer" ? T("Уйдёт вместе с ответом", "Goes with the answer")
     : waits === "pause" ? T("Уйдёт между шагами агента", "Goes between two steps of the agent")
     : waits === "limit" ? (at ? `${T("Лимит использования. Отправится", "Usage limit. Will be sent")} ${sentAt(at)}` : T("Лимит всё ещё действует", "The limit is still in force"))
+    : waits === "stopped" ? T("Не дошло: сессия остановилась", "Not delivered: the session has stopped")
     : "");
   const now = $derived(
     waits === "answer" ? T("Снять вопрос и отправить сейчас", "Withdraw the question and send now")
@@ -43,11 +49,14 @@
 <div class="message">
   {#if from}<span class="from">{from}</span>{/if}
   <div class="bubble">{#if from}<Markdown {text} onlink={(href, outside) => onlink?.(href, outside)} />{:else}<Typed {text} />{/if}</div>
-  {#if note || ontakeback || onsendnow}
+  {#if note || ontakeback || onsendnow || onagain}
     <div class="under">
       {#if note}<span class="note">{note}</span>{/if}
       {#if onsendnow}
         <Button size="s" variant="quiet" disabled={sending} title={now} onclick={onsendnow}><Glyph name="send" />{T("Отправить сейчас", "Send now")}</Button>
+      {/if}
+      {#if onagain}
+        <Button size="s" variant="quiet" disabled={sending} onclick={onagain}><Glyph name="send" />{T("Отправить снова", "Send again")}</Button>
       {/if}
       {#if ontakeback}
         <Button variant="icon" disabled={taking} aria-label={T("Отозвать сообщение", "Take the message back")}
