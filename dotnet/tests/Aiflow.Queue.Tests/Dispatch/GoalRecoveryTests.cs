@@ -580,7 +580,7 @@ public sealed class GoalPathTests : GoalCase
         if (inTheCard)
         {
             Assert.Contains("Nobody will answer the question", LastResumed);
-            Assert.Contains("--status blocked --paths '<glob>'", LastResumed);
+            Assert.Contains("aiflow report a --role planner --status blocked --paths '<glob>'", LastResumed);
         }
     }
 

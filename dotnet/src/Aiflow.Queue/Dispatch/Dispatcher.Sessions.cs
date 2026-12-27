@@ -115,7 +115,7 @@ public partial class Dispatcher
             // the message of the queue withdraws the question; a session woken just now can still look blocked
             var text = $"Nobody will answer the question of task {id}: it belongs to a goal, which runs unattended. "
                 + "Take the option that you recommend, record the decision and its reason (in the plan or the PR), go "
-                + "on and do not ask again. A protected path is not asked for here: run aiflow report {id} --role {role} "
+                + $"on and do not ask again. A protected path is not asked for here: run aiflow report {id} --role {role} "
                 + "--status blocked --paths '<glob>' --summary \"<why>\".";
             if (Fresh(e) || HeldWake(t, role))
             {
