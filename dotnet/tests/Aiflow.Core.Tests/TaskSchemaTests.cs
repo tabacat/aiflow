@@ -29,7 +29,7 @@ public sealed class TaskSchemaTests
         "ready_at", "review_wait", "auto_review", "review_retried", "extra_rounds", "files_cache", "ci", "ci_checks",
         "pr_lines", "pr_state", "ci_wake", "approved_sha", "approved_at", "awaiting_merge",
         "human_reason", "human_action", "human_watch", "retry_requested", "retry_pending", "retry_note", "path_request",
-        "paths_to_tell",
+        "paths_to_tell", "paths_by", "plugin_retries",
         "notified", "batch_announced", "cleaned", "worktree_drop", "worktree_dropped",
         "worktree_back",
     ];

@@ -27,6 +27,14 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
 
     public const string Tab = "tab";
 
+    public const string PlansApprove = "plans.approve";
+
+    public const string PathsAllow = "paths.allow";
+
+    public const string Merge = "merge";
+
+    public const string SettingsSecurity = "settings.security";
+
     public const string AgentsTools = "agents.tools";
 
     /// <summary>
@@ -41,6 +49,10 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
         new PluginRight(Events, "Aiflow.Plugin.Events", Minor: 1),
         new PluginRight(Notifications, "Aiflow.Plugin.Notifications", Minor: 1),
         new PluginRight(Tab, "Aiflow.Plugin.Tab", Minor: 1),
+        new PluginRight(PlansApprove, "Aiflow.Plugin.Plans.Approve", Critical: true, Minor: 3),
+        new PluginRight(PathsAllow, "Aiflow.Plugin.Paths.Allow", Critical: true, Minor: 3),
+        new PluginRight(Merge, "Aiflow.Plugin.Merge", Critical: true, Minor: 3),
+        new PluginRight(SettingsSecurity, "Aiflow.Plugin.Settings.Security", Critical: true, Minor: 3),
         new PluginRight(AgentsTools, "Aiflow.Plugin.Agents.Tools", Minor: 2));
 
     /// <summary>The refusal of a call without its right.</summary>

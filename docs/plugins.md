@@ -34,8 +34,16 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `notifications` | `Aiflow.Plugin.Notifications` | notifications on the desktop |
 | `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
 | `agents.tools` | `Aiflow.Plugin.Agents.Tools` | tools that agents can call |
+| `plans.approve` (critical) | `Aiflow.Plugin.Plans.Approve` | approves plans |
+| `paths.allow` (critical) | `Aiflow.Plugin.Paths.Allow` | gives tasks the protected paths that they ask for |
+| `merge` (critical) | `Aiflow.Plugin.Merge` | sends on a pull request that stopped at the review or the merge |
+| `settings.security` (critical) | `Aiflow.Plugin.Settings.Security` | changes the rules of approval, merge and protected paths |
 
-`secrets` is there since the API 1.0, `agents.tools` since 1.2, the others since 1.1: put at least that version in `api`, or the package is refused.
+With a critical right the plugin decides in place of the user, so each needs a consent of its own in the install window; see
+[Decisions in place of the user](#decisions-in-place-of-the-user).
+
+`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, the others since 1.1: put at
+least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -188,8 +196,8 @@ var queued = await context.Api<ITaskQueue>().EnqueueAsync(new NewTask
 context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there already");
 ```
 
-- It is a usual task: the plan and the merge follow the rules of the project. A plugin cannot approve, open protected paths
-  or choose the models.
+- It is a usual task: the plan and the merge follow the rules of the project. This right does not approve a plan and does not
+  open protected paths, and no right chooses the models.
 - `Key` (1 to 200 characters) is your name for the task. While the task with this key is not finished, the same key returns
   it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
 - A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
@@ -241,7 +249,89 @@ The title is `aiflow · <the name of the plugin>`, yours stands before the text.
 panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitException`. When the user turned notifications
 off, nothing is shown and the call does not fail.
 
-In `aiflow --check-plugin` there are no projects, tasks and events; new tasks and notifications are only printed.
+In `aiflow --check-plugin` there are no projects, tasks and events; new tasks, notifications and decisions are only printed.
+
+## Decisions in place of the user
+
+The four critical rights let a plugin do what else only the user does. The checks are the same as for the user, a refusal is a
+`PluginException` with the text that the user would see, and the history of the task and the journal name the plugin as the
+author. `tasks.read` and `tasks.create` give none of these calls.
+
+A result with `Queued = true`: a pass of the queue was running, and the next one applies the decision after it has made all
+checks again. A refusal there is only a line of the journal, so read the list again when the result matters. Repeating a
+decision that is applied already does no harm and writes nothing.
+
+**`plans.approve`: plans.** The list has the plans that wait for the user. Approve only what you have looked at:
+`PlanVersion` names this plan, and a plan that changed since then is refused. So are a plan with open questions and one that
+lacks an addition of the user.
+
+```csharp
+var plans = context.Api<IPlanApproval>();
+foreach (var plan in await plans.ListAsync(cancellationToken: stopping))
+{
+    if (await LooksGoodAsync(plan.PullRequest))
+    {
+        await plans.ApproveAsync(plan.Project, plan.Task, plan.PlanVersion, stopping);
+    }
+}
+```
+
+**`paths.allow`: protected paths.** Only paths that the task asks for at this moment; one other path refuses the whole call. A
+task that stopped for its paths goes on when it has all of them. At another stop it gets the paths and waits on.
+
+```csharp
+var paths = context.Api<IProtectedPaths>();
+foreach (var request in await paths.ListAsync(cancellationToken: stopping))
+{
+    var docs = request.Paths.Where(p => p.StartsWith("docs/", StringComparison.Ordinal)).ToList();
+    if (docs.Count > 0)
+    {
+        await paths.AllowAsync(request.Project, request.Task, docs, stopping);
+    }
+}
+```
+
+**`merge`: on to the merge.** This is no "merge now": the task goes back to the queue, and CI, the review, the order and
+"changes requested" on GitHub decide as before.
+
+```csharp
+var merge = context.Api<IMerge>();
+var info = await merge.GetAsync(project.Id, task.Id, stopping);
+if (info.Status == MergeStatus.Stopped && info.Stop == "ci")
+{
+    await merge.RequestAsync(project.Id, task.Id, info.Commit!, stopping);
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `stopped` | the task stopped at the review or the merge, and a request sends it on; `Stop` is the code of the stop |
+| `on_its_way` | it waits for the review, is in it, or a retry is asked for already; a request changes nothing |
+| `not_possible` | a request is refused; `Why` says why |
+
+- The request names the commit that you have looked at. With another commit in the pull request it is refused.
+- A stop that needs an answer, a path or a person (a question of the session, the label `needs-human`, a closed pull request)
+  is `not_possible`, and so is a paused task.
+- Plugins can send one task on 3 times, all of them together; then `PluginLimitException`. A retry of the user starts the count
+  again.
+
+**`settings.security`: the rules of a project.** `GetAsync` gives the values that apply and which of them the project sets
+itself: `protected_paths`, `goal_keep_paths`, `goal_auto_approve`, `plan_check`, `review_identity`, `require_ci`,
+`merge_wait_minutes`, `wait_workflows`, `max_rounds` and `nit_rounds`. No other setting can be changed, and not the defaults
+for all projects.
+
+```csharp
+var settings = context.Api<ISecuritySettings>();
+var state = await settings.GetAsync(project.Id, stopping);
+await settings.ChangeAsync(project.Id, state.Version, new SecurityChanges { MaxRounds = 3 }, reset: ["nit_rounds"], stopping);
+```
+
+- A field that is null does not change; `reset` names the keys that go back to the default. One wrong value refuses the whole
+  call.
+- `Version` is of the values that you have read: when they changed since then, the call is refused. Read them again.
+- The journal has the old and the new values.
+- `SetAutoApprovalAsync(project, task, on)` turns automatic approval of one task on or off. It is in this right because it also
+  approves the later plans of the task, which nobody has seen, and gives it the protected paths that it asks for.
 
 ## A tab in the panel
 

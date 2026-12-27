@@ -169,8 +169,7 @@ public static class Stats
         var stages = new Dictionary<string, List<double>>(StringComparer.Ordinal);
         foreach (var t in picked)
         {
-            var toHuman = (t["history"] as JsonArray ?? []).OfType<JsonObject>()
-                .Where(h => JsonRead.AsString(h["to"]) == "needs_human").ToList();
+            var toHuman = TaskHistory.Stops(t).ToList();
             asked += toHuman.Count > 0 ? 1 : 0;
             foreach (var h in toHuman)
             {

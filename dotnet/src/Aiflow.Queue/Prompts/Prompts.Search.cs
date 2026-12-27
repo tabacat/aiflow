@@ -177,7 +177,7 @@ public static partial class Prompts
     // why aiflow itself allows this task the paths it asks for; null: the user allows them
     private static string? WhyGetsPaths(JsonObject t) =>
         JsonRead.Truthy(t["goal"]) ? "this task belongs to a goal"
-        : TaskStates.IsAutoApproved(t) ? "the user turned on automatic approval for this task"
+        : TaskStates.IsAutoApproved(t) ? $"{WhoAutoApproves(t)} turned on automatic approval for this task"
         : null;
 
     // the paths that aiflow does not allow while the user is away
@@ -194,6 +194,20 @@ public static partial class Prompts
     public static string PathsAllowedPrompt(JsonObject t, JsonObject cfg, IReadOnlyList<string> paths)
     {
         var id = JsonRead.Str(t["id"]);
+        var plugins = t[TaskKeys.PathsBy] as JsonObject;
+        var ofPlugins = paths.Where(p => plugins?.ContainsKey(p) == true).ToList();
+        if (ofPlugins.Count > 0)
+        {
+            var given = string.Concat(ofPlugins.GroupBy(p => JsonRead.Str(plugins![p])).Select(g =>
+                $"The plugin {g.Key}, in place of the user, allowed these protected paths for task {id}: {string.Join(", ", g)}. "));
+            var others = paths.Except(ofPlugins).ToList();
+            var open = ProtectedPaths.WantedPaths(t, null, cfg);
+            return given + (others.Count > 0
+                ? PathsAllowedPrompt(t, cfg, others)
+                : "You can change them now. "
+                    + (open.Count > 0 ? $"Not allowed yet: {string.Join(", ", open)}. " : string.Empty) + "Continue the work.");
+        }
+
         var byUser = Items(t["allowed_protected_paths"]).Select(JsonRead.Str).ToList();
         var byAiflow = Items(t["goal_allowed_paths"]).Select(JsonRead.Str).Any(p => paths.Contains(p) && !byUser.Contains(p));
         if (!byAiflow)
@@ -203,7 +217,7 @@ public static partial class Prompts
         }
 
         var refused = ProtectedPaths.WantedPaths(t, null, cfg);
-        var why = JsonRead.Truthy(t["goal"]) ? "it belongs to a goal that runs unattended" : "the user turned on automatic approval for it";
+        var why = JsonRead.Truthy(t["goal"]) ? "it belongs to a goal that runs unattended" : $"{WhoAutoApproves(t)} turned on automatic approval for it";
         return $"aiflow itself, not a person, allowed these protected paths for task {id}, because {why}: "
             + $"{string.Join(", ", paths)}. You can change them now. "
             + (refused.Count > 0

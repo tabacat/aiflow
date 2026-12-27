@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the critical right `settings.security`. Its fields are the closed list of the settings that it opens. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

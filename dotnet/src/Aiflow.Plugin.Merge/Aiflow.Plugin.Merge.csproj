@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The contract of the critical right `merge`. It has no "merge now": the queue merges by the rules of the project. -->
+  <Import Project="..\Aiflow.Plugin\Contract.props" />
+</Project>

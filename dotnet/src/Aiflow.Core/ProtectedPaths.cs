@@ -215,6 +215,19 @@ public static partial class ProtectedPaths
         }
 
         t.Remove("path_request");
+        if (t[TaskKeys.PathsBy] is JsonObject byPlugin)
+        {
+            foreach (var g in paths)
+            {
+                byPlugin.Remove(g); // the user allows it now
+            }
+
+            if (byPlugin.Count == 0)
+            {
+                t.Remove(TaskKeys.PathsBy);
+            }
+        }
+
         var joined = string.Join(", ", paths);
         if (changed)
         {
@@ -235,8 +248,7 @@ public static partial class ProtectedPaths
         var waits = JsonRead.AsString(t["state"]) == "needs_human";
         if (waits)
         {
-            // for the session: always in Russian, not translated
-            t["retry_note"] = "человек разрешил защищённые пути: " + string.Join(", ", allowed.Select(JsonRead.Str));
+            t["retry_note"] = AllowedNote(t);
         }
 
         store.SaveTask(t);
@@ -247,6 +259,97 @@ public static partial class ProtectedPaths
         }
 
         return waits;
+    }
+
+    /// <summary>What the task asks for now, as <see cref="CleanPaths"/> writes it: a plugin gives only these paths.</summary>
+    public static List<string> Asked(Store store, JsonObject t, JsonObject cfg)
+    {
+        var output = new List<string>();
+        foreach (var raw in WantedPaths(t, store.Review(JsonRead.Str(t[TaskKeys.Id])) as JsonObject, cfg))
+        {
+            try
+            {
+                output.Add(CleanPaths([raw])[0]);
+            }
+            catch (AiflowError)
+            {
+                // nobody can allow it
+            }
+        }
+
+        return [.. output.Distinct()];
+    }
+
+    /// <summary>
+    /// The paths of <paramref name="paths"/> (cleaned) that the task does not have yet; <see cref="AiflowError"/> when it does
+    /// not ask for one of them.
+    /// </summary>
+    public static List<string> NewForPlugin(Store store, JsonObject t, IReadOnlyList<string> paths, JsonObject cfg)
+    {
+        var fresh = paths.Where(p => !Allows(t, cfg, p)).Distinct().ToList();
+        var asked = Asked(store, t, cfg);
+        return fresh.Where(p => !asked.Contains(p)).ToList() is { Count: > 0 } foreign
+            ? throw new AiflowError(Lang.L($"задача не просит эти пути: {string.Join(", ", foreign)}",
+                $"the task does not ask for these paths: {string.Join(", ", foreign)}"))
+            : fresh;
+    }
+
+    /// <summary>
+    /// A plugin allows paths in place of the user (under the queue pass lock), only those that the task asks for. What is still
+    /// asked for stays in the request. Returns the new paths; with none of them nothing is written.
+    /// </summary>
+    public static List<string> ApplyPluginPaths(Store store, JsonObject t, IReadOnlyList<string> paths, JsonObject cfg, Actor plugin,
+        TimeProvider? clock = null)
+    {
+        var added = NewForPlugin(store, t, paths, cfg);
+        if (added.Count == 0)
+        {
+            return added;
+        }
+
+        if (t[TaskKeys.AllowedProtectedPaths] is not JsonArray allowed)
+        {
+            t[TaskKeys.AllowedProtectedPaths] = allowed = [];
+        }
+
+        if (t[TaskKeys.PathsBy] is not JsonObject by)
+        {
+            t[TaskKeys.PathsBy] = by = [];
+        }
+
+        foreach (var g in added)
+        {
+            allowed.Add(g);
+            by[g] = plugin.Name;
+        }
+
+        var open = Strings(t[TaskKeys.PathRequest]).Where(f => !Allows(t, cfg, f)).ToList();
+        if (open.Count > 0)
+        {
+            t[TaskKeys.PathRequest] = new JsonArray([.. open.Select(x => (JsonNode)x)]);
+        }
+        else
+        {
+            t.Remove(TaskKeys.PathRequest);
+        }
+
+        if (JsonRead.AsString(t[TaskKeys.State]) == "needs_human")
+        {
+            t[TaskKeys.RetryNote] = AllowedNote(t);
+        }
+
+        var joined = string.Join(", ", added);
+        plugin.Record(store, t, $"разрешил защищённые пути: {joined}", $"allowed protected paths: {joined}", clock);
+        return added;
+    }
+
+    // for the session, who allowed its paths: always in Russian, not translated
+    private static string AllowedNote(JsonObject t)
+    {
+        var by = t[TaskKeys.PathsBy] as JsonObject;
+        return string.Join("; ", Strings(t[TaskKeys.AllowedProtectedPaths]).GroupBy(g => JsonRead.AsString(by?[g]))
+            .OrderBy(g => g.Key is not null)
+            .Select(g => (g.Key is null ? "человек" : $"плагин «{g.Key}»") + " разрешил защищённые пути: " + string.Join(", ", g)));
     }
 
     /// <summary>Claude Code itself refused (the auto mode classifier, a permission rule): no path helps.</summary>

@@ -38,57 +38,24 @@ public sealed partial class PanelActions
         }
 
         var gh = _c.Seams.Gh(store.Root);
-        var cmd = new JsonObject { ["cmd"] = "approve", ["id"] = tid };
         var planAt = Value(body); // not empty: only this plan (NotifiedVersion)
-        if (planAt.Length > 0)
-        {
-            NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
-            cmd["plan_at"] = planAt;
-        }
-
-        var later = JsonRead.Truthy(body["later"]);
-        // Open questions of the planner: refused with their list. A label cannot be taken back quietly, so for a given plan
-        // it waits for the check under the lock.
-        PlanApproval.ApprovePlan(store, tid, gh, checkOnly: later || planAt.Length > 0);
-        if (later)
+        if (JsonRead.Truthy(body["later"]))
         {
             // the button of a notification: a queue pass approves, until then it can be taken back (undo)
+            var cmd = new JsonObject { ["cmd"] = "approve", ["id"] = tid };
+            if (planAt.Length > 0)
+            {
+                NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
+                cmd["plan_at"] = planAt;
+            }
+
+            PlanApproval.ApprovePlan(store, tid, gh, checkOnly: true);
             return Ok(new JsonObject { ["undo"] = store.Command(cmd) });
         }
 
-        // The label is set; the queue pass that sees it comes seconds later. Mark the plan approved now, as the pass does
-        // (AdvPlanReview takes the label or this mark), so the panel does not wait for the pass.
-        // Under the lock of the queue pass: a pass keeps its own copy of the tasks and saves it at the end, it would
-        // erase the mark. When the pass runs long, the mark is skipped: the label is set, the next pass approves.
-        var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, _c.Clock);
-        if (tickLock.Acquire(20))
-        {
-            try
-            {
-                if (planAt.Length > 0)
-                {
-                    NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
-                    PlanApproval.ApprovePlan(store, tid, gh);
-                }
-
-                if (store.Task(tid) is { } task && JsonRead.AsString(task["state"]) == "plan_review")
-                {
-                    TaskApproval.Of(task).GrantPlan();
-                    store.SaveTask(task);
-                }
-            }
-            finally
-            {
-                tickLock.Release();
-            }
-        }
-        else if (planAt.Length > 0)
-        {
-            _c.QueueOrApply(store, cmd); // the pass that holds the lock can bring a new plan: the next one checks it
-            return Ok(new JsonObject { ["queued"] = true });
-        }
-
-        return Done(store);
+        return TaskControl.ApprovePlan(store, tid, gh, cmd => _c.QueueOrApply(store, cmd), planAt, clock: _c.Clock)
+            ? Ok(new JsonObject { ["queued"] = true })
+            : Done(store);
     }
 
     private static (int, JsonObject) Undo(Store store, JsonObject body)

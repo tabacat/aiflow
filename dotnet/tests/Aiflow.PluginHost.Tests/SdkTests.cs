@@ -71,6 +71,34 @@ public sealed class SdkTests : IDisposable
         }
         """;
 
+    private const string DecisionCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Merge;
+        using Aiflow.Plugin.Paths.Allow;
+        using Aiflow.Plugin.Plans.Approve;
+        using Aiflow.Plugin.Settings.Security;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+            {
+                var plans = context.Api<IPlanApproval>();
+                var paths = context.Api<IProtectedPaths>();
+                context.Log.Info($"{(await plans.ListAsync(cancellationToken: stopping)).Count} plans, {(await paths.ListAsync(cancellationToken: stopping)).Count} requests");
+                await plans.ApproveAsync("webshop", "paint", "1", stopping);
+                await paths.AllowAsync("webshop", "paint", ["infra/a.yml"], stopping);
+                var merge = await context.Api<IMerge>().GetAsync("webshop", "paint", stopping);
+                context.Log.Info($"merge {merge.Status == MergeStatus.NotPossible}");
+                var settings = context.Api<ISecuritySettings>();
+                var state = await settings.GetAsync("webshop", stopping);
+                await settings.ChangeAsync("webshop", state.Version, new SecurityChanges { MaxRounds = 5 }, cancellationToken: stopping);
+                await settings.SetAutoApprovalAsync("webshop", "paint", true, stopping);
+            }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
     private const string ToolCode = """
         using Aiflow.Plugin;
         using Aiflow.Plugin.Agents.Tools;
@@ -96,14 +124,16 @@ public sealed class SdkTests : IDisposable
         """;
 
     /// <summary>
-    /// A plugin for the first API, one with every right of the queue in the check, where nothing is changed, one with a tab and
-    /// one with the right to tools that declares none.
+    /// A plugin for the first API, one with every right of the queue in the check, where nothing is changed, one with a tab, one
+    /// with the critical rights and one with the right to tools that declares none.
     /// </summary>
     [Theory]
     [InlineData("1.0", """["secrets"]""", OldCode, "0 secrets")]
     [InlineData("1.1", """["projects","tasks.read","tasks.create","events","notifications"]""", QueueCode,
         "0 projects, 0 tasks", "a task for webshop: Paint (1)", "a notification: Ready: All painted")]
     [InlineData("1.1", """["secrets","tab"]""", TabCode)]
+    [InlineData("1.3", """["plans.approve","paths.allow","merge","settings.security"]""", DecisionCode,
+        "0 plans, 0 requests", "the plan of webshop/paint", "infra/a.yml", "merge True", "max_rounds = 5", "automatic approval of webshop/paint: on")]
     [InlineData("1.2", """["agents.tools"]""", ToolCode, "refused: ")]
     public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output(string api, string rights, string code, params string[] says)
     {

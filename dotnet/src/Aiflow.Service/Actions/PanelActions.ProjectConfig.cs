@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
-using Aiflow.Core.CliTools;
 using Aiflow.Server.Modes;
 using Aiflow.Service.Desktop;
 using static Aiflow.Core.Lang;
@@ -30,9 +29,6 @@ public sealed partial class PanelActions
         return (200, output);
     }
 
-    /// <summary>The effective config of a call of the window and the values a reset key takes.</summary>
-    private sealed record ConfigLayers(JsonObject Current, JsonObject Fallback);
-
     /// <summary>
     /// <c>set_project_config</c> <c>{set: {key: value}, reset: [key]}</c>: checks every value first and writes the file
     /// once, only the given keys; a reset key is removed from the file. A bad value refuses the whole call with 400 and
@@ -41,30 +37,35 @@ public sealed partial class PanelActions
     private (int, JsonObject) SetProjectConfig(Store store, JsonObject body, string origin)
     {
         var local = origin == LocalActions.Panel;
-        if (Validate(Payload(body), local, defaults: false, _c.Models(store), new ConfigLayers(store.Config(), store.DefaultsConfig()),
-            out var values, out var resetKeys) is { } refused)
+        if (ProjectConfigSave.Check(Payload(body), local, defaults: false, Tools(() => _c.Models(store)),
+            new ConfigLayers(store.Config(), store.DefaultsConfig()), out var change) is { } wrong)
         {
-            return refused;
+            return NotSaved(wrong);
         }
 
-        if (values.Count + resetKeys.Count > 0)
+        try
         {
-            try
+            ProjectConfigSave.Write(store, change, (done, _, _) =>
             {
-                store.UpdateConfig(values, resetKeys);
-            }
-            catch (AiflowError e)
-            {
-                return Error(400, e.Message);
-            }
-
-            var keys = ChangedKeys(values, resetKeys);
-            var (ru, en) = ActionTexts.Source(origin);
-            store.Event("config", null, L($"настройки проекта: {keys} ({ru})", $"project settings: {keys} ({en})"));
-            _c.Hurry(store); // the hook reads test_command and the queue its settings at the next pass
+                var (ru, en) = ActionTexts.Source(origin);
+                store.Event("config", null, L($"настройки проекта: {done.Keys} ({ru})", $"project settings: {done.Keys} ({en})"));
+            }, () => _c.Hurry(store));
+        }
+        catch (AiflowError e)
+        {
+            return Error(400, e.Message);
         }
 
         return GetProjectConfig(store, new JsonObject { ["cached"] = true }, origin);
+    }
+
+    private ConfigTools Tools(Func<OpencodeModels> models) => new(() => _c.ToolsDetector, models);
+
+    private static (int, JsonObject) NotSaved(JsonObject fields)
+    {
+        var (status, output) = Error(400, L("не сохранено: проверьте отмеченные опции", "not saved: check the marked options"));
+        output["fields"] = fields;
+        return (status, output);
     }
 
     /// <summary>
@@ -96,20 +97,20 @@ public sealed partial class PanelActions
     private (int, JsonObject) SetDefaultConfig(JsonObject body)
     {
         var home = AiflowPaths.Home();
-        if (Validate(Payload(body), local: true, defaults: true, _c.Models(home), new ConfigLayers(Store.Defaults(home), Settings.DefaultConfig()),
-            out var values, out var resetKeys) is { } refused)
+        if (ProjectConfigSave.Check(Payload(body), local: true, defaults: true, Tools(() => _c.Models(home)),
+            new ConfigLayers(Store.Defaults(home), Settings.DefaultConfig()), out var change) is { } wrong)
         {
-            return refused;
+            return NotSaved(wrong);
         }
 
-        if (values.Count + resetKeys.Count > 0)
+        if (!change.Empty)
         {
-            if (GlobalSettings.UpdateDefaults(values, resetKeys, home) is { } error)
+            if (GlobalSettings.UpdateDefaults(change.Set, change.Reset, home) is { } error)
             {
                 return Error(400, error);
             }
 
-            _c.Host?.LogLine($"умолчания проектов: {ChangedKeys(values, resetKeys)}");
+            _c.Host?.LogLine($"умолчания проектов: {change.Keys}");
             foreach (var (_, store) in _c.Projects.Stores())
             {
                 _c.Hurry(store); // a project that lacks a key takes the new default at its next pass
@@ -151,133 +152,6 @@ public sealed partial class PanelActions
         return reply;
     }
 
-    /// <summary>
-    /// The checks of a call of the window: every value of <c>set</c> and every key of <c>reset</c>. → a 400 answer with
-    /// <c>fields: {key: text}</c>, or null and the normalized values and reset keys. <paramref name="defaults"/>: the
-    /// defaults for all projects, where an option only a project has is refused. A role row is checked as a whole: the
-    /// model and the effort against the tool the row will have (from <c>set</c>, a reset, or <paramref name="layers"/>),
-    /// a new tool against the registry (known, can run the role, connected).
-    /// </summary>
-    private (int, JsonObject)? Validate(JsonObject payload, bool local, bool defaults, OpencodeModels models, ConfigLayers layers,
-        out Dictionary<string, JsonNode?> values, out List<string> resetKeys)
-    {
-        var set = payload["set"] as JsonObject ?? [];
-        var reset = (payload["reset"] as JsonArray ?? []).Select(JsonRead.AsString).ToList();
-        var fields = new JsonObject();
-        values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
-        resetKeys = [];
-
-        bool Known(string key, out ProjectOption option)
-        {
-            if (!ProjectOptions.TryGet(key, out option))
-            {
-                fields[key] = L("неизвестная опция", "unknown option");
-                return false;
-            }
-
-            if (option.LocalOnly && !local)
-            {
-                fields[key] = L("меняется только в локальной панели", "changed only in the local panel");
-                return false;
-            }
-
-            if (defaults && ProjectOptions.IsProjectOnly(key))
-            {
-                fields[key] = L("только для проекта — задаётся в его настройках", "a project's own option: set it in the project's settings");
-                return false;
-            }
-
-            return true;
-        }
-
-        foreach (var key in reset)
-        {
-            if (key is not null && Known(key, out _))
-            {
-                resetKeys.Add(key);
-            }
-        }
-
-        // the value a key will have after the call
-        var resets = resetKeys.ToHashSet(StringComparer.Ordinal);
-        JsonNode? After(string key) => set.ContainsKey(key) ? set[key]
-            : resets.Contains(key) ? ProjectOptions.Get(layers.Fallback, key) : ProjectOptions.Get(layers.Current, key);
-        string ToolAfter(string toolKey) => (JsonRead.AsString(After(toolKey)) ?? string.Empty).Trim();
-
-        // the model and effort of a row whose tool changes are checked against the new tool, also when unchanged
-        var keys = set.Select(kv => kv.Key).ToList();
-        var changedTools = ProjectOptions.All.Where(o => o.Kind == OptionKind.Tool && (set.ContainsKey(o.Key) || resets.Contains(o.Key))
-            && ToolAfter(o.Key) != (JsonRead.AsString(ProjectOptions.Get(layers.Current, o.Key)) ?? string.Empty).Trim()).Select(o => o.Key).ToHashSet();
-        keys.AddRange(ProjectOptions.All.Where(o => changedTools.Contains(o.ToolKey) && !set.ContainsKey(o.Key)).Select(o => o.Key));
-        keys.AddRange(changedTools.Where(k => !set.ContainsKey(k))); // a reset tool key: the tool it falls back to is checked too
-
-        Registry? registry = null;
-        foreach (var key in keys)
-        {
-            if (set.ContainsKey(key) && !Known(key, out _))
-            {
-                continue;
-            }
-
-            ProjectOptions.TryGet(key, out var option);
-            var value = After(key);
-            string? error;
-            JsonNode? normalized;
-            if (option.Kind == OptionKind.Tool)
-            {
-                error = ProjectOptions.Check(option, value, out normalized);
-                if (error is null && changedTools.Contains(key))
-                {
-                    registry ??= new Registry(_c.ToolsDetector, probe: true);
-                    error = registry.ToolError(option, JsonRead.Str(normalized));
-                }
-            }
-            else if (option.ToolKey.Length > 0)
-            {
-                var tool = ToolAfter(option.ToolKey);
-                registry ??= new Registry(_c.ToolsDetector, probe: changedTools.Count > 0);
-                error = ProjectOptions.Check(option, value, out normalized, tool, registry.Name(tool));
-                if (error is null && option.Kind == OptionKind.Model && tool == CliCatalog.Opencode)
-                {
-                    error = ReviewerModelError(models, JsonRead.Str(normalized));
-                }
-
-                // the levels of the catalogue hold only when the installed CLI takes them (an opencode without --variant)
-                if (error is null && option.Kind == OptionKind.Effort && JsonRead.Str(normalized).Length > 0 && !registry.TakesEffort(tool))
-                {
-                    var name = registry.Name(tool) ?? tool;
-                    error = L($"effort у {name} не настраивается: установленная версия его не принимает",
-                        $"{name} has no effort setting: the installed version does not take it");
-                }
-            }
-            else
-            {
-                error = ProjectOptions.Check(option, value, out normalized);
-            }
-
-            if (error is not null)
-            {
-                fields[key] = error;
-            }
-            else if (set.ContainsKey(key))
-            {
-                values[key] = normalized;
-            }
-        }
-
-        if (fields.Count == 0)
-        {
-            return null;
-        }
-
-        var (status, output) = Error(400, L("не сохранено: проверьте отмеченные опции", "not saved: check the marked options"));
-        output["fields"] = fields;
-        return (status, output);
-    }
-
-    private static string ChangedKeys(Dictionary<string, JsonNode?> values, List<string> resetKeys) =>
-        string.Join(", ", values.Keys.Concat(resetKeys.Select(k => k + " ↺")));
-
     // the models for the role rows of the window: opencode's (as before) and every CLI's from the last detection
     private JsonObject ModelList(OpencodeModels models, JsonObject body, bool local)
     {
@@ -307,81 +181,6 @@ public sealed partial class PanelActions
         };
     }
 
-    /// <summary>
-    /// The CLIs of the registry for the checks of a role row: the last detection, probed again only when
-    /// <paramref name="probe"/> (a tool of a row changes and must be connected).
-    /// </summary>
-    private sealed class Registry(Aiflow.Service.CliTools.CliDetector detector, bool probe)
-    {
-        private List<JsonObject> _rows = Rows(detector, probe);
-        private readonly IReadOnlyList<CustomCli> _customs = CliToolConfig.Customs(GlobalSettings.ReadTools());
-
-        private static List<JsonObject> Rows(Aiflow.Service.CliTools.CliDetector detector, bool probe) =>
-            [.. ((probe ? detector.Tools()["tools"] : detector.Cached()) as JsonArray ?? []).OfType<JsonObject>()];
-
-        /// <summary>
-        /// Whether the installed CLI takes the effort levels of its catalogue entry: its row has <c>efforts</c>. A CLI not
-        /// detected yet is probed first.
-        /// </summary>
-        public bool TakesEffort(string id)
-        {
-            // only the installed opencode can lack the levels of its catalogue entry: the others need no detection
-            if (id != CliCatalog.Opencode)
-            {
-                return CliCatalog.Find(id)?.Efforts is not null;
-            }
-
-            if (_rows.All(r => JsonRead.AsString(r["id"]) != id))
-            {
-                _rows = Rows(detector, probe: true);
-            }
-
-            return _rows.FirstOrDefault(r => JsonRead.AsString(r["id"]) == id)?["efforts"] is JsonArray;
-        }
-
-        /// <summary>The name of a CLI for a refusal; null for an unknown id.</summary>
-        public string? Name(string id) => CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
-
-        /// <summary>A new tool of a row: known, can run the role, connected.</summary>
-        public string? ToolError(ProjectOption option, string id)
-        {
-            var spec = CliCatalog.Find(id);
-            if (spec is null && _customs.All(c => c.Id != id))
-            {
-                return L($"нет такого CLI: {id}", $"there is no such CLI: {id}");
-            }
-
-            var name = Name(id)!;
-            var custom = _customs.FirstOrDefault(c => c.Id == id);
-            if (option.Session && custom is not null && !custom.Session)
-            {
-                return L($"у CLI «{name}» нет команды продолжения — добавьте её в «Инструменты»",
-                    $"the CLI “{name}” has no continuation command — add it in “Tools”");
-            }
-
-            if (option.Session && custom is null && spec?.Session != true)
-            {
-                return L($"{name}: появится с запуском сессий на других CLI", $"{name}: comes with sessions on other CLIs");
-            }
-
-            if (option.Key == "reviewer_tool" && spec is { Reviews: false })
-            {
-                return L($"{name} не может быть ревьюером: выберите другой инструмент", $"{name} cannot be the reviewer: choose another tool");
-            }
-
-            var row = _rows.FirstOrDefault(r => JsonRead.AsString(r["id"]) == id);
-            var state = JsonRead.AsString(row?["state"]) ?? CliStates.Missing;
-            if (state != CliStates.Ok)
-            {
-                var why = Aiflow.Service.CliTools.CliDetector.Why(state);
-                return L($"{name} не подключён ({why}): подключите его в настройках aiflow, раздел «Инструменты»",
-                    $"{name} is not connected ({why}): connect it in the aiflow settings, section “Tools”");
-            }
-
-            return null;
-        }
-    }
-
     // the service file is there but is not a JSON object
     private static bool DamagedServiceFile(string home)
     {
@@ -394,22 +193,4 @@ public sealed partial class PanelActions
     /// action, project, id, value and later. A call with the fields at the top level is read as well.
     /// </summary>
     private static JsonObject Payload(JsonObject body) => body["value"] as JsonObject ?? body;
-
-    /// <summary>The checks of <c>set_reviewer_model</c>: provider/model, and a name close to one of the opencode list is a typo.</summary>
-    private static string? ReviewerModelError(OpencodeModels models, string value)
-    {
-        if (value.Length == 0)
-        {
-            return null;
-        }
-
-        if (!OpencodeModels.ModelRegex().IsMatch(value))
-        {
-            return L("модель указывается как provider/model, например deepseek/deepseek-chat",
-                "give the model as provider/model, e.g. deepseek/deepseek-chat");
-        }
-
-        var note = Models.UnknownModelNote(value, models.Get().Items);
-        return note.Length > 0 ? note : null;
-    }
 }

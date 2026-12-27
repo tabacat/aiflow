@@ -171,7 +171,13 @@ public static partial class ViewState
         state["tasks"] = output;
         var events = memo is null ? store.Events(40) : memo.Events(store, 40);
         events.Reverse();
-        state["events"] = new JsonArray([.. events.Select(C)]);
+        var lines = new JsonArray([.. events.Select(C)]);
+        foreach (var line in lines.OfType<JsonObject>())
+        {
+            line.Remove("changes"); // the values of changed settings stay in the journal: the text of the line says them
+        }
+
+        state["events"] = lines;
         state["now"] = Time.Iso(clock);
         state["stats"] = Stats.Build(store, Stats.DefaultDays, tasks, clock, memo is null ? null : reviews);
         return state;

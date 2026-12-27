@@ -339,21 +339,37 @@ public partial class Dispatcher
     /// <summary>
     /// Turns automatic approval of one task on or off (the panel, <c>aiflow auto-approve</c>). A plan that already waits is
     /// approved by the step of the task in this pass. A stop for protected paths is the only one that ends here: every
-    /// other stop needs the user. What was approved and allowed before stays when it is turned off.
+    /// other stop needs the user. What was approved and allowed before stays when it is turned off. <paramref name="plugin"/>:
+    /// a plugin did it in place of the user.
     /// </summary>
-    internal void AutoApprove(JsonObject t, bool on, string by)
+    internal void AutoApprove(JsonObject t, bool on, string by, Actor? plugin = null)
     {
         if (TaskStates.IsAutoApproved(t) != on)
         {
             var id = JsonRead.Str(t["id"]);
+            var why = TaskStates.WhyNoAutoApprove(t);
+            if (plugin is not null && why is not null)
+            {
+                plugin.Refused(Store, id, "не изменил автоодобрение", "did not change automatic approval", why);
+                return;
+            }
+
             if (!on)
             {
                 t.Remove(TaskKeys.AutoApprove);
-                Store.Event("config", id, Lang.L($"{id}: автоодобрение выключено", $"{id}: automatic approval is off"));
+                if (plugin is null)
+                {
+                    Store.Event("config", id, Lang.L($"{id}: автоодобрение выключено", $"{id}: automatic approval is off"));
+                }
+                else
+                {
+                    plugin.Record(Store, t, "выключил автоодобрение", "turned off automatic approval", _clock);
+                }
             }
-            else if (TaskStates.WhyNoAutoApprove(t) is null)
+            else if (why is null)
             {
-                t[TaskKeys.AutoApprove] = new JsonObject { ["at"] = Iso(), ["by"] = by };
+                var flag = new JsonObject { ["at"] = Iso(), ["by"] = by };
+                t[TaskKeys.AutoApprove] = plugin?.Sign(flag) ?? flag;
                 if (!JsonRead.Truthy(t["goal"]))
                 {
                     // the planner gets all its attempts to decide the open questions
@@ -361,7 +377,14 @@ public partial class Dispatcher
                     t.Remove("goal_questions_left");
                 }
 
-                Store.Event("config", id, Lang.L($"{id}: автоодобрение включено", $"{id}: automatic approval is on"));
+                if (plugin is null)
+                {
+                    Store.Event("config", id, Lang.L($"{id}: автоодобрение включено", $"{id}: automatic approval is on"));
+                }
+                else
+                {
+                    plugin.Record(Store, t, "включил автоодобрение", "turned on automatic approval", _clock);
+                }
             }
             else
             {
@@ -465,6 +488,9 @@ public partial class Dispatcher
             case "amend" when t is not null:
                 Amend(t, c);
                 break;
+            case "retry" when t is not null && Actor.Of(c) is { } plugin:
+                RetryByPlugin(t, c, plugin);
+                break;
             case "retry" when t is not null:
                 // from the button of a notification: only for the stop that it told about
                 if (JsonRead.AsString(c["stop_at"]) is not { } stopAt || NotifiedVersion.SameStop(t, stopAt))
@@ -478,7 +504,18 @@ public partial class Dispatcher
                 Hold(t, kind == "hold", JsonRead.AsString(JsonRead.Or(c["reason"], null)) ?? string.Empty);
                 break;
             case "auto_approve" when t is not null:
-                AutoApprove(t, JsonRead.Truthy(c["on"]), JsonRead.AsString(c["by"]) ?? "cli");
+                AutoApprove(t, JsonRead.Truthy(c["on"]), JsonRead.AsString(c["by"]) ?? "cli", Actor.Of(c));
+                break;
+            case "approve" when t is not null && Actor.Of(c) is { } plugin:
+                try
+                {
+                    TaskControl.ApproveByPlugin(Store, t, Gh, JsonRead.AsString(c["plan_at"]) ?? string.Empty, plugin, _clock);
+                }
+                catch (AiflowError e)
+                {
+                    plugin.Refused(Store, JsonRead.Str(t["id"]), "не одобрил план", "did not approve the plan", e.Message);
+                }
+
                 break;
             case "approve" when t is not null:
                 // the approval by the button of a notification waits for the pass, so that it can be taken back
@@ -680,7 +717,11 @@ public partial class Dispatcher
             return;
         }
 
-        if (ProtectedPaths.ApplyAllowedPaths(Store, t, paths, _clock))
+        if (Actor.Of(c) is { } plugin)
+        {
+            AllowPathsByPlugin(t, c, paths, plugin);
+        }
+        else if (ProtectedPaths.ApplyAllowedPaths(Store, t, paths, _clock))
         {
             RetryByPerson(t);
             Store.SaveTask(t);
@@ -688,6 +729,91 @@ public partial class Dispatcher
         else
         {
             PathsAllowed(t, paths);
+        }
+    }
+
+    // the permission of a plugin while a pass ran: only what the task still asks for; the task goes on from the stop that the
+    // plugin saw, when it stopped for its paths and has all of them
+    private void AllowPathsByPlugin(JsonObject t, JsonObject c, List<string> paths, Actor plugin)
+    {
+        List<string> added;
+        try
+        {
+            added = ProtectedPaths.ApplyPluginPaths(Store, t, ProtectedPaths.CleanPaths(paths), Cfg, plugin, _clock);
+        }
+        catch (AiflowError e)
+        {
+            plugin.Refused(Store, JsonRead.Str(t["id"]), "не разрешил защищённые пути", "did not allow protected paths", e.Message);
+            return;
+        }
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        if (JsonRead.AsString(t["state"]) != "needs_human")
+        {
+            PathsAllowed(t, added);
+        }
+        else if (JsonRead.AsString(c["stop_at"]) is { } stopAt && NotifiedVersion.SameStop(t, stopAt) && TaskControl.HasItsPaths(Store, t, Cfg))
+        {
+            GoOnWithPaths(t);
+        }
+    }
+
+    // the stop is over with its paths; the counters of the user's retry stay
+    private void GoOnWithPaths(JsonObject t)
+    {
+        t.Remove(TaskKeys.GoalStop);
+        t[TaskKeys.RetryRequested] = true;
+        Store.SaveTask(t);
+    }
+
+    /// <summary>
+    /// <c>retry</c> of a plugin, for the stop that it saw: after its permission for the paths, or on the way to the merge. All
+    /// checks of the call are done again; a refusal is a line of the journal.
+    /// </summary>
+    private void RetryByPlugin(JsonObject t, JsonObject c, Actor plugin)
+    {
+        if (CommandApplied(t, c))
+        {
+            return;
+        }
+
+        try
+        {
+            NotifiedVersion.RequireStop(t, JsonRead.AsString(c["stop_at"]) ?? string.Empty);
+            switch (JsonRead.AsString(c["reason"]))
+            {
+                case "paths" when TaskControl.HasItsPaths(Store, t, Cfg):
+                    GoOnWithPaths(t);
+                    break;
+                case "merge":
+                    var check = TaskControl.CheckMerge(t, []);
+                    if (check.Way == MergeWay.OnItsWay)
+                    {
+                        break;
+                    }
+
+                    if (check.Way == MergeWay.NotPossible)
+                    {
+                        throw new AiflowError(check.Why ?? string.Empty);
+                    }
+
+                    TaskControl.RequireHead(t, Gh, JsonRead.AsString(c["head"]) ?? string.Empty);
+                    t[TaskKeys.PluginRetries] = Count(t, TaskKeys.PluginRetries) + 1;
+                    t[TaskKeys.RetryRequested] = true;
+                    MarkCommand(t, c);
+                    plugin.Record(Store, t, "отправил PR дальше к мержу", "sent the PR on to the merge", _clock);
+                    break;
+                default:
+                    throw new AiflowError(Lang.L("задача уже не ждёт повтора", "the task no longer waits for a retry"));
+            }
+        }
+        catch (AiflowError e)
+        {
+            plugin.Refused(Store, JsonRead.Str(t["id"]), "не продолжил задачу", "did not send the task on", e.Message);
         }
     }
 

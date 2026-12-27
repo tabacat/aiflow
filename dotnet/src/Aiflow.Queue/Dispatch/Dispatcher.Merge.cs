@@ -347,8 +347,7 @@ public partial class Dispatcher
                 "GitHub works again: review and merge continue"));
             foreach (var t in Tasks)
             {
-                var last = (JsonRead.Or(t["history"], null) as JsonArray)?[^1] as JsonObject;
-                if (JsonRead.AsString(t["state"]) == "needs_human" && JsonRead.AsString(last?["code"]) == "noci")
+                if (JsonRead.AsString(t["state"]) == "needs_human" && StopCode(t) == "noci")
                 {
                     t["retry_requested"] = true;
                     Store.SaveTask(t);

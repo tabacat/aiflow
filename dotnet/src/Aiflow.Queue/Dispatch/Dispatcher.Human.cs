@@ -372,10 +372,7 @@ public partial class Dispatcher
 
     // the stage the task was in before it went to the human (the last move to needs_human; a permission given while the
     // task waits is an entry without a move)
-    private static string? StageBeforeHuman(JsonObject t) =>
-        (t["history"] as JsonArray ?? []).OfType<JsonObject>().LastOrDefault(IsStop) is { } h
-            ? JsonRead.AsString(h["from"])
-            : null;
+    private static string? StageBeforeHuman(JsonObject t) => JsonRead.AsString(TaskHistory.LastStop(t)?["from"]);
 
     // the text of the label from the setting "labels"
     private string Label(string name) => JsonRead.Str(Cfg["labels"]?[name]);

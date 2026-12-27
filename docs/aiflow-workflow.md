@@ -7,7 +7,7 @@ This is the design overview. The Claude Code plugin `aiflow` runs the tasks. You
 - **State lives in files and PRs, not in a model context.** `.aiflow/<id>/task.json` and the PR description survive any restart. No session has to "remember" the process.
 - **The program makes transitions on explicit signals.** A PR label, a session report, the session state in the records of the holder, the CI status. A model does not decide "what is next".
 - **Models work inside stages.** Task intake, plan, implementation, review. Each stage is a separate session that you can open and write to.
-- **The plan is the contract.** It is in the PR description, so the reviewer and the history see it. The worker starts only after you approve it (or after the queue does, for a goal and for a task with automatic approval, section 6).
+- **The plan is the contract.** It is in the PR description, so the reviewer and the history see it. The worker starts only after you approve it (or after the queue does, for a goal and for a task with automatic approval, or an app plugin to which you gave that right, section 6).
 - **Fail-closed.** Anything that cannot be checked (an unknown severity of a finding, a truncated diff, protected paths, red CI) blocks; it does not pass.
 - **Code counts the limits.** Review rounds are counted from the AI reviews in the PR (marker `<!-- ai-review -->`). Concurrency and the review queue are in `aiflow`. A usage limit pauses the queue; a threshold that the user sets stops the turns on one subscription until the user allows them.
 - **Merge one PR at a time.** Up to `review_concurrency` (default 2) PRs are in review at once, also PRs with shared files (`review_shared_files: together`). A PR merges only if its branch is not behind `master`. A PR whose base moved ahead during its review merges the base branch in: if its changes stay the same (same `git patch-id`), it gets no second review; on a conflict or changed neighbouring lines it gets one more round. `review_shared_files: in_turn` restores strict one-by-one review for PRs with shared files.
@@ -162,7 +162,7 @@ The orchestrator treats every message as tasks, unless it is a question about th
 6. UI tasks get the field `ui`: a Claude Design artboard link or "no mockup". `design: true` only when you asked for the interface design first.
 7. `aiflow enqueue` with the task JSON (`--separate` for two or more tasks).
 
-Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button). An agent asks for a path with `aiflow report … --status blocked|plan_ready --paths '<glob>'`. The panel button, the paths in its dialog and the automatic permission of a goal task or of a task with automatic approval come only from this request and from review findings on protected files: the text of an agent is not searched. A `plan_ready` report replaces the request (without `--paths` it clears it), a `blocked` report adds to it.
+Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel button), or an app plugin with the right `paths.allow`, and that one only for paths that the task asks for (`paths_by` in `task.json` names the plugin). An agent asks for a path with `aiflow report … --status blocked|plan_ready --paths '<glob>'`. The panel button, the paths in its dialog and the automatic permission of a goal task or of a task with automatic approval come only from this request and from review findings on protected files: the text of an agent is not searched. A `plan_ready` report replaces the request (without `--paths` it clears it), a `blocked` report adds to it.
 
 ## 6. Planner
 
@@ -208,9 +208,11 @@ Only a human sets `allowed_protected_paths` (`aiflow allow-path` or the panel bu
 
 After a chat discussion, ask the planner to update the PR and report: until it reports, aiflow treats the plan as under discussion.
 
-**Plan approval** is yours: label `plan-approved`, the panel button, a notification button, or `! aiflow approve <id>`. Permissions deny this command to agents. There are two exceptions: a task of a goal (section 12a, `goal_auto_approve`) and a task with automatic approval. The aiflow service itself approves their plans once they have no open questions; no agent can.
+**Plan approval** is yours: label `plan-approved`, the panel button, a notification button, or `! aiflow approve <id>`. Permissions deny this command to agents. There are three exceptions. For a task of a goal (section 12a, `goal_auto_approve`) and a task with automatic approval the aiflow service itself approves the plan once it has no open questions; no agent can. The third is an app plugin with the critical right `plans.approve`.
 
-**Automatic approval** is a flag of one task (`auto_approve` in `task.json`), for the time when you are away. You turn it on: say it to the orchestrator ("approve the current tasks yourself"), use the menu of the task in the panel ("Approve without me"), run `aiflow auto-approve <id>…` or `--all`, or give `"auto_approve": true` at intake. While it is on:
+**App plugins** decide in your place only with a critical right to which you agreed separately at the install: `plans.approve`, `paths.allow`, `merge` (sends on a PR that stopped at the review or the merge) and `settings.security` (the rules of approval, merge and protected paths, and automatic approval of a task). The checks are those of your own act, and the history of the task and the journal name the plugin. See `docs/plugins.md`.
+
+**Automatic approval** is a flag of one task (`auto_approve` in `task.json`), for the time when you are away. You turn it on: say it to the orchestrator ("approve the current tasks yourself"), use the menu of the task in the panel ("Approve without me"), run `aiflow auto-approve <id>…` or `--all`, or give `"auto_approve": true` at intake. An app plugin with the right `settings.security` can turn it on too. While it is on:
 
 - the queue approves the plan, after the plan check and only when every amendment is in the plan; a plan that already waits is approved in the next pass. You get no "plan ready" notification;
 - a question of the planner or the worker is withdrawn: the agent takes the option that it recommends and records it. Open questions left in the plan wake the planner at most twice, then you are called;
