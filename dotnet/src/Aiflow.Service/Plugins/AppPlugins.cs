@@ -639,7 +639,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 _notices.Show(plugin.Id, plugin.Name.Current, PluginJson.To<Notification>(args));
                 return null;
             default:
-                return _decisions.Answer(method, args, new Actor(plugin.Id, plugin.Name)); // the critical rights
+                return _decisions.Answer(method, args, new Actor(plugin.Id, plugin.Name.Current)); // the critical rights
         }
     };
 
