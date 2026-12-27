@@ -1,0 +1,235 @@
+using System.Text.Json.Nodes;
+using Aiflow.Core;
+using Aiflow.PluginHost;
+using Aiflow.PluginHost.Tests;
+using Aiflow.Server.Modes;
+using Aiflow.Service.Plugins;
+
+namespace Aiflow.Service.Tests;
+
+/// <summary>The app plugins through the actions of the panel. The program of the processes does not exist: a start fails at once.</summary>
+public sealed class AppPluginActionsTests : PanelCase
+{
+    private static readonly PluginRights Rights = new(new PluginRight("secrets", "Aiflow.Plugin.Secrets"),
+        new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true));
+
+    private readonly List<ServiceHost> _hosts = [];
+    private readonly LocalActions _actions;
+
+    public AppPluginActionsTests()
+        : base("en")
+    {
+        Seams = Seams with { PluginTimes = new PluginTimes { Restarts = [] }, PluginRights = Rights };
+        _actions = Service();
+    }
+
+    private string Source => Path.Combine(Project.Tmp, "dev");
+
+    private string StoreFile => Path.Combine(Home, "app-plugins", "plugins.json");
+
+    public override void Dispose()
+    {
+        foreach (var host in _hosts)
+        {
+            host.Plugins.Dispose();
+        }
+
+        base.Dispose();
+    }
+
+    private LocalActions Service()
+    {
+        var host = new ServiceHost(Seams);
+        _hosts.Add(host);
+        return PanelHost.ActionsOf(new LocalProjects(() => [Root], Clock), host, () => { }, Seams);
+    }
+
+    private JsonObject Ok(string action, JsonObject? body = null, LocalActions? actions = null)
+    {
+        var (status, answer) = Run(action, body, actions: actions ?? _actions);
+        Assert.True(status == 200, answer.ToJsonString());
+        return answer;
+    }
+
+    private string Refused(string action, JsonObject? body = null)
+    {
+        var (status, answer) = Run(action, body, actions: _actions);
+        Assert.Equal(400, status);
+        return (string)answer["error"]!;
+    }
+
+    private void WriteSource(string version, params string[] rights)
+    {
+        Packages.Emit(Source, "Acme");
+        AiflowJson.Write(Path.Combine(Source, "plugin.json"), new JsonObject
+        {
+            ["id"] = "acme",
+            ["version"] = version,
+            ["api"] = "1.0",
+            ["entry"] = "Acme.dll",
+            ["rights"] = new JsonArray([.. rights.Select(r => (JsonNode)r)]),
+        });
+    }
+
+    private JsonObject Prepare() => (JsonObject)Ok("prepare_app_plugin", new JsonObject { ["id"] = "acme", ["source"] = Source })["package"]!;
+
+    private static JsonObject InstallOf(JsonObject package, params string[] critical) => new()
+    {
+        ["token"] = (string?)package["token"],
+        ["critical"] = new JsonArray([.. critical.Select(r => (JsonNode)r)]),
+    };
+
+    private static JsonObject Row(JsonObject list) => (JsonObject)Assert.Single((JsonArray)list["plugins"]!)!;
+
+    private static List<string?> Texts(JsonNode? list) => [.. list!.AsArray().Select(i => (string?)i)];
+
+    [Fact]
+    public void Sources_are_added_checked_and_removed()
+    {
+        Assert.Empty((JsonArray)Ok("get_app_plugins")["sources"]!);
+        Assert.Contains("index.json", Refused("add_app_plugin_source", new JsonObject { ["value"] = Project.Tmp }), StringComparison.Ordinal);
+        Assert.Empty((JsonArray)Ok("get_app_plugins")["sources"]!);
+
+        WriteSource("1.0.0");
+        var list = Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        var source = Assert.Single((JsonArray)list["sources"]!)!;
+        Assert.Equal((Source, "folder", 1), ((string?)source["address"], (string?)source["kind"], (int?)source["count"]));
+        Assert.Equal("acme", (string?)Assert.Single((JsonArray)list["offered"]!)!["id"]);
+        Refused("add_app_plugin_source", new JsonObject { ["value"] = Source });
+
+        Directory.Delete(Source, recursive: true);
+        source = Assert.Single((JsonArray)Ok("refresh_app_plugins")["sources"]!)!;
+        Assert.Contains("index.json", (string?)source["error"], StringComparison.Ordinal);
+
+        Assert.Empty((JsonArray)Ok("remove_app_plugin_source", new JsonObject { ["value"] = Source })["sources"]!);
+    }
+
+    [Fact]
+    public void A_critical_right_needs_its_own_consent_and_an_accepted_one_not_again()
+    {
+        WriteSource("1.0.0", "secrets", "rules");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        var package = Prepare();
+        Assert.Equal(["rules"], Texts(package["critical"]));
+
+        Assert.Contains("rules", Refused("install_app_plugin", InstallOf(package)), StringComparison.Ordinal);
+        Assert.Empty((JsonArray)Ok("get_app_plugins")["plugins"]!);
+        Assert.Equal(["secrets", "rules"], Texts(Row(Ok("install_app_plugin", InstallOf(package, "rules")))["rights"]));
+
+        WriteSource("1.1.0", "secrets", "rules");
+        Assert.Equal("1.1.0", (string?)Row(Ok("install_app_plugin", InstallOf(Prepare())))["version"]);
+    }
+
+    [Fact]
+    public void An_update_with_a_new_right_waits_for_the_consent_with_the_old_version()
+    {
+        WriteSource("1.0.0");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+
+        WriteSource("1.1.0", "secrets");
+        var package = Prepare();
+
+        Assert.Equal(("1.0.0", "1.1.0"), ((string?)package["from"], (string?)package["version"]));
+        Assert.Equal(["secrets"], Texts(package["added"]));
+        var row = Row(Ok("get_app_plugins"));
+        Assert.Equal(("consent", "1.0.0", "1.1.0"), ((string?)row["state"], (string?)row["version"], (string?)row["latest"]));
+        Assert.Empty(row["rights"]!.AsArray());
+        Assert.Equal("consent", (string?)Assert.Single(_hosts[0].Plugins.Plugins())!["state"]);
+
+        row = Row(Ok("install_app_plugin", InstallOf(package)));
+        Assert.NotEqual("consent", (string?)row["state"]);
+        Assert.Equal(["secrets"], Texts(row["rights"]));
+    }
+
+    [Fact]
+    public void Off_stays_off_after_a_restart_and_an_update()
+    {
+        WriteSource("1.0.0");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        Assert.Equal("off", (string?)Row(Ok("enable_app_plugin", new JsonObject { ["id"] = "acme", ["enabled"] = false }))["state"]);
+        Refused("enable_app_plugin", new JsonObject { ["id"] = "acme" }); // a body without the flag turns nothing off
+
+        var row = Row(Ok("get_app_plugins", actions: Service()));
+        Assert.Equal(("off", false), ((string?)row["state"], (bool?)row["enabled"]));
+
+        WriteSource("1.1.0");
+        Assert.Equal("off", (string?)Row(Ok("install_app_plugin", InstallOf(Prepare())))["state"]);
+
+        Assert.Empty((JsonArray)Ok("remove_app_plugin", new JsonObject { ["id"] = "acme", ["data"] = true })["plugins"]!);
+        Assert.Contains("acme", Refused("restart_app_plugin", new JsonObject { ["id"] = "acme" }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_damaged_file_is_told_and_stays_as_it_is()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StoreFile)!);
+        File.WriteAllText(StoreFile, "{\"schema\":1,");
+
+        Assert.Contains(StoreFile, Refused("get_app_plugins"), StringComparison.Ordinal);
+        WriteSource("1.0.0");
+        Refused("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Assert.Equal("{\"schema\":1,", File.ReadAllText(StoreFile));
+        Assert.Empty(_hosts[0].Plugins.Plugins());
+
+        File.WriteAllText(StoreFile, """{"schema":1,"sources":[],"plugins":{}}""");
+        Assert.Empty((JsonArray)Ok("get_app_plugins")["plugins"]!);
+    }
+
+    [Fact]
+    public void Ids_that_are_paths_reach_no_file()
+    {
+        AiflowJson.Write(StoreFile, Json("""
+            {"schema":1,"sources":[],"plugins":{"../up":{"version":"1.0.0","api":"1.0","entry":"A.dll","folder":"f","source":"","sha256":"","enabled":false,"rights":[]}}}
+            """));
+
+        Refused("get_app_plugins");
+        Refused("get_app_plugin_log", new JsonObject { ["id"] = "../up" });
+    }
+
+    [Fact]
+    public void The_panel_without_the_service_has_no_plugins() =>
+        Assert.Equal(400, Run("get_app_plugins").Status);
+
+    [Fact]
+    public async Task Secrets_are_of_one_plugin_and_need_the_right()
+    {
+        var file = Path.Combine(Home, "secrets.json");
+        var calls = new PluginApiCalls(["secrets"], file);
+
+        await calls.AnswerAsync("secrets.set", new JsonObject { ["name"] = "token", ["value"] = "s3cret" }, default);
+        Assert.Equal("s3cret", (string?)await calls.AnswerAsync("secrets.get", new JsonObject { ["name"] = "token" }, default));
+        Assert.Equal(["token"], Texts(await calls.AnswerAsync("secrets.names", [], default)));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        }
+
+        await calls.AnswerAsync("secrets.remove", new JsonObject { ["name"] = "token" }, default);
+        Assert.Null(await calls.AnswerAsync("secrets.get", new JsonObject { ["name"] = "token" }, default));
+        foreach (var method in new[] { "tasks.list", "install", "" })
+        {
+            Assert.Equal(PluginCallException.Right,
+                (await Assert.ThrowsAsync<PluginCallException>(() => calls.AnswerAsync(method, [], default))).Code);
+        }
+    }
+
+    [Fact]
+    public void The_log_loses_its_older_half()
+    {
+        var path = Path.Combine(Home, "log.txt");
+        var log = new PluginLog(path, max: 2000);
+
+        for (var i = 0; i < 200; i++)
+        {
+            log.Write($"line {i}");
+        }
+
+        var text = File.ReadAllText(path);
+        Assert.InRange(text.Length, 500, 2000);
+        Assert.EndsWith("line 199\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("line 0\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("line 199\n", PluginLog.Tail(path, 100), StringComparison.Ordinal);
+    }
+}

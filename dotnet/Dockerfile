@@ -20,6 +20,9 @@ COPY dotnet/src/Aiflow.Queue/Aiflow.Queue.csproj src/Aiflow.Queue/
 COPY dotnet/src/Aiflow.View/Aiflow.View.csproj src/Aiflow.View/
 COPY dotnet/src/Aiflow.Web/Aiflow.Web.csproj dotnet/src/Aiflow.Web/Panel.targets src/Aiflow.Web/
 COPY dotnet/src/Aiflow.Service/Aiflow.Service.csproj src/Aiflow.Service/
+COPY dotnet/src/Aiflow.Plugin/Aiflow.Plugin.csproj dotnet/src/Aiflow.Plugin/Contract.props src/Aiflow.Plugin/
+COPY dotnet/src/Aiflow.Plugin.Secrets/Aiflow.Plugin.Secrets.csproj src/Aiflow.Plugin.Secrets/
+COPY dotnet/src/Aiflow.PluginHost/Aiflow.PluginHost.csproj src/Aiflow.PluginHost/
 RUN dotnet restore src/Aiflow/Aiflow.csproj
 
 COPY dotnet/src/ src/

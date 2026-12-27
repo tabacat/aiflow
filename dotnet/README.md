@@ -24,6 +24,9 @@ holds what the test projects share: `FakeClaude`, `FakeGh`, `RecordingRunner`, `
 | `src/Aiflow.View` | the statistics (`Stats`, `Daily`), the formatters (`Formats`), the panel state (`ViewState`; the sessions of a task by board step in `BoardSessions`, the pauses and the red base branch in `QueueHolds`) and the text of `aiflow status` (`Status`) |
 | `src/Aiflow.Web` | one web server in two modes (see "Web server modes"): the hub (panel, `/api/*`, `/node/v2/*`, sign-in, audit, database; entry `HubHost.Run(args)`) and the local mode of the service; the action registry `ActionRegistry`; the GET routes of the local panel `Modes/LocalRoutes` (tray, daily, script log, version, the chat app preview and data) and the interface `IPanelTools` that the service implements; the panel page, the build of [`panel/`](../panel) |
 | `src/Aiflow.Service` | `ServiceClient` (the client of the commands: aiflow home, the registered projects, the global config, the panel and notify tokens, `PanelAction`, `Poke`, `Forget`, `CompareVersions`); `AppUpdate` (the app releases on GitHub: check, Velopack update on Windows, the `install.sh` command on Linux); `Agentation` (the agentation source: its webhook and its event stream) and `EventAdapters` (the event sources of the service); `Mcp/` (`McpServer`, `McpTools`, `McpProjects`: the MCP server of the Claude app, run by `aiflow mcp`); the local service: `ServiceState` (lock, info, spawn, stop, ensure), `ServiceHost` (the loop, the project passes, the pipe answers, the event sink), `PanelHost` (the panel in the service), `ReleaseCheck` (a newer app release), `EventRelay` (the session monitor), `ToastTexts`/`ToastQueue`, `SessionCache`, `ServiceSeams`; the panel actions: `Actions/` (`PanelActions`: the handler table, with the handlers by subject in `PanelActions.*.cs`, for example the tool actions in `PanelActions.Tools.cs`; `UpdateActions`, `NodeActions`, `ProjectSettingsActions`, `MachineSettingsActions`, `ActionReplies`, `PanelContext`, `ActionTexts`, `RemoteState`), `CliTools/CliDetector` (the probes of the «Tools» card: PATH, version, sign-in and models, in parallel, 10 s each, kept 60 s) and `Desktop/` (`SessionTabs`, `WindowFocus`, `Opener`, `OpencodeModels`, `Launcher`); `PanelTools` (`IPanelTools` of the local panel: the MCP tools, the chat app page); the node of a hub: `Node/` (`NodeFiles`, `NodeIdentity`, `NodePairing`, `NodeHttp`, `NodeCli`, `PanelNode`: the key, `aiflow node join|status|leave`, the node in the panel) and `NodeClient` (the node threads of the service); `Desktop/` also has the desktop entries (`Autostart`, `AppProtocol`, `DesktopVerb`) and the installer parts (`InstallHooks`, `UserPath`, `LegacyCleanup`) |
+| `src/Aiflow.Plugin`, `src/Aiflow.Plugin.Secrets` | the contracts of the app plugins ([docs/plugins.md](../docs/plugins.md)): the base one and one assembly for each right. Public from the first release: within a major of the API they only grow; their assembly version is that major |
+| `src/Aiflow.Plugin.Sdk` | no code: the NuGet package of the contracts (`ref/` only), a file of each release |
+| `src/Aiflow.PluginHost` | what a plugin process does (`aiflow plugin-host`, `HostProcess`), the check `aiflow --check-plugin <folder>`, the load context, the list of rights `PluginRights`, the check of a package without loading it (`PackageInspector`), the JSON channel `PluginConnection` |
 | `src/Aiflow` | the executable `aiflow`: `Cli.Run` with `CliSeams`, the argument parser `Args/` (every command, its help in English only, grouped by purpose, and its usage errors); `aiflow` with no arguments is `aiflow up --open`; `--version`, `up --hub`, `review-plan --pr N`, `review --pr N`, `setup-worktree`, `after-merge`, `drop-worktree` (`WorktreeCommands`); `Commands/`: `report`, `status`, `stats`, `tick`, `after`, `approve`, `reply`, `model`, `amend`, `enqueue`, `init`, `doctor`, `gh-env`, `intake-rules` (and `status --intake-rules`), `chat`, `run`, `service`, `up`, `down`, `stop`, `ui`, `projects`, `forget` (`ServiceCommands`), `serve` (`ServeCommand`); `mcp` (`McpServer`); `Hooks/`: the hooks of Claude Code `aiflow hook search-guard` (the search guard and the write fence), `aiflow hook prompt`, `aiflow hook inbox`; a parsed command without a handler is an internal error (exit 1) |
 
 `aiflow --version` prints the app version, which CI passes with `-p:Version=` (`.github/scripts/app-version.sh`):
@@ -57,7 +60,7 @@ and the update feed. Linux: `aiflow-<rid>.tar.gz` with the binary alone at its r
 --silent`), check what the install leaves (PATH, the `Run` value, `aiflow://`, the Start menu item) and, on Windows,
 uninstall and check that it is gone and `~/.aiflow` stays.
 
-The job `upload-release` puts all of it with [`install.sh`](install.sh) and `SHA256SUMS` (`sha256sum` format) into a
+The job `upload-release` puts all of it and `Aiflow.Plugin.Sdk.<version>.nupkg` with [`install.sh`](install.sh) and `SHA256SUMS` (`sha256sum` format) into a
 draft release, which users do not see, while the checks and the install tests still run. The job `release` makes the
 draft public after every check of the workflow is green; when one is red, the draft stays a draft. A published
 pre-release deletes the left-over pre-release drafts of older commits (its ancestors); the draft of a newer commit and
@@ -162,7 +165,7 @@ ignored. Every write to the service file holds `config.lock`. The panel edits th
 `set_default_config` and the service settings with `set_ui_port` (answers `{ui_port, url}`) and `set_tick_seconds`;
 none of the four goes through the hub.
 
-The registry of the panel actions (`ActionRegistry`, 85 names) says for each
+The registry of the panel actions (`ActionRegistry`, 95 names) says for each
 whether the hub may send it to a node (`RemoteOk`) and what it needs locally (nothing, a known project, an initialized
 project).
 
@@ -369,7 +372,7 @@ docker build -f dotnet/Dockerfile .
 CI: [`.github/workflows/dotnet.yml`](../.github/workflows/dotnet.yml) runs on every PR and push to `master`
 (GitHub-hosted runners): the format check on Ubuntu, the build and the tests on Ubuntu and Windows, the tests of the
 panel, the session holder, the window shell and the release scripts, and the end-to-end test, which also builds the
-server image from `Dockerfile`. A PR also checks that the Windows publish keeps the ConPTY files (job `conpty`), and a
+server image from `Dockerfile`. A PR also checks that the Windows publish keeps the ConPTY files (job `conpty`) and that the single file loads an app plugin on Windows and Linux (job `plugin-check`), and a
 new push to it cancels its older run. A push to `master` builds the app packages, tests their install and publishes the
 release `<version>`; its run is never cancelled.
 [`.github/workflows/hub-image.yml`](../.github/workflows/hub-image.yml) publishes `ghcr.io/tabacat/aiflow` on a push to

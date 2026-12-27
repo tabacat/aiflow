@@ -80,6 +80,20 @@ public sealed class CliHelpTests() : CliCase("en")
     }
 
     [Fact]
+    public void ThePluginProcessAndCheckAreNotInTheHelp()
+    {
+        var help = Run("-h").Out;
+        Assert.DoesNotContain("plugin-host", help);
+        Assert.DoesNotContain("--check-plugin", help);
+
+        Assert.Equal(2, Run("plugin-host").Code); // only the service starts it, with a line on stdin
+        var (code, stdout, stderr) = Run("--check-plugin", Tmp);
+        Assert.Equal((1, string.Empty), (code, stdout));
+        Assert.Contains("plugin.json", stderr);
+        Assert.Equal(2, Run("--check-plugin").Code);
+    }
+
+    [Fact]
     public void HiddenCommandsAreNotListed()
     {
         var stdout = Run("-h").Out;

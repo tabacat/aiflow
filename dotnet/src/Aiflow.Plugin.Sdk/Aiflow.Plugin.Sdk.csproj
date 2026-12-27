@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The NuGet package for the authors of app plugins: all contracts as reference assemblies (ref/), no lib/. NuGet gives them
+       to the compiler only, so a contract never gets into the output of a plugin: it comes from aiflow. The package is a file
+       of every aiflow release, it is not on nuget.org. -->
+  <PropertyGroup>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageId>Aiflow.Plugin.Sdk</PackageId>
+    <Description>The contracts of the aiflow app plugins</Description>
+    <Authors>aiflow</Authors>
+    <PackageProjectUrl>https://github.com/tabacat/claude-plugins</PackageProjectUrl>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddContracts</TargetsForTfmSpecificContentInPackage>
+    <!-- NU5128, NU5131: there is ref/ and no lib/ on purpose; the list of references in the nuspec is for packages.config -->
+    <NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aiflow.Plugin\Aiflow.Plugin.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" PrivateAssets="all" />
+    <None Include="Aiflow.Plugin.Sdk.props" Pack="true" PackagePath="build" />
+  </ItemGroup>
+  <Target Name="AddContracts" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences">
+    <ItemGroup>
+      <_Contract Include="@(ReferencePathWithRefAssemblies)" Condition="'%(ReferencePathWithRefAssemblies.ReferenceSourceTarget)' == 'ProjectReference'" />
+      <!-- the reference assembly is in obj/, the documentation next to the built assembly -->
+      <TfmSpecificPackageFile Include="@(_Contract)" PackagePath="ref/$(TargetFramework)" />
+      <TfmSpecificPackageFile Include="@(_Contract->'%(OriginalPath)'->Replace('.dll', '.xml'))" PackagePath="ref/$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+</Project>

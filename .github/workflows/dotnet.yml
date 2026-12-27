@@ -26,10 +26,10 @@ concurrency:
 
 # Actions are pinned to a commit (the tag in the comment); the Bun version is in holder/.bun-version.
 jobs:
-  # A pull request runs only the checks: build-test, conpty, scripts, holder, desktop, panel and e2e. The release chain
-  # (version, publish, install-linux, install-windows, upload-release, release, hub-image) runs only on master (a push or a
-  # manual run): each job of it has the same `if`. `conpty` runs only on a pull request (on master `publish` checks the
-  # same), so no job may need it: a skipped job skips the jobs that need it.
+  # A pull request runs only the checks: build-test, conpty, plugin-check, scripts, holder, desktop, panel and e2e. The
+  # release chain (version, publish, install-linux, install-windows, upload-release, release, hub-image) runs only on master
+  # (a push or a manual run): each job of it has the same `if`. `conpty` and `plugin-check` run only on a pull request (on
+  # master `publish` checks the same), so no job may need them: a skipped job skips the jobs that need it.
 
   # The app version (.github/scripts/app-version.sh): a push to master builds the pre-release
   # <next stable>-<commits>.g<sha7>; a manual run with `stable` builds the stable MAJOR.MINOR.PATCH (the previous stable
@@ -157,6 +157,49 @@ jobs:
           dotnet publish src/Aiflow --configuration Release --runtime win-x64 -p:PublishReadyToRun=false \
             --output "$RUNNER_TEMP/conpty-check"
           for f in conpty.dll x64/OpenConsole.exe arm64/OpenConsole.exe; do test -f "$RUNNER_TEMP/conpty-check/$f"; done
+
+  # The single file loads an app plugin with the contracts and .NET that are inside it; the tests run the app from separate
+  # files. On master the job `publish` checks the real package.
+  plugin-check:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            exe: aiflow.exe
+          - rid: linux-x64
+            os: ubuntu-latest
+            exe: aiflow
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    defaults:
+      run:
+        shell: bash
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: dotnet/global.json
+
+      # The build of the app builds panel/.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - name: Publish
+        run: dotnet publish src/Aiflow --configuration Release --runtime ${{ matrix.rid }} -p:PublishReadyToRun=false --output publish/${{ matrix.rid }}
+
+      - name: Load a plugin
+        run: bash ../.github/scripts/check-plugin.sh "publish/${{ matrix.rid }}/${{ matrix.exe }}"
 
   # The session holder in holder/ (TypeScript on Bun): its tests with fake agents, then the single-file
   # program. The publish job below builds it again for each platform into publish/<rid>/holder/.
@@ -330,6 +373,10 @@ jobs:
           # The native SQLite library of the single file loads: the service keeps the session numbers in aiflow.db.
           publish/${{ matrix.rid }}/${{ matrix.exe }} --check-db
 
+      - name: Load a plugin
+        shell: bash
+        run: bash ../.github/scripts/check-plugin.sh "publish/${{ matrix.rid }}/${{ matrix.exe }}"
+
       # Median of 20 runs after 2 warm-up runs, as in dotnet/README.md.
       # Each run in ms from date +%s%N (GNU date: Git for Windows has it too), sorted; the median of 20 is the mean of
       # the 10th and 11th.
@@ -414,6 +461,19 @@ jobs:
           path: dotnet/out/*
           if-no-files-found: error
           compression-level: 0 # the packages and the archives are compressed already
+
+      # The NuGet package with the contracts for the authors of app plugins (docs/plugins.md): a file of the release. It has
+      # an artifact of its own: the files beside the Velopack package are those of the update feed.
+      - name: Plugin SDK
+        if: matrix.rid == 'linux-x64'
+        run: dotnet pack src/Aiflow.Plugin.Sdk --configuration Release -p:Version=${{ env.VERSION }} --output sdk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.rid == 'linux-x64'
+        with:
+          name: aiflow-plugin-sdk
+          path: dotnet/sdk/*.nupkg
+          if-no-files-found: error
 
   # install.sh from a local copy of the release: the binary lands on PATH and prints the version of this build.
   install-linux:
@@ -533,7 +593,8 @@ jobs:
               }
           }
 
-  # The GitHub release with the Velopack files of Windows, the Linux archives, install.sh and SHA256SUMS, in two jobs:
+  # The GitHub release with the Velopack files of Windows, the Linux archives, the package of the plugin contracts,
+  # install.sh and SHA256SUMS, in two jobs:
   # `upload-release` puts the files into a draft, which users do not see, while the checks and the install tests still run;
   # `release` makes the draft public after all of them are green.
   # - A push to master: the one pre-release with the tag and the title <version>; it replaces the previous ones

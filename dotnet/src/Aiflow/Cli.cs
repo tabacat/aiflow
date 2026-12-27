@@ -174,6 +174,18 @@ public static class Cli
             return CheckDb(stdout, stderr, seams.Time);
         }
 
+        if (args is ["--check-plugin", var package])
+        {
+            // for the authors of app plugins and for CI: the plugin of an unpacked package loads, starts and stops
+            return PluginHost.PluginCheck.Run(package, stdout, stderr);
+        }
+
+        if (args is ["plugin-host"])
+        {
+            // the process of one app plugin; only the service starts it
+            return PluginHost.HostProcess.Run(stdin, stderr);
+        }
+
         if (args.Count == 0)
         {
             // no command: open the panel, as `aiflow up --open` (it starts the service and works outside a repository)

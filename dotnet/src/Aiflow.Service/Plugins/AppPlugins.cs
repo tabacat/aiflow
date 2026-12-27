@@ -1,0 +1,501 @@
+using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
+using Aiflow.Core;
+using Aiflow.PluginHost;
+using static Aiflow.Core.Lang;
+
+namespace Aiflow.Service.Plugins;
+
+/// <summary>
+/// The app plugins of the service: the sources and what they offer, the install and the processes. The panel calls it on its
+/// request threads. Reading a source and downloading a package hold no other call; what changes the installed plugins goes one
+/// after another. An <see cref="AiflowError"/> is the answer for the user.
+/// </summary>
+public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
+{
+    /// <summary>The time between two readings of the sources.</summary>
+    public static readonly TimeSpan RefreshEvery = TimeSpan.FromHours(6);
+
+    private const int LogBytes = 256 * 1024;
+
+    private readonly ServiceSeams _seams;
+    private readonly string _home;
+    private readonly PluginStore _store;
+    private readonly Action _changed;
+    private readonly Action<string> _log;
+    private readonly PluginRights _rights;
+
+    // held while the installed plugins change: the file, the folders and the processes together
+    private readonly Lock _change = new();
+    private readonly ConcurrentDictionary<string, PluginRunner> _runners = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PreparedPackage> _prepared = new(StringComparer.Ordinal); // by the id of the plugin
+    private readonly ConcurrentDictionary<string, SourceRead> _read = new(StringComparer.Ordinal); // by the address
+
+    private readonly Lock _refreshGate = new();
+    private Task _refresh = Task.CompletedTask;
+    private Timer? _timer;
+    private volatile bool _closed;
+
+    /// <summary><paramref name="changed"/>: the state for the panel changed.</summary>
+    public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log)
+    {
+        (_seams, _home, _changed, _log) = (seams, home, changed, log);
+        _store = new PluginStore(home);
+        _rights = seams.PluginRights;
+    }
+
+    /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
+    private sealed record SourceRead(string Kind, PluginCatalog? Catalog, string? Error);
+
+    /// <summary>Starts the enabled plugins and reads the sources in the background. It never throws.</summary>
+    public void Start()
+    {
+        try
+        {
+            PluginPackages.Delete(_store.Prepared);
+            StartEnabled();
+            foreach (var plugin in _store.Read().Plugins)
+            {
+                DropOldVersions(plugin);
+            }
+        }
+        catch (AiflowError e)
+        {
+            _log(e.Message);
+        }
+
+        _timer = new Timer(_ => Refresh(), null, TimeSpan.Zero, RefreshEvery);
+    }
+
+    /// <inheritdoc/>
+    public JsonArray Plugins()
+    {
+        try
+        {
+            return [.. _store.Read().Plugins.Select(p => (JsonNode)new JsonObject
+            {
+                ["id"] = p.Id,
+                ["name"] = p.Name,
+                ["version"] = p.Version,
+                ["state"] = StateOf(p).State,
+            })];
+        }
+        catch (AiflowError)
+        {
+            return []; // the settings say what is wrong
+        }
+    }
+
+    /// <summary>
+    /// The settings: <c>{plugins, offered, sources}</c>. The first reading of the sources may still run: it is waited for, not
+    /// longer than <paramref name="wait"/>.
+    /// </summary>
+    public JsonObject List(TimeSpan wait)
+    {
+        StartEnabled(); // the file was damaged at the start and is well now
+        Task refresh;
+        lock (_refreshGate)
+        {
+            refresh = _refresh;
+        }
+
+        refresh.Wait(wait);
+        var file = _store.Read();
+        var offered = new JsonArray();
+        var sources = new JsonArray();
+        foreach (var address in file.Sources)
+        {
+            var read = _read.GetValueOrDefault(address) ?? new SourceRead(KindOf(address), null, L("источник ещё читается", "the source is being read"));
+            var source = new JsonObject { ["address"] = address, ["kind"] = read.Kind, ["count"] = read.Catalog?.Plugins.Count ?? 0 };
+            if (read.Error is not null)
+            {
+                source["error"] = read.Error;
+            }
+
+            if (read.Catalog is { Skipped.Count: > 0 } broken)
+            {
+                source["skipped"] = PluginStore.Texts(broken.Skipped);
+            }
+
+            sources.Add(source);
+            foreach (var plugin in read.Catalog?.Plugins.Where(p => file.Find(p.Id) is null) ?? [])
+            {
+                var best = plugin.Best(_seams.OwnVersion);
+                var offer = new JsonObject
+                {
+                    ["id"] = plugin.Id,
+                    ["name"] = plugin.Name,
+                    ["description"] = plugin.Description,
+                    ["version"] = (best ?? plugin.Versions[0]).Version,
+                    ["source"] = address,
+                };
+                if (best is null)
+                {
+                    offer["incompatible"] = plugin.Versions[0].Problem(_seams.OwnVersion);
+                }
+
+                offered.Add(offer);
+            }
+        }
+
+        return new JsonObject { ["plugins"] = new JsonArray([.. file.Plugins.Select(p => (JsonNode)Row(p))]), ["offered"] = offered, ["sources"] = sources };
+    }
+
+    /// <summary>Reads every source again and waits for it.</summary>
+    public void RefreshNow() => Refresh().Wait();
+
+    public void AddSource(string address)
+    {
+        var source = PluginSource.Of(address, _seams, _home);
+        if (_store.Read().Sources.Contains(source.Address, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new AiflowError(L("такой источник уже есть", "this source is already there"));
+        }
+
+        _read[source.Address] = new SourceRead(source.Kind, source.Catalog(), null); // a source that cannot be read is not added
+        _store.Change(f => f.Sources.Contains(source.Address) ? f : f with { Sources = [.. f.Sources, source.Address] });
+    }
+
+    /// <summary>The plugins of the source stay and run on, without updates.</summary>
+    public void RemoveSource(string address)
+    {
+        _store.Change(f => f with { Sources = [.. f.Sources.Where(s => s != address)] });
+        _read.TryRemove(address, out _);
+    }
+
+    /// <summary>
+    /// Downloads and checks the newest version that this aiflow runs: → what the user has to agree to, with the
+    /// <c>token</c> of the package for <see cref="Install"/>.
+    /// </summary>
+    public JsonObject Prepare(string id, string address)
+    {
+        var file = _store.Read();
+        if (!file.Sources.Contains(address))
+        {
+            throw new AiflowError(L("такого источника нет", "there is no such source"));
+        }
+
+        var installed = file.Find(id);
+        CheckSource(installed, address);
+        var source = PluginSource.Of(address, _seams, _home);
+        var catalog = source.Catalog();
+        _read[address] = new SourceRead(source.Kind, catalog, null);
+        var plugin = catalog.Plugins.FirstOrDefault(p => p.Id == id)
+            ?? throw new AiflowError(L($"в источнике нет плагина {id}", $"the source has no plugin {id}"));
+        var version = plugin.Best(_seams.OwnVersion) ?? throw new AiflowError(plugin.Versions[0].Problem(_seams.OwnVersion)!);
+        var package = PluginPackages.Prepare(source, plugin, version, _store.Prepared, _rights);
+        PreparedPackage? old = null;
+        _prepared.AddOrUpdate(id, package, (_, before) =>
+        {
+            old = before;
+            return package;
+        });
+        Drop(old);
+        _changed();
+
+        var answer = new JsonObject
+        {
+            ["token"] = package.Token,
+            ["id"] = id,
+            ["name"] = package.Manifest.Name,
+            ["version"] = package.Manifest.Version,
+            ["source"] = address,
+            ["rights"] = PluginStore.Texts(package.Manifest.Rights),
+            ["critical"] = PluginStore.Texts(_rights.Critical(package.Manifest.Rights)),
+            ["touches"] = PluginStore.Texts(package.Touches),
+        };
+        if (installed is not null)
+        {
+            answer["from"] = installed.Version;
+            answer["added"] = PluginStore.Texts(Added(package, installed));
+        }
+
+        return answer;
+    }
+
+    /// <summary>
+    /// Installs the prepared package and starts it; an update takes the place of the running version. <paramref name="critical"/>:
+    /// the critical rights that the user ticked.
+    /// </summary>
+    public void Install(string token, IReadOnlyCollection<string> critical)
+    {
+        lock (_change)
+        {
+            var package = _prepared.Values.FirstOrDefault(p => p.Token == token)
+                ?? throw new AiflowError(L("этот пакет уже не ждёт установки: откройте её снова", "this package does not wait for an install any more: open it again"));
+            var manifest = package.Manifest;
+            var installed = _store.Read().Find(manifest.Id);
+            CheckSource(installed, package.Source);
+            foreach (var right in _rights.Critical(manifest.Rights).Where(r => installed?.Rights.Contains(r) != true && !critical.Contains(r)))
+            {
+                throw new AiflowError(L($"на право «{right}» нужно отдельное согласие", $"the right \"{right}\" needs a consent of its own"));
+            }
+
+            var plugin = new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
+                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights);
+            var folder = _store.Package(plugin);
+            if (Directory.Exists(folder))
+            {
+                StopRunner(plugin.Id); // the same package again: its files are in use
+                PluginPackages.Delete(folder);
+            }
+
+            Move(package.Folder, folder);
+            StopRunner(plugin.Id);
+            _store.Change(f => f.With(plugin));
+            _prepared.TryRemove(KeyValuePair.Create(plugin.Id, package));
+            Drop(package);
+            StartRunner(plugin);
+            DropOldVersions(plugin);
+        }
+
+        _changed();
+    }
+
+    public void Enable(string id, bool enabled)
+    {
+        lock (_change)
+        {
+            var plugin = Installed(id) with { Enabled = enabled };
+            _store.Change(f => f.With(plugin));
+            StopRunner(id);
+            StartRunner(plugin);
+        }
+
+        _changed();
+    }
+
+    /// <summary>Starts the plugin again, with the count of its failures from zero.</summary>
+    public void Restart(string id)
+    {
+        lock (_change)
+        {
+            var plugin = Installed(id);
+            StopRunner(id);
+            StartRunner(plugin);
+        }
+
+        _changed();
+    }
+
+    /// <summary>Removes the plugin; its data, secrets and log only with <paramref name="data"/>.</summary>
+    public void Remove(string id, bool data)
+    {
+        lock (_change)
+        {
+            Installed(id);
+            StopRunner(id);
+            _store.Change(f => f with { Plugins = [.. f.Plugins.Where(p => p.Id != id)] });
+            PluginPackages.Delete(data ? _store.Of(id) : _store.Versions(id));
+            if (_prepared.TryRemove(id, out var package))
+            {
+                Drop(package);
+            }
+        }
+
+        _changed();
+    }
+
+    /// <summary>The end of the log of the plugin.</summary>
+    public string Log(string id) => PluginLog.Tail(_store.Log(Installed(id).Id), LogBytes);
+
+    /// <summary>Stops all plugins at the same time. The service ends.</summary>
+    public void Dispose()
+    {
+        _closed = true;
+        _timer?.Dispose();
+        lock (_change)
+        {
+            Task.WaitAll([.. _runners.Values.Select(r => r.StopAsync())]);
+            _runners.Clear();
+        }
+    }
+
+    private static List<string> Added(PreparedPackage package, InstalledPlugin installed) => [.. package.Manifest.Rights.Except(installed.Rights)];
+
+    private static void CheckSource(InstalledPlugin? installed, string address)
+    {
+        if (installed is not null && installed.Source != address)
+        {
+            throw new AiflowError(L($"плагин установлен из {installed.Source} и обновляется только оттуда",
+                $"the plugin is installed from {installed.Source} and is updated only from there"));
+        }
+    }
+
+    private static void Drop(PreparedPackage? package)
+    {
+        if (package is not null)
+        {
+            PluginPackages.Delete(Path.GetDirectoryName(package.Folder)!);
+        }
+    }
+
+    // a virus scanner can still hold the new files for a moment
+    private static void Move(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 20)
+                {
+                    throw new AiflowError(L($"пакет не установлен: {e.Message}", $"the package is not installed: {e.Message}"));
+                }
+
+                Thread.Sleep(100);
+            }
+        }
+    }
+
+    private InstalledPlugin Installed(string id) =>
+        _store.Read().Find(id) ?? throw new AiflowError(L($"плагин {id} не установлен", $"the plugin {id} is not installed"));
+
+    private string KindOf(string address)
+    {
+        try
+        {
+            return PluginSource.Of(address, _seams, _home).Kind;
+        }
+        catch (AiflowError)
+        {
+            return "folder";
+        }
+    }
+
+    private JsonObject Row(InstalledPlugin plugin)
+    {
+        var (state, error) = StateOf(plugin);
+        var row = new JsonObject
+        {
+            ["id"] = plugin.Id,
+            ["name"] = plugin.Name,
+            ["description"] = plugin.Description,
+            ["version"] = plugin.Version,
+            ["source"] = plugin.Source,
+            ["enabled"] = plugin.Enabled,
+            ["state"] = state,
+            ["rights"] = PluginStore.Texts(plugin.Rights),
+        };
+        if (error.Length > 0)
+        {
+            row["error"] = error;
+        }
+
+        var newest = _read.GetValueOrDefault(plugin.Source)?.Catalog?.Plugins.FirstOrDefault(p => p.Id == plugin.Id)?.Best(_seams.OwnVersion);
+        // the plugin of an author keeps its version while he works on it: there the files count
+        if (newest is not null && (newest.File is null ? newest.Sha256 != plugin.Sha256 : ServiceClient.CompareVersions(newest.Version, plugin.Version) > 0))
+        {
+            row["latest"] = newest.Version;
+        }
+
+        return row;
+    }
+
+    private (string State, string Error) StateOf(InstalledPlugin plugin)
+    {
+        if (plugin.Api.Problem(PluginApi.Current) is { } old)
+        {
+            return ("incompatible", old);
+        }
+
+        var runner = _runners.GetValueOrDefault(plugin.Id);
+        if (_prepared.GetValueOrDefault(plugin.Id) is { } next && Added(next, plugin).Count > 0)
+        {
+            return ("consent", string.Empty);
+        }
+
+        return !plugin.Enabled || runner is null ? (PluginRunner.Off, string.Empty) : (runner.State, runner.Error);
+    }
+
+    private void StartEnabled()
+    {
+        lock (_change)
+        {
+            foreach (var plugin in _store.Read().Plugins.Where(p => !_runners.ContainsKey(p.Id)))
+            {
+                StartRunner(plugin);
+            }
+        }
+    }
+
+    // under _change
+    private void StartRunner(InstalledPlugin plugin)
+    {
+        if (_closed || !plugin.Enabled || plugin.Api.Problem(PluginApi.Current) is not null)
+        {
+            return;
+        }
+
+        var command = _seams.PluginCommand ?? [_seams.Executable ?? "aiflow", "plugin-host"];
+        _runners[plugin.Id] = new PluginRunner(new PluginLaunch(command, plugin, _store.Package(plugin), _store.Data(plugin.Id),
+            new PluginApiCalls(plugin.Rights, _store.Secrets(plugin.Id)), new PluginLog(_store.Log(plugin.Id)), _seams.PluginTimes), _changed);
+    }
+
+    // under _change
+    private void StopRunner(string id)
+    {
+        if (_runners.TryRemove(id, out var runner))
+        {
+            runner.StopAsync().GetAwaiter().GetResult();
+        }
+    }
+
+    private void DropOldVersions(InstalledPlugin plugin)
+    {
+        if (!Directory.Exists(_store.Versions(plugin.Id)))
+        {
+            return;
+        }
+
+        foreach (var folder in Directory.GetDirectories(_store.Versions(plugin.Id)).Where(f => Path.GetFileName(f) != plugin.Folder))
+        {
+            PluginPackages.Delete(folder);
+        }
+    }
+
+    /// <summary>Reads the sources in the background; a reading that runs is the answer for everybody.</summary>
+    private Task Refresh()
+    {
+        lock (_refreshGate)
+        {
+            return _refresh.IsCompleted ? _refresh = Task.Run(ReadSources) : _refresh;
+        }
+    }
+
+    private void ReadSources()
+    {
+        IReadOnlyList<string> sources;
+        try
+        {
+            sources = _store.Read().Sources;
+        }
+        catch (AiflowError)
+        {
+            return; // the list says it
+        }
+
+        Parallel.ForEach(sources, new ParallelOptions { MaxDegreeOfParallelism = 4 }, address =>
+        {
+            SourceRead read;
+            try
+            {
+                var source = PluginSource.Of(address, _seams, _home);
+                read = new SourceRead(source.Kind, source.Catalog(), null);
+            }
+#pragma warning disable CA1031 // one source must not hold up the others
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                read = new SourceRead(KindOf(address), null, e.Message);
+            }
+
+            _read[address] = read;
+        });
+    }
+}

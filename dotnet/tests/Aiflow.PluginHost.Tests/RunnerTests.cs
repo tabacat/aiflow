@@ -1,0 +1,233 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text.Json.Nodes;
+using Aiflow.Service;
+using Aiflow.Service.Plugins;
+using Aiflow.Testing;
+
+namespace Aiflow.PluginHost.Tests;
+
+/// <summary>The supervisor with the real process <c>aiflow plugin-host</c> and the test plugin.</summary>
+public sealed class RunnerTests : IDisposable
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+
+    private static readonly string Exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow");
+
+    private static readonly PluginTimes Quick = new()
+    {
+        Ping = TimeSpan.FromMilliseconds(200),
+        Silence = TimeSpan.FromSeconds(3),
+        Restarts = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50)],
+        Stop = TimeSpan.FromSeconds(3),
+    };
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("aiflow-runner-").FullName;
+    private readonly List<PluginRunner> _runners = [];
+
+    private string Data => Path.Combine(_dir, "data");
+
+    private string LogFile => Path.Combine(_dir, "log.txt");
+
+    private string LogText => PluginLog.Tail(LogFile, 1 << 20);
+
+    private List<int> Starts => File.Exists(Path.Combine(Data, "started"))
+        ? [.. File.ReadAllLines(Path.Combine(Data, "started")).Select(int.Parse)] : [];
+
+    public void Dispose()
+    {
+        Task.WaitAll([.. _runners.Select(r => r.StopAsync())]);
+        TempDirs.Delete(_dir);
+    }
+
+    private PluginRunner Start(string mode = "", PluginTimes? times = null, string[]? rights = null, string? folder = null)
+    {
+        Directory.CreateDirectory(Data);
+        File.WriteAllText(Path.Combine(Data, "mode"), mode);
+        rights ??= ["secrets"];
+        var plugin = new InstalledPlugin("acme-test", "Acme", string.Empty, "1.0.0", PluginApi.Current, Packages.TestPlugin, "1", _dir, "00", true, rights);
+        var runner = new PluginRunner(new PluginLaunch([Exe, "plugin-host"], plugin, folder ?? Packages.Built, Data,
+            new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")), new PluginLog(LogFile), times ?? Quick), () => { });
+        _runners.Add(runner);
+        return runner;
+    }
+
+    private void Until(Func<bool> condition, string what)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(watch.Elapsed < Limit, $"{what}; the log:\n{LogText}");
+            Thread.Sleep(20);
+        }
+    }
+
+    private void UntilState(PluginRunner runner, string state) => Until(() => runner.State == state, $"not {state} but {runner.State} {runner.Error}");
+
+    private static bool Alive(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task Starts_with_its_secrets_and_log_and_stops()
+    {
+        var runner = Start();
+        UntilState(runner, PluginRunner.Running);
+        Assert.True(Alive(Assert.Single(Starts)));
+        Thread.Sleep(500); // some pings
+        Assert.Equal(PluginRunner.Running, runner.State);
+
+        await runner.StopAsync();
+
+        Assert.Equal(PluginRunner.Off, runner.State);
+        Until(() => !Alive(Starts[0]), "the process is alive");
+        Assert.Equal("yes", File.ReadAllText(Path.Combine(Data, "stopped")));
+        Assert.Contains("hello from acme-test 1.0.0", LogText, StringComparison.Ordinal);
+        Assert.Contains("a line of the console", LogText, StringComparison.Ordinal);
+        Assert.Equal("s3cret", (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "secrets.json")))!["token"]);
+    }
+
+    [Fact]
+    public void Gives_up_after_three_restarts_with_the_reason()
+    {
+        var runner = Start("crash");
+
+        UntilState(runner, PluginRunner.Failed);
+
+        Assert.Equal(4, Starts.Count);
+        Assert.NotEqual(string.Empty, runner.Error);
+        Assert.Contains("the clock fell down", LogText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Enough_work_clears_the_count_of_the_restarts()
+    {
+        var runner = Start("crash", Quick with { Clear = TimeSpan.Zero });
+
+        Until(() => Starts.Count > 5, "no more restarts");
+
+        Assert.NotEqual(PluginRunner.Failed, runner.State);
+    }
+
+    [Fact]
+    public void A_failed_start_tells_what_the_plugin_said()
+    {
+        var runner = Start("fail", Quick with { Restarts = [] });
+
+        UntilState(runner, PluginRunner.Failed);
+
+        Assert.Contains("the board is closed", runner.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_plugin_that_took_every_thread_is_a_hang_and_its_process_goes()
+    {
+        var runner = Start("hang", Quick with { Restarts = [], Silence = TimeSpan.FromSeconds(1) });
+
+        UntilState(runner, PluginRunner.Failed);
+
+        Until(() => !Alive(Starts[0]), "the process is alive");
+    }
+
+    [Fact]
+    public async Task A_plugin_that_does_not_stop_is_killed()
+    {
+        var runner = Start("slow-stop", Quick with { Stop = TimeSpan.FromMilliseconds(300) });
+        UntilState(runner, PluginRunner.Running);
+
+        await runner.StopAsync().WaitAsync(Limit);
+
+        Until(() => !Alive(Starts[0]), "the process is alive");
+    }
+
+    [Fact]
+    public void A_plugin_that_cannot_be_loaded_is_not_started_again()
+    {
+        var runner = Start(rights: []);
+
+        UntilState(runner, PluginRunner.Failed);
+
+        Assert.Contains("secrets", runner.Error, StringComparison.Ordinal);
+        Assert.Empty(Starts);
+        Assert.Single(LogText.Split('\n'), line => line.Contains("[aiflow]", StringComparison.Ordinal));
+    }
+
+    /// <summary>The service is the parent of a real process and goes away: by the end of stdin or by the end of the pipe alone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_process_ends_with_the_service(bool byStdin)
+    {
+        Directory.CreateDirectory(Data);
+        var pipe = "aiflow-test-" + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var process = Process.Start(new ProcessStartInfo(Exe, "plugin-host") { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        process.BeginOutputReadLine();
+        await process.StandardInput.WriteLineAsync(new JsonObject { ["pipe"] = pipe, ["token"] = "acme" }.ToJsonString());
+        await process.StandardInput.FlushAsync();
+        await server.WaitForConnectionAsync().WaitAsync(Limit);
+        using var lines = new JsonLines(server);
+        using var connection = await StartedAsync(lines, ["secrets"]);
+
+        if (byStdin)
+        {
+            process.StandardInput.Close();
+        }
+        else
+        {
+            connection.Dispose();
+        }
+
+        await process.WaitForExitAsync().WaitAsync(Limit);
+        Assert.Equal("yes", File.ReadAllText(Path.Combine(Data, "stopped")));
+    }
+
+    private async Task<PluginConnection> StartedAsync(JsonLines lines, string[] rights)
+    {
+        Assert.Equal("acme", (string?)(await lines.ReadAsync())!["token"]);
+        await lines.WriteAsync(new JsonObject
+        {
+            ["id"] = "acme-test",
+            ["version"] = "1.0.0",
+            ["folder"] = Packages.Built,
+            ["entry"] = Packages.TestPlugin,
+            ["data"] = Data,
+            ["language"] = "en",
+            ["rights"] = new JsonArray([.. rights.Select(r => (JsonNode)r)]),
+        });
+        var connection = new PluginConnection(lines, new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json")).AnswerAsync);
+        await connection.CallAsync("start", []).WaitAsync(Limit);
+        return connection;
+    }
+
+    [Fact]
+    public void The_command_alone_does_nothing()
+    {
+        var stderr = new StringWriter();
+
+        Assert.Equal(2, HostProcess.Run(new MemoryStream(), stderr));
+        Assert.Contains("only the aiflow service", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The process believes that it has the right, the service knows better.</summary>
+    [Fact]
+    public async Task The_service_refuses_a_call_without_the_right_by_itself()
+    {
+        var calls = new PluginApiCalls([], Path.Combine(_dir, "secrets.json"));
+
+        var error = await Assert.ThrowsAsync<PluginCallException>(() => calls.AnswerAsync("secrets.get", new JsonObject { ["name"] = "token" }, default));
+
+        Assert.Equal(PluginCallException.Right, error.Code);
+        Assert.Contains("secrets", error.Message, StringComparison.Ordinal);
+    }
+}

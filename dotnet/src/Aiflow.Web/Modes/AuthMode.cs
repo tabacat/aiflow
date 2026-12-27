@@ -45,6 +45,12 @@ public abstract class AuthMode
     public virtual bool StateHasLimits => false;
 
     /// <summary>
+    /// <c>/api/state</c> has <c>app_plugins</c> (<see cref="Panel.IPanelPlugins"/>): the panel of the service only. The server
+    /// never learns of the plugins of a computer.
+    /// </summary>
+    public virtual bool StateHasPlugins => false;
+
+    /// <summary>
     /// <c>/api/state</c> has the <c>project_groups</c> of this machine: the local panel only. The hub has those of its nodes
     /// (<see cref="NodeProjects"/>).
     /// </summary>

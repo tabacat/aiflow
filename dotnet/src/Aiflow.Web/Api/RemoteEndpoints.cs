@@ -69,6 +69,11 @@ public static class RemoteEndpoints
             state["limits"] = LimitsInfo(services.GetService<IPanelLimits>());
         }
 
+        if (mode.StateHasPlugins)
+        {
+            state["app_plugins"] = services.GetService<IPanelPlugins>()?.Plugins() ?? [];
+        }
+
         if (mode.StateHasGroups)
         {
             var keys = projects.OfType<JsonObject>().Select(p => p["key"]?.GetValue<string>()).OfType<string>().ToHashSet(StringComparer.Ordinal);
