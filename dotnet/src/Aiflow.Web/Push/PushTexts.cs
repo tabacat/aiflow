@@ -21,7 +21,9 @@ public sealed class PushTexts(string lang)
     /// <summary>The button of the test notification.</summary>
     public const string CheckAction = "check";
 
-    private const string TestTag = "test";
+    /// <summary>The tag of the test notification.</summary>
+    public const string TestTag = "test";
+
     private const int MaxName = 80;
     private const int MaxTask = 200;
 

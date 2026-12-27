@@ -161,6 +161,51 @@ test("the test says what to do, or why it failed", async () => {
   expect(button("Send a test").disabled).toBe(false);
 });
 
+const log = () => screen.getByText(/^Diagnostics:/).textContent;
+
+test("the card tells what the worker did with the test notification", async () => {
+  const push = FakePush.subscribed();
+  await open(push);
+  expect(log()).toMatch(/no test on record; no close came/);
+  push.shown = Date.now();
+  await settle(5000);
+  expect(log()).toMatch(/the test was shown .+; no close came \(as of /);
+  push.closed = { at: Date.now(), tag: "test" }; // the browser has stopped the worker
+  await settle(5000);
+  expect(log()).toMatch(/the close came .+; no result$/);
+  push.closed = { ...push.closed, all: ["test", "other"], found: 1, left: 1, later: 0 };
+  await settle(5000);
+  expect(log()).toContain("notifications in all: 2 (test, other); with the tag test: 1; after the close: 1, a second later: 0");
+  push.closed = { at: Date.now(), tag: "test", error: "TypeError: no" };
+  await settle(5000);
+  expect(log()).toMatch(/the close came [^;]+; error: TypeError: no$/);
+  push.shown = Date.now() + 1; // the next test: the old close is not for it
+  await settle(5000);
+  expect(log()).toContain("no close came");
+});
+
+test("a page that shows again updates the worker and reads the log; a hidden one does nothing", async () => {
+  let hidden = false;
+  const spy = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  const show = async (on: boolean) => { hidden = !on; document.dispatchEvent(new Event("visibilitychange")); await settle(); };
+  const push = FakePush.subscribed();
+  const panel = await open(push);
+  expect(push.updates).toBe(1);
+  await show(false);
+  push.shown = Date.now();
+  await settle(20_000);
+  expect([push.updates, log()]).toEqual([1, expect.stringContaining("no test on record")]);
+  push.update = async () => { push.updates++; throw new TypeError("no connection"); };
+  await show(true);
+  expect([push.updates, log()]).toEqual([2, expect.stringContaining("the test was shown")]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  panel.ui.showTab("tasks");
+  await settle();
+  await show(true);
+  expect(push.updates).toBe(2);
+  spy.mockRestore();
+});
+
 test("a test that finds the subscription ended turns the card off", async () => {
   let ended = false;
   const push = FakePush.subscribed();

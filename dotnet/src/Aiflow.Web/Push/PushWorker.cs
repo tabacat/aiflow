@@ -20,13 +20,40 @@ public static class PushWorker
         const show = ({ title, body, tag, url, actions }) => self.registration.showNotification(title,
           { body, tag, renotify: true, icon: "/icon-192.png", data: { url }, actions: actions || [] });
 
+        // What happened on this device, for the settings card (panel/src/lib/push.ts reads it). It never goes to the server,
+        // and a failure here stops nothing.
+        async function keep(name, value) {
+          const text = JSON.stringify(value);
+          try { await (await caches.open("aiflow-push-log")).put("/push-log/" + name, new Response(text)); } catch (e) {}
+        }
+
+        async function takeAway(tag) {
+          const find = () => self.registration.getNotifications({ tag });
+          const result = { at: Date.now(), tag };
+          const received = keep("close", result); // stays when the browser stops the worker before the end
+          try {
+            const found = await find();
+            result.found = found.length;
+            try { result.all = (await self.registration.getNotifications()).map((one) => one.tag); } catch (e) { result.error = String(e); }
+            for (const shown of found) shown.close();
+            result.left = (await find()).length;
+            await received;
+            await keep("close", result);
+            await new Promise((done) => setTimeout(done, 1000));
+            result.later = (await find()).length;
+          } catch (e) { result.error = String(e); }
+          await received;
+          await keep("close", result);
+        }
+
         async function receive(data) {
           let message = null;
           try { message = data.json(); } catch (e) {}
-          if (message && message.v === 1 && message.close) {
-            for (const shown of await self.registration.getNotifications({ tag: message.close })) shown.close();
-          } else if (message && message.v === 1 && message.title && message.tag) await show(message);
-          else await show({ title: "aiflow", body: TEXTS.news, tag: "news", url: "/" });
+          if (message && message.v === 1 && message.close) await takeAway(message.close);
+          else if (message && message.v === 1 && message.title && message.tag) {
+            await show(message);
+            if (message.tag === "__TEST__") await keep("test", { at: Date.now() });
+          } else await show({ title: "aiflow", body: TEXTS.news, tag: "news", url: "/" });
         }
         self.addEventListener("push", (e) => e.waitUntil(receive(e.data)));
 
@@ -77,6 +104,7 @@ public static class PushWorker
             Json);
         return Template.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("__TEXTS__", texts, StringComparison.Ordinal)
+            .Replace("__TEST__", PushTexts.TestTag, StringComparison.Ordinal)
             .Replace("__CHECK__", PushTexts.CheckAction, StringComparison.Ordinal);
     }
 }

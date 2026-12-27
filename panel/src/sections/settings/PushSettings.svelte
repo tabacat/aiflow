@@ -13,7 +13,8 @@
   import Button from "../../kit/Button.svelte";
   import Checkbox from "../../kit/Checkbox.svelte";
   import Spinner from "../../kit/Spinner.svelte";
-  import { T } from "../../lib/lang.svelte.ts";
+  import { locale, T } from "../../lib/lang.svelte.ts";
+  import type { CloseResult, PushLog } from "../../lib/push.ts";
 
   /** The notifications of this device. The owner does the work and changes the props. */
   interface Props {
@@ -24,12 +25,14 @@
     error?: string;
     /** The result of the last test. */
     note?: string;
+    /** What the service worker has written down about the test notification. */
+    log?: PushLog | null;
     onenable: () => void;
     ondisable: () => void;
     ontest: () => void;
     onchoose: (choice: PushChoice) => void;
   }
-  let { state, choice = { events: [], projects: null }, projects = [], busy = null, error = "", note = "", onenable, ondisable, ontest, onchoose }: Props = $props();
+  let { state, choice = { events: [], projects: null }, projects = [], busy = null, error = "", note = "", log = null, onenable, ondisable, ontest, onchoose }: Props = $props();
 
   const EVENTS = $derived<{ id: PushEvents; label: string; text: string }[]>([
     { id: "question", label: T("Вопрос агента", "A question of an agent"), text: T("сессия ждёт вашего ответа", "a session waits for your answer") },
@@ -42,6 +45,26 @@
 
   const every = $derived(choice.projects === null);
   const toggled = <I,>(list: I[], item: I, on: boolean): I[] => (on ? [...list, item] : list.filter((other) => other !== item));
+
+  // One line that the user can send as a screenshot: with the day and the seconds.
+  const moment = (at: number): string => new Date(at).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const count = (value: number | undefined): string => (value === undefined ? "?" : String(value));
+
+  function closeText({ at, tag, all, found, left, later, error: failed }: CloseResult): string {
+    const parts = [T("снятие получено ", "the close came ") + moment(at)];
+    if (found !== undefined) {
+      parts.push(T("всего уведомлений: ", "notifications in all: ") + (all ? all.length + (all.length ? ` (${all.join(", ")})` : "") : "?"));
+      parts.push(T(`с тегом ${tag}: ${found}`, `with the tag ${tag}: ${found}`));
+      parts.push(T(`после закрытия: ${count(left)}, через секунду: ${count(later)}`, `after the close: ${count(left)}, a second later: ${count(later)}`));
+    } else if (!failed) parts.push(T("итога нет", "no result"));
+    if (failed) parts.push(T("ошибка: ", "error: ") + failed);
+    return parts.join("; ");
+  }
+  function logText({ test, close, read }: PushLog): string {
+    const shown = test === null ? T("показ проверки не записан", "no test on record") : T("проверка показана ", "the test was shown ") + moment(test);
+    const closed = close && close.at >= (test ?? 0) ? closeText(close) : T(`снятие не получено (на ${moment(read)})`, `no close came (as of ${moment(read)})`);
+    return `${shown}; ${closed}`;
+  }
 </script>
 
 {#if state === "loading"}
@@ -63,6 +86,7 @@
     <Button disabled={busy !== null} onclick={ondisable}>{busy === "off" ? T("Отключаю…", "Turning off…") : T("Отключить", "Turn off")}</Button>
   </div>
   {#if note}<span class="muted" role="status">{note}</span>{/if}
+  {#if log}<span class="muted log">{T("Диагностика: ", "Diagnostics: ")}{logText(log)}</span>{/if}
 
   <fieldset>
     <legend>{T("О чём уведомлять", "What to notify about")}</legend>
@@ -99,6 +123,7 @@
   .line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
   .on { font-weight: 600; color: var(--st-ok); margin-right: 4px; }
   .muted { font-size: 12.5px; color: var(--muted); }
+  .log { overflow-wrap: anywhere; }
   fieldset { border: 0; margin: 4px 0 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   legend { padding: 0; margin-bottom: 10px; font-size: 13.5px; font-weight: 600; }
   .event { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
