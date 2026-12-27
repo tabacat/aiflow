@@ -88,6 +88,8 @@ Change (in the project folder; `<id>` can also be `<project>/<id>` for a task of
   and `aiflow enqueue` (JSON on stdin; `--then`, `--separate`, `--title`).
 - `aiflow cancel <id>... [--keep-pr]` — cancel tasks.
 - `aiflow hold <id> [--reason TEXT]`, `aiflow unhold <id>` — stop a task from starting, and release it.
+- `aiflow auto-approve <id>...` / `--all` (`--off`) — the queue approves the plans of these tasks and their agents
+  decide questions themselves. Only when the user asks for it.
 - `aiflow amend <id> "<text>"` — add the user's change to a task in work.
 - `aiflow after <id> <dep> [--remove]` — start a task only after another.
 - `aiflow retry <id>` — start a failed task again.

@@ -49,7 +49,7 @@ public partial class Dispatcher
 
     /// <summary>
     /// The task has just stopped. True: aiflow handles the stop and the user is not called: a path is allowed, the queue
-    /// retries later, or the goal session decides.
+    /// retries later, or the goal session decides. A task with automatic approval outside a goal gets only the path.
     /// </summary>
     private bool TakeStop(JsonObject t, string code, string text)
     {
@@ -57,7 +57,8 @@ public partial class Dispatcher
         var id = JsonRead.Str(t["id"]);
         var isGoal = JsonRead.AsString(t["kind"]) == "goal";
         var retries = Count(t, "goal_retries");
-        if (isGoal ? !TransientStops.Contains(code) : !LooksAfter(GoalOf(t)) || PersonStops.Contains(code))
+        var decides = isGoal || LooksAfter(GoalOf(t)); // there is a goal that decides; else only a path is allowed
+        if (isGoal ? !TransientStops.Contains(code) : PersonStops.Contains(code) || !(decides || TaskStates.IsAutoApproved(t)))
         {
             return false;
         }
@@ -69,7 +70,7 @@ public partial class Dispatcher
             t["retry_requested"] = true;
             (ru, en) = ("Путь разрешён, задача продолжает", "The path is allowed, the task goes on");
         }
-        else if (retries >= GoalRetryMax)
+        else if (!decides || retries >= GoalRetryMax)
         {
             return false;
         }
@@ -132,7 +133,13 @@ public partial class Dispatcher
         t["retry_requested"] = true;
     }
 
-    /// <summary>aiflow allows a task of a goal the protected paths that it asks for, except those that only a person allows.</summary>
+    // aiflow itself allows the task the protected paths that it asks for
+    private bool GetsPaths(JsonObject t) => TaskStates.IsAutoApproved(t) || LooksAfter(GoalOf(t));
+
+    /// <summary>
+    /// aiflow allows a task that <see cref="GetsPaths"/> the protected paths that it asks for, except those that only a
+    /// person allows.
+    /// </summary>
     private PathGrant GrantAsked(JsonObject t) => ProtectedPaths.ApplyGoalPaths(Store, t,
         ProtectedPaths.WantedPaths(t, Store.Review(JsonRead.Str(t["id"])) as JsonObject, Cfg), Cfg, _clock);
 

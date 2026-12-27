@@ -16,7 +16,7 @@ const RELOAD_MS = 600;
 /** Actions of the whole queue of a project: they share one busy mark. */
 const QUEUE_ACTIONS = new Set(["pause", "resume", "accept_red", "fix_base"]);
 /** Actions that the queue does on its next pass. */
-const QUEUED_ACTIONS = new Set([...QUEUE_ACTIONS, "approve", "retry", "allow_paths", "cancel", "hold", "unhold"]);
+const QUEUED_ACTIONS = new Set([...QUEUE_ACTIONS, "approve", "retry", "allow_paths", "cancel", "hold", "unhold", "auto_approve"]);
 
 interface Busy {
   /** What the task or the queue was like at the press. */
@@ -73,7 +73,7 @@ export class Actions {
   }
 
   /**
-   * The change that ends the wait. For a task: its state, questions, pause and approval, not just any field, because the
+   * The change that ends the wait. For a task: its state, questions, pause and approvals, not just any field, because the
    * press itself changes some of them at once (the allowed paths, the text of what is needed).
    */
   #sig(key: string): string {
@@ -81,7 +81,7 @@ export class Actions {
     const project = key.slice(0, at);
     const id = key.slice(at + 1);
     const task = findTask(this.#store.state, project, id);
-    if (task) return `${task.state}|${(task.questions ?? []).length}|${!!task.hold}|${!!task.plan_approved}`;
+    if (task) return `${task.state}|${(task.questions ?? []).length}|${!!task.hold}|${!!task.plan_approved}|${!!task.auto_approve}`;
     return id === "queue" ? JSON.stringify(findProject(this.#store.state, project)?.paused ?? null) : "gone";
   }
 
@@ -142,7 +142,7 @@ export class Actions {
     }
   }
 
-  #done({ action, project = "", later }: ActionRequest, result: ActionResult): string {
+  #done({ action, project = "", later, value }: ActionRequest, result: ActionResult): string {
     // The tab was already open: its window came to the front.
     const focused = /уже открыт|already open/.test(result.where ?? "");
     if (action === "open_orchestrator") {
@@ -184,6 +184,9 @@ export class Actions {
       case "allow_paths": return T("Пути разрешены, задача продолжит работу", "Paths allowed, the task continues");
       case "hold": return T("Задача на паузе", "Task paused");
       case "unhold": return T("Задача продолжает", "Task resumed");
+      case "auto_approve":
+        return value ? T("Автоодобрение включено: план одобрит очередь", "Automatic approval is on: the queue approves the plan")
+          : T("Автоодобрение выключено: план одобряете вы", "Automatic approval is off: you approve the plan");
       case "approve": return T("План одобрен", "Plan approved");
       case "retry": return T("Повтор поставлен", "Retry queued");
       case "pause": return T("Очередь на паузе", "Queue paused");

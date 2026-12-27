@@ -110,8 +110,8 @@ public static partial class ProtectedPaths
     }
 
     /// <summary>
-    /// The task may change this file although it is protected: a person allowed it, or aiflow allowed it to a task of a
-    /// goal and the file is not one that only a person allows (<c>goal_keep_paths</c>). Checked for each file, so a wide
+    /// The task may change this file although it is protected: a person allowed it, or aiflow itself allowed it
+    /// (<see cref="ApplyGoalPaths"/>) and the file is not one that only a person allows (<c>goal_keep_paths</c>). Checked for each file, so a wide
     /// glob that aiflow allowed does not open such a file.
     /// </summary>
     public static bool Allows(JsonObject? t, JsonObject cfg, string file) =>
@@ -161,7 +161,8 @@ public static partial class ProtectedPaths
     }
 
     /// <summary>
-    /// aiflow itself allows a task of a goal the paths it asks for (under the queue pass lock), by the limits of
+    /// aiflow itself allows a task of a goal, or one with automatic approval, the paths it asks for (under the queue pass
+    /// lock), by the limits of
     /// <see cref="CleanPaths"/> and without the paths that only a person allows. The permission is kept apart from the
     /// person's (<c>goal_allowed_paths</c>). The granted paths leave the open request; what is refused stays in it.
     /// </summary>
@@ -230,12 +231,15 @@ public static partial class ProtectedPaths
         }
 
         var joined = string.Join(", ", added);
+        var ofGoal = JsonRead.Truthy(t["goal"]);
         history.Add(new JsonObject
         {
             ["at"] = Time.Iso(clock),
             ["from"] = t["state"]?.DeepClone(),
             ["to"] = t["state"]?.DeepClone(),
-            ["note"] = Lang.L("aiflow разрешил защищённые пути (задача цели): ", "aiflow allowed protected paths (a task of a goal): ") + joined,
+            ["note"] = (ofGoal
+                ? Lang.L("aiflow разрешил защищённые пути (задача цели): ", "aiflow allowed protected paths (a task of a goal): ")
+                : Lang.L("aiflow разрешил защищённые пути (автоодобрение): ", "aiflow allowed protected paths (automatic approval): ")) + joined,
         });
         if (JsonRead.AsString(t["state"]) == "needs_human")
         {
@@ -246,8 +250,10 @@ public static partial class ProtectedPaths
 
         store.SaveTask(t);
         var id = JsonRead.Str(t["id"]);
-        store.Event("config", id, Lang.L($"{id}: aiflow разрешил защищённые пути задаче цели — ",
-            $"{id}: aiflow allowed protected paths to a task of the goal: ") + joined);
+        store.Event("config", id, (ofGoal
+            ? Lang.L($"{id}: aiflow разрешил защищённые пути задаче цели — ", $"{id}: aiflow allowed protected paths to a task of the goal: ")
+            : Lang.L($"{id}: aiflow разрешил защищённые пути (автоодобрение) — ",
+                $"{id}: aiflow allowed protected paths (automatic approval): ")) + joined);
         return new PathGrant(added, refused);
     }
 

@@ -336,6 +336,49 @@ public partial class Dispatcher
         Store.SaveTask(t);
     }
 
+    /// <summary>
+    /// Turns automatic approval of one task on or off (the panel, <c>aiflow auto-approve</c>). A plan that already waits is
+    /// approved by the step of the task in this pass. A stop for protected paths is the only one that ends here: every
+    /// other stop needs the user. What was approved and allowed before stays when it is turned off.
+    /// </summary>
+    internal void AutoApprove(JsonObject t, bool on, string by)
+    {
+        if (TaskStates.IsAutoApproved(t) != on)
+        {
+            var id = JsonRead.Str(t["id"]);
+            if (!on)
+            {
+                t.Remove(TaskKeys.AutoApprove);
+                Store.Event("config", id, Lang.L($"{id}: автоодобрение выключено", $"{id}: automatic approval is off"));
+            }
+            else if (TaskStates.WhyNoAutoApprove(t) is null)
+            {
+                t[TaskKeys.AutoApprove] = new JsonObject { ["at"] = Iso(), ["by"] = by };
+                if (!JsonRead.Truthy(t["goal"]))
+                {
+                    // the planner gets all its attempts to decide the open questions
+                    t.Remove("goal_question_wakes");
+                    t.Remove("goal_questions_left");
+                }
+
+                Store.Event("config", id, Lang.L($"{id}: автоодобрение включено", $"{id}: automatic approval is on"));
+            }
+            else
+            {
+                return; // the task ended or became a session while the command waited
+            }
+        }
+
+        if (on && JsonRead.AsString(t["state"]) == "needs_human" && !JsonRead.Truthy(t["retry_requested"]) && StopCode(t) == "paths"
+            && GrantAsked(t) is { Added.Count: > 0, Refused.Count: 0 })
+        {
+            t["goal_stop"] = NewStop("paths", "queue");
+            t["retry_requested"] = true;
+        }
+
+        Store.SaveTask(t);
+    }
+
     /// <summary>The key of <c>hold</c>: the auto-merge of the PR is not turned off yet; each pass tries it while the task is held.</summary>
     private const string HoldAutoMergeOn = "auto_merge_on";
 
@@ -433,6 +476,9 @@ public partial class Dispatcher
                 break;
             case "hold" or "unhold" when t is not null:
                 Hold(t, kind == "hold", JsonRead.AsString(JsonRead.Or(c["reason"], null)) ?? string.Empty);
+                break;
+            case "auto_approve" when t is not null:
+                AutoApprove(t, JsonRead.Truthy(c["on"]), JsonRead.AsString(c["by"]) ?? "cli");
                 break;
             case "approve" when t is not null:
                 // the approval by the button of a notification waits for the pass, so that it can be taken back

@@ -156,8 +156,8 @@ section of the plan that it concerns.
 The section "Open questions" is the fallback: your CLI has no question tool, the user declined to
 answer, or the question cannot be given as options. Put it there, one list item for each: the
 question, the options and your recommendation. Write the rest of the plan with your recommendation,
-so that the answer changes a few lines and not the whole plan. A task of a goal never asks and
-leaves no question.
+so that the answer changes a few lines and not the whole plan. A task of a goal and a task
+with automatic approval never ask and leave no question.
 
 While the section has items, aiflow does not accept the approval of the plan: it shows your
 questions to the user in place of the button. So ask only what changes the plan, and do not put

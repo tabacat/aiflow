@@ -67,6 +67,11 @@ public static partial class EnqueueCommand
         // bytes and an explicit UTF-8: on Windows the console input is in the ANSI code page, and Cyrillic from a
         // heredoc turns into garbage
         var tasks = ReadTasks(c, a.Str("file"), out var designAsked);
+        if (tasks.Any(TaskStates.IsAutoApproved))
+        {
+            AutoApproveCommand.RequireNotTaskSession(c);
+        }
+
         var ids = tasks.Select(t => JsonRead.Str(t["id"])).ToList();
         if (ids.Count != ids.Distinct(StringComparer.Ordinal).Count())
         {
@@ -154,6 +159,12 @@ public static partial class EnqueueCommand
                         {
                             t[f] = parent[f]!.DeepClone();
                         }
+                    }
+
+                    // the user already gave the approval to the whole task, so a task session can pass it on
+                    if (TaskStates.IsAutoApproved(parent) && TaskStates.WhyNoAutoApprove(t) is null)
+                    {
+                        t[TaskKeys.AutoApprove] = parent[TaskKeys.AutoApprove]!.DeepClone();
                     }
                 }
             }

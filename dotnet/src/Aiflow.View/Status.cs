@@ -91,6 +91,12 @@ public static class Status
                 + (unpriced.Count > 0 ? Lang.L(" (без цены: ", " (no price: ") + string.Join(", ", unpriced.Select(JsonRead.Str)) + ")" : string.Empty));
         }
 
+        var auto = tasks.Where(t => JsonRead.Truthy(t["auto_approve"])).Select(t => JsonRead.Str(t["id"])).ToList();
+        if (auto.Count > 0)
+        {
+            Print(Lang.L("\nАвтоодобрение (план одобряет очередь): ", "\nAutomatic approval (the queue approves the plan): ") + string.Join(", ", auto));
+        }
+
         var standing = tasks.Where(t => JsonRead.Truthy(t["limit_hold"])).ToList();
         if (standing.Count > 0)
         {

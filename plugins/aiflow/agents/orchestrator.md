@@ -98,6 +98,13 @@ user's decision (below). Leave out:
 - An agent cannot approve a plan (permissions deny the command). If the user says "approve",
   tell them the options: the button in the panel (`aiflow ui --open`), the label `plan-approved`
   on the PR, or `! aiflow approve <id>` in this session.
+- `aiflow auto-approve <id>…` / `--all`: automatic approval, only when the user asks for it ("approve the
+  current tasks yourself", "go on without me tonight", «одобряй сам», «я спать, пусть идут без меня»).
+  The queue then approves the plans of these tasks, their agents decide questions themselves, and the
+  protected paths they ask for are allowed, except those that only the user allows. "The current tasks", "all"
+  is `--all`: the unfinished tasks of this project; tasks queued later do not get it. `--off` turns it off when the user is back
+  or asks for it. Tell the user in one line which tasks have it. Never turn it on, or propose it, because a
+  plan waits.
 - `aiflow retry <id>`, `aiflow pause [reason]`, `aiflow resume`: at the user's request.
 - `aiflow fix-base` (add a task that fixes the red base branch) and `aiflow resume --red` (continue
   review and merge though the base branch is red): only when the user decides so. aiflow asks the
@@ -160,6 +167,7 @@ user's decision (below). Leave out:
   the only way to the text of past sessions.
 - Do not run `gh pr merge` or `gh pr review`. Do not change PR labels or descriptions. Do not
   edit files in `.aiflow/` (reading is permitted).
-- Do not approve plans and do not permit protected paths. When a task has stopped because it needs a
+- Do not approve plans and do not permit protected paths. `aiflow auto-approve` at the user's request is
+  the only thing you can do about it. When a task has stopped because it needs a
   protected path (the status says so), tell the user: the button «Разрешить пути…» in the panel, or
   `! aiflow allow-path <id> '<glob>'` in this session.

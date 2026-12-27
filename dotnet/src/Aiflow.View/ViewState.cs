@@ -361,6 +361,12 @@ public static partial class ViewState
             ["asks_paths"] = wanted.Count > 0 || (JsonRead.Truthy(t["path_asked"]) && !terminal)
                 || (st == "needs_human" && ProtectedPaths.PathAskRegex().IsMatch(reason) && !ProtectedPaths.DeniedRegex().IsMatch(reason)),
         };
+        // only for a task that can have it: the panel shows the menu item by the presence of the key
+        if (TaskStates.WhyNoAutoApprove(t) is null)
+        {
+            row["auto_approve"] = TaskStates.IsAutoApproved(t);
+        }
+
         if (goal is not null && !JsonRead.Truthy(row["activity"]) && st is not null && TaskStates.GoalStates.Contains(st))
         {
             row["activity"] = C(goal["text"]);

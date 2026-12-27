@@ -464,6 +464,14 @@ describe("what the user can do", () => {
     expect(menuActions({ ...task, state: "merged" }, server, "sid")).toEqual([]);
   });
 
+  test("automatic approval is in the menu only when the service says that the task can have it", () => {
+    const task = makeTask("a", { state: "planning" });
+    const items = (auto_approve?: boolean) => menuActions({ ...task, auto_approve }, server, "").flat().filter((item) => item.startsWith("auto"));
+    expect(items(false)).toEqual(["auto-on"]);
+    expect(items(true)).toEqual(["auto-off"]);
+    expect(items()).toEqual([]);
+  });
+
   test("paths in quotes become suggestions", () => {
     expect(pathsIn("needs `db/migrations/` and \"./src/app.ts\", `db/migrations/`, not `word`")).toEqual(["db/migrations/**", "src/app.ts"]);
     expect(pathsIn(null)).toEqual([]);

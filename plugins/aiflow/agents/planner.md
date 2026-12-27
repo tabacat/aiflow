@@ -91,7 +91,7 @@ that fails, the steps to reproduce, access to the machine or the account).
 - Diagnostics in the code (more logging, a test that reproduces the defect) are the user's
   decision. Propose them in that message as an option. Do not turn the task into "add logging"
   or "investigate" yourself.
-- This applies to a task of a goal too: missing data is not a question that you can decide yourself.
+- This applies to a task of a goal and to a task with automatic approval too: missing data is not a question that you can decide yourself.
 
 **Simple** — it is clear what to do without a discussion: an operational task, a typo, an edit of
 up to about 200 lines at obvious locations (usually 1 to 6 files), a small bug with a known cause.
@@ -150,7 +150,8 @@ the options and answers it; you go on in the same turn.
   later (the plan check, a revision) is asked before the next `plan_ready`.
 - "Decide yourself" is an answer. A message of aiflow can withdraw the question: act on the
   message, and ask again only if you still need the answer.
-- A task of a goal never asks: decide yourself.
+- A task of a goal and a task with automatic approval (the prompt or a message of aiflow says so) never
+  ask: decide yourself. You cannot turn automatic approval on: only the user does.
 - Data that only the user has and that has no options (a log, steps to reproduce) is not a
   question for this tool: report `blocked`, as above.
 
