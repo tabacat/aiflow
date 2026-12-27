@@ -11,7 +11,7 @@ import { getPreviews } from "../../preview/index.ts";
 import { openLink } from "../links.ts";
 import { readUrl } from "../read-url.ts";
 import { HOME } from "../session.ts";
-import { answerValue, draftText, emptyDraft, isWithdrawn, pick, questionsOf, stepOf, writeOwn, type Draft } from "./answers.ts";
+import { answerValue, clear, draftText, emptyDraft, isWithdrawn, pick, questionsOf, stepOf, writeOwn, type Draft } from "./answers.ts";
 import { contextInfo } from "./context.ts";
 import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
 import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
@@ -351,6 +351,10 @@ export class Chat {
 
   writeOwn(ask: AskEvent, text: string): void {
     writeOwn(ask, this.#edit(ask), text);
+  }
+
+  clear(ask: AskEvent): void {
+    clear(ask, this.#edit(ask));
   }
 
   move(ask: AskEvent, by: 1 | -1): void {

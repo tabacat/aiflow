@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AcpDialect, type AcpHost, list, obj, str } from "./acp";
 import type { PlanEntry, Question } from "./events";
+import { perQuestion } from "./opencode2";
 import type { Launch } from "./record";
 
 type Obj = Record<string, unknown>;
@@ -71,8 +72,9 @@ function askQuestion(params: Obj, host: AcpHost): Promise<unknown> {
         return outcome({ outcome: "skipped", reason: text });
       }
       const labels = (Array.isArray(reply) ? reply : [reply]).filter(Boolean);
+      const given = perQuestion(questions, reply);
       const answers = asked
-        .map((q, i) => ({ questionId: str(q.id), selectedOptionIds: chosen(q, labelsFor(questions, i, labels)) }))
+        .map((q, i) => ({ questionId: str(q.id), selectedOptionIds: chosen(q, given[i] ?? []) }))
         .filter((a) => a.selectedOptionIds.length);
       if (answers.length) {
         return outcome({ outcome: "answered", answers });
@@ -81,14 +83,6 @@ function askQuestion(params: Obj, host: AcpHost): Promise<unknown> {
     },
     outcome({ outcome: "cancelled" }),
   );
-}
-
-// one label per question when the counts agree and every question takes one; else all labels are for the first question
-function labelsFor(questions: Question[], index: number, labels: string[]): string[] {
-  if (questions.length > 1 && labels.length === questions.length && !questions.some((q) => q.multiple)) {
-    return [labels[index]];
-  }
-  return index === 0 ? labels : [];
 }
 
 function chosen(question: Obj, labels: string[]): string[] {

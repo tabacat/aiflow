@@ -37,6 +37,8 @@ const question = {
 test.each([
   [["MySQL", "No"], undefined, { outcome: "answered", answers: [{ questionId: "db", selectedOptionIds: ["my"] }, { questionId: "orm", selectedOptionIds: ["n"] }] }],
   [["Postgres"], undefined, { outcome: "answered", answers: [{ questionId: "db", selectedOptionIds: ["pg"] }] }],
+  [["", "No"], undefined, { outcome: "answered", answers: [{ questionId: "orm", selectedOptionIds: ["n"] }] }],
+  [["", ""], undefined, { outcome: "cancelled" }],
   [[], "take SQLite", { outcome: "skipped", reason: "take SQLite" }],
   [["SQLite"], undefined, { outcome: "skipped", reason: "SQLite" }],
   [[], undefined, { outcome: "cancelled" }],

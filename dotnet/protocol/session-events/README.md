@@ -253,6 +253,8 @@ A named pipe (Windows) or a Unix socket `aiflow-holder-<sid>`, for the current u
    waits in `queued` of the record under this id. A holder that does not know these fields closes the ask and replies
    without `held`.
 3. `{"cmd": "answer", "ask_id": "…", "reply": "once" | "always" | "reject" | ["<label>", …], "text": "…"}`.
+   For an ask with several `questions` the list has one entry per question, the choices of one joined with `, `. An empty
+   entry is a question that the user skipped; an empty list skips a single question.
 4. `{"cmd": "interrupt"}`: stops the turn; the session waits for the next message.
 5. `{"cmd": "status"}`: the state of the holder.
 6. `{"cmd": "close"}`: stops the agent's server and the holder. With `"if_idle": true` a holder with a turn, a question, a

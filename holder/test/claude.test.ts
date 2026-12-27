@@ -629,6 +629,28 @@ test("questions go back as answers by the text of the question", async () => {
   expect(await own).toMatchObject({ updatedInput: { answers: { "Which color?": "green" } } });
 });
 
+test("a skipped question is told to the agent; with all of them skipped the user declined", async () => {
+  const r = await play((cli) => cli.init());
+  const questions = [
+    { question: "Which color?", options: [{ label: "Red" }, { label: "Blue" }], multiSelect: true },
+    { question: "Which size?", options: [{ label: "S" }, { label: "L" }], multiSelect: false },
+  ];
+  const one = r.fake.ask("AskUserQuestion", { questions });
+  await asked(r);
+  await answer(r, ["Red, Blue", ""]);
+  expect(await one).toMatchObject({
+    behavior: "allow",
+    updatedInput: { answers: { "Which color?": "Red, Blue", "Which size?": "(the user skipped this question)" } },
+  });
+  await until(() => r.of("answer").length === 1);
+  expect(r.of("answer")[0]).toMatchObject({ reply: "Red, Blue", replies: ["Red, Blue", ""] });
+
+  const none = r.fake.ask("AskUserQuestion", { questions });
+  await asked(r, 2);
+  await answer(r, ["", ""]);
+  expect(await none).toEqual({ behavior: "deny", message: "The user declined to answer." });
+});
+
 test("a message of the queue withdraws a question, also the next one, and reaches the agent; it is no answer", async () => {
   const r = await play((cli) => cli.init());
   const questions = [{ question: "Which color?", header: "Color", options: [{ label: "Red" }, { label: "Blue" }], multiSelect: false }];

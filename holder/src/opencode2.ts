@@ -203,7 +203,9 @@ export class Opencode2 implements Adapter {
     const per = perQuestion(ask.questions ?? [], reply, text);
     (ask.questions ?? []).forEach((q, i) => {
       const value = per[i] ?? [];
-      answer[q.key] = q.multiple ? value : (value[0] ?? "");
+      if (value.length) {
+        answer[q.key] = q.multiple ? value : value[0]; // a field without an answer is left out
+      }
     });
     await this.http.call("POST", `/api/session/${this.session}/form/${ask.id}/reply`, { answer });
   }
@@ -572,15 +574,31 @@ function formAsk(form: Obj): Ask {
 }
 
 /**
- * The answer per question: a string or a list of labels goes to the first question (a list with one entry per
- * question goes one to each when there are several single-choice questions); a custom text goes to the first
- * question in place of labels.
+ * The answer per question: a string or a list of labels goes to the first question (with several questions, a list
+ * with one entry per question goes one to each; an empty entry is a skipped question and gives an empty list); a
+ * custom text goes to the first question in place of labels.
  */
 export function perQuestion(questions: Question[], reply: string | string[], text?: string): string[][] {
   const labels = Array.isArray(reply) ? reply.map(str) : reply && reply !== "answer" ? [str(reply)] : [];
-  if (questions.length > 1 && labels.length === questions.length && !questions.some((q) => q.multiple)) {
-    return labels.map((l) => [l]);
+  if (questions.length > 1 && labels.length === questions.length) {
+    return labels.map((l, i) => (!l ? [] : questions[i].multiple ? choicesOf(questions[i], l) : [l]));
   }
   const first = text ? [text] : labels;
   return [first];
+}
+
+/** The choices of one entry, `A, B`. An option can have a comma itself; words that are no options stay one answer. */
+function choicesOf(question: Question, entry: string): string[] {
+  const options = [...question.options].sort((a, b) => b.length - a.length);
+  const choices: string[] = [];
+  let rest = entry;
+  while (rest) {
+    const option = options.find((o) => o && (rest === o || rest.startsWith(`${o}, `)));
+    if (!option) {
+      return [entry];
+    }
+    choices.push(option);
+    rest = rest.slice(option.length + 2);
+  }
+  return choices;
 }
