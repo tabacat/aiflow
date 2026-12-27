@@ -35,7 +35,8 @@ tools of the step have ended, or until the end of the turn when the agent takes 
 Only then it is in the log as a `user` line. During a compaction every message waits for its end.
 
 While a question is open, a message of the user is the custom answer to it. An ask with several `questions` is withdrawn
-instead (`answer` with `reply: "cancel"`), and the message goes into the running turn.
+instead (`answer` with `reply: "cancel"`), and the message goes into the running turn at once, or after the turn when the agent
+takes nothing before.
 
 A message with `with_answer: true` (an amendment of the user to the task, `source: queue`) does not close an open question or
 permission. It waits for its end, whoever ends it, and also for the end of the next one when the agent has several. Then all

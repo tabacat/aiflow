@@ -593,9 +593,9 @@ export class Holder implements Sink {
 
   /**
    * A user message: an answer while an ask waits (a single question gets it as a custom answer, a permission is rejected
-   * with it as the message; it is no answer to several questions, so it withdraws them and goes into the turn), a
-   * message into the running turn, or a new turn. During a turn a message of the user waits
-   * until the agent can take it, during a compaction every message waits for its end. A message of the queue is never
+   * with it as the message; it is no answer to several questions, so it withdraws them and goes into the turn at once, or
+   * after it when the agent takes nothing in mid-turn), a message into the running turn, or a new turn. During a turn a
+   * message of the user waits until the agent can take it, during a compaction every message waits for its end. A message of the queue is never
    * the user's answer: it withdraws an open question and goes into the turn; one `with_answer` waits for the answer.
    */
   send(text: string, source: Source): Promise<void> {
