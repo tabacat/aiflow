@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { lang } from "../../lib/lang.svelte.ts";
+  import { toast } from "../../kit/toast.svelte.ts";
+  import { lang, T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
+  import { findTask } from "../../lib/tasks.ts";
+  import { goToTask } from "../board/index.ts";
   import { appPlugins } from "../settings/index.ts";
   import { readLook } from "./look.ts";
   import PluginFrame from "./PluginFrame.svelte";
@@ -50,8 +53,16 @@
   });
 
   function onmessage({ source, origin, data }: MessageEvent): void {
-    if (!page || !source || source !== frame?.contentWindow || origin !== new URL(page).origin || data?.type !== "aiflow:ready") return;
-    heard = { load, status: "ready" };
+    if (!page || !source || source !== frame?.contentWindow || origin !== new URL(page).origin) return;
+    if (data?.type === "aiflow:ready") heard = { load, status: "ready" };
+    else if (data?.type === "aiflow:open-task" && loaded?.status === "ready") openTask(data.project, data.task);
+  }
+
+  /** It only shows something: a page needs no right for it. */
+  function openTask(project: unknown, task: unknown): void {
+    if (typeof project !== "string" || typeof task !== "string") return;
+    if (findTask(store.state, project, task)) goToTask(panel, project, task);
+    else toast(T("Этой задачи в панели больше нет", "This task is no longer in the panel"));
   }
 
   // Each "ready" is a new object: a page that has loaded itself again gets the look again.

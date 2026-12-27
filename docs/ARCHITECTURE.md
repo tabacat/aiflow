@@ -57,7 +57,9 @@
   плагина на `http://localhost:<порт>/<токен>/`, панель на `127.0.0.1` показывает её во фрейме — это другой сайт, вход в
   панель ей не виден. С правом `agents.tools` плагин объявляет в манифесте инструменты для агентов (скрипт пакета или метод
   DLL); пока их вызывает только `aiflow --check-plugin`, агентов плагинов ещё нет. Код — «Плагины
-  приложения» в `dotnet/ARCHITECTURE.md`, руководство автора — `docs/plugins.md`. `aiflow plugin` и `<home>/plugins/` — другое:
+  приложения» в `dotnet/ARCHITECTURE.md`, руководство автора — `docs/plugins.md`. Свои плагины этого репозитория —
+  `dotnet/app-plugins/` (`RecurringTasks`: обычные задачи по расписанию); в приложение они не входят, CI публикует их в ветку
+  `app-plugins`, источник `github:tabacat/claude-plugins@app-plugins`. `aiflow plugin` и `<home>/plugins/` — другое:
   плагин aiflow для агентских CLI.
 - `plugins/aiflow/cli/` — плагин aiflow для других агентских CLI (ручная работа в них): `codex/` (локальный
   маркетплейс и плагин Codex), `gemini/`, `qwen/` (расширения), `opencode/` (агент), общий `AIFLOW.md`; навыки —
