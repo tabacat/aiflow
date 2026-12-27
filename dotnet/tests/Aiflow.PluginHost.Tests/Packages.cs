@@ -29,7 +29,7 @@ internal sealed class Packages : IDisposable
     }
 
     public static PluginManifest Manifest(string entry, params string[] rights) =>
-        new("acme", "Acme", string.Empty, "1.0.0", PluginApi.Current, entry, rights);
+        new("acme", new("Acme"), new(string.Empty), "1.0.0", PluginApi.Current, entry, rights);
 
     /// <summary>A copy of the test plugin; <paramref name="manifest"/> changes its <c>plugin.json</c>.</summary>
     public string Copy(string name, Action<JsonObject>? manifest = null)

@@ -98,11 +98,27 @@ package: aiflow has them.
 | Field | Rule |
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
+| `name` | what the user sees: a text, or a text for each language of aiflow (see below); without it the `id` |
+| `description` | one or two sentences for the check before an install and the settings; the same forms; optional |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
 | `api` | the version of the plugin API that you use, `major.minor`; now `1.3` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
 | `tools` | only with the right `agents.tools`: see "Tools for agents" |
+
+**Two languages.** `name` and `description` are a string, shown in every language, or an object with the languages of
+aiflow, now `en` and `ru`:
+
+```json
+"name": { "en": "Ideas", "ru": "Идеи" }
+```
+
+The user sees the text in the language of aiflow, else the English one, else the one that there is, also after a change of
+the language, without a new install. Each field chooses by itself. Each text becomes one line of at most 300 characters. An
+empty text, a value that is not a string and another key count as absent. The `description` of a tool is not such a field:
+a model reads it.
+
+An aiflow that does not know the object shows the `id` and runs the plugin as usual.
 
 **4. The code.** The entry DLL has exactly one public class with `IAppPlugin` and a constructor without parameters:
 
@@ -202,7 +218,8 @@ context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there
   it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
 - A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
   plugin; `PluginLimitException` says it.
-- The panel shows the name of the plugin at the task.
+- The panel shows the name of the plugin at the task, in the language of aiflow. The line about it in the history of the
+  task keeps the language of the moment when the task was queued.
 
 **`events`: what happened.** Read, handle, confirm. What is not confirmed comes again, also after a restart, so handle an
 event twice without harm.
@@ -245,7 +262,7 @@ await context.Api<INotifications>().ShowAsync(new Notification
 }, stopping);
 ```
 
-The title is `aiflow · <the name of the plugin>`, yours stands before the text. A click opens the task, without `Task` the
+The title is `aiflow · <the name of the plugin>` (the name in the language of aiflow), yours stands before the text. A click opens the task, without `Task` the
 panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitException`. When the user turned notifications
 off, nothing is shown and the call does not fail.
 
@@ -335,7 +352,8 @@ await settings.ChangeAsync(project.Id, state.Version, new SecurityChanges { MaxR
 
 ## A tab in the panel
 
-With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`.
+With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`
+in the language of aiflow.
 The page is yours: any HTML, scripts and styles from the folder `tab/` of the package. `tab/index.html` must be there.
 
 ```html
@@ -542,6 +560,7 @@ A source is a folder, an https address or a GitHub repository with `index.json`:
 }
 ```
 
+- `name` and `description` have the same forms as in `plugin.json`: copy them as they are.
 - The package is a zip of the build output with `plugin.json` in its root (not in a folder).
 - `sha256` is the hash of the zip: `sha256sum file.zip`, in PowerShell `Get-FileHash file.zip`. A package with another hash
   is not installed.

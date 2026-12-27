@@ -131,7 +131,7 @@ public sealed class TestPlugin : IAppPlugin
 
     /// <summary>
     /// The tool <c>idea</c> does what <c>do</c> of its input says: <c>fail</c>, <c>throw</c>, <c>exit</c> (the process ends),
-    /// <c>wait</c> (adds a line to the file <c>waiting</c> and does not end before there is a file <c>go</c>, whatever the token says).
+    /// <c>notify</c> (shows a notification), <c>wait</c> (adds a line to the file <c>waiting</c> and does not end before there is a file <c>go</c>, whatever the token says).
     /// </summary>
     private async Task<ToolResult> IdeaAsync(ToolCall call, CancellationToken cancellation)
     {
@@ -144,6 +144,9 @@ public sealed class TestPlugin : IAppPlugin
                 throw new InvalidOperationException("the board is closed");
             case "exit":
                 Environment.Exit(3);
+                break;
+            case "notify":
+                await _context.Api<INotifications>().ShowAsync(new Notification { Title = "Idea", Text = "found" }, cancellation);
                 break;
             case "wait":
                 lock (_waiting)
