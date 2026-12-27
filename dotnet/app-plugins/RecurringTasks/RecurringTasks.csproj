@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app plugin. Outside this repository the import is the package Aiflow.Plugin.Sdk (docs/plugins.md). The output folder is
+       the unpacked package. -->
+  <Import Project="..\Contracts.props" />
+  <ItemGroup>
+    <PackageReference Include="Cronos" />
+    <None Update="plugin.json;tab\**" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="RecurringTasks.Tests" />
+  </ItemGroup>
+</Project>

@@ -34,3 +34,9 @@ for right in $rights; do
   cat "$work/refusal"
   grep -qF "\"$right\"" "$work/refusal"
 done
+
+# the plugins that this repository publishes: built as in app-plugins.sh
+for project in "$root"/dotnet/app-plugins/*/*.csproj; do
+  dotnet build "$project" --configuration Release -warnaserror
+  AIFLOW_LANG=en "$exe" --check-plugin "$(dirname "$project")/bin/Release/net10.0"
+done

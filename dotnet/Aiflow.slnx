@@ -23,7 +23,11 @@
     <Project Path="src/Aiflow.PluginHost/Aiflow.PluginHost.csproj" />
     <Project Path="src/Aiflow/Aiflow.csproj" />
   </Folder>
+  <Folder Name="/app-plugins/">
+    <Project Path="app-plugins/RecurringTasks/RecurringTasks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/RecurringTasks.Tests/RecurringTasks.Tests.csproj" />
     <Project Path="tests/Aiflow.Testing/Aiflow.Testing.csproj" />
     <Project Path="tests/Aiflow.FakeOpencode/Aiflow.FakeOpencode.csproj" />
     <Project Path="tests/Aiflow.Core.Tests/Aiflow.Core.Tests.csproj" />
