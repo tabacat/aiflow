@@ -87,12 +87,70 @@ public sealed class PushDevices(AiflowDbContext db, TimeProvider time, ILogger<P
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
-    /// <summary>Queues a message for later.</summary>
-    public async Task QueueAsync(Guid device, PushNote note, TimeSpan delay, CancellationToken ct)
+    /// <summary>
+    /// The user has pressed or removed the notification of his browser: nothing changes it any more. False: the user has no such
+    /// device. An ordinary message that is still in the queue shows it again, so the row stays for that one.
+    /// </summary>
+    public async Task<bool> GoneAsync(string user, string endpoint, string tag, CancellationToken ct)
     {
-        db.PushMessages.Add(PushQueue.Message(device, note, Now, delay));
-        await db.SaveChangesAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await db.PushDevices.Where(d => d.Endpoint == endpoint && d.User == user).Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct) is not { } id)
+        {
+            return false;
+        }
+
+        var messages = db.PushMessages.Where(m => m.DeviceId == id && m.Tag == tag);
+        var row = db.PushShown.Where(s => s.DeviceId == id && s.Tag == tag);
+        await messages.Where(m => m.Quiet).ExecuteDeleteAsync(ct);
+        if (await messages.AnyAsync(ct))
+        {
+            await row.ExecuteUpdateAsync(s => s.SetProperty(x => x.Shown, false), ct);
+        }
+        else
+        {
+            await row.ExecuteDeleteAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return true;
     }
+
+    /// <summary>The test notification is about to be sent: from now on <see cref="GoneAsync"/> knows it.</summary>
+    public async Task StartTestAsync(Guid device, PushNote note, CancellationToken ct)
+    {
+        if (!await db.PushShown.AnyAsync(s => s.DeviceId == device && s.Tag == note.Tag, ct))
+        {
+            db.PushShown.Add(new PushShown
+            {
+                DeviceId = device,
+                Tag = note.Tag,
+                Title = note.Title,
+                Body = note.Body,
+                Url = note.Url,
+                CreatedAt = Now,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>The test notification was sent: it changes after <paramref name="delay"/>, unless the user has removed it already.</summary>
+    public async Task FinishTestAsync(Guid device, PushNote over, TimeSpan delay, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await db.PushShown.Where(s => s.DeviceId == device && s.Tag == over.Tag)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Shown, true).SetProperty(x => x.CreatedAt, Now), ct) > 0)
+        {
+            await db.PushMessages.Where(m => m.DeviceId == device && m.Tag == over.Tag).ExecuteDeleteAsync(ct); // of the test before
+            db.PushMessages.Add(PushQueue.Message(device, over, Now, delay));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>The test notification was not sent. The one of an earlier test can still be on the device.</summary>
+    public Task DropTestAsync(Guid device, PushNote note, CancellationToken ct) =>
+        db.PushShown.Where(s => s.DeviceId == device && s.Tag == note.Tag && !s.Shown).ExecuteDeleteAsync(ct);
 
     public Task KeepResultAsync(Guid device, PushResult result, CancellationToken ct) => KeepResultAsync(db, device, result, logger, ct);
 

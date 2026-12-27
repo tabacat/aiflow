@@ -2,10 +2,7 @@
 import { ApiError, isSilent } from "../../lib/api.ts";
 import { T } from "../../lib/lang.svelte.ts";
 import { perPanel, type Panel } from "../../lib/panel.svelte.ts";
-import type { PushLog } from "../../lib/push.ts";
 import type { PushChoice, PushState } from "./PushSettings.svelte";
-
-const LOG_EVERY_MS = 5000;
 
 interface Device extends PushChoice {
   id: string;
@@ -20,8 +17,6 @@ export class Push {
   busy = $state<"on" | "off" | "test" | null>(null);
   error = $state("");
   note = $state("");
-  /** What the worker has written down; null: not read. */
-  log = $state.raw<PushLog | null>(null);
 
   readonly #panel: Panel;
   #id = "";
@@ -40,23 +35,15 @@ export class Push {
     return (this.#loading ??= this.#try(this.#sync).finally(() => { this.#loading = null; }));
   };
 
-  /** Follows the log while the user can see the page; each time the page shows, the worker is updated too. Returns the end of it. */
+  /** Updates the worker each time the page shows: an older one does not know the newer messages. Returns the end of it. */
   readonly watch = (): (() => void) => {
     const { push } = this.#panel;
-    const look = () => {
-      if (!document.hidden) void push.log().then((log) => { this.log = log; }, () => undefined);
-    };
     const seen = () => {
       if (!document.hidden) void push.update().catch(() => undefined); // without a connection the old one stays
-      look();
     };
-    const timer = setInterval(look, LOG_EVERY_MS);
     document.addEventListener("visibilitychange", seen);
     seen();
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", seen);
-    };
+    return () => document.removeEventListener("visibilitychange", seen);
   };
 
   readonly #sync = async (): Promise<void> => {
@@ -106,8 +93,8 @@ export class Push {
       await this.#sync().catch(() => undefined); // the push service can say that the subscription has ended
       throw error;
     }
-    this.note = T("Отправлено. Нажмите в уведомлении «Проверить кнопку». Если не нажимать, через минуту оно должно исчезнуть само.",
-      "Sent. Press “Check the button” in the notification. If you do not, it should go away by itself in a minute.");
+    this.note = T("Отправлено. Нажмите в уведомлении «Проверить кнопку». Если не нажимать, через минуту оно без звука сменится на «Проверка закончена».",
+      "Sent. Press “Check the button” in the notification. If you do not, it changes without a sound to “The test is over” in a minute.");
   });
 
   /** The change shows at once. The changes go one after another, each with the last choice. */

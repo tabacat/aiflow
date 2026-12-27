@@ -339,6 +339,31 @@ public sealed class PlanQuestionsTests : ProjectCase
         Assert.Contains("plan-approved", Gh.Labels(3));
     }
 
+    [Fact]
+    public void ApprovalOfAnOlderPlanSetsNoLabel()
+    {
+        ToPlanReview("a", 3);
+        Patch("a", new JsonObject { ["plan_at"] = Ago(5) });
+        var planAt = JsonRead.Str(Task("a")["plan_at"]);
+        List<JsonObject> ApprovePlan(string at)
+        {
+            Store.Command(new JsonObject { ["cmd"] = "approve", ["id"] = "a", ["plan_at"] = at });
+            return Tick();
+        }
+
+        Assert.Contains("план не одобрен", Assert.Single(Texts(ApprovePlan(Ago(9)), "error")));
+        Assert.DoesNotContain("plan-approved", Gh.Labels(3));
+
+        // the pass takes the commands before the reports: the newer plan is there, but the task does not have it yet
+        Report("a", "planner", "plan_ready", 3, complexity: "complex");
+        Assert.Contains("план изменился", Assert.Single(Texts(ApprovePlan(planAt), "error")));
+        Assert.DoesNotContain("plan-approved", Gh.Labels(3));
+        Assert.False(JsonRead.Truthy(Task("a")["plan_approved"]));
+
+        ApprovePlan(JsonRead.Str(Task("a")["plan_at"]));
+        Assert.Contains("plan-approved", Gh.Labels(3));
+    }
+
     private void WithQuestions()
     {
         Add("a");

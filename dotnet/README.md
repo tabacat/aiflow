@@ -192,9 +192,19 @@ and `X-Frame-Options: DENY`.
 The panel can send notifications to a browser (Web Push), also while it is closed: Settings → "Notifications on this
 device". It is made for the panel installed on an Android phone. Each device chooses its groups of events and its projects.
 
-- `GET /sw.js` is the service worker, anonymous and `no-cache`. It only shows notifications and follows their clicks: it has
-  no `fetch` handler, so the page always comes from the server.
-- The server finds the new events in the snapshots of the nodes; nothing changes on a node. An event is sent once. An event
+- `GET /sw.js` is the service worker (`src/Aiflow.Web/Push/sw.js` with the texts of the server language), anonymous and
+  `no-cache`. It only shows notifications and does what a press on them says: it has no `fetch` handler, so the page always
+  comes from the server.
+- A plan that can be approved has the button "Approve plan", and a task that needs the user has "Retry". A press works while
+  the panel is closed: the worker takes the sign-in of the device, sends `POST /api/action`, and the notification shows the
+  result. The button is about one plan or one stop (`plan_at` and `stop_at` of the task row, sent as `value`): the node refuses
+  it when the task has another one. A node of an older version sends neither, so its notifications have no buttons. No link
+  performs an action.
+- When a task no longer waits for the user, or is closed, its notification changes once and without a sound to "No longer
+  needed", 30 seconds later. Only a device that shows the notification gets it: the server keeps what each one shows (table
+  `PushShown`, 30 days), and the worker tells it when the user presses or removes one. A push never takes a notification away:
+  a browser shows its own in place of a push that shows nothing.
+- The server finds the new events in the snapshots of the nodes. An event is sent once. An event
   older than 15 minutes is sent only while its task still waits for the user, so a computer that connects again repeats nothing.
 - The server needs outbound https to the push services of `Aiflow__PushHosts`: `fcm.googleapis.com` for Chrome and
   `updates.push.services.mozilla.com` for Firefox by default. When a browser uses another one, turning on fails and the
@@ -518,7 +528,8 @@ not on a plain `http://` local run.
 | `POST /api/push/devices` `{"endpoint", "p256dh", "auth"}` | Adds the browser: `{"id", "events", "projects", "last_error"}`. `events` are of `question, plan, human, failure` (the default), `finished, queue`; `projects`: keys `<node_id>/<project_key>`, `null` = all. `400 push_host`: the push service is not allowed. At most 20 devices of a user: the one that was not open for the longest time goes. Audit: `push.on` (`{device, host}`). |
 | `POST /api/push/devices/sync` `{"endpoint"}` | The device of this browser, which goes on with the current sign-in; the page sends it at load. `404`: the user has no such device. |
 | `PATCH` · `DELETE /api/push/devices/{id}` | Changes `events` and `projects`; removes the device (audit: `push.off`). A device of another user is `404`. |
-| `POST /api/push/devices/{id}/test` | Sends a test notification, which goes away after 60 s. `502 push_failed` with the reason. |
+| `POST /api/push/devices/gone` `{"endpoint", "tag"}` | This browser shows the notification no more, so nothing changes it later; the service worker sends it. `404`: the user has no such device. |
+| `POST /api/push/devices/{id}/test` | Sends a test notification, which changes without a sound to "The test is over" after 60 s. `502 push_failed` with the reason. |
 | `GET /api/audit?before=<id>&limit=<n>` | `{"entries": [{"id", "at", "actor", "ip", "action", "details"}], "next": <id or null>}`. Newest first; `before` is an exclusive entry-id cursor; `limit` defaults to 50 and is clamped to 1..200; pass `next` as `before` for the next page. Invalid values: `400`. |
 | `GET /api/nodes` | `{"nodes": [{"id", "fingerprint", "name", "status", "created_at", "approved_at", "approved_by", "last_seen", "online", "plugin_version"}]}`; `fingerprint` = first 20 characters of `id` in groups of 4. `status` is `outdated` or `approved`, in this order, then by name. A revoked node is not in the list. |
 | `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |

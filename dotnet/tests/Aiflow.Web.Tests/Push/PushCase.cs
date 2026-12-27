@@ -104,13 +104,11 @@ public sealed class PushCase : IDisposable
     };
 
     /// <summary>A project of a snapshot, its events the newest first; <paramref name="waiting"/>: the task with <c>needs</c>.</summary>
-    public static object Project(string key, object[] events, string? waiting = null) => new
-    {
-        key,
-        name = key,
-        tasks = waiting is null ? [] : new[] { new { id = waiting, needs = "answer" } },
-        events,
-    };
+    public static object Project(string key, object[] events, string? waiting = null) =>
+        WithTasks(key, events, waiting is null ? [] : [new { id = waiting, needs = "answer" }]);
+
+    /// <summary>The same with the rows of the tasks as they are in the snapshot.</summary>
+    public static object WithTasks(string key, object[] events, params object[] tasks) => new { key, name = key, tasks, events };
 
     /// <summary>What a node sends for a project that it could not read.</summary>
     public static object Failed(string key) => new { key, name = key, error = "cannot be read", tasks = Array.Empty<object>(), events = Array.Empty<object>() };

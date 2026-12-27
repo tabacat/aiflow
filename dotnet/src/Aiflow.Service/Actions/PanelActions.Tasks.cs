@@ -14,7 +14,19 @@ public sealed partial class PanelActions
     private (int, JsonObject) Retry(Store store, JsonObject body)
     {
         var tid = Id(body);
-        return tid is null ? Unknown() : Ok(new JsonObject { ["undo"] = store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = tid }) });
+        if (tid is null)
+        {
+            return Unknown();
+        }
+
+        var cmd = new JsonObject { ["cmd"] = "retry", ["id"] = tid };
+        if (Value(body) is { Length: > 0 } stopAt)
+        {
+            NotifiedVersion.RequireStop(store.Task(tid), stopAt);
+            cmd["stop_at"] = stopAt; // the pass checks it again
+        }
+
+        return Ok(new JsonObject { ["undo"] = store.Command(cmd) });
     }
 
     private (int, JsonObject) Approve(Store store, JsonObject body)
@@ -26,14 +38,24 @@ public sealed partial class PanelActions
         }
 
         var gh = _c.Seams.Gh(store.Root);
-        if (JsonRead.Truthy(body["later"]))
+        var cmd = new JsonObject { ["cmd"] = "approve", ["id"] = tid };
+        var planAt = Value(body); // not empty: only this plan (NotifiedVersion)
+        if (planAt.Length > 0)
         {
-            // the button of a notification: a queue pass approves, until then it can be taken back (undo)
-            PlanApproval.ApprovePlan(store, tid, gh, checkOnly: true); // a refusal with its reason at once
-            return Ok(new JsonObject { ["undo"] = store.Command(new JsonObject { ["cmd"] = "approve", ["id"] = tid }) });
+            NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
+            cmd["plan_at"] = planAt;
         }
 
-        PlanApproval.ApprovePlan(store, tid, gh); // open questions of the planner: refused with their list
+        var later = JsonRead.Truthy(body["later"]);
+        // Open questions of the planner: refused with their list. A label cannot be taken back quietly, so for a given plan
+        // it waits for the check under the lock.
+        PlanApproval.ApprovePlan(store, tid, gh, checkOnly: later || planAt.Length > 0);
+        if (later)
+        {
+            // the button of a notification: a queue pass approves, until then it can be taken back (undo)
+            return Ok(new JsonObject { ["undo"] = store.Command(cmd) });
+        }
+
         // The label is set; the queue pass that sees it comes seconds later. Mark the plan approved now, as the pass does
         // (AdvPlanReview takes the label or this mark), so the panel does not wait for the pass.
         // Under the lock of the queue pass: a pass keeps its own copy of the tasks and saves it at the end, it would
@@ -43,6 +65,12 @@ public sealed partial class PanelActions
         {
             try
             {
+                if (planAt.Length > 0)
+                {
+                    NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
+                    PlanApproval.ApprovePlan(store, tid, gh);
+                }
+
                 if (store.Task(tid) is { } task && JsonRead.AsString(task["state"]) == "plan_review")
                 {
                     TaskApproval.Of(task).GrantPlan();
@@ -53,6 +81,11 @@ public sealed partial class PanelActions
             {
                 tickLock.Release();
             }
+        }
+        else if (planAt.Length > 0)
+        {
+            _c.QueueOrApply(store, cmd); // the pass that holds the lock can bring a new plan: the next one checks it
+            return Ok(new JsonObject { ["queued"] = true });
         }
 
         return Done(store);

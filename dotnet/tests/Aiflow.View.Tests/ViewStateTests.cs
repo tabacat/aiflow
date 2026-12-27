@@ -566,6 +566,25 @@ public sealed class ViewStateTests : ViewCase
     }
 
     [Fact]
+    public void RowNamesThePlanAndTheStopOnlyWhileTheyWait()
+    {
+        (string?, string?) Versions() => ((string?)Row()["plan_at"], (string?)Row()["stop_at"]);
+        void To(string state)
+        {
+            var t = Store.Task("a")!;
+            t["state"] = state;
+            Store.SaveTask(t);
+        }
+
+        PlanReview(new JsonObject { ["plan_at"] = "p", ["state_at"] = "s" });
+        Assert.Equal(("p", null), Versions());
+        To("needs_human");
+        Assert.Equal((null, "s"), Versions());
+        To("in_progress");
+        Assert.Equal((null, null), Versions());
+    }
+
+    [Fact]
     public void PanelCallsTheUserWhenTheAmendmentDoesNotReachThePlanner()
     {
         PlanReview(new JsonObject

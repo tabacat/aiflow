@@ -348,6 +348,9 @@ public static partial class ViewState
             ["questions"] = st == "plan_review" ? C(JsonRead.Or(t["plan_questions"], new JsonArray())) : new JsonArray(),
             // the plan is approved, the queue pass has not moved the task on yet: the panel hides "Approve plan"
             ["plan_approved"] = st == "plan_review" && TaskApproval.Of(t).Plan,
+            // what the button of a notification is about: approve and retry take it as `value` (NotifiedVersion)
+            ["plan_at"] = st == "plan_review" ? C(t["plan_at"]) : null,
+            ["stop_at"] = st == "needs_human" ? C(t["state_at"]) : null,
             ["asks_paths"] = wanted.Count > 0 || (JsonRead.Truthy(t["path_asked"]) && !terminal)
                 || (st == "needs_human" && ProtectedPaths.PathAskRegex().IsMatch(reason) && !ProtectedPaths.DeniedRegex().IsMatch(reason)),
         };

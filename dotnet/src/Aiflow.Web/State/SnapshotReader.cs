@@ -18,7 +18,15 @@ public sealed record ParsedSnapshot(
 /// <param name="Events">The newest first.</param>
 /// <param name="Waiting">The ids of the tasks that wait for the user.</param>
 public sealed record SnapshotProject(
-    string Key, string Name, bool Failed, IReadOnlyList<SnapshotEvent> Events, IReadOnlySet<string> Waiting);
+    string Key, string Name, bool Failed, IReadOnlyList<SnapshotEvent> Events, IReadOnlySet<string> Waiting)
+{
+    public IReadOnlyDictionary<string, SnapshotTask> Tasks { get; init; } = new Dictionary<string, SnapshotTask>();
+}
+
+/// <param name="Questions">The plan has open questions.</param>
+/// <param name="PlanAt">The version of the plan that waits for an approval; null also from an older node.</param>
+/// <param name="StopAt">The same for a stop that waits for a retry.</param>
+public sealed record SnapshotTask(string? State, bool Questions, bool PlanApproved, string? PlanAt, string? StopAt);
 
 /// <param name="Task">Null: the event is about the project.</param>
 public sealed record SnapshotEvent(string At, string Kind, string? Task, string Text);
@@ -107,7 +115,18 @@ public static partial class SnapshotReader
             .Select(e => (At: Text(e, "at"), Kind: Text(e, "kind"), Row: e))
             .Where(e => e.At is not null && e.Kind is not null)
             .Select(e => new SnapshotEvent(e.At!, e.Kind!, Text(e.Row, "task") is { Length: > 0 } task ? task : null, Text(e.Row, "text") ?? string.Empty))],
-        Rows(project, "tasks").Where(t => IsSet(t, "needs")).Select(t => Text(t, "id")).OfType<string>().ToHashSet(StringComparer.Ordinal));
+        Rows(project, "tasks").Where(t => IsSet(t, "needs")).Select(t => Text(t, "id")).OfType<string>().ToHashSet(StringComparer.Ordinal))
+    {
+        Tasks = Rows(project, "tasks").Select(t => (Id: Text(t, "id"), Row: t)).Where(t => t.Id is not null)
+            .DistinctBy(t => t.Id, StringComparer.Ordinal).ToDictionary(t => t.Id!, t => ReadTask(t.Row), StringComparer.Ordinal),
+    };
+
+    private static SnapshotTask ReadTask(JsonElement row) => new(
+        Text(row, "state"),
+        row.TryGetProperty("questions", out var questions) && questions.ValueKind == JsonValueKind.Array && questions.GetArrayLength() > 0,
+        IsSet(row, "plan_approved"),
+        Text(row, "plan_at") is { Length: > 0 } plan ? plan : null,
+        Text(row, "stop_at") is { Length: > 0 } stop ? stop : null);
 
     private static IEnumerable<JsonElement> Rows(JsonElement project, string name) =>
         project.TryGetProperty(name, out var rows) && rows.ValueKind == JsonValueKind.Array
