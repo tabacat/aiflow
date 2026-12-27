@@ -19,18 +19,14 @@
   const { store, ui, server, desktop } = panel;
 
   const title = $derived((head.single && store.state?.projects[0]?.name) || "aiflow");
-  const node = $derived(!server && store.state?.service ? store.state.node : null);
+  const status = $derived(head.status);
   const waiting = $derived(waitingCount(store.state));
   const steps = $derived(stepCounts(panel));
 </script>
 
 <header class={{ desktop }}>
   <div class="in">
-    <div>
-      <h1>{title}</h1>
-      {#if node?.origin}<div class={["sub", (node.error || ["revoked", "outdated"].includes(node.status ?? "")) && "bad"]}>{node.origin}</div>{/if}
-      <div class={["sub", head.bad && "bad"]} role="status">{head.status}</div>
-    </div>
+    <h1>{title}</h1>
     <div class="tabs" role="tablist" tabindex="-1" aria-label={T("Разделы панели", "Panel sections")} onkeydown={(event) => moveChoice(event, "[role=tab]")}>
       {#each ui.tabs as tab (tab)}
         <button type="button" role="tab" id="tab-{tab}" aria-controls="panel-{tab}" aria-selected={ui.tab === tab} tabindex={ui.tab === tab ? 0 : -1}
@@ -40,6 +36,7 @@
       {/each}
     </div>
     <div class="tools">
+      <div class="status" role="status">{#if status}<span class={status.tone} title={status.text}><span>{status.text}</span></span>{/if}</div>
       {#if !ui.beside}
         <button type="button" class="steps" aria-controls="dock-steps" aria-expanded={ui.drawer} bind:this={stepsButton} onclick={ontoggle}>
           {T("Текущие шаги", "Current steps")}{#if store.state}{T(` · ${steps.total} · ждут вас ${steps.waiting}`, ` · ${steps.total} · waiting for you ${steps.waiting}`)}{/if}
@@ -60,8 +57,6 @@
   }
   .in { min-height: 64px; display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 8px 0; }
   h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
-  .sub { font-size: 12.5px; color: var(--muted); }
-  .bad { color: var(--w-fail); }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; outline: none; }
   .tabs button {
     display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent;
@@ -70,14 +65,22 @@
   .tabs button:hover { background: var(--surface-2); }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
   .tabs button :global(.count) { min-width: 30px; height: 18px; line-height: 18px; }
-  .tools { margin-left: auto; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  .tools { flex: 1 1 auto; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  /* It takes the room that the buttons leave and asks for none of its own but the dot: no text of it can wrap the header to one more line. */
+  .status { flex: 1 1 auto; width: 0; min-width: 8px; display: flex; justify-content: flex-end; font-size: 12.5px; color: var(--muted); }
+  .status > span { min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .status > span::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--w-idle); }
+  .status > .ok::before { background: var(--w-done); }
+  .status > .bad { color: var(--w-fail); }
+  .status > .bad::before { background: currentColor; }
+  .status > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .steps {
     display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--wait-fill);
     color: var(--wait-text); box-shadow: inset 0 0 0 1px var(--wait-ring); font: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
   }
   .steps:hover { filter: brightness(.97); }
   .steps::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--wait-ring); }
-  @media (max-width: 860px) { .tools { margin-left: 0; } }
+  @media (max-width: 860px) { .status { order: 1; } }
 
   /* In the desktop app the header is the title bar: the user drags the window by it, and the window buttons lie over its right end. */
   .desktop {
@@ -85,5 +88,6 @@
     padding-right: max(clamp(16px, 2.5vw, 48px), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))));
   }
   .desktop .in { min-height: max(64px, env(titlebar-area-height, 40px)); }
-  .desktop :global(button) { -webkit-app-region: no-drag; }
+  /* The status too: over a place for dragging there is no tooltip. */
+  .desktop :global(button), .desktop .status > span { -webkit-app-region: no-drag; }
 </style>

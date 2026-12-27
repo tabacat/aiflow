@@ -270,7 +270,7 @@
     {#if sheet === "projects"}
       <Sheet title={T("Проекты", "Projects")} onclose={() => (sheet = null)}><div class="list"><ProjectsPanel onpick={() => (sheet = null)} /></div></Sheet>
     {:else if sheet === "more"}
-      <PhoneMore pages={ui.tabs.filter((tab) => tab !== "tasks" && tab !== "events").map((tab) => ({ tab, label: tabName(tab) }))} current={ui.tab} status={head.status} bad={head.bad}
+      <PhoneMore pages={ui.tabs.filter((tab) => tab !== "tasks" && tab !== "events").map((tab) => ({ tab, label: tabName(tab) }))} current={ui.tab} status={head.status}
         onpage={showPage} oninstall={head.offer ? () => { sheet = null; void head.install(); } : undefined} onlogout={server ? head.logOut : undefined} onclose={() => (sheet = null)} />
     {/if}
     <BoardWindows />

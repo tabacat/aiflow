@@ -4,7 +4,7 @@ import { on } from "svelte/events";
 import { toast, toastError } from "../kit/toast.svelte.ts";
 import { isSilent } from "../lib/api.ts";
 import { clock } from "../lib/format.ts";
-import { pl, T } from "../lib/lang.svelte.ts";
+import { T } from "../lib/lang.svelte.ts";
 import type { Panel } from "../lib/panel.svelte.ts";
 import type { TabName } from "../lib/ui.svelte.ts";
 
@@ -24,6 +24,11 @@ const NAMES: Record<TabName, () => string> = {
 };
 export const tabName = (tab: TabName): string => NAMES[tab]();
 
+export interface Status {
+  text: string;
+  tone: "ok" | "bad" | "idle";
+}
+
 export class Head {
   readonly #panel: Panel;
   /** The browser offers to install the page as an app: only then there is a button. */
@@ -39,29 +44,29 @@ export class Head {
     return !!store.state && !server && !store.state.service;
   }
 
-  /** The state of the connection in one line. */
-  get status(): string {
+  /** The state of the connection in one line. Null: the backend answers and there is nothing else to say. */
+  get status(): Status | null {
     const { store, server } = this.#panel;
     const { state, trouble, dataAt } = store;
     if (trouble)
-      return (server ? T("сервер не отвечает", "the server does not respond") : T("служба не отвечает", "the service does not respond"))
-        + (dataAt ? T(` · данные на ${clock(dataAt)}`, ` · data as of ${clock(dataAt)}`) : "");
-    if (!state) return T("подключение к службе…", "connecting to the service…");
-    const projects = state.projects.length;
-    if (server) {
-      const nodes = new Set(state.projects.map((project) => project.node?.id)).size;
-      return T(`сервер aiflow: нод ${nodes}, проектов ${projects}`,
-        `aiflow server: ${nodes} ${pl(nodes, "node", "nodes")}, ${projects} ${pl(projects, "project", "projects")}`);
-    }
-    if (!state.service)
-      return T("панель одного проекта, служба не запущена — aiflow up запустит её для всех проектов",
-        "single-project panel, the service is not running — aiflow up starts it for all projects");
-    return T(`служба работает · проектов: ${projects}`, `service running · projects: ${projects}`) + (state.node?.state ? ` · ${state.node.state}` : "");
-  }
-
-  /** The status is not good news. */
-  get bad(): boolean {
-    return !!this.#panel.store.trouble || this.single;
+      return {
+        tone: "bad",
+        text: (server ? T("сервер не отвечает", "the server does not respond") : T("служба не отвечает", "the service does not respond"))
+          + (dataAt ? T(` · данные на ${clock(dataAt)}`, ` · data as of ${clock(dataAt)}`) : ""),
+      };
+    if (!state) return { tone: "idle", text: server ? T("подключение к серверу…", "connecting to the server…") : T("подключение к службе…", "connecting to the service…") };
+    if (this.single)
+      return {
+        tone: "bad",
+        text: T("панель одного проекта, служба не запущена — aiflow up запустит её для всех проектов",
+          "single-project panel, the service is not running — aiflow up starts it for all projects"),
+      };
+    const node = server ? null : state.node;
+    if (!node?.origin) return null;
+    const bad = node.error || (node.status ?? "approved") !== "approved";
+    const host = node.origin.replace(/^https?:\/\//, "");
+    const said = bad ? (node.state ?? T("ошибка", "error")) : T("подключён", "connected");
+    return { tone: bad ? "bad" : "ok", text: T(`сервер ${host} · ${said}`, `server ${host} · ${said}`) };
   }
 
   /** Follows the offer of the browser. Returns the end of it. */

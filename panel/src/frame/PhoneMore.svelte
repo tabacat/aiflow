@@ -3,14 +3,13 @@
   import Sheet from "../kit/Sheet.svelte";
   import { T } from "../lib/lang.svelte.ts";
   import type { TabName } from "../lib/ui.svelte.ts";
+  import type { Status } from "./head.svelte.ts";
 
   /** The rest of the pages and what the header of a wide window has: the state of the connection, the installation, the way out. */
   interface Props {
     pages: { tab: TabName; label: string }[];
     current: TabName;
-    status: string;
-    /** The backend does not answer. */
-    bad?: boolean;
+    status: Status | null;
     onpage: (tab: TabName) => void;
     /** Only while the browser offers the installation. */
     oninstall?: (() => void) | undefined;
@@ -18,7 +17,7 @@
     onlogout?: (() => void) | undefined;
     onclose: () => void;
   }
-  let { pages, current, status, bad = false, onpage, oninstall, onlogout, onclose }: Props = $props();
+  let { pages, current, status, onpage, oninstall, onlogout, onclose }: Props = $props();
 </script>
 
 <Sheet title={T("Ещё", "More")} {onclose}>
@@ -33,7 +32,7 @@
       {#if onlogout}<li><button type="button" class="out" onclick={onlogout}>{T("Выйти", "Log out")}</button></li>{/if}
     </ul>
   {/if}
-  <p class={{ bad }}>{status}</p>
+  {#if status}<p class={{ bad: status.tone === "bad" }}>{status.text}</p>{/if}
 </Sheet>
 
 <style>

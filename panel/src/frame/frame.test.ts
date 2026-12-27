@@ -7,6 +7,7 @@ import type { DockNode } from "../kit/dock.ts";
 import { addScrim } from "../kit/scrims.svelte.ts";
 import { setLang } from "../lib/lang.svelte.ts";
 import type { Panel, PanelOptions } from "../lib/panel.svelte.ts";
+import type { NodeLink } from "../lib/types.ts";
 import { makeProject, makeState, makeTask } from "../sections/board/testing.ts";
 import Frame from "./Frame.svelte";
 
@@ -107,6 +108,43 @@ test("the server has no coordinator and no way to add a project, but a log out",
   await vi.advanceTimersByTimeAsync(0);
   expect(logout).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
+});
+
+describe("the status in the header", () => {
+  const line = () => within(document.querySelector("header")!).getByRole("status");
+  const status = () => line().textContent;
+  /** The colour of the line and of its dot. */
+  const tone = () => ["ok", "bad", "idle"].filter((name) => line().firstElementChild?.classList.contains(name));
+  const linked = (node: NodeLink): Routes => ({ "GET /api/state": () => ({ ...fixture("board"), node }) });
+  const origin = "https://hub.example.com";
+
+  test("nothing while all is well and the computer has no server, also on the server itself", async () => {
+    await open();
+    expect(status()).toBe("");
+    cleanup();
+    await open({}, { mode: "server" });
+    expect(status()).toBe("");
+  });
+
+  test.each<[NodeLink, string]>([
+    [{ status: "approved", state: "connected" }, "ok"],
+    [{ status: "approved", error: true, state: "connected: error: HTTP 502" }, "bad"],
+    [{ status: "revoked", state: "revoked by the server" }, "bad"],
+    [{ status: "outdated", state: "connect again with a code from the panel of the server" }, "bad"],
+    [{ status: "not_joined", state: "not connected" }, "bad"],
+  ])("the server of the computer: %o is %s", async (node, expected) => {
+    await open(linked({ origin, ...node }));
+    expect([status(), tone()]).toEqual([`server hub.example.com · ${node.state}`, [expected]]);
+  });
+
+  test("a service that does not answer comes before the server", async () => {
+    let works = true;
+    await open({ "GET /api/state": () => { if (!works) throw new TypeError("network"); return { ...fixture("board"), node: { origin, status: "approved" } }; } });
+    works = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status()).toMatch(/^the service does not respond · data as of /);
+    expect(tone()).toEqual(["bad"]);
+  });
 });
 
 describe("the notifications of the server", () => {
