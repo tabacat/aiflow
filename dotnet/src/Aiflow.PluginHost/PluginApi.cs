@@ -10,7 +10,7 @@ namespace Aiflow.PluginHost;
 public readonly record struct PluginApi(int Major, int Minor)
 {
     /// <summary>The API of this app. The major is also the assembly version of the contracts (<c>Contract.props</c>).</summary>
-    public static readonly PluginApi Current = new(1, 2);
+    public static readonly PluginApi Current = new(1, 3);
 
     /// <summary>Reads <c>1.0</c>; false for anything else.</summary>
     public static bool TryParse(string? text, out PluginApi api)

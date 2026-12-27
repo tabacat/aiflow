@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\app-plugins\RecurringTasks\RecurringTasks.csproj" />
+    <!-- The plugin has the contracts for the compiler only: here they come from the tests, as from aiflow. -->
+    <ProjectReference Include="..\..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Projects\Aiflow.Plugin.Projects.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Tasks\Aiflow.Plugin.Tasks.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Tasks.Create\Aiflow.Plugin.Tasks.Create.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

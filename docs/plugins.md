@@ -4,6 +4,11 @@ A plugin is a .NET library (a DLL) that adds work of its own to aiflow. aiflow d
 added, starts it in a process of its own, watches it and shows it in **Settings → Plugins** of the local panel. What only
 one user or one team needs lives in a repository of theirs; aiflow gives the common mechanism.
 
+A complete example is **Recurring tasks**, which puts tasks into the queue by a schedule:
+[`dotnet/app-plugins/RecurringTasks`](../dotnet/app-plugins/RecurringTasks). It uses only what this guide describes: a tab,
+data in a file, a library in the package. To use it, add the source `github:tabacat/claude-plugins@app-plugins` in Settings →
+Plugins and install it from there.
+
 This is not the aiflow plugin of an agent CLI (`aiflow plugin install`): that one teaches Claude Code, Codex and others to
 work with aiflow.
 
@@ -86,7 +91,7 @@ package: aiflow has them.
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.2` |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.3` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
 | `tools` | only with the right `agents.tools`: see "Tools for agents" |
@@ -294,6 +299,14 @@ there; a page that has not said so in 15 seconds counts as one that does not ans
   `scheme` is `light` or `dark`, `language` is `ru` or `en`.
 
 `aiflow.css` is optional: the body, links, buttons and fields in these colours.
+
+**A link to a task** (since the API 1.3): `aiflow.openTask(project, task)` shows a task on the board of the panel, in the browser
+and in the desktop window. The two texts are the ids that the other contracts give. When the task is gone, the panel says so. In a
+page that is opened by itself, without the panel, the call does nothing.
+
+```js
+button.onclick = () => aiflow.openTask(idea.project, idea.task);
+```
 
 Limits and rules:
 
