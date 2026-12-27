@@ -47,6 +47,12 @@ public sealed class MissingTool(AiflowError error) : IGh
 
     public List<JsonObject>? PushRuns(string branch) => throw Fail();
 
+    public BranchRuns? Runs(string branch) => throw Fail();
+
+    public List<JsonObject>? ManualWorkflows(string branch) => throw Fail();
+
+    public string? RunWorkflow(string path, string branch, IReadOnlyDictionary<string, string> inputs) => throw Fail();
+
     public JsonObject? LastPushRun(string branch, IReadOnlyList<JsonObject>? runs = null) => throw Fail();
 
     public List<string>? Outage() => throw Fail();

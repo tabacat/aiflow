@@ -27,7 +27,7 @@
       {#if row.bucket}<CheckIcon bucket={row.bucket} />{:else}<i class="none"></i>{/if}
       <span>
         <span class="name" title={row.name}>{#if row.url}<a href={row.url} target="_blank" rel="noopener">{row.name}</a>{:else}{row.name}{/if}</span>
-        <span class="note">{row.note || T("нет недавних запусков", "no recent runs")}</span>
+        <span class="note">{row.note || (row.bucket ? "" : T("нет недавних запусков", "no recent runs"))}</span>
       </span>
       <span class="status">
         {row.status}

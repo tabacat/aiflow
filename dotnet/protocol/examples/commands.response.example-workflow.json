@@ -1,0 +1,21 @@
+{
+  "commands": [
+    {
+      "id": "5d1f0b7c-3a2e-4c8d-9b6f-1e2d3c4b5a69",
+      "project": "3f9a1c07be",
+      "action": "run_workflow",
+      "task": null,
+      "value": {
+        "path": ".github/workflows/deploy.yml",
+        "inputs": {
+          "target": "staging",
+          "dry_run": "true"
+        }
+      },
+      "later": false,
+      "created_at": "2026-12-26T10:02:00Z",
+      "expires_at": "2026-12-26T10:12:00Z",
+      "issued_by": "admin"
+    }
+  ]
+}

@@ -147,6 +147,13 @@ public static partial class ViewState
             state["base_ci"] = C(q["base_ci"]); // CI/CD of the base branch: no data, no field
         }
 
+        // what the user can start by hand; the list of another base branch is an old one
+        if (q["manual_workflows"] is JsonObject manual && manual["list"] is JsonArray { Count: > 0 } workflows
+            && JsonRead.AsString(manual["branch"]) == JsonRead.AsString(cfg["base_branch"]))
+        {
+            state["manual_workflows"] = C(workflows);
+        }
+
         // CD of the last merge: the dispatcher reads it, the state only passes it on (ok | fail | running, else null)
         var cdState = JsonRead.AsString((JsonRead.Or(q["cd"], null) as JsonObject)?["state"]);
         state["cd"] = cdState is "ok" or "fail" or "running" ? cdState : null;

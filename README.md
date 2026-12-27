@@ -55,7 +55,7 @@ short status line; “All steps” opens the whole chain, and a session of any s
 console; a click on a task whose session asks you something opens that session. A task that starts after
 another shows “Starts after” with that task, a task that others wait for has a “holds N” chip, and a click
 on a chip highlights the related tasks. A task with a PR has a CI chip (passed, running or failed checks). The project header has a CI chip for the base
-branch; the “?” button next to “Coordinator” explains the indicators.
+branch; its window also starts the workflows that allow a manual start. The “?” button next to “Coordinator” explains the indicators.
 The “⋯” menu of a task has “Reviewer”, “In an external terminal”, “Allow paths…”, “After…”,
 “Add files…”, “Amend…”, “Pause” / “Resume” and “Cancel”; the questions of these actions open as dialogs
 in the panel.

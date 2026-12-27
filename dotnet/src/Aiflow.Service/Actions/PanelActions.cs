@@ -42,6 +42,7 @@ public sealed partial class PanelActions
             ["approve"] = (s, b, _) => a.Approve(s!, b),
             ["undo"] = (s, b, _) => Undo(s!, b),
             ["rerun_ci"] = (s, b, _) => a.RerunCi(s!, b),
+            [ActionRegistry.RunWorkflow] = (s, b, _) => a.RunWorkflow(s!, b),
             ["rerun_script"] = (s, b, _) => a.RerunScript(s!, b),
             ["serve_ready"] = (s, b, _) => ServeReady(s!, b),
             ["cancel"] = (s, b, o) => a.Cancel(s!, b, o),

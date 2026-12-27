@@ -142,6 +142,8 @@ export interface Project {
   repo_url?: string | null;
   base?: string;
   base_ci?: BaseCi | null;
+  /** The workflows that can be started by hand. Absent: there are none, or the computer is too old to start one. */
+  manual_workflows?: ManualWorkflow[];
   cd?: "ok" | "fail" | "running" | null;
   paused?: Paused | null;
   review_hold?: ReviewHold | null;
@@ -180,7 +182,31 @@ export interface BaseCi {
   sha: string;
   checked_at: string;
   url: string | null;
-  workflows: { name: string; state: string; at: string | null; url: string | null }[];
+  /** An older computer gives no `id`. */
+  workflows: { id?: number; name: string; state: string; at: string | null; url: string | null }[];
+}
+
+export interface WorkflowInput {
+  name: string;
+  /** `environment` is a text: the name of an environment of the repository. */
+  type: "string" | "boolean" | "choice" | "number" | "environment";
+  description: string;
+  required: boolean;
+  /** As text, "" without one. */
+  default: string;
+  /** Only of a `choice`. */
+  options: string[];
+}
+
+/** A workflow of GitHub Actions with the trigger `workflow_dispatch`. */
+export interface ManualWorkflow {
+  id: number;
+  /** The file from the root of the repository: `run_workflow` names the workflow by it. */
+  path: string;
+  name: string;
+  inputs: WorkflowInput[];
+  /** The newest run on the base branch, of any event. */
+  last: { state: "ok" | "fail" | "run"; url: string | null; at: string | null } | null;
 }
 
 export interface Paused {
@@ -559,6 +585,8 @@ export interface ActionResult {
   /** The coordinator's folder is not trusted yet: the terminal asks. */
   trust?: boolean;
   trusted?: boolean;
+  /** `run_workflow`: the new run, when `gh` tells it. */
+  url?: string | null;
   warnings?: string[];
   cancelled?: string[];
   /** `project_groups`: all the groups after the change. */

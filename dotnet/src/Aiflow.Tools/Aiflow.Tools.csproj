@@ -6,5 +6,7 @@
   <ItemGroup>
     <!-- opencode's database, read only (OpencodeMessages) -->
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <!-- the triggers of the workflow files (ManualTrigger) -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

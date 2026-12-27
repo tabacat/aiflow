@@ -4,7 +4,7 @@
   import ListBox from "../../../kit/ListBox.svelte";
   import Switch from "../../../kit/Switch.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
-  import type { ManualWorkflow, WorkflowInput } from "../model/workflows.ts";
+  import type { ManualWorkflow, WorkflowInput } from "../../../lib/types.ts";
 
   /** The inputs of a workflow and the button that starts it. It is there also without inputs: one press must not start a deployment. */
   interface Props {
@@ -20,13 +20,14 @@
   const id = $props.id();
 
   const start = (input: WorkflowInput): string => input.default || (input.type === "boolean" ? "false" : input.type === "choice" && input.required ? (input.options[0] ?? "") : "");
-  const initial = () => Object.fromEntries(workflow.inputs.map((input) => [input.name, start(input)]));
-  let values = $state<Record<string, string>>(initial());
-  const missing = $derived(workflow.inputs.some((input) => input.required && !values[input.name]?.trim()));
+  /** What the user has changed. The list of the inputs can change with a new state while the form is open. */
+  const typed = $state<Record<string, string>>({});
+  const valueOf = (input: WorkflowInput): string => typed[input.name] ?? start(input);
+  const missing = $derived(workflow.inputs.some((input) => input.required && !valueOf(input).trim()));
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    if (!busy && !missing) onrun({ ...values });
+    if (!busy && !missing) onrun(Object.fromEntries(workflow.inputs.map((input) => [input.name, valueOf(input)])));
   }
 </script>
 
@@ -41,15 +42,15 @@
         {#if input.description}<code>{input.name}</code>{/if}
       </label>
       {#if input.type === "boolean"}
-        <Switch {label} checked={values[input.name] === "true"} disabled={busy} onchange={(on) => (values[input.name] = String(on))} />
+        <Switch {label} checked={valueOf(input) === "true"} disabled={busy} onchange={(on) => (typed[input.name] = String(on))} />
       {:else if input.type === "choice"}
         <div class="list">
-          <ListBox fill {label} value={values[input.name] ?? ""} placeholder={T("Не выбрано", "Not selected")} options={input.options.map((value) => ({ value, label: value }))}
-            onchange={(value) => (values[input.name] = value)} />
+          <ListBox fill {label} value={valueOf(input)} placeholder={T("Не выбрано", "Not selected")} options={input.options.map((value) => ({ value, label: value }))}
+            onchange={(value) => (typed[input.name] = value)} />
         </div>
       {:else}
         <Field id={field} type="text" inputmode={input.type === "number" ? "decimal" : undefined} required={input.required} disabled={busy} autocomplete="off" spellcheck="false"
-          bind:value={values[input.name]} />
+          bind:value={() => valueOf(input), (value) => (typed[input.name] = value)} />
       {/if}
     </div>
   {/each}

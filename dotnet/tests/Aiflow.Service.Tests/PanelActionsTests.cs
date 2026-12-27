@@ -17,7 +17,7 @@ public sealed class PanelActionsTests : PanelCase
         "get_project_config", "set_project_config",
         "open_session", "open_reviewer", "open_orchestrator",
         "session_send", "session_unsend", "session_answer", "session_interrupt", "session_continue", "session_window", "session_tools",
-        "session_models", "session_model", "session_edit", "project_groups", "allow_limit",
+        "session_models", "session_model", "session_edit", "project_groups", "allow_limit", "run_workflow",
     ];
 
     private static JsonObject Checks(params (string Name, string Status, int? Run)[] jobs) => new()
@@ -615,6 +615,109 @@ public sealed class PanelActionsTests : PanelCase
         var (status, body) = Run("rerun_ci", new JsonObject { ["id"] = "a" });
 
         Assert.Equal((502, "run 7 cannot be rerun; it is still in progress"), (status, JsonRead.AsString(body["error"])));
+    }
+
+    private const string Deploy = ".github/workflows/deploy.yml";
+
+    // the list that the queue keeps: one workflow with an input of each type
+    private void ManualDeploy(string branch = "master")
+    {
+        var q = Store.Queue();
+        q["manual_workflows"] = new JsonObject
+        {
+            ["branch"] = branch,
+            ["list"] = JsonNode.Parse($$"""
+                [{"id": 5, "path": "{{Deploy}}", "name": "deploy", "last": null, "inputs": [
+                  {"name": "version", "type": "string", "required": true, "default": "", "options": []},
+                  {"name": "note", "type": "string", "required": false, "default": "hello", "options": []},
+                  {"name": "dry", "type": "boolean", "required": false, "default": "true", "options": []},
+                  {"name": "target", "type": "choice", "required": false, "default": "", "options": ["staging", "production"]},
+                  {"name": "count", "type": "number", "required": false, "default": "", "options": []},
+                  {"name": "place", "type": "environment", "required": false, "default": "", "options": []}]}]
+                """),
+        };
+        Store.SaveQueue(q);
+    }
+
+    private (int Status, JsonObject Body) Start(string inputs, string path = Deploy, string origin = "remote:bob") =>
+        Run("run_workflow", new JsonObject
+        {
+            ["value"] = new JsonObject { ["path"] = path, ["branch"] = "other", ["ref"] = "other", ["inputs"] = JsonNode.Parse(inputs) },
+        }, origin);
+
+    [Fact]
+    public void Run_workflow_starts_it_on_the_base_branch_with_the_inputs()
+    {
+        ManualDeploy();
+        Gh.StartedUrl = "https://github.com/acme/webshop/actions/runs/12";
+
+        var (status, body) = Start("""{"version": "@1.2", "note": "", "dry": "false", "target": "", "count": "", "place": ""}""");
+
+        Assert.Equal((200, Gh.StartedUrl), (status, JsonRead.AsString(body["url"])));
+        var (path, branch, inputs) = Assert.Single(Gh.Started);
+        Assert.Equal((Deploy, "master"), (path, branch));
+        // the cleared text goes as it is, the empty values of the other types are left out
+        Assert.Equal(new Dictionary<string, string> { ["version"] = "@1.2", ["note"] = "", ["dry"] = "false" }, inputs);
+        Assert.Contains(Store.PendingCommands(), c => JsonRead.AsString(c!["cmd"]) == "workflow_started");
+    }
+
+    [Fact]
+    public void Run_workflow_answers_without_the_address_when_gh_does_not_tell_it()
+    {
+        ManualDeploy();
+
+        var (status, body) = Start("""{"version": "1", "target": "production", "count": "-2.5e1", "place": "eu"}""", origin: LocalActions.Panel);
+
+        Assert.Equal(200, status);
+        Assert.True(body.ContainsKey("url"));
+        Assert.Null(body["url"]);
+        Assert.Equal("-2.5e1", Assert.Single(Gh.Started).Inputs["count"]);
+    }
+
+    [Theory]
+    [InlineData("""{"version": "1", "extra": "x"}""")]
+    [InlineData("""{"version": 1}""")]
+    [InlineData("""{"version": null}""")]
+    [InlineData("""{"version": " "}""")]
+    [InlineData("""{}""")]
+    [InlineData("""{"version": "1", "dry": "yes"}""")]
+    [InlineData("""{"version": "1", "dry": ""}""")]
+    [InlineData("""{"version": "1", "target": "moon"}""")]
+    [InlineData("""{"version": "1", "count": "two"}""")]
+    [InlineData("""{"version": "1", "count": "Infinity"}""")]
+    [InlineData("""[]""")]
+    public void Run_workflow_refuses_wrong_inputs(string inputs)
+    {
+        ManualDeploy();
+
+        Assert.Equal(400, Start(inputs).Status);
+        Assert.Empty(Gh.Started);
+        Assert.Empty(Store.PendingCommands());
+    }
+
+    [Fact]
+    public void Run_workflow_starts_only_what_the_queue_lists_for_the_base_branch()
+    {
+        const string Good = """{"version": "1"}""";
+        Assert.Equal(409, Start(Good).Status);
+        ManualDeploy();
+        Assert.Equal(409, Start(Good, ".github/workflows/other.yml").Status);
+        Assert.Equal(409, Run("run_workflow").Status);
+        ManualDeploy("release"); // the base branch was changed, and no pass has read its list yet
+        Assert.Equal(409, Start(Good).Status);
+        Assert.Empty(Gh.Started);
+    }
+
+    [Fact]
+    public void Run_workflow_answers_with_the_message_of_gh()
+    {
+        ManualDeploy();
+        Gh.StartError = "HTTP 403: Resource not accessible by personal access token";
+
+        var (status, body) = Start("""{"version": "1"}""");
+
+        Assert.Equal((502, Gh.StartError), (status, JsonRead.AsString(body["error"])));
+        Assert.Empty(Store.PendingCommands());
     }
 
     [Fact]

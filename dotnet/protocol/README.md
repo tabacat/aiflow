@@ -135,7 +135,11 @@ ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript
   set up. `value` has the fields of the local request with local keys, `task` is null. `project_groups` knows only the
   projects and the groups of the snapshot, and answers `{ok, project_groups}` with the groups as the snapshot has them;
   `allow_limit` answers `{ok, limits}`.
-- While chats through the server are off on the node, all of these get `chats_off`.
+- `run_workflow` starts a GitHub Actions workflow of `manual_workflows` of the project (`value = {path, inputs}`, each input a
+  text) on the base branch of the project and answers `{ok, url}`; `url` is null when the node does not know the run. A branch in
+  `value` has no effect. Only a node with `manual_workflows` in its state knows the action. The node stores the result "not known,
+  check on GitHub" before the start, so a command that is delivered again after a crash never starts a second run.
+- While chats through the server are off on the node, `open_*` and `session_*` get `chats_off`.
 
 ## Files of a message
 

@@ -6,7 +6,7 @@ import { fakePanel, fixture, json, type Routes } from "../../fixtures/index.ts";
 import Frame from "../../frame/Frame.svelte";
 import { setLang } from "../../lib/lang.svelte.ts";
 import type { Panel } from "../../lib/panel.svelte.ts";
-import type { ActionRequest, GoalInfo, Mode, PanelState, Project, Task } from "../../lib/types.ts";
+import type { ActionRequest, GoalInfo, ManualWorkflow, Mode, PanelState, Project, Task, WorkflowInput } from "../../lib/types.ts";
 import { openProjectChat, openSession } from "../console/index.ts";
 import { openProjectSettings } from "../project-settings/index.ts";
 import { boardOf } from "./state.svelte.ts";
@@ -404,6 +404,105 @@ describe("the two modes", () => {
     await click(rowOf("a").querySelector<HTMLElement>("button.ci")!);
     await update(({ projects }) => Object.assign(projects[0]!.tasks![0]!, { stage: 3, state: "in_progress" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("a workflow is started by hand", () => {
+  const input = (name: string, fields: Partial<WorkflowInput> = {}): WorkflowInput => ({ name, type: "string", description: "", required: false, default: "", options: [], ...fields });
+  const manual = (name: string, ...inputs: WorkflowInput[]): ManualWorkflow => ({ id: name.length, path: `.github/workflows/${name}.yml`, name, inputs, last: null });
+  const deploy = () => manual("deploy", input("version", { required: true }), input("dry_run", { type: "boolean", default: "true" }), input("target", { type: "choice", default: "staging", options: ["staging", "production"] }));
+  const project = (...manual_workflows: ManualWorkflow[]) => webshop([makeTask("a")], { base: "main", manual_workflows });
+  const chip = () => button("CI/CD of branch main: manual start only");
+  const run = () => dialog().getByRole("button", { name: "Run" }) as HTMLButtonElement;
+  const version = () => dialog().getByRole("textbox") as HTMLInputElement;
+
+  test("the form sends its values after the second button; the window then shows the run of the new state", async () => {
+    const { sent, update } = await open([project(deploy())]);
+    await click(chip());
+    await click(dialog().getByRole("button", { name: "Run deploy" }));
+    expect(run().disabled).toBe(true);
+    await fireEvent.input(version(), { target: { value: "1.2" } });
+    await click(dialog().getByRole("switch"));
+    await click(dialog().getByRole("button", { name: /^target/ }));
+    await click(dialog().getByRole("option", { name: "production" }));
+    expect(sent).toEqual([]);
+    await click(run());
+    await settle();
+    expect(sent).toEqual([{ action: "run_workflow", project: "shop", value: { path: ".github/workflows/deploy.yml", inputs: { version: "1.2", dry_run: "false", target: "production" } } }]);
+    expect(dialog().queryByRole("form")).toBeNull();
+    await update(({ projects }) => (projects[0]!.manual_workflows![0]!.last = { state: "run", url: "https://example.test/1", at: null }));
+    expect((dialog().getByRole("link", { name: "deploy" }) as HTMLAnchorElement).href).toBe("https://example.test/1");
+  });
+
+  test("a workflow without inputs also asks once more, and its cancel leaves the window", async () => {
+    const { sent } = await open([project(manual("cleanup"))]);
+    await click(chip());
+    await click(dialog().getByRole("button", { name: "Run cleanup" }));
+    expect(run().disabled).toBe(false);
+    await click(dialog().getByRole("button", { name: "Cancel" }));
+    expect(dialog().queryByRole("form")).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  test("a refusal stands in the form, and the values stay, also after a new state", async () => {
+    const { update } = await open([project(deploy())], { reply: () => json({ error: "HTTP 403: no access" }, 502) });
+    await click(chip());
+    await click(dialog().getByRole("button", { name: "Run deploy" }));
+    await fireEvent.input(version(), { target: { value: "1.2" } });
+    await click(run());
+    await settle();
+    expect(dialog().getByRole("alert").textContent).toBe("HTTP 403: no access");
+    await update(({ projects }) => (projects[0]!.manual_workflows = [deploy()]));
+    expect(version().value).toBe("1.2");
+    expect(run().disabled).toBe(false);
+  });
+
+  test("while one start is on its way there is no second one, also when the window was closed", async () => {
+    let answer: (value: object) => void = () => undefined;
+    const { sent } = await open([project(manual("cleanup"))], { reply: () => new Promise<object>((resolve) => (answer = resolve)) });
+    await click(chip());
+    await click(dialog().getByRole("button", { name: "Run cleanup" }));
+    await click(run());
+    expect((dialog().getByRole("button", { name: "Starting…" }) as HTMLButtonElement).disabled).toBe(true);
+    await click(chip());
+    await click(chip());
+    const again = dialog().getByRole("button", { name: "Run cleanup" }) as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    answer({});
+    await settle();
+    expect(again.disabled).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("an open form keeps the window that only hover has opened, also over another chip", async () => {
+    const pr = { stage: 5, state: "in_review", pr: 5, ci_checks: { sha: "abc", started_at: null, url: null, jobs: [{ name: "build", status: "success" }] } } as unknown as Partial<Task>;
+    await open([webshop([makeTask("a", pr)], { manual_workflows: [deploy()] })]);
+    await fireEvent.mouseEnter(chip());
+    await click(dialog().getByRole("button", { name: "Run deploy" }));
+    await fireEvent.mouseLeave(screen.getByRole("dialog"));
+    await fireEvent.mouseEnter(rowOf("a").querySelector("button.ci")!);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(dialog().getByRole("form", { name: "Run deploy" })).toBeTruthy();
+  });
+
+  test("the window stays while the project has manual workflows and closes without them", async () => {
+    const { update } = await open([project(deploy())]);
+    await click(chip());
+    await update(({ projects }) => (projects[0]!.now = "later"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await update(({ projects }) => delete projects[0]!.manual_workflows);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test.each(["local", "server"] as const)("%s: the button needs the list of the computer", async (mode) => {
+    const base_ci: Project["base_ci"] = { state: "ok", branch: "main", sha: "abc", checked_at: "", url: null, workflows: [{ name: "deploy", state: "ok", url: null, at: null }] };
+    const { update } = await open([webshop([makeTask("a")], { base_ci })], { mode });
+    await click(button(/^CI\/CD of branch main/));
+    expect(dialog().getByText("deploy")).toBeTruthy();
+    expect(dialog().queryByRole("button", { name: "Run deploy" })).toBeNull();
+    await update(({ projects }) => (projects[0]!.manual_workflows = [deploy()]));
+    expect(dialog().getAllByText("deploy")).toHaveLength(1);
+    expect(dialog().getByRole("button", { name: "Run deploy" })).toBeTruthy();
   });
 });
 

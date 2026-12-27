@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Tools;
 
 namespace Aiflow.Queue.Dispatch;
 
@@ -19,6 +20,12 @@ public partial class Dispatcher
     /// <c>watch_integration</c> is off.
     /// </summary>
     public const double BaseCiMinutes = 2;
+
+    /// <summary>How often the list of the workflows with a manual start is read while the base branch stays at its commit.</summary>
+    public const double ManualMinutes = 10;
+
+    /// <summary>How long after a manual start the runs are read on every pass: GitHub shows the new run with a delay.</summary>
+    public const double StartedMinutes = 3;
 
     /// <summary>How often the list of CI runners is read while they are fine.</summary>
     public const double RunnersCheckMinutes = 3;
@@ -132,45 +139,127 @@ public partial class Dispatcher
     /// <summary>
     /// The CI of the base branch for the project header (<c>q["base_ci"]</c>) and, with <c>watch_integration</c>, for
     /// the pause <c>integration_red</c>: one <c>gh run list</c> a pass feeds both. Without <c>watch_integration</c> it
-    /// is read at most every <see cref="BaseCiMinutes"/>, and every pass while something runs. A failure of gh keeps
-    /// the old value.
+    /// is read at most every <see cref="BaseCiMinutes"/>, and every pass while something runs and for
+    /// <see cref="StartedMinutes"/> after a manual start. A failure of gh keeps the old value. The same answer gives the
+    /// last runs of the workflows with a manual start (<see cref="ReadManual"/>), which change nothing else.
     /// </summary>
     public void CheckBaseCi()
     {
         var q = Q;
         var branch = BaseBranch;
         var cur = JsonRead.Or(q["base_ci"], null) as JsonObject;
-        if (cur is not null && JsonRead.AsString(cur["branch"]) != branch)
+        var manual = q["manual_workflows"] as JsonObject;
+        if ((cur is not null && JsonRead.AsString(cur["branch"]) != branch)
+            || (manual is not null && JsonRead.AsString(manual["branch"]) != branch))
         {
-            // the base branch was renamed: the old value is not about it
-            q.Remove("base_ci");
-            q.Remove("base_ci_read_at");
-            cur = null;
+            // the base branch was renamed: the old values are not about it
+            foreach (var key in new[] { "base_ci", "base_ci_read_at", "manual_workflows" })
+            {
+                q.Remove(key);
+            }
+
+            (cur, manual) = (null, null);
         }
 
-        var watch = JsonRead.Truthy(Cfg["watch_integration"]);
-        if (!watch && !(cur is not null && JsonRead.AsString(cur["state"]) == "run")
-            && AgeMinutes(q["base_ci_read_at"]) < BaseCiMinutes)
+        if (AgeMinutes(q["workflow_started_at"]) >= StartedMinutes)
         {
-            return;
+            q.Remove("workflow_started_at");
         }
 
-        q["base_ci_read_at"] = Iso();
-        List<JsonObject>? runs;
+        BranchRuns? runs = null;
+        if (JsonRead.Truthy(Cfg["watch_integration"]) || q.ContainsKey("workflow_started_at")
+            || (cur is not null && JsonRead.AsString(cur["state"]) == "run") || ManualOf(manual).Any(ManualRuns)
+            || AgeMinutes(q["base_ci_read_at"]) >= BaseCiMinutes)
+        {
+            q["base_ci_read_at"] = Iso();
+            runs = AskGh(() => Gh.Runs(branch));
+        }
+
+        if (runs is not null)
+        {
+            TakeRuns(branch, runs.OnPush);
+        }
+
+        manual = ReadManual(branch, manual);
+        if (runs is not null)
+        {
+            TakeLastRuns(manual, runs.Newest);
+        }
+    }
+
+    private static T? AskGh<T>(Func<T?> read)
+        where T : class
+    {
         try
         {
-            runs = Gh.PushRuns(branch);
+            return read();
         }
         catch (Exception e) when (e is AiflowError or IOException)
         {
-            runs = null;
+            return null;
         }
+    }
 
-        if (runs is null)
+    private static IEnumerable<JsonObject> ManualOf(JsonObject? manual) => (manual?["list"] as JsonArray)?.OfType<JsonObject>() ?? [];
+
+    private static bool ManualRuns(JsonObject workflow) => JsonRead.AsString((workflow["last"] as JsonObject)?["state"]) == "run";
+
+    /// <summary>
+    /// The workflows with a manual start: <c>q["manual_workflows"]</c> = <c>{branch, sha, read_at, failed, list}</c>. Read
+    /// every <see cref="ManualMinutes"/> and when the commit of the base branch changes. A failed read keeps the old list
+    /// and is repeated after <see cref="BaseCiMinutes"/>.
+    /// </summary>
+    private JsonObject ReadManual(string branch, JsonObject? old)
+    {
+        var sha = JsonRead.AsString((Q["base_ci"] as JsonObject)?["sha"]) ?? string.Empty;
+        var failed = JsonRead.Truthy(old?["failed"]);
+        if (old is not null && AgeMinutes(old["read_at"]) < (failed ? BaseCiMinutes : ManualMinutes)
+            && (failed || JsonRead.AsString(old["sha"]) == sha))
         {
-            return;
+            return old;
         }
 
+        var list = AskGh(() => Gh.ManualWorkflows(branch));
+        var known = ManualOf(old).ToList();
+        foreach (var w in list ?? [])
+        {
+            w["last"] = known.FirstOrDefault(k => SameWorkflow(k["id"], w["id"]))?["last"]?.DeepClone();
+        }
+
+        var manual = new JsonObject
+        {
+            ["branch"] = branch,
+            ["sha"] = sha,
+            ["read_at"] = Iso(),
+            ["failed"] = list is null,
+            ["list"] = new JsonArray([.. list ?? known.Select(k => (JsonObject)k.DeepClone())]),
+        };
+        Q["manual_workflows"] = manual;
+        return manual;
+    }
+
+    private static bool SameWorkflow(JsonNode? a, JsonNode? b) => a is not null && b is not null && JsonRead.Str(a) == JsonRead.Str(b);
+
+    // A finished run stays when newer runs of other workflows push it out of the answer. A run that has not finished does
+    // not: its result would never come, and the queue would read the runs on every pass for ever.
+    private static void TakeLastRuns(JsonObject manual, List<JsonObject> newest)
+    {
+        foreach (var w in ManualOf(manual))
+        {
+            if (newest.FirstOrDefault(r => SameWorkflow(r["workflowDatabaseId"], w["id"])) is { } run)
+            {
+                w["last"] = Ci.LastRun(run);
+            }
+            else if (ManualRuns(w))
+            {
+                w["last"] = null;
+            }
+        }
+    }
+
+    private void TakeRuns(string branch, List<JsonObject> runs)
+    {
+        var q = Q;
         var summary = Ci.BaseSummary(branch, new JsonArray([.. runs.Select(r => (JsonNode)r.DeepClone())]), Iso());
         if (summary is not null)
         {
@@ -181,7 +270,7 @@ public partial class Dispatcher
             q.Remove("base_ci");
         }
 
-        if (watch)
+        if (JsonRead.Truthy(Cfg["watch_integration"]))
         {
             CheckIntegration(Gh.LastPushRun(branch, runs));
         }

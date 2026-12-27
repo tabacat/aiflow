@@ -231,6 +231,151 @@ public sealed class BaseBranchCiTests : BaseCase
     }
 }
 
+/// <summary>The workflows with a manual start and their last runs.</summary>
+public sealed class ManualWorkflowsTests : BaseCase
+{
+    public ManualWorkflowsTests()
+    {
+        SetConfig(new JsonObject { ["watch_integration"] = false });
+        Gh.Manual = [Workflow(5, "deploy")];
+    }
+
+    private static JsonObject Workflow(int id, string name) => new()
+    {
+        ["id"] = id,
+        ["path"] = $".github/workflows/{name}.yml",
+        ["name"] = name,
+        ["inputs"] = new JsonArray(),
+    };
+
+    private static JsonObject RunOf(int id, string status = "completed", string conclusion = "success", string sha = "abc") => new()
+    {
+        ["workflowDatabaseId"] = id,
+        ["workflowName"] = $"w{id}",
+        ["status"] = status,
+        ["conclusion"] = conclusion,
+        ["createdAt"] = "2026-01-01T10:00:00Z",
+        ["headSha"] = sha,
+        ["url"] = $"https://example.test/runs/{id}",
+    };
+
+    private JsonArray? Shown() => PanelState()["manual_workflows"] as JsonArray;
+
+    private string? Last() => JsonRead.AsString((Shown()![0]!["last"] as JsonObject)?["state"]);
+
+    private int RunReads() => Gh.Calls.Count(c => c is ["run", "list", ..]);
+
+    private void ReadRuns()
+    {
+        ToQueue(q => q["base_ci_read_at"] = Ago(3));
+        Tick();
+    }
+
+    [Fact]
+    public void TheLastRunAppearsAndStaysWhenGitHubListsItNoMore()
+    {
+        Tick();
+        Assert.Equal("deploy", JsonRead.Str(Shown()![0]!["name"]));
+        Assert.Null(Shown()![0]!["last"]);
+
+        Gh.NewestRuns = [RunOf(5, conclusion: "failure")];
+        ReadRuns();
+        Assert.Equal("fail", Last());
+        Gh.NewestRuns = [RunOf(9)];
+        ReadRuns();
+        Assert.Equal("fail", Last());
+        ToQueue(q => q["manual_workflows"]!["read_at"] = Ago(11));
+        Tick(); // the list is read again, the run is not lost
+        Assert.Equal(2, Gh.ManualReads.Count);
+        Assert.Equal("fail", Last());
+    }
+
+    [Fact]
+    public void AFailedManualRunLeavesTheBaseBranchGreen()
+    {
+        SetConfig(new JsonObject { ["watch_integration"] = true });
+        Gh.Runs = [RunOf(1)];
+        Gh.PushRun = RunOf(1);
+        Gh.NewestRuns = [RunOf(5, conclusion: "failure"), RunOf(1)];
+        Tick();
+        Assert.Equal("ok", JsonRead.Str(PanelState()["base_ci"]!["state"]));
+        Assert.Equal("1", JsonRead.Str(PanelState()["base_ci"]!["workflows"]![0]!["id"]));
+        Assert.Equal("fail", Last());
+        Assert.Empty(Pauses());
+        Assert.Empty(Fix());
+    }
+
+    [Fact]
+    public void AfterAStartTheRunsAreReadOnEveryPassForThreeMinutesAndWhileItRuns()
+    {
+        Tick();
+        Tick();
+        Assert.Equal(1, RunReads());
+        Store.Command(new JsonObject { ["cmd"] = "workflow_started" });
+        Tick();
+        Tick();
+        Assert.Equal(3, RunReads());
+
+        Gh.NewestRuns = [RunOf(5, "in_progress", string.Empty)];
+        Tick();
+        ToQueue(q => q["workflow_started_at"] = Ago(4));
+        Tick();
+        Assert.Equal(5, RunReads());
+        Assert.Equal("run", Last());
+        Gh.NewestRuns = [RunOf(5)];
+        Tick();
+        Tick();
+        Assert.Equal(6, RunReads());
+        Assert.Equal("ok", Last());
+    }
+
+    [Fact]
+    public void ARunThatVanishesBeforeItsEndIsForgotten()
+    {
+        Gh.NewestRuns = [RunOf(5, "in_progress", string.Empty)];
+        Tick();
+        Gh.NewestRuns = [];
+        Tick();
+        Assert.Null(Shown()![0]!["last"]);
+        Tick();
+        Assert.Equal(2, RunReads()); // not on every pass for ever
+    }
+
+    [Fact]
+    public void TheListIsReadAgainForANewCommitAndAFailureKeepsIt()
+    {
+        Gh.Runs = [RunOf(1)];
+        Tick();
+        Tick();
+        Assert.Single(Gh.ManualReads);
+
+        Gh.Manual = null;
+        Gh.Runs = [RunOf(1, sha: "def")];
+        ReadRuns();
+        Assert.Equal(2, Gh.ManualReads.Count);
+        Assert.Single(Shown()!);
+        Tick();
+        Assert.Equal(2, Gh.ManualReads.Count); // a failure is not repeated on every pass
+        Gh.Manual = [];
+        ToQueue(q => q["manual_workflows"]!["read_at"] = Ago(3));
+        Tick();
+        Assert.Null(Shown());
+    }
+
+    [Fact]
+    public void AnotherBaseBranchHasItsOwnList()
+    {
+        Tick();
+        Dispatcher.SeeBase(Store.Root, "main", true, DateTimeOffset.UtcNow);
+        SetConfig(new JsonObject { ["base_branch"] = "main" });
+        Assert.Null(Shown());
+        Gh.Manual = [Workflow(6, "cleanup")];
+        Tick();
+        Assert.Equal(["master", "main"], Gh.ManualReads);
+        Assert.Equal("cleanup", JsonRead.Str(Shown()![0]!["name"]));
+    }
+}
+
 /// <summary>With a red base branch tasks are planned and written, only review and merge wait.</summary>
 public sealed class RedBaseHoldsOnlyReviewsTests : BaseCase
 {

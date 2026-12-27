@@ -186,10 +186,47 @@ public sealed class FakeGh : IGh
 
     public ProcessResult CreateLabel(string name) => Call(["label", "create", name]);
 
-    public List<JsonObject>? PushRuns(string branch)
+    public List<JsonObject>? PushRuns(string branch) => ((IGh)this).Runs(branch)?.OnPush;
+
+    /// <summary>The newest run of each workflow; null: the same as <see cref="Runs"/>.</summary>
+    public List<JsonObject>? NewestRuns { get; set; }
+
+    BranchRuns? IGh.Runs(string branch)
     {
         Calls.Add(["run", "list", branch]);
-        return RunsDown ? null : Runs;
+        return RunsDown ? null : new BranchRuns(Runs, NewestRuns ?? Runs);
+    }
+
+    /// <summary>The workflows with a manual start; null: gh did not answer.</summary>
+    public List<JsonObject>? Manual { get; set; } = [];
+
+    /// <summary>The branches whose manual workflows were read.</summary>
+    public List<string> ManualReads { get; } = [];
+
+    /// <summary>The started workflows.</summary>
+    public List<(string Path, string Branch, IReadOnlyDictionary<string, string> Inputs)> Started { get; } = [];
+
+    /// <summary>Why GitHub refuses a start; null: it accepts.</summary>
+    public string? StartError { get; set; }
+
+    /// <summary>The address of a started run; null: an old gh does not print it.</summary>
+    public string? StartedUrl { get; set; }
+
+    public List<JsonObject>? ManualWorkflows(string branch)
+    {
+        ManualReads.Add(branch);
+        return Manual?.Select(w => (JsonObject)w.DeepClone()).ToList();
+    }
+
+    public string? RunWorkflow(string path, string branch, IReadOnlyDictionary<string, string> inputs)
+    {
+        if (StartError is not null)
+        {
+            throw new AiflowError(StartError);
+        }
+
+        Started.Add((path, branch, inputs));
+        return StartedUrl;
     }
 
     public JsonObject? LastPushRun(string branch, IReadOnlyList<JsonObject>? runs = null) => PushRun;

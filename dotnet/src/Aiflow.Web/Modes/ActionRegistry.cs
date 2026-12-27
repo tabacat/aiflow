@@ -40,6 +40,8 @@ public static class ActionRegistry
 
     public const string AllowLimit = "allow_limit";
 
+    public const string RunWorkflow = "run_workflow";
+
     public static readonly IReadOnlyList<ActionInfo> All =
     [
         new("tick", true, ActionNeed.None),
@@ -51,6 +53,7 @@ public static class ActionRegistry
         new("approve", true, ActionNeed.Init),
         new("undo", true, ActionNeed.Init),
         new("rerun_ci", true, ActionNeed.Init),
+        new(RunWorkflow, true, ActionNeed.Init),
         new("rerun_script", false, ActionNeed.Init),
         new("serve_ready", false, ActionNeed.Init),
         new("cancel", true, ActionNeed.Init),
