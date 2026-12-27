@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/sve
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { button, openSection, settle, testPage } from "../../fixtures/testing.ts";
 import { answer, fixture } from "../../fixtures/index.ts";
-import type { LimitHold, Limits, LimitProvider, LimitWindow } from "../../lib/types.ts";
+import type { Limits, LimitProvider, LimitWindow } from "../../lib/types.ts";
 import { LimitHolds, LimitsCard, ProviderCards } from "./index.ts";
+import { ownSubscriptions, type ShownHold } from "./subscriptions.ts";
 import { forecast, percent, resetText, resetTime, scale, span, status, tone, verdict, windowTip, worstWindow } from "./limits.ts";
 
 testPage();
@@ -110,8 +111,8 @@ describe("on the page", () => {
   });
 
   test("the button allows exactly the windows on screen, once, and says why it did not work", async () => {
-    const hold: LimitHold = {
-      provider: "claude", name: "Claude", at: later(-1), waiting: 2,
+    const hold: ShownHold = {
+      key: "claude", provider: "claude", name: "Claude", at: later(-1), waiting: 2,
       windows: [{ id: "five_hour", used_percent: 82, threshold_percent: 80, resets_at: later(2) }, { id: "week", used_percent: 61, threshold_percent: 60, resets_at: later(-1) }],
     };
     let answer = (_: string | null) => {};
@@ -123,7 +124,7 @@ describe("on the page", () => {
     expect(text).toContain("Tasks waiting: 2");
     await fireEvent.click(button("Allow the work"));
     await fireEvent.click(button("Allowing…"));
-    expect(allow.mock.calls).toEqual([["claude", ["five_hour", "week"]]]);
+    expect(allow.mock.calls).toEqual([[hold]]);
     answer("the file is read-only");
     await settle();
     expect(screen.getByRole("alert").textContent).toBe("the file is read-only");
@@ -133,7 +134,7 @@ describe("on the page", () => {
   test("a provider shows its verdict, the note of a failure and that its data is old", () => {
     const failed = { ...provider(), id: "opencode", name: "opencode", status: "error", note: "no key" } as LimitProvider;
     const old = { ...provider(window()), status: "error", plan: "Max" } as LimitProvider;
-    render(ProviderCards, { limits: { warn_percent: 90, providers: [old, failed] } as Limits });
+    render(ProviderCards, { subscriptions: ownSubscriptions({ warn_percent: 90, providers: [old, failed] } as Limits) });
     expect(screen.getByText("Max · data not refreshed")).toBeTruthy();
     const card = screen.getByRole("heading", { name: "opencode" }).closest("section")!;
     expect(within(card).getByText("No limit data.")).toBeTruthy();
@@ -144,7 +145,7 @@ describe("on the page", () => {
     const limits = answer("limitsEdge") as Limits;
     const { note } = limits.providers.find(({ id }) => id === "codex")!;
     expect(note).toBeTruthy();
-    render(ProviderCards, { limits });
+    render(ProviderCards, { subscriptions: ownSubscriptions(limits) });
     const card = screen.getByRole("heading", { name: "Codex" }).closest("section")!;
     expect(within(card).getByText(note!)).toBeTruthy();
     expect(card.textContent).not.toMatch(/5 hours|Week/);

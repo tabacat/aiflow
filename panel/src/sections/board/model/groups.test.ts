@@ -28,7 +28,7 @@ test("a project without a node, also one that cannot be read, stands under a nod
 });
 
 describe("a drop", () => {
-  const drop = (key: string, target: DropTarget) => dropOf(groups, key, target, (one) => "abcde".includes(one))?.request ?? null;
+  const drop = (key: string, target: DropTarget) => dropOf(groups, [..."abcde"].map(project), key, target)?.request ?? null;
 
   test.each<[string, string, DropTarget, object | null]>([
     ["on a project without a group makes one", "a", { kind: "project", key: "e" }, { op: "join", key: "a", target: "e" }],
@@ -43,4 +43,17 @@ describe("a drop", () => {
     ["on a project that is gone is nothing", "a", { kind: "project", key: "zz" }, null],
     ["of a project that is gone is nothing", "zz", { kind: "project", key: "a" }, null],
   ])("%s", (_, key, target, request) => expect(drop(key, target)).toEqual(request));
+
+  test("only within one computer, and the texts have the names of the projects", () => {
+    const on = (id: string, name: string) => makeProject({ key: `${id}/${name}`, name, node: { id } });
+    const projects = [on("n1", "webshop"), on("n1", "docs"), on("n1", "api"), on("n2", "webshop"), on("n2", "docs")];
+    const shared = [{ id: "n1/g", name: "Shop", collapsed: false, keys: ["n1/docs", "n1/api"] }];
+    const text = (key: string, target: DropTarget) => dropOf(shared, projects, key, target)?.text ?? null;
+    expect(text("n1/webshop", { kind: "group", id: "n1/g" })).toMatch(/webshop/);
+    expect(text("n1/webshop", { kind: "group", id: "n1/g" })).not.toContain("n1/");
+    expect(text("n2/webshop", { kind: "group", id: "n1/g" })).toBeNull();
+    expect(text("n2/webshop", { kind: "project", key: "n1/docs" })).toBeNull();
+    expect(text("n1/webshop", { kind: "project", key: "n2/docs" })).toBeNull();
+    expect(text("n2/webshop", { kind: "project", key: "n2/docs" })).toMatch(/webshop/);
+  });
 });

@@ -49,12 +49,15 @@
 {/if}
 
 <style>
-  /* The side gap scrolls away with the tabs: the strip and its scrollbar reach the edges of the column. */
-  .strip { display: flex; align-items: flex-end; gap: 2px; overflow: auto hidden; scrollbar-width: thin; margin-bottom: -1px; padding: 0 8px; scroll-padding: 0 8px; user-select: none; }
-  .tab { display: inline-flex; align-items: center; flex: 1 1 0; min-width: 96px; max-width: 220px; border-radius: 8px 8px 0 0; }
-  .on { background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); border-bottom: 1px solid var(--surface); }
-  button { font: inherit; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; }
-  .name { flex: 1 1 auto; justify-content: center; min-width: 0; height: 32px; padding: 0 2px 0 10px; gap: 6px; border-radius: 8px 8px 0 0; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  /* The look of the titles in kit/Dock.svelte. Tabs get narrower first; then the wheel scrolls the row. */
+  .strip { display: flex; align-items: stretch; height: 36px; overflow: auto hidden; scrollbar-width: none; background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); user-select: none; }
+  .tab { display: flex; align-items: center; flex: 0 1 auto; min-width: 96px; max-width: 220px; color: var(--ink-2); }
+  .tab:hover { color: var(--ink); background: var(--ghost-hover); }
+  .tab.on { background: var(--surface); color: var(--ink); box-shadow: var(--tab-right), var(--tab-top); }
+  .tab + .tab.on { box-shadow: var(--tab-left), var(--tab-right), var(--tab-top); }
+  button { font: inherit; line-height: 1; border: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; align-items: center; }
+  .name { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 4px 0 14px; gap: 7px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .name:focus-visible { outline-offset: -3px; }
   .name[aria-selected="true"] { font-weight: 600; }
   .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
   .after { color: var(--faint); font-weight: 400; }

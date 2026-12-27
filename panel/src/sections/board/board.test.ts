@@ -294,9 +294,10 @@ describe("the two modes", () => {
       makeProject({ key: "bad", name: "broken", error: "unreadable" }),
     ], { mode: "server" });
     const node = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
-    expect(node("office").textContent).toMatch(/online.*last seen/s);
+    expect(node("office").textContent).toContain("online");
+    expect(node("office").textContent).not.toMatch(/last seen|snapshot/);
     expect(node("office").querySelector("h2 i")!.classList.contains("online")).toBe(true);
-    expect(node("laptop").textContent).toMatch(/offline.*snapshot from.*plugin 3\.3\.2/s);
+    expect(node("laptop").textContent).toMatch(/offline.*snapshot from.*client 3\.3\.2/s);
     expect(node("laptop").textContent).toContain("docs");
     expect(node("laptop").querySelector("h2 i")!.classList.contains("online")).toBe(false);
     expect(node("n3").textContent).toContain("api");
@@ -706,6 +707,45 @@ describe("groups of projects", () => {
     await click(fold);
     await boardOf(panel).changeGroups({ op: "rename", id: "g", value: "Store" }); // a name typed before the connection went away
     expect(sent).toEqual([]);
+  });
+
+  describe("on the server", () => {
+    const on = (id: string, name: string, groups: boolean) => makeProject({ key: `${id}/${name}`, name, node: { id, name: `pc-${id}`, online: true, ...(groups && { groups }) } });
+    const shop = { id: "n1/g", name: "Shop", collapsed: false, keys: ["n1/one", "n1/two"] };
+    const tools = { id: "n3/g", name: "Tools", collapsed: false, keys: ["n3/one", "n3/two"] };
+    const all = () => [on("n1", "one", true), on("n1", "two", true), on("n1", "three", true), on("n2", "old", false), on("n3", "one", true), on("n3", "two", true)];
+    const drop = async (target: HTMLElement) => {
+      await fireEvent.dragOver(target, { dataTransfer: dataTransfer() });
+      await fireEvent.drop(target, { dataTransfer: dataTransfer() });
+      await settle();
+    };
+
+    test("only the projects of a computer that knows groups can be dragged, and only within it", async () => {
+      const { sent } = await open(all(), { mode: "server", groups: [shop, tools] });
+      expect(place("n2/old")).toBeNull();
+      expect(document.querySelectorAll("[draggable]")).toHaveLength(5);
+      await grab("n1/three");
+      await drop(place("n3/one"));
+      await grab("n1/three");
+      await drop(document.querySelector<HTMLElement>("[data-drop-group='n3/g']")!);
+      expect(sent).toEqual([]);
+      await grab("n1/three");
+      await drop(document.querySelector<HTMLElement>("[data-drop-group='n1/g']")!);
+      expect(sent).toEqual([{ action: "project_groups", op: "join", key: "n1/three", target: "n1/g", project: "n1/three" }]);
+    });
+
+    test("a change replaces the groups of its computer only, and a row names the computer", async () => {
+      const { panel, sent } = await open(all(), { mode: "server", groups: [shop, tools], reply: () => ({ project_groups: [{ ...shop, collapsed: true }] }) });
+      await click(button("Collapse group pc-n1 / Shop"));
+      await settle();
+      expect(sent).toEqual([{ action: "project_groups", op: "collapse", id: "n1/g", value: true, project: "n1/one" }]);
+      expect(panel.store.state!.project_groups).toEqual([tools, { ...shop, collapsed: true }]);
+    });
+
+    test("one computer is not named", async () => {
+      await open(all().slice(0, 3), { mode: "server", groups: [shop] });
+      expect(button("Collapse group Shop")).toBeTruthy();
+    });
   });
 
   test("a group folds and unfolds", async () => {

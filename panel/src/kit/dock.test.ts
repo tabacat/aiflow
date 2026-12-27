@@ -200,6 +200,18 @@ describe("the component", () => {
     expect(document.querySelector(".preview, .guide, .ghost")).toBeNull();
   });
 
+  test("each border between two places has one line, and an outer edge has none", () => {
+    // The tabs at the bottom centre between two side panels.
+    open(split("row", stack("projects"), split("column", centre, stack("tabs")), stack("steps")));
+    const px = (line: HTMLElement, side: string) => parseFloat(line.style.getPropertyValue(side));
+    const drawn = [...document.querySelectorAll<HTMLElement>(".line")].flatMap((line) => {
+      const [x, y, w, h] = ["left", "top", "width", "height"].map((side) => px(line, side)) as [number, number, number, number];
+      return [...(line.classList.contains("left") ? [`x${x} ${y}-${y + h}`] : []), ...(line.classList.contains("top") ? [`y${y} ${x}-${x + w}`] : [])];
+    });
+    const [left, right, middle] = [312, 1800 - 384, parseFloat(body("tabs").style.top) - HEAD];
+    expect(drawn.sort()).toEqual([`x${left} 0-${middle}`, `x${left} ${middle}-900`, `x${right} 0-900`, `y${middle} ${left}-${right}`].sort());
+  });
+
   test("Escape and a drop elsewhere change nothing", async () => {
     open();
     await dragTo("Steps", LEFT_EDGE);

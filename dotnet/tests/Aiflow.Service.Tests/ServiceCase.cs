@@ -66,6 +66,7 @@ public abstract class ServiceCase : IDisposable
             ClearToasts = tag => Cleared.Add(tag),
             OpenWindow = _ => "браузер",
             ClaudeConfigDir = () => Path.Combine(Project.Tmp, "claude-config"), // never the login of this machine
+            ClaudeAccountFile = () => ClaudeAccount,
         };
     }
 
@@ -98,6 +99,9 @@ public abstract class ServiceCase : IDisposable
     protected List<(string Tag, string Group)> Cleared { get; } = [];
 
     protected string Home => Env.AiflowHome;
+
+    /// <summary>The file with the account of the Claude login; there is none until a test writes it.</summary>
+    protected string ClaudeAccount => Path.Combine(Project.Tmp, "claude-config", ".claude.json");
 
     /// <summary>The fake running service of <see cref="FakeRunning"/> (null: none, or a service of 2.0.x).</summary>
     protected FakeService? Running { get; private set; }

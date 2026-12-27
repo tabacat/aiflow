@@ -109,13 +109,21 @@ public static partial class Prompts
             + "<!-- ai-review-reply -->: what you did for the amendments.";
     }
 
-    /// <summary>The active amendments not delivered yet are delivered now, by <paramref name="via"/>.</summary>
-    public static void MarkDelivered(JsonObject t, string via, TimeProvider? clock = null)
+    /// <summary>
+    /// The active amendments not delivered yet are delivered now, by <paramref name="via"/>: also those that wait in an
+    /// earlier session, because the prompt of a launch has them (<see cref="LaunchAmendments"/>).
+    /// </summary>
+    public static void MarkDelivered(JsonObject t, string via, TimeProvider? clock = null) =>
+        MarkDelivered(Amendments.Active(t).Where(a => !JsonRead.Truthy(a["delivered_at"])), via, clock);
+
+    /// <summary><paramref name="items"/> are delivered now, by <paramref name="via"/>.</summary>
+    public static void MarkDelivered(IEnumerable<JsonObject> items, string via, TimeProvider? clock = null)
     {
-        foreach (var a in Amendments.Active(t).Where(a => !JsonRead.Truthy(a["delivered_at"])))
+        foreach (var a in items)
         {
             a["delivered_at"] = Time.Iso(clock);
             a["via"] = via;
+            a.Remove("held");
         }
     }
 }

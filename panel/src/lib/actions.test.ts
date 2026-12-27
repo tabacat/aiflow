@@ -144,6 +144,17 @@ test("resume names the subscriptions that still wait for the permission at a lim
   expect(toasts.text).toBe("Queue resumed. At a limit, waiting for your permission: Claude — “Allow the work” below the list of projects");
 });
 
+test("on the server resume names only the subscriptions of the computer of the project", async () => {
+  state = fixture("board", "server");
+  const [office, laptop] = state.node_limits!;
+  office!.limits.holds = [{ provider: "claude", name: "Claude", at: state.now, waiting: 1, windows: [] }];
+  const { actions } = await open({}, { mode: "server" });
+  await actions.act({ action: "resume", project: laptop!.project! });
+  expect(toasts.text).toBe("Queue resumed");
+  await actions.act({ action: "resume", project: office!.project! });
+  expect(toasts.text).toContain("waiting for your permission: Claude");
+});
+
 test("when the terminal does not open, the command goes to the clipboard", async () => {
   const writeText = vi.fn(async () => undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });

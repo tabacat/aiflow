@@ -87,6 +87,9 @@ public sealed class CodexLimitsTests : ServiceCase
             ["tool"] = tool,
             ["adapter_state"] = new JsonObject { ["rate_limits"] = new JsonObject { [window] = seen } },
         });
+
+        // HostedSessions.All knows a changed record by its write time and length: two writes of a test can have the same of both
+        File.SetLastWriteTimeUtc(HostedSessions.RecordPath(sid), at.UtcDateTime);
     }
 
     private static JsonObject? Codex(JsonNode? limits) =>
@@ -124,6 +127,29 @@ public sealed class CodexLimitsTests : ServiceCase
             ((string)codex["name"]!, (string)codex["plan"]!, (string)codex["source"]!, (string)codex["status"]!, (string)codex["fetched_at"]!));
         Assert.Equal("five_hour=20 week=40", Windows(monitor));
         Assert.Null(codex["note"]);
+    }
+
+    [Fact]
+    public void Ids_of_the_account_become_one_fingerprint_and_go_nowhere_else()
+    {
+        ProcessResult With(string? account, string? user) => Printed(AiflowJson.Line(new JsonObject
+        {
+            ["state"] = "ok",
+            ["account_id"] = account,
+            ["user_id"] = user,
+            ["windows"] = new JsonObject { ["week"] = Window(40) },
+        }));
+        _answer = () => With("acct-raw", "user-raw");
+        var monitor = Monitor();
+        monitor.Tick();
+        var limits = monitor.Limits();
+
+        Assert.Equal(SubscriptionAccount.Of("codex", "acct-raw", "user-raw"), JsonRead.AsString(Codex(limits)!["account"]));
+        Assert.DoesNotContain("-raw", AiflowJson.Line(limits) + LogText, StringComparison.Ordinal);
+
+        _answer = () => With("acct-raw", null);
+        Round(monitor);
+        Assert.Null(Codex(monitor.Limits())!["account"]);
     }
 
     [Fact]

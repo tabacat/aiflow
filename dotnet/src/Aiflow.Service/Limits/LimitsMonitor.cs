@@ -44,8 +44,10 @@ public sealed class LimitsMonitor : IPanelLimits
     private readonly Func<string?> _link;
     private readonly Action<Action> _run;
     private readonly Action<string> _log;
+    private readonly Action _holdsChanged;
     private ProviderData _claude;
     private DateTime? _claudeMtime;
+    private (string Path, DateTime Written, string? Account)? _claudeAccount;
     private ProviderData? _opencode;
     private DateTimeOffset? _fetchedAt;
     private bool _fetching;
@@ -87,8 +89,9 @@ public sealed class LimitsMonitor : IPanelLimits
     /// <param name="link">The address of a click on a notification: the panel.</param>
     /// <param name="run">Runs the fetch beside the loop; null: the thread pool.</param>
     /// <param name="log">A line of the service log.</param>
+    /// <param name="holdsChanged">A subscription started or stopped to wait for the user.</param>
     public LimitsMonitor(ServiceSeams seams, string home, Func<IReadOnlyList<string>> roots, Action<string> hurry,
-        Func<string?> link, Action<Action>? run = null, Action<string>? log = null)
+        Func<string?> link, Action<Action>? run = null, Action<string>? log = null, Action? holdsChanged = null)
     {
         _seams = seams;
         _home = home;
@@ -97,6 +100,7 @@ public sealed class LimitsMonitor : IPanelLimits
         _link = link;
         _run = run ?? (work => ThreadPool.QueueUserWorkItem(_ => work()));
         _log = log ?? (_ => { });
+        _holdsChanged = holdsChanged ?? (() => { });
         _claude = ClaudeSnapshot.Read(home);
     }
 
@@ -141,6 +145,7 @@ public sealed class LimitsMonitor : IPanelLimits
         }
 
         _log($"лимит {Subscriptions.Name(provider)}: работа разрешена до сброса ({string.Join(", ", lifted)})");
+        _holdsChanged();
         foreach (var root in _roots())
         {
             _hurry(root);
@@ -152,6 +157,7 @@ public sealed class LimitsMonitor : IPanelLimits
     {
         try
         {
+            var before = HeldWindows();
             var change = LimitHolds.Update(limits, GlobalSettings.ReadApproval(_home), Now, _home);
             if (change.Damaged)
             {
@@ -163,6 +169,11 @@ public sealed class LimitsMonitor : IPanelLimits
                 _log($"лимит {Subscriptions.Name(hold.Provider)}: порог достигнут, новые ходы ждут разрешения");
             }
 
+            if (HeldWindows() != before)
+            {
+                _holdsChanged();
+            }
+
             return change.New;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -171,6 +182,10 @@ public sealed class LimitsMonitor : IPanelLimits
             return [];
         }
     }
+
+    // the held windows without their use, which changes all the time
+    private string HeldWindows() => string.Join(' ', LimitHolds.Read(_home)
+        .SelectMany(hold => ((JsonObject)hold.Value!["windows"]!).Select(w => $"{hold.Key}/{w.Key}")).Order(StringComparer.Ordinal));
 
     // a redeemed reset ends the permission of the window as its usual reset does, but keeps the reset time
     private void Forget(string provider, string window)
@@ -489,6 +504,7 @@ public sealed class LimitsMonitor : IPanelLimits
         }
 
         _log("лимит Codex: у аккаунта нет лимитов подписки, пауза снята");
+        _holdsChanged();
         foreach (var root in _roots())
         {
             _hurry(root);
@@ -501,7 +517,7 @@ public sealed class LimitsMonitor : IPanelLimits
         var ok = _codex?.State == CodexUsage.Ok;
         return new ProviderData(Subscriptions.Codex, Subscriptions.Name(Subscriptions.Codex), _codex?.Plan, CodexUsage.Source,
             _codexReason is not null ? "error" : ok ? "ok" : "no_data", _codexReason ?? (ok ? null : _codex?.State), _codex?.At,
-            ok ? CodexUsage.Merge(_codex!, _codexSeen) : [], Complete: ok);
+            ok ? CodexUsage.Merge(_codex!, _codexSeen) : [], Complete: ok, Account: _codex?.Account);
     }
 
     /// <summary>
@@ -616,14 +632,30 @@ public sealed class LimitsMonitor : IPanelLimits
                 _claude = ClaudeSnapshot.Read(_home);
             }
 
-            claude = Guard(settings.ClaudeUsagePoll ? Merge(_claude, _poll, _pollReason) : _claude);
-            opencode = _opencode ?? (GlobalSettings.KeySet(_home)
+            claude = Guard(settings.ClaudeUsagePoll ? Merge(_claude, _poll, _pollReason) : _claude) with { Account = ClaudeAccount() };
+            var key = GlobalSettings.ReadKey(_home);
+            opencode = (_opencode ?? (key is not null
                 ? new ProviderData("opencode", "opencode", "Go", "opencode_api", "no_data", null, null, [])
-                : OpencodeUsage.NoKey());
+                : OpencodeUsage.NoKey())) with
+            { Account = SubscriptionAccount.Of(Subscriptions.OpencodeGo, key) };
             codex = _codexOn ? CodexProvider() : null;
         }
 
         return LimitStates.Limits(codex is null ? [claude, opencode] : [claude, opencode, codex], Now, settings.WarnPercent);
+    }
+
+    // the file is large and the panel asks every few seconds: read again only when it changed or gave
+    // nothing, for example while another program wrote it (call under the lock)
+    private string? ClaudeAccount()
+    {
+        var path = _seams.ClaudeAccountFile();
+        var written = File.GetLastWriteTimeUtc(path); // no file: a fixed time of 1601
+        if (_claudeAccount is not { Account: not null } known || known.Path != path || known.Written != written)
+        {
+            _claudeAccount = known = (path, written, SubscriptionAccount.OfClaude(path));
+        }
+
+        return known.Account;
     }
 
     /// <summary>

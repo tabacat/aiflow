@@ -3,7 +3,7 @@
   import Icon from "../../../kit/Icon.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
   import { getPanel } from "../../../lib/panel.svelte.ts";
-  import { projectName } from "../../../lib/tasks.ts";
+  import { severalComputers } from "../../../lib/tasks.ts";
   import type { Project, ProjectGroup } from "../../../lib/types.ts";
   import CheckChip from "../ci/CheckChip.svelte";
   import { groupChip } from "../model/ci.ts";
@@ -26,13 +26,18 @@
   const { store, ui } = getPanel();
   const board = boardOf(getPanel());
 
+  /** All its projects are of one computer. */
+  const project = $derived(projects[0]);
+  const canGroup = $derived(board.canGroup(project));
+  const node = $derived(severalComputers(store.state) ? project?.node : null);
+  const name = $derived(node ? `${node.name || node.id} / ${group.name}` : group.name);
   const open = $derived(!group.collapsed);
   const counts = $derived(countTasks(projects.flatMap((project) => liveTasks(depsOf(store.state), project))));
   const summary = $derived(drop ? { tone: "drop", text: drop.text } : groupSummary(projects, counts));
   const checks = $derived(groupChip(projects));
-  const members = $derived(projects.map(projectName).join(" · "));
+  const members = $derived(projects.map((one) => one.name).join(" · "));
   const selected = $derived(ui.group === group.id || (!open && projects.some((project) => project.key === ui.project)));
-  const toggleText = $derived(open ? T(`Свернуть группу ${group.name}`, `Collapse group ${group.name}`) : T(`Развернуть группу ${group.name}`, `Expand group ${group.name}`));
+  const toggleText = $derived(open ? T(`Свернуть группу ${name}`, `Collapse group ${name}`) : T(`Развернуть группу ${name}`, `Expand group ${name}`));
 
   const select: Attachment<HTMLInputElement> = (input) => {
     input.focus();
@@ -47,13 +52,13 @@
   }
 </script>
 
-<div class={["group", open ? "open" : "shut", { selected, drop }]} data-drop-group={board.canGroup ? group.id : undefined} title={drop?.tip}>
+<div class={["group", open ? "open" : "shut", { selected, drop }]} data-drop-group={canGroup ? group.id : undefined} title={drop?.tip}>
   <button type="button" class="pick" aria-pressed={selected} aria-expanded={open} title={T("Показать задачи всех проектов группы", "Show the tasks of all projects of the group")}
     onclick={() => ui.select({ group: group.id })}>
     <span class="head">
       <Icon name="folder" size={15} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class="name" title={T(`${group.name} — двойной щелчок, чтобы переименовать`, `${group.name} — double click to rename`)} ondblclick={onrename}>{group.name}</span>
+      <span class="name" title={canGroup ? T(`${name} — двойной щелчок, чтобы переименовать`, `${name} — double click to rename`) : name} ondblclick={onrename}>{name}</span>
       <span class="count">{group.keys.length}</span>
     </span>
     {#if !open || drop}
@@ -64,7 +69,7 @@
       <span class="bar"><TaskBar {counts} /></span>
     {/if}
   </button>
-  <button type="button" class="toggle" disabled={!board.canGroup} aria-expanded={open} aria-label={toggleText} title={toggleText} onclick={() => board.changeGroups({ op: "collapse", id: group.id, value: open })}><Icon name="chevron" size={10} /></button>
+  <button type="button" class="toggle" disabled={!canGroup} aria-expanded={open} aria-label={toggleText} title={toggleText} onclick={() => board.changeGroups({ op: "collapse", id: group.id, value: open }, project)}><Icon name="chevron" size={10} /></button>
   {#if renaming}
     <input type="text" value={group.name} maxlength="60" aria-label={T("Название группы", "Group name")} onkeydown={keydown} onblur={(event) => onrenamed(event.currentTarget.value)} {@attach select} />
   {/if}

@@ -15,6 +15,7 @@ import {
   type EditRef,
   forgetRewind,
   harnessOf,
+  joined,
   kept,
   type Launch,
   type PendingMessage,
@@ -116,7 +117,13 @@ export const defaultDeps: HolderDeps = {
 };
 
 /** A message for the agent: what the log gets (`text`) and what only the agent gets (`note`, the words of a correction). */
-type Message = Omit<PendingMessage, "id" | "source"> & { source: Source; /** Its id in `pending` of the record. */ pendingId?: string };
+type Message = Omit<PendingMessage, "id" | "source"> & {
+  source: Source;
+  /** The id that it has in `queued` while it waits; without it the message gets one there. */
+  id?: string;
+  /** Its id in `pending` of the record. */
+  pendingId?: string;
+};
 
 /** A message that waits until the agent can take it. */
 interface Queued extends Message {
@@ -135,6 +142,11 @@ export const LimitNote = "[aiflow] the usage limit was reset, continue from wher
 /** The words of a usage limit in an error, for a CLI that does not name the cause; the same as `Comments.LimitRegex` of aiflow. */
 const LimitWords =
   /(usage|rate)[ -]?limit|limit (reached|exceeded)|out of (usage|credits)|hit your (\w+ )?limit|resets? (at|in) |too many requests|(error|status|http)\W{0,3}429\b/i;
+
+const newId = () => randomBytes(8).toString("hex");
+
+/** The ids by which a reader of the log knows a message of the record: those of `pending` and of `with_answer` messages. */
+const idsOf = (messages: Message[]) => messages.flatMap((m) => m.pendingId ?? (m.with_answer && m.id ? m.id : []));
 
 /** The words for the agent only that go with a message. */
 const noteOf = ({ note, edits }: Message) => (edits && !edits.ref ? CorrectionNote : note);
@@ -276,6 +288,8 @@ export class Holder implements Sink {
   private turnStartedAt = 0;
   private interrupting = false;
   private pendingAsk: Ask | null = null;
+  /** The ask that this holder answers now. `ended`: the adapter has told its end meanwhile. */
+  private answering: { id: string; ended?: string } | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private ending = false;
   /** The session belongs to another holder: nothing more goes into its log. */
@@ -288,8 +302,8 @@ export class Holder implements Sink {
   /** The last compaction, to its end. */
   private compacted: Promise<void> = Promise.resolve();
   /**
-   * The messages that wait: those of the user during a turn, and all during a compaction. One leaves the queue when the
-   * agent has accepted it.
+   * The messages that wait: those of the user during a turn, those `with_answer` during an ask, and all during a
+   * compaction. One leaves the queue when the agent has accepted it.
    */
   private queue: Queued[] = [];
   /** The messages that go into the running turn, to their end. */
@@ -490,7 +504,7 @@ export class Holder implements Sink {
           await this.compacted; // the agent has not accepted a text that waits in the queue
           continue;
         }
-        await this.pass(batch.map(({ id, ...m }) => ({ ...m, source: m.source as Source, pendingId: id })));
+        await this.pass(batch.map(({ id, ...m }) => ({ ...m, source: m.source as Source, pendingId: id, ...(m.with_answer ? { id } : {}) })));
         for (const m of batch) {
           this.accepted.add(m.id);
         }
@@ -551,8 +565,14 @@ export class Holder implements Sink {
         if (c.edits) {
           return this.correct(c.text, c.edits.turn);
         }
-        await this.send(c.text, c.source ?? "panel");
-        return { ok: true };
+        return this.give({
+          text: c.text,
+          source: c.source ?? "panel",
+          ...(typeof c.id === "string" && c.id ? { id: c.id } : {}),
+          ...(c.with_answer === true ? { with_answer: true } : {}),
+        });
+      case "send_now":
+        return this.sendNow();
       case "unsend":
         return this.unsend(String(c.id ?? ""));
       case "answer":
@@ -575,10 +595,42 @@ export class Holder implements Sink {
    * A user message: an answer while an ask waits (a question gets it as a custom answer, a permission is rejected
    * with it as the message), a message into the running turn, or a new turn. During a turn a message of the user waits
    * until the agent can take it, during a compaction every message waits for its end. A message of the queue is never
-   * the user's answer: it withdraws an open question and goes into the turn.
+   * the user's answer: it withdraws an open question and goes into the turn; one `with_answer` waits for the answer.
    */
   send(text: string, source: Source): Promise<void> {
     return this.pass([{ text, source }]);
+  }
+
+  /** `send` over the channel. */
+  private async give(message: Message): Promise<Reply> {
+    if (!message.with_answer) {
+      await this.pass([message]);
+      return { ok: true };
+    }
+    const id = message.id ?? newId();
+    await this.pass([{ ...message, id }]);
+    if (!this.keeps(id)) {
+      return { ok: true };
+    }
+    // its sender looks for the id in the record, so the record has it before the reply
+    if (!(await this.publish())) {
+      const waits = this.queue.find((m) => m.id === id && !m.going);
+      if (waits) {
+        this.queue = this.queue.filter((m) => m !== waits);
+        return { ok: false, error: "the record of the session was not written: send the message again" };
+      }
+    }
+    return { ok: true, held: true };
+  }
+
+  /** The agent has not accepted the `with_answer` message yet. */
+  private keeps(id: string): boolean {
+    return this.queue.some((m) => m.id === id) || this.keptByAdapter().some((m) => m.id === id);
+  }
+
+  /** The `with_answer` messages that the adapter keeps for a later turn. */
+  private keptByAdapter(): PendingMessage[] {
+    return this.handed.flatMap(({ messages }) => messages).filter((m): m is Queued => m.with_answer === true && m.id !== undefined);
   }
 
   /** A changed message for an agent that keeps the earlier one: a new turn, only when no other has come in between. */
@@ -594,16 +646,25 @@ export class Holder implements Sink {
   }
 
   /** `send` for messages that go to the agent as one text. */
-  private async pass(messages: Message[]): Promise<void> {
+  private async pass(all: Message[]): Promise<void> {
     const adapter = this.need();
     if (this.compaction) {
-      this.enqueue(messages);
+      this.enqueue(all);
+      return;
+    }
+    // in the queue of the holder and not in that of the adapter: there the record has it
+    const hold = this.pendingAsk !== null || (this.inTurn && (adapter.midTurn === "never" || this.interrupting));
+    const messages = hold ? all.filter((m) => !m.with_answer) : all;
+    if (messages.length < all.length) {
+      this.enqueue(all.filter((m) => m.with_answer));
+    }
+    if (!messages.length) {
       return;
     }
     const text = messages.map((m) => m.text).join("\n\n");
     const full = forAgent(messages);
     const source = messages[0].source;
-    const ids = messages.flatMap((m) => m.pendingId ?? []);
+    const ids = idsOf(messages);
     if (this.pendingAsk) {
       const ask = this.pendingAsk;
       if (ask.kind === "permission" || source !== "queue") {
@@ -611,6 +672,7 @@ export class Holder implements Sink {
         return;
       }
       await this.withdraw(ask);
+      await this.releasing; // the messages that waited for the end of the question came first
     }
     this.disarmIdle();
     const busy = this.inTurn;
@@ -624,7 +686,7 @@ export class Holder implements Sink {
         this.said(text, source, ids);
         this.gave(messages);
       } else {
-        this.handed.push({ text: full, messages });
+        this.hand(full, messages);
       }
       return;
     }
@@ -653,6 +715,14 @@ export class Holder implements Sink {
     this.write({ kind: "user", text, source, ...(ids.length ? { messages: ids } : {}) });
   }
 
+  /** The adapter keeps these messages for a later turn. */
+  private hand(text: string, messages: Message[]): void {
+    this.handed.push({ text, messages });
+    if (messages.some((m) => m.with_answer)) {
+      void this.publish();
+    }
+  }
+
   /** The agent has these messages in the running turn. */
   private gave(messages: Message[]): void {
     if (this.held) {
@@ -671,34 +741,77 @@ export class Holder implements Sink {
       .filter((m) => m.source === "panel")
       .map(({ text, source, note }) => {
         const words = this.worked ? LimitNote : note;
-        return { id: randomBytes(8).toString("hex"), text, source, ...(words ? { note: words } : {}) };
+        return { id: newId(), text, source, ...(words ? { note: words } : {}) };
       });
   }
 
   private enqueue(messages: Message[]): void {
     for (const m of messages) {
-      this.queue.push({ ...m, id: randomBytes(8).toString("hex") });
+      this.queue.push({ ...m, id: m.id ?? newId() });
     }
-    this.publish();
+    void this.publish();
   }
 
-  /** The queue in the record is what the panel shows; what is on its way is not there any more. */
-  private publish(): void {
-    const queued = this.queue.filter((m) => !m.going).map(kept);
-    void this.save((r) => {
+  /**
+   * The queue in the record is what the panel shows. A message on its way is not there any more, but one `with_answer` stays
+   * until the agent has accepted it: its sender takes a missing id as delivered. Resolves with the record, or with nothing
+   * when it was not written.
+   */
+  private publish(): Promise<unknown> {
+    const queued = joined(this.keptByAdapter(), this.queue.filter((m) => !m.going || m.with_answer)).map(kept);
+    return this.save((r) => {
       r.queued = queued;
     });
   }
 
-  /** Takes a message back that has not gone to the agent; the reply has its text. */
+  /** The agent has accepted these messages of the queue. */
+  private leaveQueue(messages: Queued[]): void {
+    this.queue = this.queue.filter((m) => !messages.includes(m));
+    if (messages.some((m) => m.with_answer)) {
+      void this.publish();
+    }
+  }
+
+  /** Takes a message of the user back that has not gone to the agent; the reply has its text. */
   private unsend(id: string): Reply {
     const message = this.queue.find((m) => m.id === id && !m.going);
     if (!message) {
       return { ok: false, error: "the agent has this message already" };
     }
+    if (message.source !== "panel") {
+      return { ok: false, error: "only a message of the user can be taken back" };
+    }
     this.queue = this.queue.filter((m) => m !== message);
-    this.publish();
+    void this.publish();
     return { ok: true, text: message.text };
+  }
+
+  /**
+   * The messages that wait go at once: every open ask is closed without an answer, or the running turn is stopped and they
+   * begin the next one.
+   */
+  private async sendNow(): Promise<Reply> {
+    if (this.compaction) {
+      return { ok: false, busy: true, error: "the context is being compacted: the messages go after it" };
+    }
+    if (!this.queue.length && !this.keptByAdapter().length) {
+      return { ok: false, error: "no message waits" };
+    }
+    if (this.pendingAsk) {
+      // parallel tools ask one after another: the next ask would hold the messages back again
+      while (this.pendingAsk && this.queue.length) {
+        const ask: Ask = this.pendingAsk;
+        if (ask.kind === "question") {
+          await this.withdraw(ask);
+        } else {
+          await this.answer(ask.id, "reject");
+        }
+        await this.releasing;
+      }
+    } else if (!this.interrupting) {
+      await this.interrupt();
+    }
+    return { ok: true };
   }
 
   /** The messages that wait, marked as on their way. */
@@ -708,9 +821,26 @@ export class Holder implements Sink {
       m.going = true;
     }
     if (batch.length) {
-      this.publish();
+      void this.publish();
     }
     return batch;
+  }
+
+  /** An ask has ended: the messages that waited for it go into the turn, unless the adapter raises its next ask. */
+  private askEnded(): void {
+    const earlier = this.releasing;
+    this.releasing = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0)); // an adapter raises the next ask of parallel tools in this time
+      await earlier;
+      if (this.inTurn) {
+        // without a way into the turn they stay in the queue, which starts the next one
+        return this.adapter?.midTurn !== "never" && this.free();
+      }
+      if (this.queue.length && !this.pendingAsk && !this.compaction && !this.closing) {
+        void this.next(() => {});
+      }
+      return false;
+    })();
   }
 
   free(): Promise<boolean> {
@@ -726,26 +856,33 @@ export class Holder implements Sink {
     return done;
   }
 
-  /** Sends messages into the running turn. One that the agent refuses waits again. */
+  /** Sends messages into the running turn. One that the agent refuses waits again, and so do the rest when the agent asks something. */
   private async release(batch: Queued[]): Promise<boolean> {
+    const waitAgain = () => {
+      for (const m of batch) {
+        m.going = false; // those that the agent has are not in the queue
+      }
+      void this.publish();
+    };
     for (const message of batch) {
+      if (this.pendingAsk) {
+        waitAgain();
+        return message !== batch[0];
+      }
       try {
         const text = forAgent([message]);
         if ((await this.need().send(text, this.inTurn, message.source)) === "sent") {
-          this.said(message.text, message.source);
+          this.said(message.text, message.source, idsOf([message]));
           this.gave([message]);
         } else {
-          this.handed.push({ text, messages: [message] });
+          this.hand(text, [message]);
         }
       } catch (e) {
         process.stderr.write(`${notSent(e)}\n`);
-        for (const m of batch) {
-          m.going = false; // those that the agent has are not in the queue
-        }
-        this.publish();
+        waitAgain();
         return false;
       }
-      this.queue = this.queue.filter((m) => m !== message);
+      this.leaveQueue([message]);
     }
     return true;
   }
@@ -767,7 +904,7 @@ export class Holder implements Sink {
       await this.giveUp(notSent(e)); // its sender was told that the session has it: the next holder sends it
       return;
     }
-    this.queue = this.queue.filter((m) => !batch.includes(m));
+    this.leaveQueue(batch);
   }
 
   async answer(askId: string, reply: string | string[] | undefined, text?: string): Promise<Reply> {
@@ -776,7 +913,7 @@ export class Holder implements Sink {
       return { ok: false, error: ask ? `the pending ask is ${ask.id}, not ${askId}` : "no ask is pending" };
     }
     const value = reply ?? (ask.kind === "permission" ? "reject" : []);
-    await this.need().reply(ask, value, text);
+    await this.reply(ask, value, text);
     if (text) {
       this.said(text, "answer");
     }
@@ -784,23 +921,46 @@ export class Holder implements Sink {
     const parts = ask.questions?.length ?? 0;
     const replies = !text && parts > 1 && Array.isArray(value) && value.length === parts ? { replies: value } : {};
     this.write({ kind: "answer", ask_id: ask.id, reply: shown || (text ? "custom" : ""), ...replies, ...(text ? { text } : {}) });
-    await this.resolved();
+    await this.resolved(ask);
     return { ok: true };
+  }
+
+  /** Gives the agent the answer. What the adapter tells of the end of this ask meanwhile is this answer. */
+  private async reply(ask: Ask, value: string | string[], text?: string): Promise<void> {
+    const mine: { id: string; ended?: string } = { id: ask.id };
+    this.answering = mine;
+    let failed = true;
+    try {
+      await this.need().reply(ask, value, text);
+      failed = false;
+    } finally {
+      if (this.answering === mine) {
+        this.answering = null;
+      }
+      if (failed && mine.ended !== undefined) {
+        this.answered(ask.id, mine.ended);
+      }
+    }
   }
 
   /** Takes an open question back: the agent is told why, the log has `cancel` and nothing of the user. */
   private async withdraw(ask: Ask): Promise<void> {
-    await this.need().reply(ask, [], Withdrawn);
+    await this.reply(ask, [], Withdrawn);
     this.write({ kind: "answer", ask_id: ask.id, reply: "cancel" });
-    await this.resolved();
+    await this.resolved(ask);
   }
 
-  private async resolved(): Promise<void> {
+  private async resolved(ask: Ask): Promise<void> {
+    if (this.pendingAsk && this.pendingAsk.id !== ask.id) {
+      return; // the agent has asked again already, and the record says so
+    }
     this.pendingAsk = null;
-    await this.save((r) => {
+    const written = this.save((r) => {
       r.waiting_for = null;
       r.status = this.inTurn ? "running" : "idle";
     });
+    this.askEnded();
+    await written;
   }
 
   async interrupt(): Promise<void> {
@@ -808,7 +968,12 @@ export class Holder implements Sink {
       return;
     }
     this.interrupting = true;
-    await this.need().interrupt();
+    try {
+      await this.need().interrupt();
+    } catch (e) {
+      this.interrupting = false; // the turn goes on
+      throw e;
+    }
   }
 
   /** A compaction counts as a turn here; what waits in the queue starts the next turn at once. */
@@ -913,11 +1078,12 @@ export class Holder implements Sink {
   private hold(error: string, resetsAt?: number): void {
     this.held = true;
     this.agreed = true; // a message that comes now would be cut off
-    const later = this.handed.flatMap(({ messages }) => messages.map((m) => ({ ...m, id: randomBytes(8).toString("hex") })));
+    const later = this.handed.flatMap(({ messages }) => messages.map((m) => ({ ...m, id: (m.with_answer && m.id) || newId() })));
+    this.handed = [];
     const waits = this.queue.filter((m) => !this.given.includes(m));
     for (const { pendingId } of [...this.given, ...later]) {
       if (pendingId) {
-        this.accepted.add(pendingId); // it goes back under a new id: the log has the line of this one
+        this.accepted.add(pendingId); // what goes back is in the queue, most under a new id: the log has the line of this one
       }
     }
     this.queue = [...this.again(this.given), ...later, ...waits];
@@ -994,6 +1160,10 @@ export class Holder implements Sink {
   }
 
   answered(askId: string, reply: string): void {
+    if (this.answering?.id === askId) {
+      this.answering.ended = reply; // the holder's own answer, which it logs itself
+      return;
+    }
     if (this.pendingAsk?.id !== askId) {
       return; // the holder's own answer, already logged
     }
@@ -1003,6 +1173,7 @@ export class Holder implements Sink {
       r.waiting_for = null;
       r.status = this.inTurn ? "running" : "idle";
     });
+    this.askEnded();
   }
 
   reconnecting(error: string): void {
@@ -1032,10 +1203,12 @@ export class Holder implements Sink {
       this.beginTurn();
     }
     const at = this.handed.findIndex((h) => h.text === text);
-    if (at >= 0) {
-      this.gave(this.handed.splice(at, 1)[0].messages);
+    const messages = at >= 0 ? this.handed.splice(at, 1)[0].messages : [];
+    this.gave(messages);
+    this.said(text, source, idsOf(messages));
+    if (messages.some((m) => m.with_answer)) {
+      void this.publish();
     }
-    this.said(text, source);
   }
 
   // --- internals ---
@@ -1192,7 +1365,10 @@ export class Holder implements Sink {
 
   /** `commit` for a change that nobody waits for: a failure is only reported. */
   private save(change: (r: SessionRecord) => void): Promise<unknown> {
-    return this.commit(change).catch((e) => process.stderr.write(`record: ${String(e)}\n`));
+    return this.commit(change).catch((e) => {
+      process.stderr.write(`record: ${String(e)}\n`);
+      return null;
+    });
   }
 
   private armIdle(): void {
@@ -1320,11 +1496,11 @@ export class Holder implements Sink {
       r.server_pid = null;
       r.compacting = false;
       r.ended_at = new Date().toISOString();
-      const messages = this.waiting(r);
+      let messages = this.waiting(r);
       if (r.status !== Stopped) {
-        const own = this.queue.map(kept);
+        const own = joined(this.keptByAdapter(), this.queue).map(kept);
         // the ones of the turn that ended at the limit are older than those that came during the start
-        messages.splice(this.held ? 0 : messages.length, 0, ...own);
+        messages = this.held ? joined(own, messages) : joined(messages, own);
       }
       r.queued = [];
       setPending(r, messages); // the next holder of the session sends them

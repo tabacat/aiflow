@@ -1,7 +1,7 @@
 // The rows of the feed, made from the events of the session.
 import { isLostConnection } from "../../../lib/connection.ts";
 import { T } from "../../../lib/lang.svelte.ts";
-import type { AnswerEvent, AskEvent, SessionEvent, SessionStatus, ToolEvent } from "./types.ts";
+import type { AnswerEvent, AskEvent, QueuedMessage, SessionEvent, SessionStatus, ToolEvent } from "./types.ts";
 
 /** A tool call with the key of its card. */
 export interface ToolItem {
@@ -195,12 +195,18 @@ export function feedRows(events: SessionEvent[], active = false, prefix = ""): R
   return versioned(stretches);
 }
 
-/** The messages that the agent gets when it has started and that the log does not have yet. */
-export function arriving(events: SessionEvent[], status: SessionStatus | null): NonNullable<SessionStatus["arriving"]> {
-  if (!status?.arriving?.length) return [];
+/** Those of `messages` that the log does not have yet. */
+function unlogged(events: SessionEvent[], messages: QueuedMessage[] | undefined): QueuedMessage[] {
+  if (!messages?.length) return [];
   const logged = new Set(events.flatMap((event) => (event.kind === "user" ? (event.messages ?? []) : [])));
-  return status.arriving.filter(({ id }) => !logged.has(id));
+  return messages.filter(({ id }) => !logged.has(id));
 }
+
+/** The messages that the agent gets when it has started and that the log does not have yet. */
+export const arriving = (events: SessionEvent[], status: SessionStatus | null): QueuedMessage[] => unlogged(events, status?.arriving);
+
+/** The messages that wait and that the log does not have yet. */
+export const waiting = (events: SessionEvent[], status: SessionStatus | null): QueuedMessage[] => unlogged(events, status?.queued);
 
 /** The text that the user starts from when they change the message of this turn. A rewind takes all their messages of it away, so all come back. */
 export function editText(events: SessionEvent[], { turn, rewind }: { turn: number; rewind: boolean }): string {

@@ -101,6 +101,8 @@
     ...now.stacks.map((one) => ({ ...one, drawer: false })),
     ...(side ? [{ stack: side, box: { x: width - sideWidth, y: 0, w: sideWidth, h: height }, dir: "row", first: false, strip: false, expanded: false, drawer: over } satisfies Shown] : []),
   ]);
+  /** Each place draws the line at its left and at its top, so two neighbours have one line between them. */
+  const lines = $derived([now.centre, ...stacks.map(({ box, drawer }) => (drawer ? null : box))].filter((box): box is Box => !!box && (box.x > 0 || box.y > 0)));
   const placeOf = (id: string): Shown | undefined => stacks.find(({ stack }) => stack.panels.includes(id));
   const bodies = $derived(Object.entries(panels).map(([id, panel]) => {
     const own = placeOf(id);
@@ -428,6 +430,8 @@
       style={at && shown ? bodyCss(at, bar) : undefined}>{@render panel.body(id)}</div>
   {/each}
 
+  {#each lines as box, index (index)}<div class={["line", { left: box.x > 0, top: box.y > 0 }]} style={css(box)}></div>{/each}
+
   {#each borders as border (border.key)}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class={["divider", border.dir, { drawer: border.drawer }]} role="separator" tabindex="0" aria-orientation={border.dir === "row" ? "vertical" : "horizontal"}
@@ -456,8 +460,11 @@
   .dock { position: relative; height: 100%; min-width: 0; overflow: clip; background: var(--bg); }
   .centre, .stack, .body, .divider, .shade, .preview, .guide, .ghost { position: absolute; }
   .centre { overflow: auto; }
-  /* The border of a stack lies outside it, so it costs no space: a neighbour covers it where there is one. */
-  .stack { background: var(--surface); box-shadow: 0 0 0 1px var(--rule); }
+  .stack { background: var(--surface); }
+  /* Over the bodies: they would cover the line of a neighbour. */
+  .line { position: absolute; z-index: 2; box-sizing: border-box; border: 0 solid var(--rule); pointer-events: none; }
+  .line.left { border-left-width: 1px; }
+  .line.top { border-top-width: 1px; }
   /* No size container here: in some browsers it would be the origin of a fixed menu inside of it. */
   .body { display: flex; flex-direction: column; overflow: auto; background: var(--surface); }
   /* Over the whole window, also over the header of the page. */
@@ -472,16 +479,16 @@
   .fixed .head, .expanded .head { cursor: default; }
   .fixed .title, .expanded .title { cursor: pointer; }
   .title:hover { color: var(--ink); background: var(--ghost-hover); }
-  .title.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: inset -1px 0 0 var(--rule), inset 0 2px 0 var(--ink); }
-  .title + .title.on { box-shadow: inset 1px 0 0 var(--rule), inset -1px 0 0 var(--rule), inset 0 2px 0 var(--ink); }
+  .title.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--tab-right), var(--tab-top); }
+  .title + .title.on { box-shadow: var(--tab-left), var(--tab-right), var(--tab-top); }
   .title:focus-visible { outline-offset: -3px; }
   .title.moved { opacity: .45; }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
   .note { color: var(--faint); font-weight: 400; }
   .cross { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; padding: 0 8px 0 0; color: var(--faint); cursor: pointer; }
   .cross:hover { color: var(--ink); }
-  .cross.on { background: var(--surface); box-shadow: inset -1px 0 0 var(--rule), inset 0 2px 0 var(--ink); }
-  .title.on:has(+ .cross) { box-shadow: inset 1px 0 0 var(--rule), inset 0 2px 0 var(--ink); }
+  .cross.on { background: var(--surface); box-shadow: var(--tab-right), var(--tab-top); }
+  .title.on:has(+ .cross) { box-shadow: var(--tab-left), var(--tab-top); }
   .number { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
   .toggle { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 4px 4px 4px auto; padding: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
   .toggle:hover { background: var(--ghost-hover); color: var(--ink); }

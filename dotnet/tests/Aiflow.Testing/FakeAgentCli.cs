@@ -208,6 +208,9 @@ public sealed class FakeAgentCli
     /// </summary>
     public bool KeepHolder { get; set; }
 
+    /// <summary>The holder is of an older aiflow: it knows no <c>with_answer</c> and no <c>send_now</c>.</summary>
+    public bool OldHolder { get; set; }
+
     /// <summary>The commands the holders of opencode sessions got over their channel.</summary>
     public Recorded<JsonObject> Channel { get; } = [];
 
@@ -258,6 +261,8 @@ public sealed class FakeAgentCli
         HostedSessions.Update(sid, r =>
         {
             messages = HolderStart.Pending(r);
+            r["queued"] = new JsonArray();
+            HolderStart.SetPending(r, []); // the agent has them: nothing is dropped
             HolderStart.Clear(r);
             r["pid"] = pid;
             r["holder"] = new JsonObject { ["pid"] = pid, ["channel"] = "fake-" + sid, ["protocol"] = 1, ["exe"] = HolderExe, ["token"] = "t" };
@@ -333,7 +338,24 @@ public sealed class FakeAgentCli
         var pid = JsonRead.Int((record["holder"] as JsonObject)?["pid"]);
         switch (JsonRead.AsString(command["cmd"]))
         {
+            case "send_now" when OldHolder:
+                return new JsonObject { ["ok"] = false, ["error"] = "unknown command send_now" };
+            case "send" when !OldHolder && JsonRead.Truthy(command["with_answer"]) && _asking.ContainsKey(sid):
+                HostedSessions.Update(sid, r =>
+                {
+                    var waits = r["queued"] as JsonArray ?? [];
+                    waits.Add(new JsonObject
+                    {
+                        ["id"] = command["id"]?.DeepClone(),
+                        ["text"] = command["text"]?.DeepClone(),
+                        ["source"] = command["source"]?.DeepClone(),
+                        ["with_answer"] = true,
+                    });
+                    r["queued"] = waits.DeepClone();
+                }, Seams.Home, Seams.LockWaitSeconds);
+                return new JsonObject { ["ok"] = true, ["held"] = true };
             case "send":
+                _asking.TryRemove(sid, out _);
                 Turns.Add(new JsonObject { ["sid"] = sid, ["prompt"] = command["text"]?.DeepClone(), ["source"] = command["source"]?.DeepClone() });
                 if (RunTurns)
                 {
@@ -354,6 +376,16 @@ public sealed class FakeAgentCli
                 };
                 lines.AddRange(Rest(turn));
                 Append(sid, turn, lines);
+                HostedSessions.Update(sid, r =>
+                {
+                    // the messages that waited go into the turn after the answer
+                    foreach (var m in (r["queued"] as JsonArray ?? []).OfType<JsonObject>())
+                    {
+                        Turns.Add(new JsonObject { ["sid"] = sid, ["prompt"] = m["text"]?.DeepClone(), ["source"] = m["source"]?.DeepClone() });
+                    }
+
+                    r["queued"] = new JsonArray();
+                }, Seams.Home, Seams.LockWaitSeconds);
                 Ended(sid);
                 if (!KeepHolder)
                 {
@@ -406,6 +438,12 @@ public sealed class FakeAgentCli
             HostedSessions.Update(sid, r =>
             {
                 r["status"] = HostedSessions.Waiting;
+                r["waiting_for"] = new JsonObject
+                {
+                    ["kind"] = ask,
+                    ["text"] = ask == "question" ? "Which file?" : "rm -rf build",
+                    ["options"] = new JsonArray([.. AskOptions.Select(o => (JsonNode?)o)]),
+                };
                 r["thread_id"] ??= "ses_" + sid;
             }, Seams.Home, Seams.LockWaitSeconds);
             return false;
@@ -469,6 +507,7 @@ public sealed class FakeAgentCli
         var at = Time.Iso();
         HostedSessions.Update(sid, r =>
         {
+            r["waiting_for"] = null;
             r["status"] = FailTurn ? HostedSessions.Failed : HostedSessions.Idle;
             r["error"] = FailTurn ? "model refused" : null;
             r["thread_id"] ??= "ses_" + sid;

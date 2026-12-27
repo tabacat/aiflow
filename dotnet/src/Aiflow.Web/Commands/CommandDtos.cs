@@ -89,7 +89,7 @@ public static class CommandDtos
             resultNode = new JsonObject
             {
                 ["ok"] = result.Ok,
-                ["data"] = VisibleData(command.Action, result.Data),
+                ["data"] = VisibleData(command, result.Data),
                 ["error"] = result.Error,
             };
         }
@@ -102,9 +102,9 @@ public static class CommandDtos
 
     /// <summary>
     /// The data of a result as the user may see it: for <c>get_settings</c> the keys of
-    /// <see cref="NodeCommands.HiddenSettings"/> are removed, whatever the node sent.
+    /// <see cref="NodeCommands.HiddenSettings"/> are removed, whatever the node sent; the groups of a node get its prefix.
     /// </summary>
-    public static JsonNode? VisibleData(string action, JsonElement? data)
+    public static JsonNode? VisibleData(Command command, JsonElement? data)
     {
         if (data is not { } element || element.ValueKind == JsonValueKind.Undefined)
         {
@@ -112,7 +112,12 @@ public static class CommandDtos
         }
 
         var node = JsonSerializer.SerializeToNode(element);
-        if (action == ActionRegistry.GetSettings && node is JsonObject settings)
+        if (command.Action == ActionRegistry.Groups && node?["project_groups"] is JsonArray groups)
+        {
+            PrefixGroups(groups, command.NodeId);
+        }
+
+        if (command.Action == ActionRegistry.GetSettings && node is JsonObject settings)
         {
             foreach (var key in NodeCommands.HiddenSettings)
             {
@@ -121,6 +126,17 @@ public static class CommandDtos
         }
 
         return node;
+    }
+
+    /// <summary>The ids and the project keys of the groups of a node as the hub names them: <c>&lt;node_id&gt;/…</c>.</summary>
+    public static void PrefixGroups(JsonArray groups, string nodeId)
+    {
+        JsonNode? Named(JsonNode? name) => name is JsonValue v && v.TryGetValue<string>(out var text) ? $"{nodeId}/{text}" : null;
+        foreach (var group in groups.OfType<JsonObject>())
+        {
+            group["id"] = Named(group["id"]);
+            group["keys"] = new JsonArray([.. (group["keys"] as JsonArray ?? []).Select(Named).Where(k => k is not null)]);
+        }
     }
 
     /// <summary>A UTC time from the database in the protocol format.</summary>

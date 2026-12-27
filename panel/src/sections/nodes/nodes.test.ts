@@ -20,6 +20,7 @@ test("the rows show the status, and a node without a name shows its id", async (
   expect(row("office").textContent).toContain("online");
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   expect(row("laptop").textContent).toContain("last seen");
+  expect(screen.getByRole("columnheader", { name: "Client version" })).toBeTruthy();
 });
 
 const dialog = () => screen.queryByRole("dialog");

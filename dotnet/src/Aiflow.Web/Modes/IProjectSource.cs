@@ -10,4 +10,7 @@ public interface IProjectSource
 {
     /// <summary>The project entries of the state, each a fresh object the caller may change.</summary>
     Task<IReadOnlyList<JsonObject>> ProjectsAsync(CancellationToken ct);
+
+    /// <summary>The projects and the other fields that the source gives to the top of the state, from one read.</summary>
+    async Task<(IReadOnlyList<JsonObject> Projects, JsonObject Top)> StateAsync(CancellationToken ct) => (await ProjectsAsync(ct), []);
 }

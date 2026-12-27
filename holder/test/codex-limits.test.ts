@@ -59,9 +59,21 @@ describe("the read of the limits", () => {
     expect(await readLimits(rpc, 1000)).toEqual({
       state: "ok",
       plan: "plus",
+      account_id: null,
+      user_id: null,
       windows: { five_hour: { percent: 12.5, resets_at: Reset }, week: { percent: 40, resets_at: Reset } },
     });
     expect(fake.seen.map((s) => s.method)).toEqual(["initialize", "initialized", "account/read", "account/rateLimits/read"]);
+  });
+
+  test.each([
+    ["acct-1", "user-1", "acct-1", "user-1"],
+    [null, null, null, null],
+    [undefined, "", null, null],
+  ])("tells the ids of the account, null when codex does not: %j %j", async (accountId, userId, account, user) => {
+    const { fake, rpc } = signedIn(() => ({ accountId, rateLimits: snapshot(window(40, Week)) }));
+    fake.on("account/read", () => ({ userId, account: { type: "chatgpt", planType: "plus" } }));
+    expect(await readLimits(rpc, 1000)).toMatchObject({ state: "ok", account_id: account, user_id: user });
   });
 
   test("takes the limit of the subscription among those of single models", async () => {
@@ -87,7 +99,7 @@ describe("the read of the limits", () => {
   ])("%s without a request for the limits", async (state, account) => {
     const { fake, rpc } = signedIn(() => ({}));
     fake.on("account/read", () => ({ account }));
-    expect(await readLimits(rpc, 1000)).toEqual({ state: state as "no_login", plan: null, windows: {} });
+    expect(await readLimits(rpc, 1000)).toEqual({ state: state as "no_login", plan: null, account_id: null, user_id: null, windows: {} });
     expect(fake.calls("account/rateLimits/read")).toHaveLength(0);
   });
 
@@ -103,7 +115,7 @@ describe("the read of the limits", () => {
       signedIn(() => {
         throw new RpcError("no usage for this provider", null, data);
       }).rpc;
-    expect(await readLimits(refusal({ reason: "usageUnavailable" }), 1000)).toEqual({ state: "unavailable", plan: "plus", windows: {} });
+    expect(await readLimits(refusal({ reason: "usageUnavailable" }), 1000)).toEqual({ state: "unavailable", plan: "plus", account_id: null, user_id: null, windows: {} });
     await expect(readLimits(refusal({ reason: "other" }), 1000)).rejects.toThrow("account/rateLimits/read: no usage for this provider");
     await expect(readLimits(refusal(undefined), 1000)).rejects.toThrow("no usage for this provider");
   });
@@ -170,7 +182,7 @@ describe("the command codex-limits", () => {
     const a = agent("ok");
     const { out, code } = await run(["--cwd", a.home, "--", ...a.argv]);
     expect(code).toBe(0);
-    expect(JSON.parse(out)).toEqual({ state: "ok", plan: "pro", windows: { week: { percent: 5, resets_at: Reset } } });
+    expect(JSON.parse(out)).toEqual({ state: "ok", plan: "pro", account_id: null, user_id: null, windows: { week: { percent: 5, resets_at: Reset } } });
     expect(alive(a.pid())).toBe(false);
   }, 30_000);
 

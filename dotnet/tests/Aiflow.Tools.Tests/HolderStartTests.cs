@@ -175,6 +175,36 @@ public sealed class HolderStartTests : IDisposable
     }
 
     [Fact]
+    public void An_amendment_for_a_start_in_progress_waits_in_the_record_until_the_agent_has_it()
+    {
+        var sid = Opening();
+
+        var (sent, error, id, held) = _cli.SendAmendment(sid, "also README");
+
+        Assert.Equal((sid, string.Empty, true), (sent, error, held));
+        Assert.Equal(WaitState.Waits, HolderStart.StateOf(Record(sid), id));
+        _cli.Send(sid, "two", "panel"); // another writer of the record keeps the field
+        Assert.Equal([("one", false), ("also README", true), ("two", false)], HolderStart.Pending(Record(sid)).Select(m => (m.Text, m.WithAnswer)));
+
+        _agent.Finish(sid);
+        Assert.Equal(WaitState.Given, HolderStart.StateOf(Record(sid), id));
+        Assert.Equal(WaitState.Lost, HolderStart.StateOf(null, id));
+    }
+
+    [Fact]
+    public void A_stop_names_the_amendments_that_the_agent_did_not_get()
+    {
+        var sid = Opening();
+        var id = _cli.SendAmendment(sid, "also README").Id;
+        HostedSessions.Update(sid, r => r["queued"] = new JsonArray(new JsonObject { ["id"] = "q1", ["text"] = "x", ["source"] = "queue", ["with_answer"] = true }));
+
+        Assert.True(_cli.Stop(sid));
+
+        Assert.Equal(["q1", id], ((JsonArray)Record(sid)["dropped"]!).Select(x => JsonRead.Str(x)));
+        Assert.Equal(WaitState.Lost, HolderStart.StateOf(Record(sid), id));
+    }
+
+    [Fact]
     public void The_time_of_sending_is_the_told_reset_then_the_one_in_the_words_then_the_usual_pause()
     {
         DateTimeOffset? At(string text, long? reset = null) => HolderStart.SendAt(new JsonObject

@@ -6,12 +6,13 @@
   import AskCard from "./AskCard.svelte";
   import type { Chat } from "./chat.svelte.ts";
   import Dots from "./Dots.svelte";
-  import { arriving, feedRows, pastRows, runKey, toolArgument, type ToolItem } from "./feed.ts";
+  import { arriving, feedRows, pastRows, runKey, toolArgument, waiting, type ToolItem } from "./feed.ts";
   import Markdown from "./Markdown.svelte";
   import OwnMessage from "./OwnMessage.svelte";
   import SessionBreak from "./SessionBreak.svelte";
   import ToolCard from "./ToolCard.svelte";
-  import type { ToolEvent } from "./types.ts";
+  import type { QueuedMessage, ToolEvent } from "./types.ts";
+  import WaitingMessage from "./WaitingMessage.svelte";
   import { workSummary, workTime } from "./work.ts";
   import WorkRow from "./WorkRow.svelte";
 
@@ -24,17 +25,22 @@
   /** The user's last message of the stopped turn: it has the button, or the editor. An open editor stays also while a start is on its way. */
   const change = $derived(chat.editing ?? chat.editable);
   const changeable = $derived(change && all.findLast((row) => row.kind === "user" && row.own && row.turn === change.turn)?.key);
-  /** The agent takes them between two steps or after its turn. */
-  const queued = $derived(chat.status?.queued ?? []);
+  /** The agent takes them with the answer to its question, between two steps or after its turn. */
+  const queued = $derived(waiting(chat.events, chat.status));
   /** The agent starts and gets them then: they stand above the line that says what it does. */
   const coming = $derived(arriving(chat.events, chat.status));
+  const waits = $derived(chat.status?.limit ? "limit" : chat.pending ? "answer" : chat.status?.status === "running" ? "pause" : undefined);
+  /** A compaction is never stopped for a message. */
+  const canHurry = $derived(!chat.readOnly && !!waits && !(chat.status?.compacting && chat.status.live !== false));
+  const fromOf = (message: QueuedMessage) => (message.source === "queue" ? senderOf(role) : undefined);
   const older = $derived(chat.earlier[0]?.previous);
   const who = $derived(ROLES[role] ? role : "worker");
   const name = $derived(ROLES[who]!());
   let atEnd = true;
   /** The next change of the size comes from a click on a row: the feed does not follow it, so the row stays under the pointer. */
   let held = false;
-  const nearEnd = (feed: HTMLElement) => feed.scrollHeight - feed.scrollTop - feed.clientHeight < NEAR;
+  const onlink = (href: string, outside: boolean) => chat.openLink(href, outside);
+  const nearEnd =(feed: HTMLElement) => feed.scrollHeight - feed.scrollTop - feed.clientHeight < NEAR;
 
   function toggle(key: string) {
     if (!chat.open.delete(key)) chat.open.add(key);
@@ -62,11 +68,11 @@
   });
 
   /** The user has sent one more message that waits: the feed goes to its end, where the message is. */
-  let waiting = 0;
+  let ownBefore = 0;
   $effect.pre(() => {
-    const own = queued.length + coming.filter(({ source }) => source !== "queue").length;
-    if (own > waiting) atEnd = true;
-    waiting = own;
+    const own = [...queued, ...coming].filter(({ source }) => source !== "queue").length;
+    if (own > ownBefore) atEnd = true;
+    ownBefore = own;
   });
 
   /** Earlier messages come above what the user reads: that stays where it is. */
@@ -119,7 +125,7 @@
     {#if chat.open.has(key)}<div class="row nested">{@render cards(tools)}</div>{/if}
   {/if}
 {/snippet}
-{#snippet markdown(text: string)}<Markdown {text} onlink={(href, outside) => chat.openLink(href, outside)} />{/snippet}
+{#snippet markdown(text: string)}<Markdown {text} {onlink} />{/snippet}
 {#snippet fromQueue(text: string)}
   <div class="user">
     <span class="from">{senderOf(role)}</span>
@@ -182,13 +188,15 @@
         </div>
       {/each}
       {#each coming as message (message.id)}
-        <div class="row">{#if message.source === "queue"}{@render fromQueue(message.text)}{:else}<OwnMessage text={message.text} />{/if}</div>
+        <div class="row"><WaitingMessage text={message.text} from={fromOf(message)} {onlink} /></div>
       {/each}
       {#each queued as message, i (message.id)}
         <div class="row">
-          <!-- All of them go together: the last one tells when. -->
-          <OwnMessage text={message.text} taking={chat.unsending !== null} ontakeback={chat.readOnly ? undefined : () => void chat.unsend(message)}
-            limit={i === queued.length - 1 ? chat.status?.limit : null} sending={chat.sending} onsendnow={chat.readOnly ? undefined : () => void chat.resume()} />
+          <!-- All of them go together: the last one tells when, and sends them. -->
+          <WaitingMessage text={message.text} from={fromOf(message)} {onlink}
+            waits={i === queued.length - 1 ? waits : undefined} at={chat.status?.limit?.at ?? null}
+            taking={chat.unsending !== null} ontakeback={chat.readOnly || message.source === "queue" ? undefined : () => void chat.unsend(message)}
+            sending={chat.sending} onsendnow={canHurry && i === queued.length - 1 ? () => void chat.sendNow() : undefined} />
         </div>
       {/each}
       {#if chat.trouble}{@render pill(chat.trouble, "error")}{:else if chat.phase === "error"}{@render pill(T("Нет связи со службой — переподключаюсь…", "No connection to the service — reconnecting…"), "error")}{/if}
