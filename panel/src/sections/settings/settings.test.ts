@@ -569,12 +569,14 @@ describe("the list of sections", () => {
   });
 });
 
-test("the server shows only the version and sends no action", async () => {
+test("the server shows only the notifications of the device and the version, and sends no action", async () => {
   const info = { build: "1.2.3", release_url: null, can_update: true };
   const panel = await open({}, { mode: "server", routes: { "GET /api/settings": () => ({ version: info }) } });
   window.dispatchEvent(new Event("focus"));
   await nextState(panel);
-  expect(screen.getAllByRole("region")).toHaveLength(1);
+  expect(screen.getAllByRole("region")).toHaveLength(2);
+  expect(screen.queryByText(/on this computer/)).toBeNull();
+  expect(button("Turn on notifications", card("Notifications"))).toBeTruthy();
   expect(card("Version").textContent).toContain("aiflow 1.2.3");
   expect(within(card("Version")).queryAllByRole("button")).toEqual([]);
   expect(within(card("Version")).queryAllByRole("radio")).toEqual([]);

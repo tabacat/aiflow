@@ -10,6 +10,9 @@ public sealed class AiflowOptions
     /// <summary>Comma-separated IPs or CIDRs of trusted reverse proxies.</summary>
     public string? KnownProxies { get; set; }
 
+    /// <summary>Comma-separated host names of the push services that get notifications (<see cref="Push.PushHosts"/>).</summary>
+    public string? PushHosts { get; set; }
+
     /// <summary>Folder with the SQLite file and the DataProtection keys.</summary>
     public string? DataDir { get; set; }
 

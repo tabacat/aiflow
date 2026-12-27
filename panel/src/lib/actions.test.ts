@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakePanel, fixture, json, type Routes } from "../fixtures/index.ts";
+import { FakePush } from "../fixtures/push.ts";
 import { toasts } from "../kit/toast.svelte.ts";
 import { setLang } from "./lang.svelte.ts";
 import { Links } from "./links.ts";
 import type { Panel, PanelOptions } from "./panel.svelte.ts";
 import { findTask } from "./tasks.ts";
-import type { PanelState, Task } from "./types.ts";
+import type { PanelState, SessionStep, Task } from "./types.ts";
 
 let state: PanelState;
 let project: string;
@@ -170,12 +171,13 @@ describe("notification links", () => {
   const openSession = vi.fn();
   const openProjectChat = vi.fn();
   const openAddProject = vi.fn();
+  const goToTask = vi.fn();
   async function follow(hash: string, options: Partial<PanelOptions> = {}, routes: Routes = {}): Promise<Panel> {
-    for (const mock of [openSession, openProjectChat, openAddProject]) mock.mockClear();
+    for (const mock of [openSession, openProjectChat, openAddProject, goToTask]) mock.mockClear();
     stop(); // the page of an earlier link must not follow this address too
     const panel = await open(routes, options);
     panel.ui.showTab("events");
-    const links = new Links({ ...panel, openSession, openProjectChat, openAddProject });
+    const links = new Links({ ...panel, openSession, openProjectChat, openAddProject, goToTask });
     const stopPanel = stop;
     const stopLinks = links.start();
     stop = () => { stopLinks(); stopPanel(); };
@@ -237,9 +239,96 @@ describe("notification links", () => {
     expect(openSession).not.toHaveBeenCalled();
   });
 
-  test("the server opens no sessions", async () => {
-    await follow(`#open=${task.id}&project=${project}`, { mode: "server" });
-    expect(openSession).not.toHaveBeenCalled();
+  describe("on the server", () => {
+    let push: FakePush;
+    let session: SessionStep;
+    beforeEach(() => {
+      push = new FakePush();
+      state.projects.forEach((one) => (one.chats = true));
+      session = {
+        key: "s1", kind: "claude", sid: task.session!.id!, role: "worker", step: 3, round: null, half: null, label: "worker", started_at: state.now, state: "waiting", chat: true,
+      };
+      task.session_steps = { items: [session], rounds: [] };
+    });
+    const query = (kind: "open" | "task", id = task.id) => `?${new URLSearchParams({ [kind]: id, project })}`;
+    const visit = (address: string, routes?: Routes) => {
+      history.replaceState(null, "", `/${address}`);
+      return follow("", { mode: "server", push }, routes);
+    };
+
+    test("a question opens the chat, the rest the task on the board, and the address is clean again", async () => {
+      const { ui } = await visit(query("open"));
+      expect(openSession).toHaveBeenCalledExactlyOnceWith(project, task.id);
+      expect(goToTask).not.toHaveBeenCalled();
+      expect(ui.tab).toBe("tasks");
+      expect(location.search).toBe("");
+
+      await visit(query("task"));
+      expect(goToTask).toHaveBeenCalledExactlyOnceWith(project, task.id);
+      expect(openSession).not.toHaveBeenCalled();
+    });
+
+    test.each<[string, () => void]>([
+      ["the computer gives no chats", () => state.projects.forEach((one) => (one.chats = false))],
+      ["the session is not a chat", () => (session.chat = false)],
+      ["the task has no session", () => { task.session = null; task.session_steps.items = []; }],
+    ])("when %s, a question shows the task on the board", async (_, change) => {
+      change();
+      await visit(query("open"));
+      expect(openSession).not.toHaveBeenCalled();
+      expect(goToTask).toHaveBeenCalledExactlyOnceWith(project, task.id);
+    });
+
+    test("a task that is gone: a word about it", async () => {
+      await visit(query("task", "gone"));
+      expect(goToTask).not.toHaveBeenCalled();
+      expect(toasts.text).toContain("no longer in the panel");
+    });
+
+    test("the address stays until the first state comes", async () => {
+      let works = false;
+      const panel = await visit(query("open"), { "GET /api/state": () => { if (!works) throw new TypeError("network"); return structuredClone(state); } });
+      expect(openSession).not.toHaveBeenCalled();
+      expect(location.search).toBe(query("open"));
+      works = true;
+      await panel.store.load();
+      expect(openSession).toHaveBeenCalledExactlyOnceWith(project, task.id);
+      expect(location.search).toBe("");
+    });
+
+    test("a notification that is pressed while the page is open shows what the server has now", async () => {
+      state.projects.find((one) => one.key === project)!.tasks = [];
+      await visit("");
+      state.projects.find((one) => one.key === project)!.tasks = [task];
+      push.open(query("open"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(openSession).toHaveBeenCalledExactlyOnceWith(project, task.id);
+    });
+
+    test("one that is pressed before the first state waits for it", async () => {
+      let works = false;
+      const panel = await visit("", { "GET /api/state": () => { if (!works) throw new TypeError("network"); return structuredClone(state); } });
+      push.open(query("task"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(goToTask).not.toHaveBeenCalled();
+      works = true;
+      await panel.store.load();
+      await panel.store.load();
+      expect(goToTask).toHaveBeenCalledExactlyOnceWith(project, task.id);
+    });
+
+    test("no query does anything to a task", async () => {
+      await visit(`?${new URLSearchParams({ approve: task.id, project, k: "token" })}`);
+      push.open(`?${new URLSearchParams({ approve: task.id, project, k: "token" })}`);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(action).not.toHaveBeenCalled();
+    });
+  });
+
+  test("the local panel reads no query", async () => {
+    history.replaceState(null, "", `/?task=${task.id}&project=${project}`);
+    await follow("");
+    expect(goToTask).not.toHaveBeenCalled();
   });
 
   test("a link to a project opens the chat of its coordinator, once", async () => {

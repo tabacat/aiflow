@@ -4,6 +4,7 @@ using Aiflow.Core;
 using Aiflow.Server.Auth;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Options;
+using Aiflow.Server.Push;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.Options;
 
@@ -12,18 +13,26 @@ namespace Aiflow.Server.Panel;
 /// <summary>The panel page, its built files and the anonymous PWA files.</summary>
 public static class PanelEndpoints
 {
-    /// <summary>The hub page (signed-in users only, mode <c>server</c>) and the PWA files.</summary>
+    /// <summary>
+    /// The hub page (signed-in users only, mode <c>server</c>), the PWA files and the service worker of the notifications. The
+    /// browser asks for the worker also when the sign-in has ended, and it must get no redirect then.
+    /// </summary>
     public static IEndpointRouteBuilder MapPanel(this IEndpointRouteBuilder app)
     {
         app.MapGet("/", PageAsync).RequireAuthorization(AuthSetup.UserPolicy);
+        app.MapGet("/sw.js", (HttpContext context, IOptions<AiflowOptions> options) =>
+        {
+            context.Response.Headers.CacheControl = "no-cache";
+            return Results.Text(PushWorker.Script(AiflowOptions.EffectiveLang(options.Value.Lang)), "text/javascript; charset=utf-8");
+        }).AllowAnonymous();
         return app.MapStatic(assets => assets.Manifest, StaticCache);
     }
 
     /// <summary>
     /// The local page (mode <c>local</c>, the panel token, the language of this machine), the sign-in and the PWA files.
     /// The local middleware already checked the sign-in of the request (<see cref="LocalAuth"/>). The manifest and the
-    /// offline page follow the current language of the service, and only here are the service worker and the offline
-    /// page. <paramref name="signIn"/>: null for the demo panel, which has no sign-in.
+    /// offline page follow the current language of the service. The service worker is another one than that of the hub: it
+    /// shows the offline page.<paramref name="signIn"/>: null for the demo panel, which has no sign-in.
     /// </summary>
     public static IEndpointRouteBuilder MapLocalPanel(this IEndpointRouteBuilder app, string token, PanelSignIn? signIn)
     {
@@ -54,8 +63,7 @@ public static class PanelEndpoints
     }
 
     /// <summary>
-    /// The CSP of the local page: the CSP of the hub (<see cref="ContentSecurityPolicy"/>) without <c>form-action</c>, with
-    /// <c>worker-src 'self'</c> for the service worker of the local panel. Images of any local port: after a port change
+    /// The CSP of the local page: the CSP of the hub (<see cref="ContentSecurityPolicy"/>) without <c>form-action</c>. Images of any local port: after a port change
     /// the Settings page loads the icon of the new address to see that the panel answers there. Frames of any port of
     /// <c>localhost</c>: the preview of the interface of a task (<c>aiflow serve</c>). The panel itself opens on
     /// <c>127.0.0.1</c>, thus the page in the frame is another site and gets no cookie of the panel.
@@ -112,9 +120,9 @@ public static class PanelEndpoints
         });
     }
 
-    /// <summary>The CSP of the page; <paramref name="nonce"/> is the only allowed script.</summary>
+    /// <summary>The CSP of the page; <paramref name="nonce"/> is the only allowed script; the worker is <c>/sw.js</c>.</summary>
     public static string ContentSecurityPolicy(string nonce) =>
-        "default-src 'self'; script-src 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; script-src 'nonce-" + nonce + "'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
         + "img-src 'self' data: " + AvatarSources + "; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
         + "frame-ancestors 'none'";
 

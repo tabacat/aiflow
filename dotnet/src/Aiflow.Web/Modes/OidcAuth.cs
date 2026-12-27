@@ -9,6 +9,7 @@ using Aiflow.Server.Data;
 using Aiflow.Server.Nodes;
 using Aiflow.Server.Options;
 using Aiflow.Server.Panel;
+using Aiflow.Server.Push;
 using Aiflow.Server.State;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -34,11 +35,13 @@ public sealed class OidcAuth : AuthMode
     private readonly string _dataDir;
     private readonly string _connectionString;
     private readonly ProxyList _proxies;
+    private readonly PushHosts _pushHosts;
 
     private OidcAuth(
         AiflowOptions aiflow, OidcOptions oidc, string? clientSecret, bool testAuth, string dataDir, string connectionString,
-        ProxyList proxies)
+        ProxyList proxies, PushHosts pushHosts)
     {
+        _pushHosts = pushHosts;
         _aiflow = aiflow;
         _oidc = oidc;
         _clientSecret = clientSecret;
@@ -58,6 +61,7 @@ public sealed class OidcAuth : AuthMode
         AiflowOptions.ValidatePublicOrigin(aiflow.PublicOrigin);
         AiflowOptions.ValidateLang(aiflow.Lang);
         var proxies = ProxyList.Parse(aiflow.KnownProxies);
+        var pushHosts = PushHosts.Parse(aiflow.PushHosts);
 
         var testAuth = TestAuth.IsEnabled(aiflow, builder.Environment);
         var oidc = builder.Configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
@@ -68,7 +72,7 @@ public sealed class OidcAuth : AuthMode
             string.IsNullOrWhiteSpace(aiflow.DataDir) ? Path.Combine(builder.Environment.ContentRootPath, "data") : aiflow.DataDir);
         var connectionString = builder.Configuration.GetConnectionString("Aiflow")
             ?? $"Data Source={Path.Combine(dataDir, "aiflow.db")}";
-        return new OidcAuth(aiflow, oidc, clientSecret, testAuth, dataDir, connectionString, proxies);
+        return new OidcAuth(aiflow, oidc, clientSecret, testAuth, dataDir, connectionString, proxies, pushHosts);
     }
 
     public override string StateLang(IServiceProvider services) =>
@@ -106,6 +110,7 @@ public sealed class OidcAuth : AuthMode
         builder.Services.AddAiflowAuth(_oidc, _clientSecret);
         // The node protocol, and the hub's project source and action target (NodeProjects, NodeCommands).
         builder.Services.AddNodeAuth(_dataDir);
+        builder.Services.AddPush(_dataDir, _pushHosts, AiflowOptions.EffectiveLang(_aiflow.Lang));
     }
 
     public override void UseMiddleware(WebApplication app)
@@ -133,6 +138,7 @@ public sealed class OidcAuth : AuthMode
         Directory.CreateDirectory(Path.Combine(_dataDir, "keys"));
         // Read or made now: a key that cannot be read stops the start instead of the first request of a node.
         _ = app.Services.GetRequiredService<ServerKey>();
+        _ = app.Services.GetRequiredService<PushKey>();
 
         using (var scope = app.Services.CreateScope())
         {
@@ -164,6 +170,7 @@ public sealed class OidcAuth : AuthMode
         api.MapAuditEndpoints();
         api.MapHubEndpoints();
         api.MapNodeAdminEndpoints();
+        api.MapPushEndpoints();
         api.Map("/{**path}", () => ApiError.Result(StatusCodes.Status404NotFound, "not_found", "Unknown API path."));
 
         app.MapPanel();

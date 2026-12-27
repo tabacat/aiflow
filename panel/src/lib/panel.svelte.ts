@@ -9,6 +9,7 @@ import type { DesktopBridge } from "./desktop.ts";
 import { T } from "./lang.svelte.ts";
 import { HubChats } from "./hub-chats.ts";
 import { type ChatChannel, Live } from "./live.ts";
+import { type BrowserPush, browserPush } from "./push.ts";
 import { Store } from "./store.svelte.ts";
 import { lastMerged } from "./tasks.ts";
 import type { Mode, PanelState } from "./types.ts";
@@ -25,6 +26,8 @@ export interface PanelOptions {
   transport?: typeof fetch;
   /** Sockets and channels: what is not given is the browser's own. */
   connections?: Partial<Connections>;
+  /** The notifications of the browser. */
+  push?: BrowserPush;
   hash?: string;
   reload?: () => void;
 }
@@ -38,6 +41,7 @@ export class Panel {
   readonly desktop: DesktopBridge | undefined;
   readonly api: Api;
   readonly connections: Connections;
+  readonly push: BrowserPush;
   /** The socket to the service; on the server the store polls. */
   readonly live: Live | null;
   /** The new events of the open chats. */
@@ -48,7 +52,7 @@ export class Panel {
   readonly reload: () => void;
 
   constructor(options: PanelOptions) {
-    const { mode, token, terminal, preview = null, desktop,transport = (...args) => fetch(...args), connections, hash, reload = () => location.reload() } = options;
+    const { mode, token, terminal, preview = null, desktop,transport = (...args) => fetch(...args), connections, push = browserPush, hash, reload = () => location.reload() } = options;
     this.mode = mode;
     this.server = mode === "server";
     this.token = token;
@@ -58,6 +62,7 @@ export class Panel {
     this.reload = reload;
     this.api = new Api({ mode, token, transport, onSignedOut: reload, onStaleToken: () => this.#staleToken() });
     this.connections = { ...browserConnections, ...connections };
+    this.push = push;
     this.live = mode === "local" ? new Live(this.connections, token, this.api) : null;
     this.chats = this.live ?? new HubChats(this.connections, this.api);
     this.store = new Store(this.api, this.live);

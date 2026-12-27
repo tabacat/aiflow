@@ -103,8 +103,8 @@ public sealed partial class PanelTests : IDisposable
             Assert.Contains("script-src 'nonce-" + nonce + "';", csp, StringComparison.Ordinal);
             // the avatars of the owners of the repositories
             Assert.Contains("img-src 'self' data: https://github.com https://avatars.githubusercontent.com;", csp, StringComparison.Ordinal);
-            // the server serves no service worker: its CSP has no worker rule
-            Assert.DoesNotContain("worker-src", csp, StringComparison.Ordinal);
+            // the worker of the notifications: without the rule the browser asks script-src, and that allows only the nonce
+            Assert.Contains("worker-src 'self';", csp, StringComparison.Ordinal);
             // the preview of the interface is on the machine of the task only
             Assert.DoesNotContain("frame-src", csp, StringComparison.Ordinal);
             var scripts = ScriptTag().Matches(html);
@@ -238,14 +238,6 @@ public sealed partial class PanelTests : IDisposable
         var shop = projects.Single(p => (string)p["key"]! == "shop-api")["stats"]!;
         Assert.Contains(shop["stages"]!.AsArray(), s => (string)s!["state"]! == "needs_human");
         Assert.NotEmpty(shop["human"]!["codes"]!.AsArray());
-    }
-
-    [Fact]
-    public async Task Service_worker_is_not_served()
-    {
-        using var user = await _host.UserAsync();
-
-        Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync("/sw.js")).StatusCode);
     }
 
     [Theory]

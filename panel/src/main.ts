@@ -15,5 +15,5 @@ mount(Frame, {
   props: { panel: new Panel({ mode, token: meta("token"), terminal: meta("terminal"), preview, desktop: window.aiflowDesktop, hash: location.hash }) },
 });
 
-// The worker shows the page "the service is not running". The server needs none, and in development it would serve old files.
+// The worker shows the page "the service is not running". The server has another one, only for notifications (lib/push.ts), and in development it would serve old files.
 if (import.meta.env.PROD && mode === "local") navigator.serviceWorker?.register("/sw.js").catch(() => undefined);

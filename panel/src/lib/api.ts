@@ -37,7 +37,7 @@ export interface ApiOptions {
   onStaleToken: () => void;
 }
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface Answer<R> {
   status: number;
