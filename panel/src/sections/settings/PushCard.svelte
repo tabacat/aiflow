@@ -13,7 +13,8 @@
   $effect(() => {
     if (ui.tab === "settings") void untrack(own.start);
   });
+  $effect(() => (ui.tab === "settings" && own.state === "on" ? untrack(own.watch) : undefined));
 </script>
 
-<PushSettings state={own.state} choice={own.choice} {projects} busy={own.busy} error={own.error} note={own.note}
+<PushSettings state={own.state} choice={own.choice} {projects} busy={own.busy} error={own.error} note={own.note} log={own.log}
   onenable={own.enable} ondisable={own.disable} ontest={own.test} onchoose={own.choose} />

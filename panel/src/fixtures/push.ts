@@ -1,5 +1,5 @@
 // A browser whose notifications a test or a story drives by hand.
-import type { BrowserPush, Subscription } from "../lib/push.ts";
+import type { BrowserPush, CloseResult, PushLog, Subscription } from "../lib/push.ts";
 
 export const SERVER_KEY = "server-key";
 
@@ -11,6 +11,11 @@ export class FakePush implements BrowserPush {
   subscription: Subscription | null = null;
   /** The browser cannot end the subscription. */
   sticks = false;
+  /** What the worker has written down. */
+  shown: number | null = null;
+  closed: CloseResult | null = null;
+  /** How many times the page has asked for the worker of the server. */
+  updates = 0;
   readonly #listeners = new Set<(query: string) => void>();
 
   static subscribed(key = SERVER_KEY): FakePush {
@@ -34,6 +39,8 @@ export class FakePush implements BrowserPush {
     if (this.sticks) throw new Error("no connection to the push service");
     this.subscription = null;
   };
+  update = async (): Promise<void> => { this.updates++; };
+  log = async (): Promise<PushLog> => ({ test: this.shown, close: this.closed, read: Date.now() });
   onopen = (listener: (query: string) => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
