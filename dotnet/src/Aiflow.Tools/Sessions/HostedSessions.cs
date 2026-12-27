@@ -250,8 +250,9 @@ public static partial class HostedSessions
     /// <summary>
     /// The entry of the session map: <c>id</c> the short id, <c>sessionId</c> the thread of the CLI, <c>pid</c> the host,
     /// <c>status</c> and <c>state</c> (<c>working</c>, <c>blocked</c>, <c>done</c>, <c>stopped</c>, <c>failed</c>) by the record.
+    /// <c>limit</c>: the last turn ended at the usage limit (<see cref="HolderStart.Limit"/>).
     /// </summary>
-    public static JsonObject Entry(JsonObject record)
+    public static JsonObject Entry(JsonObject record, string? home = null)
     {
         var status = JsonRead.AsString(record["status"]) ?? Idle;
         var crashed = JsonRead.Truthy(record[CrashedMark]);
@@ -299,6 +300,11 @@ public static partial class HostedSessions
         if (status == Failed && JsonRead.Truthy(record["error"]))
         {
             entry["error"] = record["error"]!.DeepClone();
+        }
+
+        if (status == Failed && HolderStart.Limit(record, home) is { } limit)
+        {
+            entry["limit"] = limit; // the holder knows it from the CLI: the queue does not guess by the error and the journal
         }
 
         if (JsonRead.Truthy(record["model"]))

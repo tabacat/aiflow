@@ -315,6 +315,51 @@ public partial class Dispatcher
         Emit(t, "retry", Lang.L($"{id}: повтор поставлен в очередь", $"{id}: retry queued"), key: retryKey);
     }
 
+    /// <summary>
+    /// "Retry" of a task that does not wait for a human by its state: when its session stands after an error, the same
+    /// session goes on; one that stopped at the usage limit goes on after the reset. In any other case there is nothing to
+    /// retry, and the request is dropped: it must not fire at a later stop. True: the step of this pass is done.
+    /// </summary>
+    private bool RetryInStage(JsonObject t, string stage)
+    {
+        var role = P.StageRole.GetValueOrDefault(stage);
+        var e = role is null ? null : Cur(t, role);
+        var stands = SState(e) is "failed" or "stopped" || (SState(e) == "blocked" && JsonRead.Truthy(Sess(e)?["error"]));
+        if (role is null || e is null || !stands || Fresh(e) || (role == "worker" && TaskApproval.Of(t).Reviewed))
+        {
+            t.Remove("retry_requested");
+            return false;
+        }
+
+        if (HeldWake(t, role) || (role == "worker" && !Withdraw(t, keepRecord: true)))
+        {
+            return true; // retry_requested stays: the next pass tries again
+        }
+
+        foreach (var key in new[] { "retry_requested", "auto_resumed", "nudged", "limit_hits", "api_retries" })
+        {
+            t.Remove(key);
+        }
+
+        if (StoppedByLimit(t, role, e))
+        {
+            t.Remove("waits");
+            return true;
+        }
+
+        if (TryResume(t, role, stage, Lang.L("повтор", "retry"), auto: false))
+        {
+            Touch(t, role);
+            t.Remove("waits");
+        }
+        else
+        {
+            ToHuman(t, Lang.L("сессию не удалось возобновить", "the session could not be resumed"), "session");
+        }
+
+        return true;
+    }
+
     // The note of the goal session for a task whose session is not resumed by the retry itself: an amendment, as the goal
     // session gives them with aiflow amend. It reaches whichever session works next.
     private void PassNote(JsonObject t, JsonObject? stop)

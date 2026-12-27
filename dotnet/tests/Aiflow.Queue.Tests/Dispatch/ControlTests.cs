@@ -398,6 +398,76 @@ public sealed class UsageLimitInTheJournalTests : ProjectCase
         Assert.True(Pauses().ContainsKey("rate_limit"));
     }
 
+    // the CLI told the limit to the holder, then wrote the end of a background command after the error into its journal
+    private void StopOnToldLimit(string sid, double resetInMinutes)
+    {
+        const string Text = "You've hit your 5-hour limit · resets 2:20pm (America/New_York)";
+        var s = Claude.Sessions[sid];
+        Journal(JsonRead.Str(s["sessionId"]), [UserLine(Ago(9)), LimitLine(Ago(5), Text), UserLine(Ago(5))]);
+        s["error"] = Text;
+        s["limit"] = new JsonObject { ["at"] = Ago(5), ["text"] = Text, ["reset"] = Ago(-resetInMinutes) };
+        Claude.FinishTurn(sid, "blocked", minutesAgo: 5);
+    }
+
+    [Fact]
+    public void ALimitToldByTheCliIsNotAQuestionWhateverTheJournalEndsWith()
+    {
+        // this happened: the task waited for the answer of the user to "You've hit your 5-hour limit" long after the reset
+        StopOnToldLimit(Start(), resetInMinutes: 60);
+        Assert.DoesNotContain("needs_input", Kinds(Tick()));
+        Assert.False(Task("a").ContainsKey("waits"));
+        Assert.True(Time.ParseIso(JsonRead.Str(Pauses()["rate_limit"]!["until"]))!.Value > DateTimeOffset.UtcNow.AddMinutes(55));
+        Assert.Empty(Claude.Resumed);
+
+        var q = Store.Queue();
+        q["pauses"]!["rate_limit"]!["until"] = Ago(1);
+        Store.SaveQueue(q);
+        Assert.DoesNotContain("needs_input", Kinds(Tick()));
+        Assert.Single(Claude.Resumed);
+    }
+
+    [Fact]
+    public void ARetryMovesATaskWhoseSessionStoppedWithAnError()
+    {
+        // this happened: "Retry" was accepted, and nothing followed, because the task was not in needs_human
+        var sid = Start();
+        Claude.Sessions[sid]["error"] = "the model is not found";
+        Claude.FinishTurn(sid, "blocked", minutesAgo: 5);
+        Assert.Contains("needs_input", Kinds(Tick()));
+
+        Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a" });
+        Tick();
+
+        Assert.Single(Claude.Resumed);
+        Assert.Equal("planning", State("a"));
+        Assert.False(Task("a").ContainsKey("retry_requested"));
+        Assert.False(Task("a").ContainsKey("waits"));
+    }
+
+    [Fact]
+    public void ARetryDuringTheLimitWaitsForTheReset()
+    {
+        StopOnToldLimit(Start(), resetInMinutes: 60);
+        Tick();
+        Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a" });
+        Tick();
+        Assert.Empty(Claude.Resumed);
+        Assert.True(Task("a").ContainsKey("limit_stopped"));
+    }
+
+    [Fact]
+    public void ARetryOfAWorkingSessionDoesNotFireAtALaterStop()
+    {
+        Start();
+        Store.Command(new JsonObject { ["cmd"] = "retry", ["id"] = "a" });
+        Tick();
+        Report("a", "planner", "blocked", summary: "нет доступа");
+        Tick();
+        Tick();
+        Assert.Equal("needs_human", State("a"));
+        Assert.Empty(Claude.Resumed);
+    }
+
     [Fact]
     public void LostConnectionToTheApiIsRetriedNotAsked()
     {

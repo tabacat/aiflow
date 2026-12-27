@@ -120,6 +120,24 @@ public sealed class HolderStartTests : IDisposable
         Assert.Equal([("two", "panel")], Pending(sid));
     }
 
+    [Fact]
+    public void The_queue_gets_the_limit_and_its_reset_from_the_record()
+    {
+        JsonNode? Seen(string id) => _cli.Sessions()[id]["limit"];
+        var reset = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
+        var sid = AtLimit(tries: HolderStart.LimitTries, change: r => r["limit_wait"]!["resets_at"] = reset.ToUnixTimeSeconds());
+        Assert.Equal((LimitError, reset), (JsonRead.AsString(Seen(sid)!["text"]), Time.ParseIso(JsonRead.AsString(Seen(sid)!["reset"]))));
+
+        // only the words of the error: the usual pause, and not for ever
+        HostedSessions.Update(sid, r => r["limit_wait"] = new JsonObject { ["at"] = Time.Iso(), ["text"] = LimitError, ["tries"] = 1 });
+        Assert.InRange(Time.ParseIso(JsonRead.AsString(Seen(sid)!["reset"]))!.Value - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(29), TimeSpan.FromMinutes(31));
+        HostedSessions.Update(sid, r => r["limit_wait"]!["tries"] = HolderStart.LimitTries);
+        Assert.Null(Seen(sid));
+
+        HostedSessions.Update(sid, r => r["limit_wait"] = null);
+        Assert.Null(Seen(sid));
+    }
+
     [Theory]
     [InlineData("continue")]
     [InlineData("queue")]

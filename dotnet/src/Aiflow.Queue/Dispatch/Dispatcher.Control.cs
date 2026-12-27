@@ -81,7 +81,7 @@ public partial class Dispatcher
         new() { ["sid"] = entry["id"]?.DeepClone(), ["role"] = RoleOf(t, entry), ["at"] = Iso() };
 
     /// <summary>
-    /// The turn of the session ended with a usage-limit error (the session journal). Then it is not a turn without a
+    /// The turn of the session ended with a usage-limit error (<see cref="LimitOf"/>). Then it is not a turn without a
     /// report, not a question and not a lost session: the queue pauses until the limit resets, remembers the session
     /// and wakes it after the reset itself (<see cref="ResumeAfterLimit"/>).
     /// </summary>
@@ -92,7 +92,7 @@ public partial class Dispatcher
             return false;
         }
 
-        var hit = ApiErrors.LimitError(SessionUuid(e), _clock);
+        var hit = LimitOf(e);
         if (hit is null)
         {
             return StoppedByApiError(t, role, e);
@@ -115,6 +115,12 @@ public partial class Dispatcher
 
         return true;
     }
+
+    // The holder of the session wrote what the CLI told: the cause and the time of the reset. The journal is only for a
+    // session without it: a line that comes after the error (the end of a background command) hides the error there.
+    private LimitHit? LimitOf(JsonObject e) => Sess(e)?["limit"] is JsonObject told
+        ? new LimitHit(JsonRead.Str(told["text"]), JsonRead.Str(told["at"]), Time.ParseIso(JsonRead.AsString(told["reset"])))
+        : ApiErrors.LimitError(SessionUuid(e), _clock);
 
     /// <summary>
     /// The turn ended with an API connection failure (no response, 5xx, overload). It is not a question to a human:
@@ -268,6 +274,7 @@ public partial class Dispatcher
         {
             seen["state"] = "working";
             seen.Remove("error");
+            seen.Remove("limit");
             seen.Remove("waitingFor");
             seen.Remove("question");
         }
