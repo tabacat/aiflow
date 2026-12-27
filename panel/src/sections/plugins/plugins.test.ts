@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"http://127.0.0.1:8420/"}
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { screen, within } from "@testing-library/svelte";
 import { type Component, tick } from "svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import { fixture } from "../../fixtures/index.ts";
 import { settingsRoutes } from "../../fixtures/settings.ts";
 import { button, nextState, openSection, press, settle, testPage } from "../../fixtures/testing.ts";
+import { toasts } from "../../kit/toast.svelte.ts";
 import { setLang } from "../../lib/lang.svelte.ts";
 import type { Panel } from "../../lib/panel.svelte.ts";
 import type { PluginState } from "../../lib/types.ts";
+import { refOf } from "../board/model/deps.ts";
+import { boardOf } from "../board/state.svelte.ts";
 import { SettingsPage } from "../settings/index.ts";
 import { PluginTab } from "./index.ts";
 
@@ -146,6 +151,60 @@ test("the page gets the look when it is there, when it loads itself again and at
   await tick();
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ language: "ru" }), "http://localhost:51000");
   expect(post).toHaveBeenCalledTimes(4);
+});
+
+const openTask = (from: Parameters<typeof ready>[0] = {}) =>
+  ready({ data: { type: "aiflow:open-task", project: "analytics", task: "funnel-dashboard" }, ...from });
+
+test("the page opens a task on the board", async () => {
+  const panel = await open();
+  await ready();
+  await openTask();
+  expect(panel.ui.tab).toBe("tasks");
+  expect(boardOf(panel).highlight).toBe(refOf("analytics", "funnel-dashboard"));
+});
+
+test("a task that is gone gives a message, and the page stays", async () => {
+  const { ui } = await open();
+  await ready();
+  await openTask({ data: { type: "aiflow:open-task", project: "analytics", task: "gone" } });
+  expect(toasts.text).toBe("This task is no longer in the panel");
+  expect(ui.tab).toBe("plugin:acme-board");
+});
+
+test.each([
+  ["another window", true, () => ({ source: window })],
+  ["another site in the frame", true, () => ({ origin: "http://localhost:51001" })],
+  ["a page that is not ready", false, () => ({})],
+  ["a project that is no text", true, () => ({ data: { type: "aiflow:open-task", project: 1, task: "funnel-dashboard" } })],
+  ["a message without a task", true, () => ({ data: { type: "aiflow:open-task", project: "analytics" } })],
+])("%s opens no task", async (_, isReady, from) => {
+  toasts.text = "";
+  const { ui } = await open();
+  if (isReady) await ready();
+  await openTask(from());
+  expect(ui.tab).toBe("plugin:acme-board");
+  expect(toasts.text).toBe("");
+});
+
+/** Runs the script that aiflow gives to the page of a plugin, in a window whose parent is `parent`. */
+function runScript(page: Record<string, unknown>, parent: unknown): { openTask: (project: string, task: string) => void } {
+  const script = readFileSync(path.join(import.meta.dirname, "../../../../dotnet/src/Aiflow.PluginHost/Tab/aiflow.js"), "utf8");
+  new Function("window", "parent", "addEventListener", script)(page, parent, () => undefined);
+  return page.aiflow as ReturnType<typeof runScript>;
+}
+
+test("aiflow.js sends the task to the panel, and alone in a window it sends nothing", () => {
+  const postMessage = vi.fn();
+  const framed = runScript({}, { postMessage });
+  expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "aiflow:ready" }, "*");
+  framed.openTask("webshop", "paint");
+  expect(postMessage).toHaveBeenLastCalledWith({ type: "aiflow:open-task", project: "webshop", task: "paint" }, "*");
+
+  postMessage.mockClear();
+  const alone = { postMessage };
+  runScript(alone, alone).openTask("webshop", "paint");
+  expect(postMessage).not.toHaveBeenCalled();
 });
 
 test("the pointer is for the panel under an open drawer and while a border moves", async () => {

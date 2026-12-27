@@ -1,0 +1,19 @@
+<Project>
+  <!-- What the package Aiflow.Plugin.Sdk gives to an author outside this repository: all contracts for the compiler only (they come
+       from aiflow and must not be in a package) and the libraries of the plugin beside its DLL. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Projects\Aiflow.Plugin.Projects.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Tasks\Aiflow.Plugin.Tasks.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Tasks.Create\Aiflow.Plugin.Tasks.Create.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Events\Aiflow.Plugin.Events.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Notifications\Aiflow.Plugin.Notifications.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Tab\Aiflow.Plugin.Tab.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
