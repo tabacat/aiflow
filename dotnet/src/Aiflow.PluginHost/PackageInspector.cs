@@ -42,6 +42,8 @@ public static class PackageInspector
             problems.Add(missing);
         }
 
+        problems.AddRange(manifest.Tools.SelectMany(t => t.FileProblems(folder)));
+
         foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             InspectFile(path, Path.GetRelativePath(folder, path), manifest, rights, problems, touches);

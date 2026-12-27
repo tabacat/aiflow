@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Service;
 using Aiflow.Service.Plugins;
 using Aiflow.Testing;
@@ -231,6 +232,64 @@ public sealed class AppPluginsTests : IDisposable
         UntilState("running");
         Thread.Sleep(1000); // an unconfirmed event would have come again
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
+    }
+
+    private Task<ToolResult> CallAsync(string tool, string caller, bool readOnly = false, JsonNode? arguments = null, string plugin = Id) =>
+        _plugins.Tools.CallAsync(plugin, tool, arguments, new ToolCaller(caller, "analyst", readOnly), new ToolContext { Project = "webshop", Task = "paint" });
+
+    /// <summary>`idea` reads and is shared, `publish` writes and is not.</summary>
+    [Fact]
+    public async Task The_service_says_who_may_call_a_tool()
+    {
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        var shown = _plugins.Prepare(Id, source)["tools"]!.ToJsonString();
+        Assert.Equal("""[{"name":"idea","description":"Finds an idea by its number","access":"read","shared":true},"""
+            + """{"name":"publish","description":"Publishes an idea","access":"write","shared":false}]""", shown);
+        Install(source);
+        UntilState("running");
+        Assert.Equal(shown, Row()["tools"]!.ToJsonString());
+
+        var own = await CallAsync("publish", Id, arguments: new JsonObject { ["title"] = "Забор" });
+        Assert.False(own.IsError, own.Text);
+        Assert.Contains("publish project=webshop task=paint agent=analyst", own.Text, StringComparison.Ordinal);
+        Assert.Contains("""{"title":"Забор"}""", own.Text, StringComparison.Ordinal);
+        Assert.Equal(ToolResult.Ok("idea webshop  paint  acme-flow analyst"), await CallAsync("idea", "acme-flow", readOnly: true));
+
+        async Task Refused(string says, Task<ToolResult> call)
+        {
+            var answer = await call;
+            Assert.True(answer.IsError);
+            Assert.Contains(says, answer.Text, StringComparison.Ordinal);
+        }
+
+        await Refused("publish", CallAsync("publish", "acme-flow"));
+        await Refused("analyst", CallAsync("publish", Id, readOnly: true));
+        await Refused("lost", CallAsync("lost", Id));
+        await Refused("acme-lost", CallAsync("idea", Id, plugin: "acme-lost"));
+        await Refused("JSON", CallAsync("idea", Id, arguments: new JsonArray()));
+        await Refused("256", CallAsync("idea", Id, arguments: new JsonObject { ["text"] = new string('x', 300_000) }));
+
+        _plugins.Enable(Id, false);
+        await Refused(Id, CallAsync("idea", Id));
+        Assert.Equal(shown, Row()["tools"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_plugin_without_the_right_has_no_tools()
+    {
+        var source = _packages.Copy("dev", m =>
+        {
+            m.Remove("tools");
+            m["rights"] = new JsonArray([.. Packages.Rights.Except(["agents.tools"]).Select(r => (JsonNode)r)]);
+        });
+        File.WriteAllText(Path.Combine(source, "Aiflow.TestPlugin.dll"), "not a library, and so without the contract");
+        _plugins.AddSource(source);
+        Assert.Null(_plugins.Prepare(Id, source)["tools"]);
+        Install(source);
+
+        Assert.Null(Row()["tools"]);
+        Assert.True((await CallAsync("idea", Id)).IsError);
     }
 
     [Fact]

@@ -175,10 +175,15 @@ public static class Cli
             return CheckDb(stdout, stderr, seams.Time);
         }
 
-        if (args is ["--check-plugin", var package])
+        // for the authors of app plugins and for CI: the plugin of an unpacked package loads, starts, answers one call and stops
+        switch (args)
         {
-            // for the authors of app plugins and for CI: the plugin of an unpacked package loads, starts and stops
-            return PluginHost.PluginCheck.Run(package, stdout, stderr);
+            case ["--check-plugin", var package]:
+                return PluginHost.PluginCheck.Run(package, stdout, stderr);
+            case ["--check-plugin", var package, "--tool", var tool]:
+                return PluginHost.PluginCheck.Run(package, stdout, stderr, tool);
+            case ["--check-plugin", var package, "--tool", var tool, "--input", var input]:
+                return PluginHost.PluginCheck.Run(package, stdout, stderr, tool, input);
         }
 
         if (args is ["plugin-host"])

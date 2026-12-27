@@ -1,4 +1,5 @@
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Notifications;
 using Aiflow.Plugin.Projects;
@@ -19,6 +20,7 @@ namespace Aiflow.TestPlugin;
 /// </summary>
 public sealed class TestPlugin : IAppPlugin
 {
+    private readonly Lock _waiting = new();
     private IPluginContext? _context;
     private string _mode = string.Empty;
 
@@ -45,6 +47,8 @@ public sealed class TestPlugin : IAppPlugin
         {
             context.Api<ITab>().OnRequest(AnswerAsync);
         }
+
+        context.Api<IAgentTools>().OnCall("idea", IdeaAsync);
 
         switch (_mode)
         {
@@ -104,6 +108,40 @@ public sealed class TestPlugin : IAppPlugin
     private Task<TabResponse> AnswerAsync(TabRequest request, CancellationToken cancellation) => _mode == "throw"
         ? throw new InvalidOperationException("the board is closed")
         : Task.FromResult(request.Path == "echo" ? TabResponse.Text($"{request.Method} {request.Text()}") : TabResponse.NotFound());
+
+    /// <summary>
+    /// The tool <c>idea</c> does what <c>do</c> of its input says: <c>fail</c>, <c>throw</c>, <c>exit</c> (the process ends),
+    /// <c>wait</c> (adds a line to the file <c>waiting</c> and does not end before there is a file <c>go</c>, whatever the token says).
+    /// </summary>
+    private async Task<ToolResult> IdeaAsync(ToolCall call, CancellationToken cancellation)
+    {
+        var data = _context!.DataFolder;
+        switch (call.Json<Dictionary<string, string>>()!.GetValueOrDefault("do"))
+        {
+            case "fail":
+                return ToolResult.Fail("there is no such idea");
+            case "throw":
+                throw new InvalidOperationException("the board is closed");
+            case "exit":
+                Environment.Exit(3);
+                break;
+            case "wait":
+                lock (_waiting)
+                {
+                    File.AppendAllText(Path.Combine(data, "waiting"), "one\n");
+                }
+
+                while (!File.Exists(Path.Combine(data, "go")))
+                {
+                    await Task.Delay(20, CancellationToken.None);
+                }
+
+                break;
+        }
+
+        var context = call.Context;
+        return ToolResult.Ok($"{call.Tool} {context.Project} {context.ProjectFolder} {context.Task} {context.WorkFolder} {context.Plugin} {context.Agent}");
+    }
 
     private static void TakeEveryThread()
     {

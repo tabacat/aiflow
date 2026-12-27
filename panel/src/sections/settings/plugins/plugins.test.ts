@@ -160,6 +160,34 @@ describe("the consent", () => {
   });
 });
 
+describe("the tools for agents", () => {
+  const tools: AppPlugin["tools"] = [
+    { name: "find_idea", description: "Finds an idea", access: "read", shared: true },
+    { name: "publish", description: "Publishes an idea", access: "write", shared: false },
+  ];
+
+  test("the row and the consent mark the one that changes data", async () => {
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0", tools }), prepare_app_plugin: update({ rights: ["agents.tools"], added: ["agents.tools"], tools }) });
+    expect(row().textContent).toContain("Tools for agents: find_idea, publish (changes data)");
+    await press("Update to 1.3.0", row());
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("give tools to agents");
+    const item = (text: string) => within(dialog).getByText(text).closest("li")!.textContent;
+    expect(item("find_idea")).toContain("Finds an idea");
+    expect(item("find_idea")).toContain("open to other plugins");
+    expect(item("find_idea")).not.toContain("changes data");
+    expect(item("publish")).toContain("changes data");
+    expect(item("publish")).not.toContain("open to other plugins");
+  });
+
+  test("a plugin without tools says nothing about them", async () => {
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ added: ["secrets"] }) });
+    expect(row().textContent).not.toContain("Tools for agents");
+    await press("Update to 1.3.0", row());
+    expect(screen.getByRole("dialog").textContent).not.toContain("Tools for agents");
+  });
+});
+
 describe("the sources", () => {
   const input = () => field(/^A GitHub repository/);
 

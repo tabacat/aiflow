@@ -22,8 +22,18 @@ export interface AppPlugin {
   rights: string[];
   /** How many unfinished tasks it can have at the same time. Only with the right `tasks.create`. */
   task_limit?: number;
+  tools?: PluginTool[];
   /** A newer version in the source that this aiflow can run. */
   latest?: string;
+}
+
+/** A tool that a plugin gives to agents. */
+export interface PluginTool {
+  name: string;
+  description: string;
+  access: "read" | "write";
+  /** Agents of other plugins may use it too. */
+  shared: boolean;
 }
 
 /** A plugin of a source that is not installed. */
@@ -61,6 +71,7 @@ export interface PluginPackage {
   critical?: string[];
   /** The rights that the installed version does not have. Only for an update. */
   added?: string[];
+  tools?: PluginTool[];
   /** What its code reaches by itself, without the API of aiflow. */
   touches: ("network" | "files" | "processes" | "native")[];
   /** The installed version. Only for an update. */
