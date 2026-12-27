@@ -241,6 +241,13 @@ public sealed class DemoPanel(string scenario, TimeProvider time) : IActionTarge
                 // the demo keeps its rows: every tool action answers the list of the scenario (the wizard answered: set up)
                 var tools = DemoFixture.Tools(action == "finish_tools_setup" ? DemoFixture.DefaultScenario : current);
                 return Json(tools);
+            case "get_app_plugins" or "refresh_app_plugins" or "add_app_plugin_source" or "remove_app_plugin_source" or "install_app_plugin"
+                or "enable_app_plugin" or "restart_app_plugin" or "remove_app_plugin":
+                return Json(DemoFixture.AppPlugins());
+            case "prepare_app_plugin":
+                return Json(DemoFixture.AppPluginPackage());
+            case "get_app_plugin_log":
+                return Json(new JsonObject { ["log"] = "2026-12-20T09:40:00+00:00 hello\n" });
             case "probe_project" when string.Equals(Str(body, "value")?.Trim(), NoGitFolder, StringComparison.OrdinalIgnoreCase):
                 return Json(NoGitProbe(NoGitFolder));
             case "open_session" or "open_reviewer" or "open_orchestrator" when console:

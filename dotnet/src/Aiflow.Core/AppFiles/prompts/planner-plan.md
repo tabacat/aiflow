@@ -77,9 +77,10 @@ Leave the section out if you have no question. See "Questions for the user" belo
 Group files that change in the same way into one row (a folder or a glob).
 A file in a protected path of the project that the task may not change yet (the first message
 names the protected paths): write "protected path" in its row. Do not leave the file out of the plan
-because it is protected. In your last message ask the user to allow it: the reason, then the command
-on its own line, `aiflow allow-path <id> '<glob>'`. Without the permission the worker stops at this
-file and waits for the user.
+because it is protected. Ask for the path with `--paths '<glob>'` in `aiflow report … --status
+plan_ready`, in every `plan_ready` while the plan needs a path without a permission. Give the reason in
+`--summary` and explain it to the user in your last message. Without the permission the worker stops at
+this file and waits for the user.
 
 ## Interfaces and data
 Only new and changed contracts: API, database schema, formats, public signatures.
@@ -156,8 +157,8 @@ section of the plan that it concerns.
 The section "Open questions" is the fallback: your CLI has no question tool, the user declined to
 answer, or the question cannot be given as options. Put it there, one list item for each: the
 question, the options and your recommendation. Write the rest of the plan with your recommendation,
-so that the answer changes a few lines and not the whole plan. A task of a goal never asks and
-leaves no question.
+so that the answer changes a few lines and not the whole plan. A task of a goal and a task
+with automatic approval never ask and leave no question.
 
 While the section has items, aiflow does not accept the approval of the plan: it shows your
 questions to the user in place of the button. So ask only what changes the plan, and do not put

@@ -59,7 +59,8 @@ public partial class Dispatcher
                 .Replace("{pr}", JsonRead.Str(t["pr"]), StringComparison.Ordinal);
             var text = $"You ended your turn on task {id} without a final report, so the queue does not know the "
                 + "result. If the work is not complete, complete it. If you need a reply or a decision from a human, "
-                + $"run aiflow report {id} --role {role} --status blocked --summary \"<what you need>\". " + finish
+                + $"run aiflow report {id} --role {role} --status blocked --summary \"<what you need>\" (for a protected "
+                + "path add --paths '<glob>'). " + finish
                 + P.GoalRefusedNote(t);
             if (Wake(t, role, text, why: "nudge"))
             {
@@ -99,6 +100,14 @@ public partial class Dispatcher
     // nobody watches a goal: its sessions and the tasks of its rounds decide themselves
     private static bool InGoal(JsonObject t) => JsonRead.AsString(t["kind"]) == "goal" || JsonRead.Truthy(t["goal"]);
 
+    // the stages from planning on; before them (the talk, the interface design) the user takes part in the work
+    private static readonly HashSet<string> UnattendedStages =
+        ["planning", "plan_check", "plan_review", "approved", "in_progress", "ready", "in_review"];
+
+    // a question of the session waits for no one: it decides itself
+    private static bool NobodyAnswers(JsonObject t) =>
+        InGoal(t) || (TaskStates.IsAutoApproved(t) && UnattendedStages.Contains(JsonRead.AsString(t["state"]) ?? string.Empty));
+
     /// <summary>The session waits for an answer: always tell the human; also check that it is not a limit.</summary>
     public void Blocked(JsonObject t, string role, JsonObject e)
     {
@@ -109,17 +118,14 @@ public partial class Dispatcher
 
         var id = JsonRead.Str(t["id"]);
         var question = QuestionOf(e);
-        if (AnswerPathAsk(t, role, e))
-        {
-            return; // a task of a goal asked for a protected path: aiflow answers, not the user
-        }
-
-        if (question is not null && InGoal(t))
+        if (question is not null && NobodyAnswers(t))
         {
             // the message of the queue withdraws the question; a session woken just now can still look blocked
-            var text = $"Nobody will answer the question of task {id}: it belongs to a goal, which runs unattended. "
+            var unattended = InGoal(t) ? "it belongs to a goal, which runs unattended" : "the user turned on automatic approval for it";
+            var text = $"Nobody will answer the question of task {id}: {unattended}. "
                 + "Take the option that you recommend, record the decision and its reason (in the plan or the PR), go "
-                + "on and do not ask again.";
+                + $"on and do not ask again. A protected path is not asked for here: run aiflow report {id} --role {role} "
+                + "--status blocked --paths '<glob>' --summary \"<why>\".";
             if (Fresh(e) || HeldWake(t, role))
             {
                 return;
@@ -150,7 +156,6 @@ public partial class Dispatcher
         }
 
         t["waits"] = waits;
-        NotePathAsk(t, said);
         var head = question is not null
             ? Lang.L($"{id}: {who} спрашивает вас", $"{id}: {who} has a question for you")
             : Lang.L($"{id}: {who} ждёт вас в своей сессии ({w})", $"{id}: {who} needs you in its session ({w})");
@@ -644,10 +649,10 @@ public partial class Dispatcher
 
     /// <summary>
     /// The session has an open question or a permission request in its chat, and the user can answer it. Nobody watches
-    /// the tasks of a goal: their questions wait for no one.
+    /// the tasks of a goal and those with automatic approval: their questions wait for no one.
     /// </summary>
     private static bool AsksUser(JsonObject t, JsonObject? session) =>
-        JsonRead.AsString(session?["state"]) == "blocked" && JsonRead.Truthy(session?["waitingFor"]) && !InGoal(t);
+        JsonRead.AsString(session?["state"]) == "blocked" && JsonRead.Truthy(session?["waitingFor"]) && !NobodyAnswers(t);
 
     /// <summary>
     /// Close the wait of sessions whose question no longer waits for anyone (the plan is approved, the task is

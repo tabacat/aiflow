@@ -1,4 +1,5 @@
 // What the user can do with a task, and what the windows of a task start with.
+import { T } from "../../../lib/lang.svelte.ts";
 import { isClosed, isEnded } from "../../../lib/tasks.ts";
 import type { Project, Task } from "../../../lib/types.ts";
 import type { Access } from "./access.ts";
@@ -10,25 +11,23 @@ export type WaitAction = "approve" | "answer" | "retry" | "paths" | "open";
 /** The open questions of the planner: a plan with them cannot be approved. */
 export const questionsOf = (task: Task): string[] => (task.state === "plan_review" ? (task.questions ?? []) : []);
 
-const PATHS = /защищ|protected|allow-path/i;
-/** The words "permission denied" of the model's own rules are not about the paths of the queue. */
-const NOT_PATHS = /classifier (denied|blocked)|auto[- ]mode classifier|permission (rule )?denied/i;
-
 /** The buttons of a task that waits for the user, in their order. */
 export function waitActions(task: Task, access: Access): WaitAction[] {
   const questions = questionsOf(task).length > 0;
   const session = access.sessions && !!task.session?.id;
-  const needs = task.needs ?? "";
   const actions: WaitAction[] = [];
   if (task.state === "plan_review" && !questions && !task.plan_approved) actions.push("approve");
   if (questions && session) actions.push("answer");
   if (task.state === "needs_human") actions.push("retry");
-  if (access.paths && (task.asks_paths || (PATHS.test(needs) && !NOT_PATHS.test(needs)))) actions.push("paths");
+  if (access.paths && task.asks_paths) actions.push("paths");
   if (session && !questions) actions.push("open");
   return actions;
 }
 
-export type MenuAction = "reviewer" | "terminal" | "paths" | "after" | "files" | "amend" | "pause" | "resume" | "cancel";
+export type MenuAction = "reviewer" | "terminal" | "paths" | "after" | "files" | "amend" | "pause" | "resume" | "auto-on" | "auto-off" | "cancel";
+
+export const autoApproveTip = (): string =>
+  T("План одобряет очередь, агенты сами решают свои вопросы, а нужные им защищённые пути разрешаются", "The queue approves the plan, the agents decide their questions themselves, and the protected paths they ask for are allowed");
 
 /** The items of the row menu by groups. `terminal`: the id of the session that a terminal can open. */
 export function menuActions(task: Task, access: Access, terminal: string): MenuAction[][] {
@@ -41,16 +40,11 @@ export function menuActions(task: Task, access: Access, terminal: string): MenuA
   if (["new", "designing", "planning", "plan_check", "plan_review", "approved", "discussing", "needs_human"].includes(task.state)) change.push("after");
   if (access.files) change.push("files");
   change.push("amend", task.hold ? "resume" : "pause");
+  if (task.auto_approve !== undefined) change.push(task.auto_approve ? "auto-off" : "auto-on");
   return [sessions, change, ["cancel" as const]].filter((group) => group.length);
 }
 
-/** The paths in quotes in the text of a task that asks for them. */
-export function pathsIn(text: string | null | undefined): string[] {
-  const found = [...(text ?? "").matchAll(/[`"']([^`"'\s]+\/[^`"'\s]*)[`"']/g)].map(([, path]) => path!.replace(/^\.\//, "")).map((path) => (path.endsWith("/") ? path + "**" : path));
-  return [...new Set(found)];
-}
-
-export const wantedPaths = (task: Task): string[] => (task.wants_paths?.length ? task.wants_paths : pathsIn(task.needs));
+export const wantedPaths = (task: Task): string[] => task.wants_paths ?? [];
 
 export const commaList = (text: string): string[] =>
   text

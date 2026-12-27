@@ -45,6 +45,7 @@ public static class Cli
         ["fix-base"] = QueueControlCommands.FixBase,
         ["hold"] = QueueControlCommands.Hold,
         ["unhold"] = QueueControlCommands.Hold,
+        ["auto-approve"] = AutoApproveCommand.Run,
         ["retry"] = QueueControlCommands.Retry,
         ["cancel"] = TaskControlCommands.Cancel,
         ["allow-path"] = TaskControlCommands.AllowPath,
@@ -172,6 +173,18 @@ public static class Cli
         {
             // the install tests of CI: the native SQLite library of the package loads and a database works
             return CheckDb(stdout, stderr, seams.Time);
+        }
+
+        if (args is ["--check-plugin", var package])
+        {
+            // for the authors of app plugins and for CI: the plugin of an unpacked package loads, starts and stops
+            return PluginHost.PluginCheck.Run(package, stdout, stderr);
+        }
+
+        if (args is ["plugin-host"])
+        {
+            // the process of one app plugin; only the service starts it
+            return PluginHost.HostProcess.Run(stdin, stderr);
         }
 
         if (args.Count == 0)

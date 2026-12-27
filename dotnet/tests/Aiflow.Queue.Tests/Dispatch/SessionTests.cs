@@ -302,8 +302,8 @@ public sealed class BlockedSessionSaysWhyTests : ProjectCase
     public void BlockedReportWithAProtectedPathIsAPathRequest()
     {
         Start();
-        Report("a", "planner", "blocked",
-            summary: "protected path .github/workflows/ci.yml: the plan needs the memory sampler in ci.yml");
+        Report("a", "planner", "blocked", summary: "the plan needs the memory sampler in ci.yml",
+            paths: [".github/workflows/ci.yml"]);
         Claude.FinishTurn(Sid("a", "planner"));
         Tick();
         var t = Task("a");
@@ -330,19 +330,31 @@ public sealed class BlockedSessionSaysWhyTests : ProjectCase
     private static List<string> Paths(JsonObject t) =>
         [.. (t["path_request"] as JsonArray ?? []).Select(x => JsonRead.Str(x))];
 
+    [Theory]
+    [InlineData("This plan touches no protected paths")]
+    [InlineData("Защищённый путь `.github/workflows/ci.yml` не нужен")]
+    [InlineData("A person runs aiflow allow-path a .github/**")]
+    public void WordsAboutProtectedPathsAreNotARequest(string said)
+    {
+        var sid = Start();
+        Says(sid, said);
+        Gh.AddPr(7, "a");
+        Report("a", "planner", "plan_ready", 7, summary: said);
+        Tick();
+        Assert.Equal("plan_review", JsonRead.Str(Task("a")["state"]));
+        Assert.Empty(Paths(Task("a")));
+        Assert.Equal("False []", Text(Asks(LiveRow())));
+    }
+
     [Fact]
     public void PlanThatAsksForAProtectedPathShowsTheAllowButton()
     {
-        var sid = Start();
-        Says(sid, "До ревью нужно ещё одно действие от вас: разрешить задаче менять .github/. Разрешение может дать "
-            + "только человек, иначе ревью заблокирует PR:\naiflow allow-path a .github/**");
+        Start();
         Gh.AddPr(7, "a");
-        Report("a", "planner", "plan_ready", 7);
+        Report("a", "planner", "plan_ready", 7, paths: [".github/**"]);
         Tick();
-        var t = Task("a");
-        Assert.Equal("plan_review", JsonRead.Str(t["state"]));
-        Assert.True(JsonRead.Truthy(t["path_asked"]));
-        Assert.Equal([".github/**"], Paths(t));
+        Assert.Equal("plan_review", JsonRead.Str(Task("a")["state"]));
+        Assert.Equal([".github/**"], Paths(Task("a")));
         Assert.Equal("True [.github/**]", Text(Asks(LiveRow())));
         // aiflow allow-path queues this command while a pass runs
         Store.Command(new JsonObject { ["cmd"] = "allow_paths", ["id"] = "a", ["paths"] = new JsonArray(".github/**") });
@@ -351,35 +363,33 @@ public sealed class BlockedSessionSaysWhyTests : ProjectCase
     }
 
     [Fact]
-    public void PathRequestStaysUntilThePathIsAllowed()
+    public void NewPlanWithoutTheRequestClearsIt()
     {
-        // the answered wait goes, the request stays until the allow_paths command
-        var sid = Start();
-        Claude.Sessions[sid]["state"] = "blocked";
-        Claude.Sessions[sid]["waitingFor"] = "ответ";
-        Says(sid, "Нужен защищённый путь `.claude/skills/x/SKILL.md`");
+        Start();
+        Gh.AddPr(7, "a");
+        Report("a", "planner", "plan_ready", 7, paths: [".github/**"]);
         Tick();
-        Assert.Equal([".claude/skills/x/SKILL.md"], Paths(Task("a")));
-        Assert.NotNull(Task("a")["waits"]);
-        Assert.Equal("True [.claude/skills/x/SKILL.md]", Text(Asks(LiveRow())));
-        Claude.Sessions[sid]["state"] = "working";
-        Claude.Sessions[sid]["waitingFor"] = null;
-        Says(sid, "Понял, жду");
-        Transcripts.ForgetCaches();
+        Report("a", "planner", "plan_ready", 7);
+        Tick();
+        Assert.Empty(Paths(Task("a")));
+        Assert.Equal("False []", Text(Asks(LiveRow())));
+    }
+
+    [Theory]
+    [InlineData("planner", "planning")]
+    [InlineData("worker", "in_progress")]
+    [InlineData("worker", "in_review")]
+    public void StopThatAsksForAPathHasTheCodePaths(string role, string state)
+    {
+        Gh.AddPr(7, "a");
+        Add("a", new JsonObject { ["state"] = state, ["pr"] = 7 });
+        // the words of a refusal of Claude Code do not beat the request
+        Report("a", role, "blocked", summary: "permission denied without it", paths: [".github/**"]);
         Tick();
         var t = Task("a");
-        Assert.Null(t["waits"]);
-        Assert.True(JsonRead.Truthy(t["path_asked"]));
-        Assert.Equal([".claude/skills/x/SKILL.md"], Paths(t));
-        var row = LiveRow();
-        Assert.Null(row["needs"]); // the session works: it does not wait for an answer
-        Assert.True(JsonRead.Truthy(row["asks_paths"])); // the button stays until the path is allowed
-        Store.Command(new JsonObject { ["cmd"] = "allow_paths", ["id"] = "a", ["paths"] = new JsonArray(".claude/skills/x/SKILL.md") });
-        Tick();
-        t = Task("a");
-        Assert.Empty(Paths(t));
-        Assert.False(JsonRead.Truthy(t["path_asked"]));
-        Assert.Equal("False []", Text(Asks(LiveRow())));
+        Assert.Equal("needs_human", JsonRead.Str(t["state"]));
+        Assert.Equal("paths", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"]));
+        Assert.Equal("True [.github/**]", Text(Asks(Row())));
     }
 
     [Fact]
@@ -407,7 +417,16 @@ public sealed class StatsTests : ProjectCase
         Assert.Equal("tool", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"]));
         t = Add("b", new JsonObject { ["state"] = "in_progress" });
         d.ToHuman(t, "Blocked: src/x.ts is a protected path", "asks");
-        Assert.Equal("paths", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"])); // the path matters more than who said it
+        Assert.Equal("asks", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"])); // words are not a request
+        // an older request is open: the report that stops the task asks for nothing
+        t = Add("d", new JsonObject { ["state"] = "in_progress", ["path_request"] = new JsonArray("src/x.ts") });
+        d.ToHuman(t, "нет доступа к БД", "asks", new JsonObject { ["status"] = "blocked" });
+        Assert.Equal("asks", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"]));
+        // every requested path is allowed already
+        t = Add("e", new JsonObject { ["state"] = "in_progress", ["allowed_protected_paths"] = new JsonArray("src/**") });
+        d.ToHuman(t, "нет доступа к БД", "asks",
+            new JsonObject { ["status"] = "blocked", ["paths"] = new JsonArray("src/x.ts") });
+        Assert.Equal("asks", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"]));
         t = Add("c", new JsonObject { ["state"] = "in_progress" });
         d.ToHuman(t, "что-то ещё");
         Assert.Equal("other", JsonRead.Str(((JsonArray)t["history"]!)[^1]!["code"]));

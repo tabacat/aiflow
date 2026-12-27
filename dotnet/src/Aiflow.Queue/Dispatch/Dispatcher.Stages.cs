@@ -157,7 +157,7 @@ public partial class Dispatcher
             if (st is "error" or "blocked")
             {
                 ToHuman(t, summary.Length > 0 ? summary : Lang.L("планировщик сообщил о проблеме", "the planner reported a problem"),
-                    "asks");
+                    "asks", rep);
                 return;
             }
         }
@@ -281,7 +281,7 @@ public partial class Dispatcher
 
             if (status is "error" or "blocked" or "limit_reached")
             {
-                ToHuman(t, summary.Length > 0 ? summary : $"worker: {JsonRead.Str(rep["status"])}", "asks");
+                ToHuman(t, summary.Length > 0 ? summary : $"worker: {JsonRead.Str(rep["status"])}", "asks", rep);
                 return;
             }
         }

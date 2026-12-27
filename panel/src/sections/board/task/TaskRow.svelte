@@ -11,6 +11,7 @@
   import { depsOf } from "../model/live.ts";
   import { lookOf } from "../model/look.ts";
   import { cyclesTip, cyclesTotal, headSession, stepNames, stepNumber } from "../model/steps.ts";
+  import { autoApproveTip } from "../model/tasks.ts";
   import { boardOf } from "../state.svelte.ts";
   import AllSteps from "./AllSteps.svelte";
   import PrChip from "./PrChip.svelte";
@@ -59,6 +60,7 @@
       <span class="step" {@attach tip(() => T(`Шаг ${step?.n} из ${step?.total}: `, `Step ${step?.n} of ${step?.total}: `) + stepNames()[task.stage])}>{step.n}/{step.total}</span>
     {/if}
     {#if goal}<Chip kind="goal">{goal}</Chip>{/if}
+    {#if task.auto_approve}<Chip kind="pill" {@attach tip(autoApproveTip)}>{T("автоодобрение", "auto-approval")}</Chip>{/if}
     {#if held.length}
       <Chip kind="holds" on={board.highlight === ref} onclick={() => board.toggleHighlight(ref, ref)}
         {@attach tip(() => T("Ждут эту задачу: ", "Waiting for this task: ") + held.map((one) => one.task.id).join(", "))}>{T(`держит ${held.length}`, `holds ${held.length}`)}</Chip>

@@ -1,0 +1,10 @@
+<Project>
+  <!-- Shared by the contracts of the plugin API (Aiflow.Plugin and Aiflow.Plugin.*). The assembly version follows the major of
+       the API (PluginApi.Current in Aiflow.PluginHost), not the app version: a plugin built with one release of aiflow must
+       bind in every other release of the same major. -->
+  <PropertyGroup>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+  </PropertyGroup>
+</Project>

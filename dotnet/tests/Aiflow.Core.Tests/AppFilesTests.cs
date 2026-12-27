@@ -137,6 +137,20 @@ public sealed class AppFilesTests : IDisposable
         Assert.Equal(forbidden, line.Contains("AskUserQuestion", StringComparison.Ordinal));
     }
 
+    // a request for a protected path is data of the report: words about it show no button
+    [Theory]
+    [InlineData("plugins/aiflow/agents/worker.md")]
+    [InlineData("plugins/aiflow/agents/session.md")]
+    [InlineData("plugins/aiflow/agents/designer.md")]
+    [InlineData("dotnet/src/Aiflow.Core/AppFiles/prompts/planner-plan.md")]
+    public void Agent_texts_ask_for_a_protected_path_with_the_option(string file)
+    {
+        var text = File.ReadAllText(Path.Combine([RepoPaths.Root, .. file.Split('/')]));
+
+        Assert.Contains("--paths '<glob>'", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("protected path <glob>", text, StringComparison.Ordinal);
+    }
+
     // the worker, the skills and the overlays for other CLIs are the plugin's own files; the rest lives with the app
     private static string Source(string name) => name.StartsWith("plugin/skills/", StringComparison.Ordinal)
         ? Path.Combine([RepoPaths.Root, "plugins", "aiflow", .. name["plugin/".Length..].Split('/')])

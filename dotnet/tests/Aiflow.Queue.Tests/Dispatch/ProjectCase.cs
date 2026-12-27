@@ -136,8 +136,8 @@ public abstract class ProjectCase : PromptTests
     protected List<JsonObject> Tick() => NewDispatcher().Tick();
 
     protected void Report(string tid, string role, string status, long? pr = null, string summary = "",
-        string details = "", string? complexity = null) =>
-        Reports.WriteReport(Project.Root, tid, role, status, pr, summary, details, complexity);
+        string details = "", string? complexity = null, string[]? paths = null) =>
+        Reports.WriteReport(Project.Root, tid, role, status, pr, summary, details, complexity, paths: paths);
 
     protected JsonObject Task(string tid) => Store.Task(tid) ?? throw new InvalidOperationException(tid);
 

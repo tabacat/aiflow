@@ -74,6 +74,8 @@ public static class AiflowArgs
         r.Add("--pr", "pull request number", type: ArgType.Int);
         r.Add("--complexity", "implementation estimate (planner): trivial only with delegate", choices: ["trivial", "simple", "complex"]);
         r.Add("--summary", "one or two lines for the user");
+        r.Add("--paths", "protected paths the task asks for, globs relative to the root (with --status blocked or plan_ready)",
+            nargs: Nargs.OneOrMore, metavar: "GLOB");
         r.Add("--details-file", "a file with the details (Markdown; with --status resolve a JSON list of decisions about stopped tasks)");
         r.Add("--model", "the model of the interactive session (with --status session), if the user named it");
         r.Add("--effort", "the effort of the interactive session (with --status session)");
@@ -92,6 +94,10 @@ public static class AiflowArgs
         hd.Add("--reason", "why the task is paused");
         var uh = ap.AddParser(sub, "unhold", "resume a paused task", Tasks);
         uh.Add("id", "task id");
+        var aa = ap.AddParser(sub, "auto-approve", "the queue approves the plans of these tasks without the user", Tasks);
+        aa.Add("ids", "task ids", nargs: Nargs.ZeroOrMore);
+        aa.Add("--all", "all unfinished tasks of this project that can have it", ArgKind.StoreTrue);
+        aa.Add("--off", "turn it off: the user approves the next plan", ArgKind.StoreTrue);
         var cn = ap.AddParser(sub, "cancel", "cancel tasks: stop their sessions and close the PRs", Tasks);
         cn.Add("ids", "task ids", nargs: Nargs.OneOrMore);
         cn.Add("--keep-pr", "do not close the PR", ArgKind.StoreTrue);

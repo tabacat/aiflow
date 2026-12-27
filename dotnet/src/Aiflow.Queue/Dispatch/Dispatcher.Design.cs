@@ -128,7 +128,7 @@ public partial class Dispatcher
         if (status is "error" or "blocked")
         {
             var summary = JsonRead.AsString(JsonRead.Or(rep!["summary"], null)) ?? string.Empty;
-            ToHuman(t, summary.Length > 0 ? summary : Lang.L("дизайнер сообщил о проблеме", "the designer reported a problem"), "asks");
+            ToHuman(t, summary.Length > 0 ? summary : Lang.L("дизайнер сообщил о проблеме", "the designer reported a problem"), "asks", rep);
             return;
         }
 

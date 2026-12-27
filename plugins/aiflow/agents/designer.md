@@ -100,5 +100,5 @@ the components in the branch.
 - Do not open, merge or approve a PR, and do not change the description or the labels of a PR.
 - Do not rewrite pushed history and do not force-push.
 - Do not change protected paths without permission (the first message names them). If the design needs
-  one, report `blocked` with `protected path <glob>: <why>`; the user allows it in the panel.
+  one, report `blocked` with `--paths '<glob>'` and the reason in `--summary`; the user allows it in the panel.
 - Do not edit files in `.aiflow/`.

@@ -9,7 +9,7 @@ namespace Aiflow.Queue.Dispatch;
 public partial class Dispatcher
 {
     /// <summary>
-    /// How many times the planner of a goal task is woken to decide its questions itself; then a human.
+    /// How many times the planner is woken to decide its questions itself when the queue approves the plan; then a human.
     /// </summary>
     public const int GoalQuestionWakes = 2;
 
@@ -182,7 +182,7 @@ public partial class Dispatcher
             if (rep is not null && status is "error" or "blocked")
             {
                 ToHuman(t, JsonRead.Truthy(rep["summary"]) ? JsonRead.Str(rep["summary"])
-                    : Lang.L("планировщик сообщил о проблеме", "the planner reported a problem"), "asks");
+                    : Lang.L("планировщик сообщил о проблеме", "the planner reported a problem"), "asks", rep);
                 return;
             }
 
@@ -223,7 +223,7 @@ public partial class Dispatcher
 
         var planner = Cur(t, "planner");
         var asking = QuestionOf(planner) is not null;
-        if (asking && InGoal(t))
+        if (asking && NobodyAnswers(t))
         {
             Blocked(t, "planner", planner!); // the queue answers for the user before it approves the plan
             return;
@@ -253,7 +253,7 @@ public partial class Dispatcher
         var direct = TaskStates.IsDirect(t);
         if (!approved && AutoApproves(t) && !direct && waits.Count == 0)
         {
-            approved = GoalApprove(t, qs);
+            approved = QueueApprove(t, qs);
         }
 
         if (approved && (qs.Count > 0 || waits.Count > 0) && !direct)
@@ -387,10 +387,10 @@ public partial class Dispatcher
     }
 
     /// <summary>
-    /// The plan of a goal task. There is no human: the queue approves. Questions in the plan are decided by the planner
-    /// itself. True: the plan is approved now.
+    /// The plan of a task that <see cref="AutoApproves"/>. There is no human: the queue approves. Questions in the plan are
+    /// decided by the planner itself. True: the plan is approved now.
     /// </summary>
-    public bool GoalApprove(JsonObject t, IReadOnlyList<string> qs)
+    public bool QueueApprove(JsonObject t, IReadOnlyList<string> qs)
     {
         var e = Cur(t, "planner");
         if (SState(e) == "working" || JsonRead.Truthy(t["revising"]))
@@ -400,7 +400,7 @@ public partial class Dispatcher
 
         var id = JsonRead.Str(t["id"]);
         var pr = JsonRead.Str(t["pr"]);
-        var goal = JsonRead.Str(t["goal"]);
+        var goal = JsonRead.Truthy(t["goal"]) ? JsonRead.Str(t["goal"]) : null;
         if (qs.Count > 0)
         {
             var wakes = Count(t, "goal_question_wakes");
@@ -409,8 +409,9 @@ public partial class Dispatcher
                 if (!JsonRead.Truthy(t["goal_questions_left"]))
                 {
                     t["goal_questions_left"] = true;
-                    ToHuman(t, Lang.L($"планировщик задачи цели оставил в плане вопросы ({qs.Count}), хотя решить их "
-                        + "должен был сам", $"the planner of a goal task left questions in the plan "
+                    var (ru, en) = goal is null ? ("планировщик", "the planner") : ("планировщик задачи цели", "the planner of a goal task");
+                    ToHuman(t, Lang.L($"{ru} оставил в плане вопросы ({qs.Count}), хотя решить их "
+                        + "должен был сам", $"{en} left questions in the plan "
                         + $"({qs.Count}) though it had to decide them itself"), "asks");
                 }
 
@@ -422,8 +423,11 @@ public partial class Dispatcher
                 return false;
             }
 
-            var text = $"Nobody will answer the Open questions of the plan of task {id}: it is a step of the goal "
-                + $"{goal}, which runs unattended, and aiflow approves its plan by itself. Decide each question "
+            var why = goal is null
+                ? "the user turned on automatic approval for it"
+                : $"it is a step of the goal {goal}, which runs unattended";
+            var text = $"Nobody will answer the Open questions of the plan of task {id}: {why}, "
+                + "and aiflow approves its plan by itself. Decide each question "
                 + "yourself: take the option you recommend, record the decision and its reason in \"Options "
                 + "considered\", and leave the section \"Open questions\" empty. Update the PR description "
                 + $"(gh pr edit {pr} --body-file <file>), then run aiflow report {id} --role planner "
@@ -438,10 +442,9 @@ public partial class Dispatcher
             return false;
         }
 
-        if (LooksAfter(GoalOf(t)))
+        if (GetsPaths(t))
         {
             // the plan asks for a protected path: the worker starts with it and does not stop at the file later
-            NotePathAsk(t, e is null ? null : Transcripts.LastWords(SessionUuid(e), 2000));
             GrantAsked(t);
         }
 
@@ -456,8 +459,9 @@ public partial class Dispatcher
         }
 
         GrantPlanApproval(t);
-        Emit(t, "goal_plan", Lang.L($"{id}: план одобрен очередью (задача цели {goal}) — PR #{pr}",
-            $"{id}: plan approved by the queue (a task of the goal {goal}): PR #{pr}"), key: $"goal_approved:{pr}");
+        var (whyRu, whyEn) = goal is null ? ("автоодобрение", "automatic approval") : ($"задача цели {goal}", $"a task of the goal {goal}");
+        Emit(t, "goal_plan", Lang.L($"{id}: план одобрен очередью ({whyRu}) — PR #{pr}",
+            $"{id}: plan approved by the queue ({whyEn}): PR #{pr}"), key: $"goal_approved:{pr}");
         return true;
     }
 

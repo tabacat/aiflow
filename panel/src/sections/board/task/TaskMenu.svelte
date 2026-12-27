@@ -4,7 +4,7 @@
   import { getPanel } from "../../../lib/panel.svelte.ts";
   import type { Project, Task } from "../../../lib/types.ts";
   import { terminalSession } from "../model/steps.ts";
-  import { type MenuAction, menuActions } from "../model/tasks.ts";
+  import { autoApproveTip, type MenuAction, menuActions } from "../model/tasks.ts";
   import { boardOf } from "../state.svelte.ts";
 
   let { project, task }: { project: Project; task: Task } = $props();
@@ -79,6 +79,20 @@
           title: T("Снять задачу с паузы: очередь продолжит её с того же места", "Resume the task: the queue continues it from where it stopped"),
           disabled: busy,
           run: () => void actions.act({ action: "unhold", ...target }),
+        };
+      case "auto-on":
+        return {
+          label: T("Одобрять без меня", "Approve without me"),
+          title: autoApproveTip(),
+          disabled: busy,
+          run: () => void actions.act({ action: "auto_approve", ...target, value: true }),
+        };
+      case "auto-off":
+        return {
+          label: T("Одобрять буду я", "I approve myself"),
+          title: T("Сейчас автоодобрение. ", "Automatic approval is on. ") + autoApproveTip(),
+          disabled: busy,
+          run: () => void actions.act({ action: "auto_approve", ...target, value: false }),
         };
       case "cancel":
         return { label: T("Снять", "Cancel"), title: T("Остановить сессии задачи и закрыть её PR", "Stop the task's sessions and close its PR"), danger: true, disabled: busy, run: ask("cancel") };

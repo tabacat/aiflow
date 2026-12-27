@@ -179,6 +179,7 @@ in `~/.aiflow/config.json`.
 ## More
 
 - [Plugin README](plugins/aiflow/README.md): installation, preparing the repository, every command and setting.
+- [Plugins of the app](docs/plugins.md): how to write, publish and install one.
 - [Workflow](docs/aiflow-workflow.md): stages, roles and queue rules.
 - [Changelog](plugins/aiflow/CHANGELOG.md): what changed and what to do on an update.
 - [The app](dotnet/README.md): how it is built, released and installed.

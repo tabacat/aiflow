@@ -53,7 +53,7 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
 
         Assert.Equal(HttpStatusCode.OK, reply.Status);
         var state = reply.Json;
-        Assert.Equal(["version", "lang", "service", "now", "node", "limits", "project_groups", "projects"],
+        Assert.Equal(["version", "lang", "service", "now", "node", "limits", "app_plugins", "project_groups", "projects"],
             state.EnumerateObject().Select(p => p.Name));
         Assert.Equal(0, state.GetProperty("project_groups").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, state.GetProperty("node").ValueKind);
@@ -160,6 +160,28 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
         var state = (await host.GetAsync("/api/state")).Json;
 
         Assert.False(state.TryGetProperty("limits", out _));
+        Assert.False(state.TryGetProperty("app_plugins", out _));
+    }
+
+    private sealed class FakePlugins(Func<System.Text.Json.Nodes.JsonArray> plugins) : Aiflow.Server.Panel.IPanelPlugins
+    {
+        public System.Text.Json.Nodes.JsonArray Plugins() => plugins();
+    }
+
+    [Fact]
+    public async Task State_of_the_service_carries_the_app_plugins()
+    {
+        await using var host = await LocalHost.StartAsync(s =>
+        {
+            s.AddSingleton<IProjectSource>(new FakeSource("a"));
+            s.AddSingleton<IActionTarget>(new FakeTarget());
+            s.AddSingleton<Aiflow.Server.Panel.IPanelPlugins>(new FakePlugins(() =>
+                [new System.Text.Json.Nodes.JsonObject { ["id"] = "acme", ["name"] = "Acme", ["version"] = "1.0.0", ["state"] = "running" }]));
+        });
+
+        var plugin = Assert.Single((await host.GetAsync("/api/state")).Json.GetProperty("app_plugins").EnumerateArray());
+
+        Assert.Equal(("acme", "running"), (plugin.GetProperty("id").GetString(), plugin.GetProperty("state").GetString()));
     }
 
     [Fact]

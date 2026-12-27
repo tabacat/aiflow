@@ -45,6 +45,8 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
 
     public override bool StateHasLimits => service;
 
+    public override bool StateHasPlugins => service;
+
     public override bool StateHasGroups => true;
 
     public override string StateVersion => BuildInfo.Version;

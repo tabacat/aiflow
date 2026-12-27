@@ -21,8 +21,8 @@ namespace Aiflow.Queue.Dispatch;
 public partial class Dispatcher
 {
     /// <summary>
-    /// The plan events that call a human to approve. The plan of a goal task is approved by the queue, and at night
-    /// these would only wake the human.
+    /// The plan events that call a human to approve. The plan of a goal task and of a task with automatic approval is
+    /// approved by the queue, and at night these would only wake the human.
     /// </summary>
     public static readonly IReadOnlySet<string> PlanCalls =
         new HashSet<string> { "plan_ready", "plan_updated", "plan_questions", "approve_hold", "plan_wait" };
@@ -108,9 +108,13 @@ public partial class Dispatcher
 
     // -- helpers
 
-    /// <summary>The plan of this task is approved by the queue (a goal task with goal_auto_approve).</summary>
+    /// <summary>
+    /// The plan of this task is approved by the queue: the user turned on automatic approval for it, or it is a goal task
+    /// with goal_auto_approve.
+    /// </summary>
     public bool AutoApproves(JsonObject t) =>
-        JsonRead.Truthy(t["goal"]) && (!Cfg.ContainsKey("goal_auto_approve") || JsonRead.Truthy(Cfg["goal_auto_approve"]));
+        TaskStates.IsAutoApproved(t)
+        || (JsonRead.Truthy(t["goal"]) && (!Cfg.ContainsKey("goal_auto_approve") || JsonRead.Truthy(Cfg["goal_auto_approve"])));
 
     /// <summary>An event of the pass; a <paramref name="key"/> already in <c>notified</c> is not sent again.</summary>
     public void Emit(JsonObject? t, string kind, string text, string? key = null)

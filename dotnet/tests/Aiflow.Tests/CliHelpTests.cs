@@ -37,7 +37,7 @@ public sealed class CliHelpTests() : CliCase("en")
         var expected = new Dictionary<string, string[]>
         {
             ["Queue"] = ["enqueue", "status", "stats", "search", "tick", "fix-base"],
-            ["Tasks"] = ["after", "report", "start-pr", "hold", "unhold", "cancel", "approve", "allow-path", "amend", "notify", "model", "attach", "reply", "review", "serve"],
+            ["Tasks"] = ["after", "report", "start-pr", "hold", "unhold", "auto-approve", "cancel", "approve", "allow-path", "amend", "notify", "model", "attach", "reply", "review", "serve"],
             ["Service"] = ["up", "ui", "app", "down", "stop", "run", "projects", "forget", "chat", "statusline"],
             ["Setup"] = ["init", "doctor", "update", "plugin", "mcp", "node"],
         };
@@ -77,6 +77,20 @@ public sealed class CliHelpTests() : CliCase("en")
         var (code, stdout2, _) = Run("-h");
         Assert.Equal(0, code);
         Assert.Contains("approve the plan (label plan-approved)", stdout2);
+    }
+
+    [Fact]
+    public void ThePluginProcessAndCheckAreNotInTheHelp()
+    {
+        var help = Run("-h").Out;
+        Assert.DoesNotContain("plugin-host", help);
+        Assert.DoesNotContain("--check-plugin", help);
+
+        Assert.Equal(2, Run("plugin-host").Code); // only the service starts it, with a line on stdin
+        var (code, stdout, stderr) = Run("--check-plugin", Tmp);
+        Assert.Equal((1, string.Empty), (code, stdout));
+        Assert.Contains("plugin.json", stderr);
+        Assert.Equal(2, Run("--check-plugin").Code);
     }
 
     [Fact]

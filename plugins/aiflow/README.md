@@ -150,6 +150,15 @@ To call `aiflow` from a normal terminal, add the plugin's `bin` folder to PATH (
 6. Approved PRs with green CI are squash-merged into `master` by themselves. Check `master` after the
    merges; send what you find as a new batch through `/aiflow:intake`, or `git revert`.
 
+### Automatic approval: the current tasks go on without you
+
+Tell the orchestrator "approve the current tasks yourself", or choose “Approve without me” in the menu of a
+task. The queue then approves the plans of these tasks, their agents decide questions themselves (the
+decision is in the plan or the PR), and the protected paths they ask for are allowed, except the ones that
+only you allow (`goal_keep_paths`). The review and the merge work as before; a task that stops there still
+calls you. The row of the task has the mark “auto-approval”; “I approve myself” or `aiflow auto-approve <id>
+--off` turns it off. An agent cannot turn it on for its own task.
+
 ### Goals: leave it for the night
 
 Tell the orchestrator a result instead of a change ("a notes app with sign-in, go on until it works, I
@@ -366,7 +375,7 @@ What the server gets and may do:
 - A snapshot of each project, as the local panel sees it, without the project path (`<project>`), the
   home folder (`~`), environment values, the test command and the worktree setup. It is sent after a
   queue pass that changed something and at least once a minute.
-- Commands: pause, resume, retry, approve, undo, cancel, hold (pause a task), unhold, amend, after, a new
+- Commands: pause, resume, retry, approve, undo, cancel, hold (pause a task), unhold, automatic approval of a task, amend, after, a new
   task, the description, the search agent and the reviewer model of a project. Queue events name the server user (`remote: <user>`).
   Terminal windows, allowed paths, the test command and the interface language stay local.
 - The chats of the sessions of its projects: the history, new events, and what the user writes there. They go over one
@@ -448,8 +457,9 @@ The **Tasks** tab:
   and a “What to do” line. Buttons: approve the plan, retry, open the session. By default (`session_open: panel`)
   the session opens as a tab of the panel's console in the right column; “In an external terminal” in
   the task's “⋯” menu opens the same chat in a terminal (in Windows Terminal, as a tab of the shared
-  `aiflow` window with the task name in the title). When a task needs permission to change protected paths (it says so in “needs you”, or
-  its plan asks for `aiflow allow-path <id> <glob>`), the item has an **“Allow paths…”** button. While
+  `aiflow` window with the task name in the title). When a task needs permission to change protected paths (the agent asked with
+  `aiflow report … --paths '<glob>'`, or a review finding names a protected file; words in its messages do not
+  count), the item has an **“Allow paths…”** button. While
   the service is busy with a pass, the permission is queued as a command and applied right after the
   pass; until then the task shows as busy and its buttons are disabled.
 - **Projects.** Each has its own pause and a “Give a task” button. The button opens the chat with the
@@ -723,6 +733,7 @@ Status line in Claude Code (`~/.claude/settings.json`):
 | `aiflow resume --red` | Continue review and merge though the base branch is red |
 | `aiflow fix-base` | Add a task that fixes the red base branch |
 | `aiflow hold <id> [--reason R]` / `unhold <id>` | Pause one task / resume it; in the panel: “Pause” / “Resume”. The queue does not start or wake its sessions and does not take its reports and reviews; a running session turn finishes. The task keeps no concurrency slot |
+| `aiflow auto-approve <id>…` / `--all` / `--off` | Automatic approval: the queue approves the plans of these tasks and their agents decide questions themselves; `--all`: every unfinished task of the project; in the panel: “Approve without me” / “I approve myself” |
 | `aiflow up [--open] [--autostart\|--no-autostart]` | Start the service, add the current project to it |
 | `aiflow down [--no-autostart]` / `aiflow stop` | Stop the service and the panel |
 | `aiflow projects` / `forget [path]` | The service's projects / remove a project |

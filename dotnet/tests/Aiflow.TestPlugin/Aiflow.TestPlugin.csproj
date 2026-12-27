@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app plugin for the tests of the plugin host and for the check of the published app in CI. Its output folder is an
+       unpacked package. The contracts are for the compiler only, as the SDK package gives them; YamlDotNet is a library of its
+       own that aiflow has in its bundle too. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Secrets\Aiflow.Plugin.Secrets.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="YamlDotNet" />
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

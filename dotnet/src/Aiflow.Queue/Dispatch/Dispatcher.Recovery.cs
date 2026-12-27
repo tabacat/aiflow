@@ -49,7 +49,7 @@ public partial class Dispatcher
 
     /// <summary>
     /// The task has just stopped. True: aiflow handles the stop and the user is not called: a path is allowed, the queue
-    /// retries later, or the goal session decides.
+    /// retries later, or the goal session decides. A task with automatic approval outside a goal gets only the path.
     /// </summary>
     private bool TakeStop(JsonObject t, string code, string text)
     {
@@ -57,7 +57,8 @@ public partial class Dispatcher
         var id = JsonRead.Str(t["id"]);
         var isGoal = JsonRead.AsString(t["kind"]) == "goal";
         var retries = Count(t, "goal_retries");
-        if (isGoal ? !TransientStops.Contains(code) : !LooksAfter(GoalOf(t)) || PersonStops.Contains(code))
+        var decides = isGoal || LooksAfter(GoalOf(t)); // there is a goal that decides; else only a path is allowed
+        if (isGoal ? !TransientStops.Contains(code) : PersonStops.Contains(code) || !(decides || TaskStates.IsAutoApproved(t)))
         {
             return false;
         }
@@ -69,7 +70,7 @@ public partial class Dispatcher
             t["retry_requested"] = true;
             (ru, en) = ("Путь разрешён, задача продолжает", "The path is allowed, the task goes on");
         }
-        else if (retries >= GoalRetryMax)
+        else if (!decides || retries >= GoalRetryMax)
         {
             return false;
         }
@@ -132,53 +133,15 @@ public partial class Dispatcher
         t["retry_requested"] = true;
     }
 
-    /// <summary>aiflow allows a task of a goal the protected paths that it asks for, except those that only a person allows.</summary>
-    private PathGrant GrantAsked(JsonObject t) => ProtectedPaths.ApplyGoalPaths(Store, t,
-        ProtectedPaths.WantedPaths(t, Store.Review(JsonRead.Str(t["id"])) as JsonObject, Cfg), Cfg, _clock);
+    // aiflow itself allows the task the protected paths that it asks for
+    private bool GetsPaths(JsonObject t) => TaskStates.IsAutoApproved(t) || LooksAfter(GoalOf(t));
 
     /// <summary>
-    /// A session of a goal task waits and asks for a protected path: aiflow answers for the user. True: answered (or the
-    /// goal session decides); false: the session asks something else, or for a path that is not given.
+    /// aiflow allows a task that <see cref="GetsPaths"/> the protected paths that it asks for, except those that only a
+    /// person allows.
     /// </summary>
-    private bool AnswerPathAsk(JsonObject t, string role, JsonObject e)
-    {
-        var question = QuestionOf(e);
-        var said = question ?? Transcripts.LastWords(SessionUuid(e));
-        if (!LooksAfter(GoalOf(t)) || !ProtectedPaths.PathAskRegex().IsMatch(said) || ProtectedPaths.DeniedRegex().IsMatch(said))
-        {
-            return false;
-        }
-
-        if (Fresh(e) || HeldWake(t, role))
-        {
-            return true; // woken just now: its words in this pass are old; held: the answer waits with the turn
-        }
-
-        NotePathAsk(t, said);
-        var asked = (JsonRead.Or(t["path_request"], null) as JsonArray ?? []).Select(JsonRead.Str).ToList();
-        GrantAsked(t);
-        var open = asked.Where(p => ProtectedPaths.Allows(t, Cfg, p)).ToList();
-        if (open.Count > 0)
-        {
-            if (open.Count == asked.Count)
-            {
-                t.Remove("path_asked");
-                t.Remove("path_request");
-            }
-
-            PathsAllowed(t, open);
-            TellPaths(t);
-            return true;
-        }
-
-        if (question is not null)
-        {
-            return false; // the usual answer: decide yourself
-        }
-
-        ToHuman(t, said, "paths");
-        return true;
-    }
+    private PathGrant GrantAsked(JsonObject t) => ProtectedPaths.ApplyGoalPaths(Store, t,
+        ProtectedPaths.WantedPaths(t, Store.Review(JsonRead.Str(t["id"])) as JsonObject, Cfg), Cfg, _clock);
 
     // -- the goal session decides
 
