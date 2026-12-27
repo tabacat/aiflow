@@ -4,14 +4,15 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Tools;
 
 namespace Aiflow.PluginHost;
 
 /// <summary>
 /// The process of one plugin (<c>aiflow plugin-host</c>; only the service starts it). The first line of stdin is
 /// <c>{pipe, token}</c>. The process connects to the pipe, sends the token and gets <c>{id, version, folder, entry, data,
-/// language, rights, tab_token}</c>; then the service calls <c>start</c>, <c>ping</c> and <c>stop</c>, and the plugin calls the
-/// API. The answer of <c>start</c> is the port of the page of the plugin (<see cref="TabServer"/>), or null without the right
+/// language, rights, tab_token}</c>; then the service calls <c>start</c>, <c>ping</c>, <c>tool</c> (<c>{call, limit_ms}</c> →
+/// <c>{text, is_error}</c>) and <c>stop</c>, and the plugin calls the API. The answer of <c>start</c> is the port of the page of the plugin (<see cref="TabServer"/>), or null without the right
 /// <c>tab</c>. The output of the process is the log of the plugin.
 /// <para>The process does not outlive the service: it ends when the pipe closes or stdin ends. The service keeps stdin open
 /// for that alone. A plugin that has taken every thread of the pool stops the reading of the pipe, but stdin has a thread of
@@ -69,6 +70,7 @@ public static class HostProcess
         private readonly Lock _gate = new();
         private IAppPlugin? _plugin;
         private TabServer? _tab;
+        private volatile AgentTools? _tools;
         private Task? _stop;
 
         public async Task<int> RunAsync(string pipe, string token)
@@ -81,7 +83,7 @@ public static class HostProcess
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             PluginConnection? connection = null;
             var ready = new TaskCompletionSource<PluginConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using (connection = new PluginConnection(lines, async (method, _, cancellation) =>
+            using (connection = new PluginConnection(lines, async (method, args, cancellation) =>
             {
                 switch (method)
                 {
@@ -89,6 +91,9 @@ public static class HostProcess
                         return null;
                     case "start":
                         return await StartAsync(setup, await ready.Task.ConfigureAwait(false)).ConfigureAwait(false);
+                    case "tool" when _tools is { } tools:
+                        return PluginJson.Of(await tools.CallAsync(PluginJson.To<ToolCall>(args["call"]),
+                            TimeSpan.FromMilliseconds(JsonRead.Int(args["limit_ms"]) ?? 0)).ConfigureAwait(false));
                     case "stop":
                         await StopAsync(cancellation).ConfigureAwait(false);
                         stopped.TrySetResult();
@@ -125,6 +130,8 @@ public static class HostProcess
                 // the plugin failed to stop; the process ends anyway
             }
 
+            _tools?.Kill(); // the stop could not end them when the plugin has taken every thread
+
             using var self = Process.GetCurrentProcess();
             self.Kill();
         }
@@ -133,21 +140,31 @@ public static class HostProcess
         private async Task<int?> StartAsync(JsonObject setup, PluginConnection connection)
         {
             List<string> rights = [.. (setup["rights"] as JsonArray ?? []).Select(r => JsonRead.Str(r))];
+            var folder = JsonRead.Str(setup["folder"]);
+            var data = JsonRead.Str(setup["data"]);
+            var log = new ConsoleLog(Console.Out);
             IAppPlugin plugin;
+            AgentTools? tools;
             try
             {
-                plugin = PluginLoader.Load(JsonRead.Str(setup["folder"]), JsonRead.Str(setup["entry"]), rights, PluginRights.App);
+                plugin = PluginLoader.Load(folder, JsonRead.Str(setup["entry"]), rights, PluginRights.App);
+                tools = rights.Contains(PluginRights.AgentsTools)
+                    ? new AgentTools(PluginManifest.Read(folder).Tools, folder, data, log, stopping.Token)
+                    : null;
             }
-            catch (PluginLoadException e)
+            catch (Exception e) when (e is PluginLoadException or AiflowError)
             {
                 throw new PluginCallException(PluginCallException.Load, e.Message);
             }
 
-            var log = new ConsoleLog(Console.Out);
             var tab = rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
             var context = new PluginContext(JsonRead.Str(setup["id"]), JsonRead.Str(setup["version"]), JsonRead.Str(setup["language"]),
-                JsonRead.Str(setup["data"]), log, rights,
-                right => right == PluginRights.Tab ? tab! : PluginApis.Client(right, connection.CallAsync));
+                data, log, rights, right => right switch
+                {
+                    PluginRights.Tab => tab!,
+                    PluginRights.AgentsTools => tools!,
+                    _ => PluginApis.Client(right, connection.CallAsync),
+                });
             lock (_gate)
             {
                 _plugin = plugin;
@@ -156,13 +173,18 @@ public static class HostProcess
             try
             {
                 await plugin.StartAsync(context, stopping.Token).ConfigureAwait(false);
+                tools?.Started();
+                _tools = tools;
                 if (tab is not null)
                 {
-                    _tab = await TabServer.StartAsync(JsonRead.Str(setup["folder"]), JsonRead.Str(setup["tab_token"]), tab, log, stopping.Token)
-                        .ConfigureAwait(false);
+                    _tab = await TabServer.StartAsync(folder, JsonRead.Str(setup["tab_token"]), tab, log, stopping.Token).ConfigureAwait(false);
                 }
 
                 return _tab?.Port;
+            }
+            catch (PluginLoadException e)
+            {
+                throw new PluginCallException(PluginCallException.Load, e.Message); // a tool without a method: the next start gives the same
             }
 #pragma warning disable CA1031 // whatever the plugin or its page throws is the reason of the failed start
             catch (Exception e)
