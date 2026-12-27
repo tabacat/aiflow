@@ -72,6 +72,9 @@ public sealed class PluginRunner
     /// <summary>The address of the page of the plugin while its process runs, or empty. Each start gives another one.</summary>
     public string Page => _status.Page;
 
+    /// <summary>The way to the tools of the plugin while its process runs, or null. Each start gives another one.</summary>
+    public ToolChannel? Tools => _status.Tools;
+
     /// <summary>Stops the plugin; ends when its process is gone.</summary>
     public async Task StopAsync()
     {
@@ -143,7 +146,7 @@ public sealed class PluginRunner
                 connection = await Before(ended, ConnectAsync(server, token, tabToken, starting.Token)).ConfigureAwait(false);
                 var port = JsonRead.Int(await Before(ended, connection.CallAsync("start", [], starting.Token)).ConfigureAwait(false));
                 worked.Start();
-                Set(Running, page: port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/");
+                Set(Running, page: port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/", tools: new ToolChannel(connection));
                 await WatchAsync(connection, ended).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
@@ -289,13 +292,13 @@ public sealed class PluginRunner
 
     private static string Secret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
-    private void Set(string state, string error = "", string page = "")
+    private void Set(string state, string error = "", string page = "", ToolChannel? tools = null)
     {
-        _status = new Status(state, error, page);
+        _status = new Status(state, error, page, tools);
         _changed();
     }
 
-    private sealed record Status(string State, string Error, string Page);
+    private sealed record Status(string State, string Error, string Page, ToolChannel? Tools = null);
 
     /// <summary>The end of a process. <paramref name="Final"/>: another start gives the same.</summary>
     private sealed record Failure(string Reason, TimeSpan Worked, bool Final = false);

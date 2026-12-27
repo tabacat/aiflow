@@ -29,6 +29,13 @@
     id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: github, enabled: true, state: "running",
     rights: ["projects", "tasks.read", "tasks.create", "events", "tab"], task_limit: 10,
   };
+  const withTools: AppPlugin = {
+    ...board, rights: [...board.rights, "agents.tools"],
+    tools: [
+      { name: "find_idea", description: "Находит идею на доске по номеру или словам", access: "read", shared: true },
+      { name: "publish", description: "Публикует идею и отвечает её адресом", access: "write", shared: false },
+    ],
+  };
   const releases: AppPlugin = { id: "release-notes", name: "Release Notes", description: "Собирает заметки к выпуску", version: "0.4.1", source: folder, enabled: true, state: "running", rights: ["tasks.read"] };
   const offered: OfferedPlugin[] = [
     { id: "time-report", name: "Time Report", description: "Отчёт по времени задач за неделю", version: "2.0.1", source: github },
@@ -41,7 +48,7 @@
   <SettingCard id="settings-plugins" title={T("Плагины", "Plugins")}><PluginsSettings {...args} /></SettingCard>
 {/snippet}
 
-<Story name="Installed" args={{ plugins: [board, releases], offered, sources }} />
+<Story name="Installed" args={{ plugins: [withTools, releases], offered, sources }} />
 <Story name="Empty" args={{ plugins: [] }} />
 <Story name="Loading" args={{ plugins: null }} />
 <Story name="Error" args={{ plugins: null, error: "Не удалось прочитать список плагинов: файл занят другой программой." }} />
@@ -57,7 +64,7 @@
     { ...board, id: "e", name: "Acme Mail", state: "consent", latest: "1.3.0" },
   ],
 }} />
-<Story name="Consent to an install" args={{ plugins: [releases], offered, sources, consent: { ...board, token: "1", touches: ["network", "files"] } }} />
+<Story name="Consent to an install" args={{ plugins: [releases], offered, sources, consent: { ...withTools, token: "1", touches: ["network", "files"] } }} />
 <Story name="Consent to new rights" args={{ plugins: [board, releases], sources, consent: { ...board, token: "1", version: "1.3.0", from: "1.2.0", rights: [...board.rights, "secrets"], added: ["secrets"], touches: ["network", "files", "processes"] } }} />
 <Story name="Consent to critical rights" args={{ plugins: [releases], offered, sources, consent: { ...board, token: "1", rights: ["tasks.read", "tasks.create", "plans.approve", "merge"], critical: ["plans.approve", "merge"], touches: ["network"] } }} />
 <Story name="Download in progress" args={{ plugins: [releases], offered, sources, busy: ["time-report"] }} />

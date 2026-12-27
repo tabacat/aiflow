@@ -43,6 +43,7 @@ public sealed class InspectorTests : IDisposable
         { "events", typeof(Plugin.Events.IEvents) },
         { "notifications", typeof(Plugin.Notifications.INotifications) },
         { "tab", typeof(Plugin.Tab.ITab) },
+        { "agents.tools", typeof(Plugin.Agents.Tools.IAgentTools) },
     };
 
     [Theory]
@@ -69,6 +70,30 @@ public sealed class InspectorTests : IDisposable
         var problem = Assert.Single(Old("secrets", "events").Problems);
         Assert.Contains("events", problem, StringComparison.Ordinal);
         Assert.Contains("1.1", problem, StringComparison.Ordinal);
+        Assert.Contains("1.2", Assert.Single(Old("agents.tools").Problems), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{package}/tools/run.sh", null)]
+    [InlineData("--file={package}\\tools\\run.sh", null)]
+    [InlineData("{package}", null)]
+    [InlineData("--now", null)]
+    [InlineData("{package}/tools/lost.sh", "lost.sh")]
+    [InlineData("{package}/../other/run.sh", "other/run.sh")]
+    public void The_files_of_a_script_are_in_the_package_for_both_systems(string part, string? named)
+    {
+        var folder = Folder();
+        Directory.CreateDirectory(Path.Combine(folder, "tools"));
+        File.WriteAllText(Path.Combine(folder, "tools", "run.sh"), "exit 0");
+        foreach (var windows in new[] { false, true })
+        {
+            string[] script = ["sh", part];
+            var tool = new PluginTool("run", "Runs", false, null, false, 60, windows ? null : script, windows ? script : null);
+            var problems = PackageInspector.Inspect(folder, Packages.Manifest("Acme.dll", "agents.tools") with { Tools = [tool] }, PluginRights.App).Problems;
+
+            Assert.Equal(named is null ? 0 : 1, problems.Count);
+            Assert.All(problems, p => Assert.Contains(named!, p, StringComparison.Ordinal));
+        }
     }
 
     [Fact]
