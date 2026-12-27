@@ -71,6 +71,18 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [Fact]
+    public void A_run_with_a_schema_that_cannot_be_checked_is_not_created()
+    {
+        var schema = new JsonObject { ["type"] = "array", ["uniqueItems"] = true };
+
+        Assert.Contains("#/uniqueItems", Assert.Throws<AiflowError>(() => Files.Create(Run(), "Work.", schema)).Message, StringComparison.Ordinal);
+        Assert.Null(Files.Run());
+
+        Files.Create(Run(AgentRun.Markdown), "Work.", schema); // another format has no schema
+        Assert.Null(Files.Schema());
+    }
+
+    [Fact]
     public void Secrets_have_32_bytes_and_differ()
     {
         Assert.Equal(64, AgentRun.NewSecret().Length);

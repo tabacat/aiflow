@@ -190,9 +190,14 @@ public sealed class AgentRunFiles(string folder)
     public static AgentRunFiles Of(Store store, string task) => new(Path.Combine(store.Runs, task));
 
     /// <summary>Writes the files of a new run. <paramref name="schema"/>: of a JSON result.</summary>
-    /// <exception cref="AiflowError">The task has a run already.</exception>
+    /// <exception cref="AiflowError">The task has a run already, or the schema has a part that the check does not know.</exception>
     public void Create(AgentRun run, string instructions, JsonNode? schema)
     {
+        if (run.Format == AgentRun.Json && schema is not null)
+        {
+            Usable(schema);
+        }
+
         Directory.CreateDirectory(Folder);
         lock (Changes)
         {
@@ -214,9 +219,15 @@ public sealed class AgentRunFiles(string folder)
     public AgentRun? Run() => AgentRun.Of(AiflowJson.Read(RunPath));
 
     /// <summary>The schema of the result; null: any JSON.</summary>
-    /// <exception cref="AiflowError">The file is damaged.</exception>
+    /// <exception cref="AiflowError">The file is damaged, or the schema has a part that the check does not know.</exception>
     public JsonNode? Schema() => !File.Exists(SchemaPath) ? null
-        : AiflowJson.Read(SchemaPath) ?? throw new AiflowError(L("файл схемы результата повреждён", "the file with the schema of the result is damaged"));
+        : Usable(AiflowJson.Read(SchemaPath) ?? throw new AiflowError(L("файл схемы результата повреждён", "the file with the schema of the result is damaged")));
+
+    // a check against a schema with an unknown part would take a result that the plugin does not want
+    private static JsonNode Usable(JsonNode schema) => JsonSchemaCheck.Problems(schema) is { Count: > 0 } problems
+        ? throw new AiflowError(L("схему результата нельзя проверить:", "the schema of the result cannot be checked:")
+            + string.Concat(problems.Take(JsonSchemaCheck.MostPlaces).Select(p => "\n- " + p)))
+        : schema;
 
     /// <summary><c>server_at</c>, <c>failed</c> (<c>[{at, kind, reason}]</c>) and <c>accepted</c> (<c>{at, file, bytes, sha256}</c>).</summary>
     public JsonObject State() => AiflowJson.Read(StatePath) as JsonObject ?? new JsonObject { ["server_at"] = null, ["failed"] = new JsonArray(), ["accepted"] = null };

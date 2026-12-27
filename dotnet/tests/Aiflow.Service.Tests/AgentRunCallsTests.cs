@@ -160,4 +160,15 @@ public sealed class AgentRunCallsTests : ServiceCase
         Refused("схемы", await SubmitAsync(1));
         Assert.Empty((JsonArray)Files.State()["failed"]!);
     }
+
+    [Fact]
+    public async Task A_schema_with_an_unknown_keyword_takes_no_result_and_costs_no_attempt()
+    {
+        Run(AgentRun.Json, """{"type":"array"}""");
+        await File.WriteAllTextAsync(Path.Combine(Files.Folder, "schema.json"), """{"type":"array","uniqueItems":true}""");
+
+        Refused("#/uniqueItems", await SubmitAsync(new JsonArray(1, 1)));
+        Assert.Empty((JsonArray)Files.State()["failed"]!);
+        Assert.Null(Files.State()["accepted"]);
+    }
 }
