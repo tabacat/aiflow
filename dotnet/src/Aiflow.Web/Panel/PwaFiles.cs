@@ -3,7 +3,7 @@ namespace Aiflow.Server.Panel;
 /// <summary>
 /// The files of the installed panel app that only the local panel serves: the service worker and the page "the service is
 /// not running" that it shows when the service does not answer; and the sign-in page of the local panel, which looks the
-/// same. The hub has none of them: its page is not an installed app of a machine, and its sign-in is OIDC.
+/// same. The hub has none of them: its worker is <see cref="Push.PushWorker"/>, and its sign-in is OIDC.
 /// </summary>
 public static class PwaFiles
 {

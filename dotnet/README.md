@@ -185,7 +185,27 @@ if the page lacks one of the placeholders or refers to a file that is not embedd
 (language of `Aiflow__Lang`), `/icon-192.png` and `/icon-512.png` are anonymous, and so are `GET /assets/{file}` (the scripts, styles and fonts of the page; the names have
 a content hash, so they are cached for a year) and `GET /licenses/{file}` (the licences of what the page contains); any
 other name is `404`. Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
-and `X-Frame-Options: DENY`. The hub has no service worker: its `/sw.js` is `404`.
+and `X-Frame-Options: DENY`.
+
+### Notifications
+
+The panel can send notifications to a browser (Web Push), also while it is closed: Settings → "Notifications on this
+device". It is made for the panel installed on an Android phone. Each device chooses its groups of events and its projects.
+
+- `GET /sw.js` is the service worker, anonymous and `no-cache`. It only shows notifications and follows their clicks: it has
+  no `fetch` handler, so the page always comes from the server.
+- The server finds the new events in the snapshots of the nodes; nothing changes on a node. An event is sent once. An event
+  older than 15 minutes is sent only while its task still waits for the user, so a computer that connects again repeats nothing.
+- The server needs outbound https to the push services of `Aiflow__PushHosts`: `fcm.googleapis.com` for Chrome and
+  `updates.push.services.mozilla.com` for Firefox by default. When a browser uses another one, turning on fails and the
+  message names the host: add it to the setting.
+- The messages are encrypted for the browser (RFC 8291); a push service sees only the size and the time. The server signs with
+  the key `<DataDir>/push-vapid-key.pem`, made at the first start and readable by its owner only. The rules of the server
+  key apply: a file that cannot be read stops the start. With a new key each device must turn notifications on again.
+- A push service that does not answer is asked again for 24 hours. The address of a device is a secret: it is in no log and
+  no audit entry.
+- When the sign-in of a device ends (30 days), it gets one last notification, "sign in again". After the sign-in it goes on
+  with its settings. A log out removes it, and so do 60 days without an open page.
 
 The node protocol is v2; [`protocol/README.md`](protocol/README.md) has the messages, the signatures and the test vectors.
 Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another version, and on every path under
@@ -391,7 +411,8 @@ warning is logged at start, and without the flag `/e2e/login` does not exist and
 | `Aiflow__PublicOrigin` | none | Public origin, `https://host` without path and trailing `/`. Validated at start when set. |
 | `Aiflow__KnownProxies` | empty | Comma-separated IPs or CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted. Empty: only loopback is trusted. An invalid entry stops the start. |
 | `Aiflow__DataDir` | `/data` in the image, `./data` otherwise | Folder with the SQLite file `aiflow.db`, the DataProtection keys in `keys/` and the files of chat messages on their way in `files/` (at most 500 MB, for minutes; no backup needed). |
-| `Aiflow__Lang` | `en` | Panel language (`ru` or `en`; another value stops the start): the page, the manifest and `lang` of `GET /api/state`; never taken from a node. |
+| `Aiflow__Lang` | `en` | Panel language (`ru` or `en`; another value stops the start): the page, the manifest and `lang` of `GET /api/state`; never taken from a node. The notifications have it too. |
+| `Aiflow__PushHosts` | `fcm.googleapis.com,updates.push.services.mozilla.com` | Comma-separated exact host names of the push services that the server may call (see "Notifications"). An entry with a scheme, a port, a path or `*` stops the start. |
 | `ConnectionStrings__Aiflow` | `Data Source=<DataDir>/aiflow.db` | Overrides the database connection string. |
 | `Oidc__Authority` | none, **required** | OIDC issuer URL (Authelia), absolute `https://` URI. |
 | `Oidc__ClientId` | none, **required** | OIDC client id. |
@@ -404,7 +425,8 @@ warning is logged at start, and without the flag `/e2e/login` does not exist and
 On start the app creates the data folder and applies all pending EF Core migrations. If a migration fails, the process exits.
 The app also refuses to start when an OIDC setting marked required is missing or the secret file cannot be read.
 
-Persist `/data`: it holds the database and the DataProtection keys (`/data/keys`). The container runs as the non-root user `app` (UID 1654).
+Persist and back up `/data`: it holds the database, the DataProtection keys (`/data/keys`), the key of the server
+(`node-server-key.pem`) and the key of the notifications (`push-vapid-key.pem`). The container runs as the non-root user `app` (UID 1654).
 
 ### docker compose
 
@@ -491,7 +513,12 @@ not on a plain `http://` local run.
 | Endpoint | Answer |
 | --- | --- |
 | `GET /api/session` | `{"user": "<preferred_username>", "name": "<name or null>", "token": "<antiforgery token>"}`. The panel calls it at load and sends `token` as `X-Aiflow-Token` on every `POST`. |
-| `POST /api/logout` | `200 {}`; ends the session. |
+| `POST /api/logout` | `200 {}`; ends the session and removes the devices of this sign-in that get notifications. |
+| `GET /api/push` | `{"public_key"}`: the key for the subscription of a browser. `503 not_configured` without `Aiflow__PublicOrigin`. |
+| `POST /api/push/devices` `{"endpoint", "p256dh", "auth"}` | Adds the browser: `{"id", "events", "projects", "last_error"}`. `events` are of `question, plan, human, failure` (the default), `finished, queue`; `projects`: keys `<node_id>/<project_key>`, `null` = all. `400 push_host`: the push service is not allowed. At most 20 devices of a user: the one that was not open for the longest time goes. Audit: `push.on` (`{device, host}`). |
+| `POST /api/push/devices/sync` `{"endpoint"}` | The device of this browser, which goes on with the current sign-in; the page sends it at load. `404`: the user has no such device. |
+| `PATCH` · `DELETE /api/push/devices/{id}` | Changes `events` and `projects`; removes the device (audit: `push.off`). A device of another user is `404`. |
+| `POST /api/push/devices/{id}/test` | Sends a test notification, which goes away after 60 s. `502 push_failed` with the reason. |
 | `GET /api/audit?before=<id>&limit=<n>` | `{"entries": [{"id", "at", "actor", "ip", "action", "details"}], "next": <id or null>}`. Newest first; `before` is an exclusive entry-id cursor; `limit` defaults to 50 and is clamped to 1..200; pass `next` as `before` for the next page. Invalid values: `400`. |
 | `GET /api/nodes` | `{"nodes": [{"id", "fingerprint", "name", "status", "created_at", "approved_at", "approved_by", "last_seen", "online", "plugin_version"}]}`; `fingerprint` = first 20 characters of `id` in groups of 4. `status` is `outdated` or `approved`, in this order, then by name. A revoked node is not in the list. |
 | `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |
@@ -515,6 +542,6 @@ Errors of the user API: `{"error": "<code>", "message": "<text>"}`.
 The audit log records `login` (details `{"allowed": true|false}`, also for users without a group) and `logout`;
 the actor is `preferred_username` (or `sub`), the IP is the client address after the forwarded headers.
 Commands add `command.issue`, `command.rejected`, `command.result` (actor `node:<id>`) and `command.expired`
-(actor `server`, exactly once per command).
+(actor `server`, exactly once per command). Notifications add `push.on` and `push.off`.
 
 > **Warning:** do not put Authelia forward-auth (`auth_request`) on the aiflow host. The server authenticates users through OIDC and nodes through their own keys; a forward-auth gate in front would block the node requests.

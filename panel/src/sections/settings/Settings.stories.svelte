@@ -15,7 +15,7 @@
   });
 </script>
 
-<!-- The toolbar's mode "Server" shows only the version. -->
+<!-- The toolbar's mode "Server" shows only the notifications of the device and the version. -->
 <Story name="Page" />
 <Story name="Every state of a tool" args={{ mode: "local", routes: () => settingsRoutes({ get_tools: () => answer("toolsStates") }) }} />
 <Story name="Connected to a server" args={{ mode: "local", change: (state) => (state.node = { origin: "https://aiflow.example.com", status: "approved", state: "connected", fingerprint: "3f9a 41c7 08be 6d52", chats: { state: "live" } }) }} />

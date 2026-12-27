@@ -15,6 +15,7 @@ import goalhuman from "./goalhuman.ts";
 import goalout from "./goalout.ts";
 import goalreached from "./goalreached.ts";
 import noprojects from "./noprojects.ts";
+import { FakePush } from "./push.ts";
 import rows from "./rows.ts";
 
 const CAPTURED = { board, console: consoleState, noprojects, rows, goal, goalhuman, goalout, goaldeciding, goalreached };
@@ -120,5 +121,5 @@ export function fakePanel(routes: Routes, { connections, transport = fakeTranspo
   const live = connections instanceof FakeConnections ? connections.live : new FakeLive();
   live.transport = transport;
   const socket: Connections["socket"] = (path, listener) => (path.split("?")[0] === "/api/live" ? live.socket(path, listener) : given.socket(path, listener));
-  return new Panel({ mode: "local", token: "token", reload: () => undefined, transport, connections: { ...given, socket }, ...options });
+  return new Panel({ mode: "local", token: "token", reload: () => undefined, push: new FakePush(), transport,connections: { ...given, socket }, ...options });
 }

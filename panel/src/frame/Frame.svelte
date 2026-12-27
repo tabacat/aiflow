@@ -12,7 +12,7 @@
   import { waitingCount } from "../lib/tasks.ts";
   import { type PanelId, sortProjects, type TabName } from "../lib/ui.svelte.ts";
   import { AuditPage } from "../sections/audit/index.ts";
-  import { BoardWindows, CurrentSteps, openAddProject, stepCounts } from "../sections/board/index.ts";
+  import { BoardWindows, CurrentSteps, goToTask, openAddProject, stepCounts } from "../sections/board/index.ts";
   import {
     ChatScreen, ConsoleEmpty, ConsolePanel, ConsoleRail, ConsoleTabs, ConsoleWindow, ConsoleWindows, Dot, getConsoles, openProjectChat, openSession, placeName, sessionPanel, tabDot, tabInfo,
   } from "../sections/console/index.ts";
@@ -20,7 +20,7 @@
   import { NodesPage } from "../sections/nodes/index.ts";
   import { getPreviews, Preview, PreviewWindow } from "../sections/preview/index.ts";
   import { ProjectSettingsWindow } from "../sections/project-settings/index.ts";
-  import { SettingsPage, SettingsWindows } from "../sections/settings/index.ts";
+  import { SettingsPage, SettingsWindows, startPush } from "../sections/settings/index.ts";
   import { StatsPage } from "../sections/stats/index.ts";
   import { UsagePage } from "../sections/usage/index.ts";
   import Banner from "./Banner.svelte";
@@ -114,7 +114,9 @@
         openSession: (project, task) => openSession(panel, project, task),
         openProjectChat: (project) => openProjectChat(panel, project),
         openAddProject: () => openAddProject(panel),
+        goToTask: (project, task) => goToTask(panel, project, task),
       }).start());
+    if (server) void startPush(panel);
     return () => stops.forEach((stop) => stop());
   });
 

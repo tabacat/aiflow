@@ -1,6 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
-using Aiflow.Core;
 
 namespace Aiflow.Server.Nodes;
 
@@ -30,40 +28,8 @@ public sealed class ServerKey : IDisposable
     public string Id { get; }
 
     /// <summary>Reads the key of the folder, or makes one when there is no file yet.</summary>
-    public static ServerKey LoadOrCreate(string folder, ILogger logger)
-    {
-        var path = Path.Combine(folder, FileName);
-        if (!File.Exists(path))
-        {
-            Directory.CreateDirectory(folder);
-            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var tmp = path + ".tmp";
-            OwnerFiles.Write(tmp, Encoding.ASCII.GetBytes(key.ExportPkcs8PrivateKeyPem() + "\n"),
-                e => logger.LogWarning(e, "The rights of the server key {Path} were not restricted to its owner", path));
-            // never over a file that appeared meanwhile
-            File.Move(tmp, path, overwrite: false);
-            logger.LogInformation("Made the server key {Path}", path);
-        }
-
-        var loaded = ECDsa.Create();
-        try
-        {
-            loaded.ImportFromPem(File.ReadAllText(path));
-            if (loaded.ExportParameters(true).Curve.Oid.Value != NodeKey.P256Oid)
-            {
-                throw new CryptographicException("not a P-256 key");
-            }
-
-            return new ServerKey(loaded);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or CryptographicException)
-        {
-            loaded.Dispose();
-            throw new InvalidOperationException(
-                $"The server key {path} cannot be read: {e.Message}. Restore the file from a backup. Without it every computer must be "
-                + "connected again: only then delete the file.", e);
-        }
-    }
+    public static ServerKey LoadOrCreate(string folder, ILogger logger) => new(KeyFile.LoadOrCreate(
+        Path.Combine(folder, FileName), "server key", "Without it every computer must be connected again", logger));
 
     public string Sign(byte[] message)
     {

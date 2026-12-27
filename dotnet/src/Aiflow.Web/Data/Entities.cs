@@ -63,6 +63,76 @@ public class Command
     public string? Result { get; set; }
 }
 
+/// <summary>The events of a project that the server has seen, so that each one is news only once.</summary>
+public class PushMark
+{
+    public required string NodeId { get; set; }
+
+    public Node? Node { get; set; }
+
+    /// <summary>The key of the snapshot, without the node.</summary>
+    public required string Project { get; set; }
+
+    /// <summary>Their hashes, the oldest first.</summary>
+    public required List<string> Events { get; set; }
+}
+
+/// <summary>A browser that takes notifications.</summary>
+public class PushDevice
+{
+    public Guid Id { get; set; }
+
+    public required string User { get; set; }
+
+    /// <summary>The sign-in whose end pauses the device.</summary>
+    public required string SignIn { get; set; }
+
+    public DateTime? SignInEndsAt { get; set; }
+
+    /// <summary>The device got its last notification: the sign-in has ended.</summary>
+    public bool EndedNotice { get; set; }
+
+    /// <summary>The address at the push service. Who knows it and the keys can write to the device: never logged.</summary>
+    public required string Endpoint { get; set; }
+
+    public required byte[] P256dh { get; set; }
+
+    public required byte[] Auth { get; set; }
+
+    /// <summary>The groups of events (<see cref="Push.PushEvents.Groups"/>).</summary>
+    public required List<string> Events { get; set; }
+
+    /// <summary>The projects as <c>&lt;node_id&gt;/&lt;project_key&gt;</c>; null: all, also later ones.</summary>
+    public List<string>? Projects { get; set; }
+
+    public string? LastError { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>The page was last open in this browser.</summary>
+    public DateTime SyncedAt { get; set; }
+}
+
+/// <summary>A notification that waits. A row that is sent, refused or out of date is deleted.</summary>
+public class PushMessage
+{
+    public long Id { get; set; }
+
+    public Guid DeviceId { get; set; }
+
+    public PushDevice? Device { get; set; }
+
+    public required string Payload { get; set; }
+
+    public required string Topic { get; set; }
+
+    public DateTime ExpiresAt { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTime NextAttemptAt { get; set; }
+}
+
 public class AuditEntry
 {
     public long Id { get; set; }

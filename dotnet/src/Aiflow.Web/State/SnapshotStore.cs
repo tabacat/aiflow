@@ -1,5 +1,6 @@
 using Aiflow.Server.Data;
 using Aiflow.Server.Nodes;
+using Aiflow.Server.Push;
 using Microsoft.EntityFrameworkCore;
 
 namespace Aiflow.Server.State;
@@ -7,12 +8,12 @@ namespace Aiflow.Server.State;
 /// <summary>
 /// The last snapshot of each node (one row per node). The user view of them is <see cref="Modes.NodeProjects"/>.
 /// </summary>
-public sealed class SnapshotStore(AiflowDbContext db, TimeProvider time)
+public sealed class SnapshotStore(AiflowDbContext db, TimeProvider time, PushQueue push, PushSignal signal)
 {
-
     /// <summary>
     /// Stores the snapshot only if its <c>seq</c> is greater than the stored one; true when stored. The node's
-    /// <c>PluginVersion</c> follows <c>plugin_version</c> of every valid snapshot, also an ignored one.
+    /// <c>PluginVersion</c> follows <c>plugin_version</c> of every valid snapshot, also an ignored one. The notifications of a
+    /// stored one are queued with it; they are sent later and by themselves (<see cref="PushDelivery"/>).
     /// </summary>
     public async Task<bool> SaveAsync(string nodeId, ParsedSnapshot snapshot, CancellationToken ct = default)
     {
@@ -24,6 +25,7 @@ public sealed class SnapshotStore(AiflowDbContext db, TimeProvider time)
                 .ExecuteUpdateAsync(s => s.SetProperty(n => n.PluginVersion, version), ct);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // One statement: insert, or replace only an older snapshot of the same node.
         var changed = await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -32,6 +34,13 @@ public sealed class SnapshotStore(AiflowDbContext db, TimeProvider time)
             WHERE excluded."Seq" > "Snapshots"."Seq"
             """,
             ct);
+        var queued = changed > 0 && await push.AddAsync(nodeId, snapshot, ct);
+        await transaction.CommitAsync(ct);
+        if (queued)
+        {
+            signal.Wake();
+        }
+
         return changed > 0;
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -6,8 +7,21 @@ using Aiflow.Server.Commands;
 
 namespace Aiflow.Server.State;
 
-/// <summary>A valid snapshot of a node: its <c>seq</c>, the JSON as sent and the plugin version, if any.</summary>
-public sealed record ParsedSnapshot(long Seq, string Json, string? PluginVersion);
+/// <summary>
+/// A valid snapshot of a node: its <c>seq</c>, the JSON as sent, the plugin version and the clock of the node, if any, and what
+/// the notifications need of its projects.
+/// </summary>
+public sealed record ParsedSnapshot(
+    long Seq, string Json, string? PluginVersion, DateTimeOffset? Now, IReadOnlyList<SnapshotProject> Projects);
+
+/// <param name="Failed">The node could not read the project: it has no tasks and no events then.</param>
+/// <param name="Events">The newest first.</param>
+/// <param name="Waiting">The ids of the tasks that wait for the user.</param>
+public sealed record SnapshotProject(
+    string Key, string Name, bool Failed, IReadOnlyList<SnapshotEvent> Events, IReadOnlySet<string> Waiting);
+
+/// <param name="Task">Null: the event is about the project.</param>
+public sealed record SnapshotEvent(string At, string Kind, string? Task, string Text);
 
 /// <summary>Reads the body of <c>PUT /node/v2/state</c>: optional gzip, 10 MB before and after decompression, validation.</summary>
 public static partial class SnapshotReader
@@ -61,15 +75,15 @@ public static partial class SnapshotReader
             return (null, BodyError.BadRequest("projects must be an array."));
         }
 
+        var read = new List<SnapshotProject>();
         foreach (var project in projects.EnumerateArray())
         {
-            if (project.ValueKind != JsonValueKind.Object
-                || !project.TryGetProperty("key", out var key)
-                || key.ValueKind != JsonValueKind.String
-                || !ProjectKey().IsMatch(key.GetString()!))
+            if (Text(project, "key") is not { } key || !ProjectKey().IsMatch(key))
             {
                 return (null, BodyError.BadRequest("Each project must be an object with key matching ^[A-Za-z0-9_-]{1,64}$."));
             }
+
+            read.Add(ReadProject(project, key));
         }
 
         string? pluginVersion = null;
@@ -80,8 +94,35 @@ public static partial class SnapshotReader
             pluginVersion = text;
         }
 
-        return (new ParsedSnapshot(seq, Encoding.UTF8.GetString(bytes), pluginVersion), null);
+        DateTimeOffset? now = DateTimeOffset.TryParse(Text(root, "now"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+        return (new ParsedSnapshot(seq, Encoding.UTF8.GetString(bytes), pluginVersion, now, read), null);
     }
+
+    // The form of the rows follows the panel and is not fixed by the protocol: what is not as expected is left out.
+    private static SnapshotProject ReadProject(JsonElement project, string key) => new(
+        key,
+        Text(project, "name") is { Length: > 0 } name ? name : key,
+        IsSet(project, "error"),
+        [.. Rows(project, "events")
+            .Select(e => (At: Text(e, "at"), Kind: Text(e, "kind"), Row: e))
+            .Where(e => e.At is not null && e.Kind is not null)
+            .Select(e => new SnapshotEvent(e.At!, e.Kind!, Text(e.Row, "task") is { Length: > 0 } task ? task : null, Text(e.Row, "text") ?? string.Empty))],
+        Rows(project, "tasks").Where(t => IsSet(t, "needs")).Select(t => Text(t, "id")).OfType<string>().ToHashSet(StringComparer.Ordinal));
+
+    private static IEnumerable<JsonElement> Rows(JsonElement project, string name) =>
+        project.TryGetProperty(name, out var rows) && rows.ValueKind == JsonValueKind.Array
+            ? rows.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object)
+            : [];
+
+    private static string? Text(JsonElement row, string name) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static bool IsSet(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value)
+        && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.False)
+        && !(value.ValueKind == JsonValueKind.String && value.GetString()!.Length == 0);
 
     /// <summary>The project keys of a stored snapshot, each with its <c>chats</c>.</summary>
     public static IReadOnlyDictionary<string, bool> Projects(string json)

@@ -9,6 +9,7 @@
   import LimitsSettings from "./LimitsSettings.svelte";
   import { machine } from "./machine.svelte.ts";
   import NodeCard from "./NodeCard.svelte";
+  import PushCard from "./PushCard.svelte";
   import SettingCard from "./SettingCard.svelte";
   import { tools } from "./tools.svelte.ts";
   import ToolsCard from "./ToolsCard.svelte";
@@ -28,8 +29,10 @@
   const { ui, store, server } = panel;
   const settings = machine(panel);
 
-  // Everything but the version belongs to the computer of the service.
+  /** Everything else belongs to the computer of the service. */
+  const ON_SERVER = ["push", "version"];
   const sections = $derived<Section[]>([
+    { id: "push", title: T("Уведомления на этом устройстве", "Notifications on this device"), Card: PushCard },
     { id: "general", title: T("Общие", "General"), Card: GeneralCard, machine: true },
     { id: "version", title: T("Версия и обновления", "Version and updates"), Card: VersionCard },
     { id: "tools", title: T("Инструменты", "Tools"), Card: ToolsCard, fresh: true },
@@ -37,8 +40,8 @@
     { id: "node", title: T("Сервер aiflow", "aiflow server"), Card: NodeCard },
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
-  ].filter(({ id }) => !server || id === "version").map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
-  let current = $state(server ? "version" : "general");
+  ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push")).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
+  let current = $state(server ? "push" : "general");
 
   /** The sections that the user has opened from the list: they are not new any more. */
   const SEEN_KEY = "aiflow.settingsSeen";
@@ -74,7 +77,7 @@
   <div class="cards">
     <header>
       <h1>{T("Настройки", "Settings")}</h1>
-      <span>{T("для всей службы на этом компьютере; настройки проекта — шестерёнка у его названия", "for the whole service on this computer; project settings — the gear next to its name")}</span>
+      <span>{server ? T("настройки компьютера меняются в его собственной панели", "the settings of a computer are changed in its own panel") : T("для всей службы на этом компьютере; настройки проекта — шестерёнка у его названия", "for the whole service on this computer; project settings — the gear next to its name")}</span>
     </header>
     {#each sections as { id, title, fresh, Card, machine } (id)}
       <SettingCard id="settings-{id}" {title} {fresh} bind:this={cards[id]}>
