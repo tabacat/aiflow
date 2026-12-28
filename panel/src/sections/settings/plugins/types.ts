@@ -21,7 +21,7 @@ export interface AppPlugin {
   /** Why it does not run: for `failed` and `incompatible`, and for `starting` after a failure. */
   error?: string;
   rights: string[];
-  /** How many unfinished tasks and runs of its agents it can have at the same time. Only with a right that queues them. */
+  /** How many unfinished tasks and runs of agents it can have at the same time. Only with a right that queues them. */
   task_limit?: number;
   tools?: PluginTool[];
   agents?: PluginAgent[];
@@ -45,6 +45,8 @@ export interface PluginAgent {
   title: string;
   description: string;
   access: "read" | "write";
+  /** Other plugins may start it. */
+  shared: boolean;
   /** `<plugin>/<tool>` of other plugins. */
   foreign_tools: string[];
   /** What the user has not accepted yet. Only for an update. */

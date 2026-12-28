@@ -4,7 +4,7 @@ A plugin is a .NET library (a DLL) that adds work of its own to aiflow. aiflow d
 added, starts it in a process of its own, watches it and shows it in **Settings → Plugins** of the local panel. What only
 one user or one team needs lives in a repository of theirs; aiflow gives the common mechanism.
 
-A complete example is **Recurring tasks**, which puts tasks into the queue by a schedule:
+A complete example is **Recurring tasks**, which queues tasks and starts agents of plugins by a schedule:
 [`dotnet/app-plugins/RecurringTasks`](../dotnet/app-plugins/RecurringTasks). It uses only what this guide describes: a tab,
 data in a file, a library in the package. To use it, add the source `github:tabacat/claude-plugins@app-plugins` in Settings →
 Plugins and install it from there.
@@ -35,6 +35,7 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
 | `agents.tools` | `Aiflow.Plugin.Agents.Tools` | tools that agents can call |
 | `agents` | `Aiflow.Plugin.Agents` | agents of the plugin: it starts them and reads their results |
+| `agents.shared` | `Aiflow.Plugin.Agents.Shared` | starts agents of other plugins that allow it, and reads the results |
 | `plans.approve` (critical) | `Aiflow.Plugin.Plans.Approve` | approves plans |
 | `paths.allow` (critical) | `Aiflow.Plugin.Paths.Allow` | gives tasks the protected paths that they ask for |
 | `merge` (critical) | `Aiflow.Plugin.Merge` | sends on a pull request that stopped at the review or the merge |
@@ -43,8 +44,8 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 With a critical right the plugin decides in place of the user, so each needs a consent of its own in the install window; see
 [Decisions in place of the user](#decisions-in-place-of-the-user).
 
-`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, `agents` since 1.4, the others
-since 1.1: put at least that version in `api`, or the package is refused.
+`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, `agents` since 1.4,
+`agents.shared` since 1.5, the others since 1.1: put at least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -102,7 +103,7 @@ package: aiflow has them.
 | `name` | what the user sees: a text, or a text for each language of aiflow (see below); without it the `id` |
 | `description` | one or two sentences for the check before an install and the settings; the same forms; optional |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.4` |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.5` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
 | `tools` | only with the right `agents.tools`: see [Tools for agents](#tools-for-agents) |
@@ -219,7 +220,7 @@ context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there
 - `Key` (1 to 200 characters) is your name for the task. While the task with this key is not finished, the same key returns
   it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
 - A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
-  plugin; `PluginLimitException` says it. The runs of its [agents](#agents) count too, and the keys are common to both.
+  plugin; `PluginLimitException` says it. The runs of [agents](#agents) that it starts count too, and the keys are common to both.
 - The panel shows the name of the plugin at the task, in the language of aiflow. The line about it in the history of the
   task keeps the language of the moment when the task was queued.
 
@@ -714,6 +715,7 @@ At most 20 agents.
 | `description` | what the agent does, for the user, in the same forms; necessary |
 | `instructions` | a `.md` file of the package, not empty, up to 64 KB |
 | `access` | `read`: it reads its copy of the project and calls its tools, nothing else; `write`: it can also change files there and run programs. The copy is removed after the run: what must stay goes into the result |
+| `shared` | `true` (since the API 1.5): other plugins may start it too, see [Agents of other plugins](#agents-of-other-plugins); without it only yours |
 | `tools` | the tools that it may call, at most 50: an own one by its name, one of another plugin as `<plugin>/<tool>`; without it none |
 | `checks` | `{ "before": […], "after": […] }`: names from `checks` of the plugin |
 | `result` | `format`: `json`, `markdown` or `text`; `schema`: a file with a JSON Schema up to 32 KB, only for `json`; without it any JSON |
@@ -748,7 +750,7 @@ package with another keyword is refused.
   without it the agent has all, with an empty list none.
 - **An update** of the plugin does not change a run that is queued: it keeps its instructions, schema and list of tools. Its
   calls of tools and checks go to the version that is installed then.
-- **`GetAsync`** gives null for what is not a run of your plugin. `Result` is there only in the state `done`, because before that a
+- **`GetAsync`** gives null for what is not a run that your plugin started. `Result` is there only in the state `done`, because before that a
   check can still refuse it. `Attempts` counts all attempts, `StopReason` says why the run waits for the user.
 - With `tasks.read` and `events` a run is a task with the `Kind` `agent`.
 - The user opens the result, the attempt and the last refusal from the task of the run, and sees in the statistics what each agent costs.
@@ -786,14 +788,55 @@ context.Api<IAgents>().OnCheck("is_new", async (call, cancellation) =>
 and asks again. So a check changes nothing. aiflow waits up to 10 minutes for a plugin that starts; that is not in the `timeout`.
 8 checks of one plugin run at the same time, beside its tool calls.
 
+### Agents of other plugins
+
+With the right `agents.shared` (since the API 1.5) a plugin starts agents that other plugins have opened with `"shared": true`. It
+does not need the right `agents`; its own agents are in the list too. The contract is `ISharedAgents`:
+
+```csharp
+var agents = context.Api<ISharedAgents>();
+foreach (var agent in await agents.ListAsync(stopping))
+{
+    context.Log.Info($"{agent.PluginName}: {agent.Title}, {agent.Access}, {agent.Problem ?? "ready"}");
+}
+
+if (await agents.ProblemAsync("acme-board", "estimate", stopping) is null)
+{
+    await agents.RunAsync(new NewSharedRun
+    {
+        Project = project,
+        Plugin = "acme-board",
+        Agent = "estimate",
+        Key = "monday-7",
+        Title = "Estimate the new ideas",
+        Input = "Only those of this week.",
+    }, stopping);
+}
+```
+
+- **The agent stays that of its plugin**: its instructions, access, tools and checks, also the tools that are closed to others. You
+  give the project, the key, the title and the input, which can be empty. You cannot change or leave out anything of the agent.
+- **`ListAsync`** has the agents of every installed plugin that you may start, also of one that is off: `Problem` says why an agent
+  cannot start now. **`ProblemAsync`** says it for any two names, also when the plugin or the agent is gone or closed. `RunAsync`
+  refuses with the same words.
+- **The run is yours**: the key, the limit of unfinished tasks and the name at the task on the board are of the plugin that started
+  it. `GetAsync` gives only the runs that your plugin started: the owner of the agent does not get them from `IAgents`.
+- **It is not a secret from the owner.** Its tools and checks work inside the run, and a check after the work gets the file with
+  the result. The input is the text of the task: every plugin with `tasks.read` can read it.
+- A run that is queued goes on when its agent is closed later. Without `shared` the next start is refused.
+- **For the owner:** `shared` lets any plugin with this right start the agent, as often as its limit allows, with an input that you
+  did not write. Treat the input as data in the instructions, above all when the agent has `write`.
+
 ### What the user agrees to
 
 The install window shows each agent with its access and its tools of other plugins, and each check. An update asks again only for
 what is new: an agent with `write`, one that goes from `read` to `write`, a tool of another plugin. Until the user agrees the old
 version runs. An agent with a new name is a new one. A new agent with `read` and without such tools asks for nothing.
+The window marks an agent that other plugins may start. An update that only sets `shared` asks for nothing: the user agreed to such
+starts with the right `agents.shared` of the plugin that makes them.
 
 `aiflow --check-plugin` checks the manifest, the files, the schemas and the registered checks, but starts no agent: `RunAsync`
-prints a line, `GetAsync` gives null.
+prints a line, `GetAsync` gives null. For `ISharedAgents` the list is empty and `ProblemAsync` says that there is no such plugin.
 
 ## A catalog for others
 

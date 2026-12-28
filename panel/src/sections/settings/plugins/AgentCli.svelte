@@ -53,8 +53,9 @@
 <div class="agent-cli">
   <div class="line">
     <span class="now">
-      {T("Работает на: ", "Runs on: ")}{#if now}<b>{cliText(tools ?? [], now)}</b>{:else if tools}<b>—</b>{:else}<span role="status">{toolsError || T("проверяю CLI…", "checking the CLIs…")}</span>{/if}
+      {T("Работает на: ", "Runs on: ")}{#if now}<b>{cliText(tools ?? [], now)}</b>{:else if tools}<b>—</b>{/if}
       {#if now}<span class="who">{value ? T("ваш выбор", "your choice") : T("как решил плагин", "as the plugin decided")}</span>{/if}
+      {#if !tools}<span role="status">{toolsError || T("проверяю CLI…", "checking the CLIs…")}</span>{/if}
     </span>
     {#if tools}
       <Button variant="link" aria-expanded={open} aria-label={open ? T(`Свернуть выбор CLI: ${title}`, `Close the choice of a CLI: ${title}`) : T(`Изменить CLI: ${title}`, `Change the CLI: ${title}`)}

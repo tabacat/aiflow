@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
 using Aiflow.Plugin.Agents;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Notifications;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Tasks;
@@ -522,6 +523,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                     ["description"] = a.Description.Current,
                     ["access"] = a.Access,
                     ["foreign_tools"] = PluginStore.Texts(a.ForeignTools),
+                    ["shared"] = a.Shared,
                 };
                 if (installed is not null && AgentNews.Of(a, installed.Agents.GetValueOrDefault(a.Name)) is { Any: true } news)
                 {
@@ -728,6 +730,15 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                     .ConfigureAwait(false));
             case "agents.get":
                 return _runs.Get(plugin.Id, JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } run ? PluginJson.Of(run) : null;
+            case "agents.shared.list":
+                return new JsonArray([.. _runs.List(plugin.Id).Select(a => (JsonNode)PluginJson.Of(a))]);
+            case "agents.shared.problem":
+                return _runs.Problem(plugin.Id, JsonRead.AsString(args["plugin"]), JsonRead.AsString(args["agent"]));
+            case "agents.shared.run":
+                return PluginJson.Of(await _runs.RunAsync(plugin.Id, plugin.Name.Current, PluginJson.To<NewSharedRun>(args), () => LimitOf(plugin.Id), cancellation)
+                    .ConfigureAwait(false));
+            case "agents.shared.get":
+                return _runs.GetShared(plugin.Id, JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } shared ? PluginJson.Of(shared) : null;
             case "events.read":
                 return PluginJson.Of(await Journal().ReadAsync(plugin.Id, (int)Math.Clamp(JsonRead.Int(args["max"]) ?? 100, 1, 500), EventWait, cancellation)
                     .ConfigureAwait(false));

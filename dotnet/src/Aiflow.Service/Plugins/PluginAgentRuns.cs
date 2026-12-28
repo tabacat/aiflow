@@ -1,6 +1,8 @@
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
 using Aiflow.Plugin.Agents;
+using Aiflow.Plugin.Agents.Shared;
+using Aiflow.Plugin.Tasks.Create;
 using Aiflow.PluginHost;
 using Aiflow.Queue;
 using Aiflow.Service.CliTools;
@@ -28,16 +30,34 @@ internal sealed record AgentNews(bool Write, IReadOnlyList<string> Tools)
 internal sealed record AgentSources(Func<PluginsFile> Plugins, Func<InstalledPlugin, PluginManifest?> Manifest, Func<InstalledPlugin, string> Folder,
     Func<string, PluginRunner?> Runner, Func<CliToolSpec, string> CliState);
 
-/// <summary>The runs of the agents that the plugins start.</summary>
+/// <summary>
+/// The runs of the agents that the plugins start. The <c>owner</c> has the agent: its manifest gives the instructions, the access,
+/// the tools and the checks. The <c>starter</c> asked for the run: the key and the limit are its own, and it reads the result.
+/// </summary>
 internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, AgentSources sources, TimeProvider clock)
 {
     private const int MaxInput = 100_000;
 
-    /// <summary>Queues a run of an agent of the plugin, or finds the unfinished task or run with its key.</summary>
+    /// <summary>Queues a run of an own agent of the plugin, or finds the unfinished task or run with its key.</summary>
     /// <param name="name">The name of the plugin, for the event of the queue.</param>
     /// <param name="limit">The largest number of unfinished tasks at the moment of the call.</param>
     /// <exception cref="PluginCallException">A field is wrong, the limit is reached, or the run could not work. Nothing is queued.</exception>
     public async Task<QueuedRun> RunAsync(string plugin, string name, NewRun run, Func<int> limit, CancellationToken cancellation)
+    {
+        var queued = await QueueAsync(plugin, name, plugin, run, limit, cancellation).ConfigureAwait(false);
+        return new QueuedRun { Project = queued.Project, Id = queued.Id, Created = queued.Created };
+    }
+
+    /// <summary>The same for an own agent or a shared one of another plugin.</summary>
+    /// <inheritdoc cref="RunAsync(string, string, NewRun, Func{int}, CancellationToken)"/>
+    public async Task<QueuedSharedRun> RunAsync(string plugin, string name, NewSharedRun run, Func<int> limit, CancellationToken cancellation)
+    {
+        var queued = await QueueAsync(plugin, name, run.Plugin,
+            new NewRun { Project = run.Project, Agent = run.Agent, Key = run.Key, Title = run.Title, Input = run.Input }, limit, cancellation).ConfigureAwait(false);
+        return new QueuedSharedRun { Project = queued.Project, Id = queued.Id, Created = queued.Created };
+    }
+
+    private Task<QueuedTask> QueueAsync(string starter, string name, string owner, NewRun run, Func<int> limit, CancellationToken cancellation)
     {
         var input = run.Input ?? string.Empty;
         var title = PluginTasks.TitleOf(run.Title);
@@ -46,21 +66,76 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
             throw PluginAccess.Failed(L($"запуску нужны название и вход до {MaxInput} знаков", $"a run needs a title and an input up to {MaxInput} characters"));
         }
 
-        var queued = await tasks.QueueAsync(plugin, name, run.Key, run.Project, limit, store =>
+        return tasks.QueueAsync(starter, name, run.Key, run.Project, limit, store =>
         {
-            var intake = Ready(plugin, run.Agent, run.Tools); // not under the lock of the queue: it asks the CLIs
+            var intake = Ready(starter, owner, run.Agent, run.Tools, sources.CliState); // not under the lock of the queue: it asks the CLIs
             return (() => TaskIntake.AgentTask(QueueIntake.TaskIdFor(store, title), title, input, intake.Run, clock), intake);
-        }, cancellation).ConfigureAwait(false);
-        return new QueuedRun { Project = queued.Project, Id = queued.Id, Created = queued.Created };
+        }, cancellation);
     }
 
-    /// <summary>A run that <paramref name="plugin"/> started; null: the task is not one.</summary>
+    /// <summary>The own agents of <paramref name="starter"/> and the shared ones of the other installed plugins.</summary>
+    public IReadOnlyList<SharedAgent> List(string starter)
+    {
+        Dictionary<string, string> clis = []; // one answer for the whole list: a CLI can take seconds
+        string CliState(CliToolSpec spec) => clis.TryGetValue(spec.Id, out var state) ? state : clis[spec.Id] = sources.CliState(spec);
+        return [.. from plugin in sources.Plugins().Plugins
+                   where plugin.Rights.Contains(PluginRights.Agents)
+                   from agent in sources.Manifest(plugin)?.Agents ?? []
+                   where IsOpen(agent, plugin.Id, starter)
+                   select new SharedAgent
+                   {
+                       Plugin = plugin.Id,
+                       PluginName = plugin.Name.Current,
+                       Name = agent.Name,
+                       Title = agent.Title.Current,
+                       Description = agent.Description.Current,
+                       Access = agent.Access,
+                       Problem = Problem(starter, plugin.Id, agent.Name, CliState),
+                   }];
+    }
+
+    /// <summary>Why a start of the agent would be refused now, in the same words; null: it can start.</summary>
+    public string? Problem(string starter, string? owner, string? agent) => Problem(starter, owner, agent, sources.CliState);
+
+    private string? Problem(string starter, string? owner, string? agent, Func<CliToolSpec, string> cliState)
+    {
+        try
+        {
+            Ready(starter, owner ?? string.Empty, agent, null, cliState);
+            return null;
+        }
+        catch (AiflowError e)
+        {
+            return e.Message;
+        }
+    }
+
+    private static bool IsOpen(PluginAgent agent, string owner, string starter) => agent.Shared || owner == starter;
+
+    /// <summary>A run that <paramref name="starter"/> started, also of an agent of another plugin; null: the task is not one.</summary>
     /// <exception cref="PluginCallException">There is no such project.</exception>
-    public RunInfo? Get(string plugin, string? project, string? id)
+    public SharedRunInfo? GetShared(string starter, string? project, string? id) => Find(starter, project, id) is not var (info, owner) ? null : new SharedRunInfo
+    {
+        Plugin = owner,
+        Agent = info.Agent,
+        Key = info.Key,
+        Title = info.Title,
+        State = info.State,
+        Format = info.Format,
+        Result = info.Result,
+        Attempts = info.Attempts,
+        StopReason = info.StopReason,
+    };
+
+    /// <summary>A run that <paramref name="starter"/> started; null: the task is not one.</summary>
+    /// <exception cref="PluginCallException">There is no such project.</exception>
+    public RunInfo? Get(string starter, string? project, string? id) => Find(starter, project, id)?.Info;
+
+    private (RunInfo Info, string Owner)? Find(string starter, string? project, string? id)
     {
         var store = new Store(access.Project(project).Root, clock);
         if (id is null || !TaskStates.IsTaskFolder(id) || store.Task(id) is not { } task || !TaskStates.IsAgent(task)
-            || PluginTasks.OriginOf(task) is not { } origin || origin.Plugin != plugin)
+            || PluginTasks.OriginOf(task) is not { } origin || origin.Plugin != starter)
         {
             return null;
         }
@@ -68,7 +143,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
         var files = AgentRunFiles.Of(store, id);
         var run = files.Run(); // null: damaged files, and the task says so
         var state = PluginStates.Of(JsonRead.AsString(task[TaskKeys.State]));
-        return new RunInfo
+        var info = new RunInfo
         {
             Agent = run?.Agent ?? string.Empty,
             Key = origin.Key,
@@ -79,26 +154,31 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
             Attempts = files.Attempts(),
             StopReason = state == RunState.NeedsUser ? JsonRead.AsString(task[TaskKeys.HumanReason]) : null,
         };
+        return (info, run?.Plugin ?? string.Empty);
     }
 
     /// <summary>
-    /// Whether an agent could work now, and what its run would be: no queue, no key, no limit. It does not ask who starts it.
+    /// Whether an agent could work now for this starter, and what its run would be: no queue, no key, no limit.
     /// </summary>
-    /// <param name="owner">The plugin that has the agent.</param>
     /// <param name="only">The tools to leave, named as in the manifest; null: all.</param>
     /// <exception cref="AiflowError">It could not: the text says why.</exception>
-    public AgentIntake Ready(string owner, string? agent, IReadOnlyList<string>? only)
+    private AgentIntake Ready(string starter, string owner, string? agent, IReadOnlyList<string>? only, Func<CliToolSpec, string> cliState)
     {
         var file = sources.Plugins();
         var plugin = Working(file, owner, sources.Runner);
-        if (!plugin.Rights.Contains(PluginRights.Agents))
+        var able = plugin.Rights.Contains(PluginRights.Agents);
+        if (!able && owner == starter)
         {
             throw new AiflowError(PluginRights.Refusal(PluginRights.Agents));
         }
 
-        var manifest = Read(plugin);
-        var found = manifest.Agents.FirstOrDefault(a => a.Name == agent)
+        var found = (able ? Read(plugin).Agents : []).FirstOrDefault(a => a.Name == agent)
             ?? throw new AiflowError(L($"у плагина {owner} нет агента {agent}", $"the plugin {owner} has no agent {agent}"));
+        if (!IsOpen(found, owner, starter))
+        {
+            throw new AiflowError(L($"агент {agent} плагина {owner} закрыт для других плагинов", $"the agent {agent} of the plugin {owner} is not open to other plugins"));
+        }
+
         if (only?.FirstOrDefault(t => !found.Tools.Contains(t)) is { } unknown)
         {
             throw new AiflowError(L($"у агента {agent} нет инструмента {unknown}", $"the agent {agent} has no tool {unknown}"));
@@ -118,7 +198,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
 
         List<(string Plugin, PluginTool Tool)> tools = [.. names.Select(n => ToolOf(file, plugin, found, n))];
         var called = AgentRun.Names(owner, tools.Select(t => (t.Plugin, t.Tool.Name)));
-        var cli = plugin.RunsOn.GetValueOrDefault(found.Name) is { } chosen ? Chosen(found, chosen) : CliFor(found);
+        var cli = plugin.RunsOn.GetValueOrDefault(found.Name) is { } chosen ? Chosen(found, chosen, cliState) : CliFor(found, cliState);
         var folder = sources.Folder(plugin);
         return new AgentIntake(new AgentRun
         {
@@ -181,12 +261,12 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     }
 
     // the first entry that can work; the state of a CLI is asked only when the others before it did not fit
-    private PluginAgentCli CliFor(PluginAgent agent)
+    private static PluginAgentCli CliFor(PluginAgent agent, Func<CliToolSpec, string> cliState)
     {
         List<string> reasons = [];
         foreach (var entry in agent.RunsOn)
         {
-            if (Problem(entry, agent) is not { } reason)
+            if (Obstacle(entry, agent, cliState) is not { } reason)
             {
                 return entry;
             }
@@ -198,13 +278,13 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     }
 
     // no other CLI in its place: the user decided who works and who is paid
-    private PluginAgentCli Chosen(PluginAgent agent, PluginAgentCli chosen)
+    private static PluginAgentCli Chosen(PluginAgent agent, PluginAgentCli chosen, Func<CliToolSpec, string> cliState)
     {
         string? reason;
         try
         {
             chosen = PluginAgentCli.Of(chosen.Json()); // another aiflow may have written it
-            reason = Problem(chosen, agent);
+            reason = Obstacle(chosen, agent, cliState);
         }
         catch (AiflowError e)
         {
@@ -216,8 +296,8 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
             $"the user chose {NameOf(chosen)} for the agent {agent.Name}, and it cannot work: {reason}"));
     }
 
-    private string? Problem(PluginAgentCli entry, PluginAgent agent) => AgentAccess.Refusal(entry.Cli, agent.Access)
-        ?? (sources.CliState(CliCatalog.Find(entry.Cli)!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
+    private static string? Obstacle(PluginAgentCli entry, PluginAgent agent, Func<CliToolSpec, string> cliState) => AgentAccess.Refusal(entry.Cli, agent.Access)
+        ?? (cliState(CliCatalog.Find(entry.Cli)!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
 
     private static string NameOf(PluginAgentCli entry) => CliCatalog.Find(entry.Cli)?.Name ?? entry.Cli;
 }

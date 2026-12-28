@@ -136,6 +136,13 @@ public sealed class ManifestTests
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData(",\"shared\":false", false)]
+    [InlineData(",\"shared\":true", true)]
+    public void An_agent_is_open_to_other_plugins_only_when_it_says_so(string field, bool shared) =>
+        Assert.Equal(shared, Assert.Single(WithAgents($"[{GoodAgent.Replace("\"read\"", "\"read\"" + field, StringComparison.Ordinal)}]").Agents).Shared);
+
+    [Theory]
     [InlineData("\"reader\"", "\"Reader\"", "name")]
     [InlineData("\"Reads\"", "\" \"", "description")]
     [InlineData("\"reader.md\"", "\"reader.txt\"", "instructions")]
@@ -163,6 +170,7 @@ public sealed class ManifestTests
     [InlineData("\"read\"", "\"read\",\"attempts\":0", "attempts")]
     [InlineData("\"read\"", "\"read\",\"attempts\":6", "attempts")]
     [InlineData("\"read\"", "\"read\",\"timeout_minutes\":241", "timeout_minutes")]
+    [InlineData("\"read\"", "\"read\",\"shared\":\"yes\"", "shared")]
     public void A_broken_field_of_an_agent_is_named(string from, string to, string field)
     {
         Assert.Contains(from, GoodAgent, StringComparison.Ordinal);

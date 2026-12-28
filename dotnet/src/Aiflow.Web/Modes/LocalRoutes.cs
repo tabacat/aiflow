@@ -284,11 +284,13 @@ public static class LocalRoutes
     // the attempt that goes on or was the last one; 0: none has begun
     private static int AttemptOf(JsonObject task, string state, JsonObject files, int most)
     {
-        var failed = (files["failed"] as JsonArray)?.Count ?? 0;
-        // a stop in the middle of an attempt: the session is there and has heard of every failure before
+        var failures = files["failed"] as JsonArray ?? [];
+        // a stop in the middle of an attempt: the session is there and has heard of every failure before. The queue tells it of
+        // each one but "format": that is the answer of submit_result, and the agent goes on at once
+        var told = JsonRead.Int((task[TaskKeys.AgentRun] as JsonObject)?["failed_seen"]) ?? 0;
         var stopped = state is "needs_human" or "cancelled" && JsonRead.Truthy(files["secret_sha256"])
-            && (JsonRead.Int((task[TaskKeys.AgentRun] as JsonObject)?["failed_seen"]) ?? 0) >= failed;
-        return Math.Min(most, failed + (state == TaskStates.AgentWorking || files["accepted"] is JsonObject || stopped ? 1 : 0));
+            && failures.Skip((int)told).All(f => JsonRead.AsString((f as JsonObject)?["kind"]) == "format");
+        return Math.Min(most, failures.Count + (state == TaskStates.AgentWorking || files["accepted"] is JsonObject || stopped ? 1 : 0));
     }
 
     /// <summary>The preview page: <see cref="AppPreview"/> with the language, the texts, the interface and its arguments.</summary>

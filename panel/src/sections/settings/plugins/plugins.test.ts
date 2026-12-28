@@ -203,8 +203,8 @@ describe("the tools for agents", () => {
 
 describe("the agents of a plugin", () => {
   const agents: AppPlugin["agents"] = [
-    { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read", foreign_tools: [] },
-    { name: "writer", title: "Idea writer", description: "Writes about an idea", access: "write", foreign_tools: ["search/find", "search/open"] },
+    { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read", shared: true, foreign_tools: [] },
+    { name: "writer", title: "Idea writer", description: "Writes about an idea", access: "write", shared: false, foreign_tools: ["search/find", "search/open"] },
   ];
   const checks: AppPlugin["checks"] = [{ name: "has_links", description: "The text has links" }];
   const item = (inside: HTMLElement, text: string) => within(inside).getByText(text).closest("li")!.textContent;
@@ -219,6 +219,20 @@ describe("the agents of a plugin", () => {
     expect(item(row(), "Idea writer")).toContain("uses tools of other plugins: search/find, search/open");
     expect(item(row(), "has_links")).toContain("The text has links");
     expect(within(row()).queryByText("new")).toBeNull();
+    expect(field(/^Unfinished tasks at the same time/).value).toBe("4");
+  });
+
+  test("the consent marks the agent that other plugins may start", async () => {
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, rights: ["agents"], added: ["agents"], agents }) });
+    await press("Update to 1.3.0", row());
+    const dialog = screen.getByRole("dialog");
+    expect(item(dialog, "Idea sorter")).toContain("other plugins may start it");
+    expect(item(dialog, "Idea writer")).not.toContain("other plugins may start it");
+  });
+
+  test("a plugin that only starts agents of others says that they can write, and has the limit", async () => {
+    await open({ get_app_plugins: withBoard({ rights: ["agents.shared"], task_limit: 4 }) });
+    expect(row().textContent).toContain("start agents of other plugins that allow it, also those that can write and run programs");
     expect(field(/^Unfinished tasks at the same time/).value).toBe("4");
   });
 
@@ -253,7 +267,7 @@ describe("what an agent runs on", () => {
     tool("codex", "Codex", { agents: { read: "Codex cannot keep it from writing", write: null } }),
   ];
   const plugin = [{ cli: "opencode", model: "acme/large", effort: "" }, { cli: "claude", model: "haiku", effort: "low" }];
-  const sorter = { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read" as const, foreign_tools: [], runs_on: plugin };
+  const sorter = { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read" as const, shared: false, foreign_tools: [], runs_on: plugin };
   const withAgent = (chosen?: CliChoice) => withBoard({ agents: [{ ...sorter, ...(chosen && { chosen }) }] });
   const openAgent = async (handlers: Parameters<typeof settingsRoutes>[0] = {}) => {
     await open({ get_tools: () => ({ ok: true, setup_done: true, tools }), get_app_plugins: withAgent(), set_app_plugin_agent: ({ value }) => withAgent(value as CliChoice)(), ...handlers });
@@ -314,6 +328,12 @@ describe("what an agent runs on", () => {
     await openAgent({ get_tools: () => json({ error: "the settings are damaged" }, 500) });
     expect(row().textContent).toContain("the settings are damaged");
     expect(within(row()).queryByRole("button", { name: /^Change the CLI/ })).toBeNull();
+  });
+
+  test("a choice stays in sight when the CLIs cannot be read, with the reason", async () => {
+    await openAgent({ get_app_plugins: withAgent({ cli: "claude", model: "haiku", effort: "low" }), get_tools: () => json({ error: "the settings are damaged" }, 500) });
+    expect(row().textContent).toContain("your choice");
+    expect(row().textContent).toContain("the settings are damaged");
   });
 
   test("the window of the consent does not ask for it", async () => {

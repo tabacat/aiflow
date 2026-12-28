@@ -377,9 +377,9 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         return files;
     }
 
-    private static void Fail(AgentRunFiles files, string reason) => files.Change(s =>
+    private static void Fail(AgentRunFiles files, string reason, string kind = "check") => files.Change(s =>
     {
-        ((JsonArray)s["failed"]!).Add(new JsonObject { ["at"] = "t", ["kind"] = "check", ["reason"] = reason });
+        ((JsonArray)s["failed"]!).Add(new JsonObject { ["at"] = "t", ["kind"] = kind, ["reason"] = reason });
         return true;
     });
 
@@ -418,10 +418,15 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         Fail(files, "first");
         Assert.Equal("2 first -", await Now());
 
+        Move("a", "needs_human", seen: 0); // stopped before the agent heard of it: the second attempt has not begun
+        Assert.Equal("1 first -", await Now());
         Move("a", "needs_human", seen: 1); // stopped in the middle of the second attempt
         Assert.Equal("2 first -", await Now());
 
-        Fail(files, "second");
+        Fail(files, "second", "format"); // the agent heard of it at once, the queue did not wake it
+        Move("a", "cancelled", seen: 1);
+        Assert.Equal("3 second -", await Now());
+
         Fail(files, "third");
         Move("a", "needs_human", seen: 2);
         Assert.Equal("3 third -", await Now());

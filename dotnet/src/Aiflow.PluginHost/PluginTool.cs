@@ -84,13 +84,7 @@ public sealed record PluginTool(string Name, string Description, bool Write, Jso
             throw item.Wrong("input", $"JSON Schema с \"type\": \"object\", до {MaxInput / 1024} КБ", $"a JSON Schema with \"type\": \"object\", up to {MaxInput / 1024} KB");
         }
 
-        var shared = item["shared"]?.GetValueKind();
-        if (shared is not (null or JsonValueKind.True or JsonValueKind.False))
-        {
-            throw item.Wrong("shared", "true или false", "true or false");
-        }
-
-        return new PluginTool(item.Name, description, access == AgentAccess.Write, input, shared == JsonValueKind.True,
+        return new PluginTool(item.Name, description, access == AgentAccess.Write, input, item.Flag("shared"),
             item.Whole("timeout", MaxTimeout, DefaultTimeout), item.Script("script"), item.Script("script_windows"));
     }
 }

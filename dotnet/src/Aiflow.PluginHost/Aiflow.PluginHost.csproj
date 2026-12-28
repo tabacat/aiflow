@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Aiflow.Plugin.Settings.Security\Aiflow.Plugin.Settings.Security.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" />
     <ProjectReference Include="..\Aiflow.Plugin.Agents\Aiflow.Plugin.Agents.csproj" />
+    <ProjectReference Include="..\Aiflow.Plugin.Agents.Shared\Aiflow.Plugin.Agents.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- What the page of a plugin gets from aiflow (TabServer). -->
