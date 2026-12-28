@@ -13,7 +13,7 @@ public sealed class AgentRunTests : IDisposable
 
     private AgentRunFiles Files => AgentRunFiles.Of(_project.Store, "paint");
 
-    private static AgentRun Run(string format = AgentRun.Json, string secret = "s") => new()
+    private static AgentRun Run(string format = AgentRun.Json) => new()
     {
         Plugin = "acme",
         Agent = "analyst",
@@ -25,7 +25,6 @@ public sealed class AgentRunTests : IDisposable
         Cli = CliCatalog.Claude,
         Model = "haiku",
         Effort = "low",
-        SecretSha256 = AgentRun.HashOf(secret),
     };
 
     [Theory]
@@ -50,24 +49,77 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [Fact]
-    public void A_run_is_written_once_and_read_back_without_its_secret()
+    public void A_run_is_written_once_and_read_back()
     {
-        var secret = AgentRun.NewSecret();
-        Files.Create(Run(secret: secret), "Look for ideas.", new JsonObject { ["type"] = "object" });
+        Files.Create(Run(), "Look for ideas.", new JsonObject { ["type"] = "object" });
 
         var read = Files.Run()!;
-        Assert.Equal(Run(secret: secret).ToJson().ToJsonString(), read.ToJson().ToJsonString());
+        Assert.Equal(Run().ToJson().ToJsonString(), read.ToJson().ToJsonString());
         Assert.Equal(90, read.ToolSeconds);
         Assert.Equal("Look for ideas.", File.ReadAllText(Files.InstructionsPath));
         Assert.Equal("""{"type":"object"}""", Files.Schema()!.ToJsonString());
-        Assert.True(read.Knows(secret));
-        Assert.False(read.Knows(secret[..^1]));
-        Assert.False(read.Knows(null));
-        Assert.False(read.Knows(read.SecretSha256));
-        Assert.All(Directory.GetFiles(Files.Folder), f => Assert.DoesNotContain(secret, File.ReadAllText(f), StringComparison.Ordinal));
 
         Assert.Throws<AiflowError>(() => Files.Create(Run(), "Other work.", null));
         Assert.Equal("Look for ideas.", File.ReadAllText(Files.InstructionsPath));
+
+        File.Delete(Files.InstructionsPath);
+        Assert.Null(Files.Run()); // an agent without its instructions would do something else
+    }
+
+    [Fact]
+    public void Each_session_has_its_own_secret_and_no_file_has_it()
+    {
+        Files.Create(Run(), "Work.", null);
+        Assert.False(Files.Knows(null));
+        Assert.False(Files.Knows(string.Empty));
+
+        var first = Files.NewSession();
+        Files.Change(s => s["server_at"] = "t");
+        Assert.True(Files.Knows(first));
+        Assert.False(Files.Knows(first[..^1]));
+        Assert.False(Files.Knows(AgentRun.HashOf(first)));
+
+        var second = Files.NewSession();
+        Assert.False(Files.Knows(first));
+        Assert.True(Files.Knows(second));
+        Assert.Null(Files.State()["server_at"]); // the servers of the new session have not started
+        Assert.All(Directory.GetFiles(Files.Folder), f => Assert.DoesNotContain(second, File.ReadAllText(f), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void New_attempts_keep_the_session_and_put_the_old_state_aside()
+    {
+        Files.Create(Run(), "Work.", null);
+        var secret = Files.NewSession();
+        for (var i = 1; i <= 2; i++)
+        {
+            Files.Change(s =>
+            {
+                s["server_at"] = "t";
+                ((JsonArray)s["failed"]!).Add(new JsonObject { ["reason"] = $"r{i}" });
+                return true;
+            });
+            Files.StartOver();
+        }
+
+        var state = Files.State();
+        Assert.Empty((JsonArray)state["failed"]!);
+        Assert.Equal("t", JsonRead.Str(state["server_at"]));
+        Assert.True(Files.Knows(secret));
+        foreach (var i in new[] { 1, 2 })
+        {
+            Assert.Equal($"r{i}", JsonRead.Str(AiflowJson.Read(Path.Combine(Files.Folder, $"state-{i}.json"))!["failed"]![0]!["reason"]));
+        }
+    }
+
+    [Fact]
+    public void An_outcome_is_only_that_of_its_own_check()
+    {
+        Assert.Null(Files.Check(1));
+        Files.WriteCheck(1, AgentCheckOutcome.After, new AgentCheckOutcome(AgentCheckOutcome.Refused, "too short"), "t");
+
+        Assert.Equal(new AgentCheckOutcome(AgentCheckOutcome.Refused, "too short"), Files.Check(1));
+        Assert.Null(Files.Check(2));
     }
 
     [Fact]
@@ -92,7 +144,6 @@ public sealed class AgentRunTests : IDisposable
     [Theory]
     [InlineData("access", "\"admin\"")]
     [InlineData("result", """{"format":"xml"}""")]
-    [InlineData("secret_sha256", "null")]
     [InlineData("schema", "2")]
     public void A_file_with_a_wrong_part_is_no_run(string key, string value)
     {

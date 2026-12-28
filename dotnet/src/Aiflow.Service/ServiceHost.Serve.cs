@@ -122,6 +122,7 @@ public sealed partial class ServiceHost
         {
             channel?.Dispose();
             runs?.Dispose();
+            _agentChecks.Dispose();
             Console.CancelKeyPress -= OnCancel;
             AppDomain.CurrentDomain.ProcessExit -= OnExit;
             _node?.Close(TimeSpan.Zero);

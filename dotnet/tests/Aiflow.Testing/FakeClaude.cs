@@ -76,6 +76,11 @@ public sealed class FakeClaude(TimeProvider? clock = null) : IAgentCli
 
         AddSet(launch, "system", spec.System);
         AddDirs(launch, spec.Dirs);
+        if (spec.Run is { } run)
+        {
+            launch["run"] = new JsonObject { ["access"] = run.Access, ["task"] = run.Task, ["secret"] = run.Secret, ["tool_seconds"] = run.ToolSeconds };
+        }
+
         Launched.Add(launch);
         return (sid, string.Empty);
     }

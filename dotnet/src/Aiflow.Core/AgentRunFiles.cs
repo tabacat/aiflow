@@ -59,18 +59,12 @@ public sealed partial record AgentRun
 
     public int TimeoutMinutes { get; init; } = 45;
 
-    public required string SecretSha256 { get; init; }
-
     /// <summary>The largest time limit of its tools, in seconds.</summary>
     public int ToolSeconds => Tools.Count == 0 ? 0 : Tools.Max(t => t.Timeout);
 
     public static string NewSecret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     public static string HashOf(string secret) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
-
-    /// <summary>The secret is that of this run; compared in fixed time.</summary>
-    public bool Knows(string? secret) => secret is { Length: > 0 }
-        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(HashOf(secret)), Encoding.UTF8.GetBytes(SecretSha256));
 
     /// <summary>
     /// The names of tools for the model, in their order: a tool of the own plugin keeps its name, one of another is
@@ -120,7 +114,6 @@ public sealed partial record AgentRun
         ["effort"] = Effort,
         ["attempts"] = Attempts,
         ["timeout_minutes"] = TimeoutMinutes,
-        ["secret_sha256"] = SecretSha256,
     };
 
     /// <summary>The run of a file; null: it is not one that this aiflow can read.</summary>
@@ -129,8 +122,7 @@ public sealed partial record AgentRun
         if (node is not JsonObject json || JsonRead.Int(json["schema"]) != Schema
             || JsonRead.AsString(json["plugin"]) is not { Length: > 0 } plugin || JsonRead.AsString(json["agent"]) is not { Length: > 0 } agent
             || JsonRead.AsString(json["access"]) is not (AgentAccess.Read or AgentAccess.Write)
-            || JsonRead.AsString((json["result"] as JsonObject)?["format"]) is not (Json or Markdown or PlainText)
-            || JsonRead.AsString(json["secret_sha256"]) is not { Length: > 0 } secret)
+            || JsonRead.AsString((json["result"] as JsonObject)?["format"]) is not (Json or Markdown or PlainText))
         {
             return null;
         }
@@ -152,7 +144,6 @@ public sealed partial record AgentRun
             Effort = JsonRead.AsString(json["effort"]) ?? string.Empty,
             Attempts = (int)(JsonRead.Int(json["attempts"]) ?? 0),
             TimeoutMinutes = (int)(JsonRead.Int(json["timeout_minutes"]) ?? 0),
-            SecretSha256 = secret,
         };
     }
 
@@ -164,9 +155,30 @@ public sealed partial record AgentRun
     private static partial Regex Other();
 }
 
+/// <summary>What the checks of a plugin gave for one run of its agent.</summary>
+/// <param name="Outcome"><see cref="Passed"/>, <see cref="Refused"/> or <see cref="Broken"/>.</param>
+/// <param name="Reason">Empty after <see cref="Passed"/>.</param>
+public sealed record AgentCheckOutcome(string Outcome, string Reason = "")
+{
+    public const string Passed = "passed";
+
+    /// <summary>The plugin does not want the start or the result.</summary>
+    public const string Refused = "refused";
+
+    /// <summary>The check itself did not work (the plugin is off, the time is over): not the fault of the agent.</summary>
+    public const string Broken = "broken";
+
+    /// <summary>The phase of a check before the work of the agent.</summary>
+    public const string Before = "before";
+
+    /// <summary>The phase of a check of the result.</summary>
+    public const string After = "after";
+}
+
 /// <summary>
 /// The files of a run in the folder of its task: <c>agent/run.json</c>, <c>instructions.md</c> and <c>schema.json</c>, written
-/// once; <c>agent/state.json</c>, which only the service writes during a turn; the result beside the folder.
+/// once; <c>agent/state.json</c>, which only the service writes during a turn and the queue between turns;
+/// <c>agent/check.json</c>, the outcome of the last check, written by the service; the result beside the folder.
 /// </summary>
 /// <param name="folder">The folder of the task, <see cref="Store.Runs"/> with its id.</param>
 public sealed class AgentRunFiles(string folder)
@@ -187,17 +199,15 @@ public sealed class AgentRunFiles(string folder)
 
     private string StatePath => Path.Combine(Folder, "state.json");
 
+    private string CheckPath => Path.Combine(Folder, "check.json");
+
     public static AgentRunFiles Of(Store store, string task) => new(Path.Combine(store.Runs, task));
 
     /// <summary>Writes the files of a new run. <paramref name="schema"/>: of a JSON result.</summary>
     /// <exception cref="AiflowError">The task has a run already, or the schema has a part that the check does not know.</exception>
     public void Create(AgentRun run, string instructions, JsonNode? schema)
     {
-        if (run.Format == AgentRun.Json && schema is not null)
-        {
-            Usable(schema);
-        }
-
+        CheckSchema(run, schema);
         Directory.CreateDirectory(Folder);
         lock (Changes)
         {
@@ -216,7 +226,18 @@ public sealed class AgentRunFiles(string folder)
         }
     }
 
-    public AgentRun? Run() => AgentRun.Of(AiflowJson.Read(RunPath));
+    /// <summary>The schema of a new run can be used; what <see cref="Create"/> also checks.</summary>
+    /// <exception cref="AiflowError">It has a part that the check does not know.</exception>
+    public static void CheckSchema(AgentRun run, JsonNode? schema)
+    {
+        if (run.Format == AgentRun.Json && schema is not null)
+        {
+            Usable(schema);
+        }
+    }
+
+    /// <summary>The run; null: its files are damaged or not there.</summary>
+    public AgentRun? Run() => File.Exists(InstructionsPath) ? AgentRun.Of(AiflowJson.Read(RunPath)) : null;
 
     /// <summary>The schema of the result; null: any JSON.</summary>
     /// <exception cref="AiflowError">The file is damaged, or the schema has a part that the check does not know.</exception>
@@ -229,8 +250,75 @@ public sealed class AgentRunFiles(string folder)
             + string.Concat(problems.Take(JsonSchemaCheck.MostPlaces).Select(p => "\n- " + p)))
         : schema;
 
-    /// <summary><c>server_at</c>, <c>failed</c> (<c>[{at, kind, reason}]</c>) and <c>accepted</c> (<c>{at, file, bytes, sha256}</c>).</summary>
-    public JsonObject State() => AiflowJson.Read(StatePath) as JsonObject ?? new JsonObject { ["server_at"] = null, ["failed"] = new JsonArray(), ["accepted"] = null };
+    /// <summary>
+    /// <c>server_at</c>, <c>failed</c> (<c>[{at, kind, reason}]</c>, one of a check has its <c>n</c>), <c>accepted</c>
+    /// (<c>{at, file, bytes, sha256}</c>) and <c>secret_sha256</c>, the hash of the secret of the session.
+    /// </summary>
+    public JsonObject State() => AiflowJson.Read(StatePath) as JsonObject ?? Empty();
+
+    /// <summary>
+    /// A new session of the run: it gets its own secret, and the one before it can no longer call. The hash is on disk
+    /// before the session starts; the secret itself is only in the answer.
+    /// </summary>
+    public string NewSession()
+    {
+        var secret = AgentRun.NewSecret();
+        Change(state =>
+        {
+            state["server_at"] = null;
+            state["secret_sha256"] = AgentRun.HashOf(secret);
+            return true;
+        });
+        return secret;
+    }
+
+    /// <summary>The secret is that of the session of this run; compared in fixed time.</summary>
+    public bool Knows(string? secret) => secret is { Length: > 0 } && JsonRead.AsString(State()["secret_sha256"]) is { Length: > 0 } hash
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(AgentRun.HashOf(secret)), Encoding.UTF8.GetBytes(hash));
+
+    /// <summary>
+    /// Gives the same session new attempts: the state goes to <c>state-&lt;k&gt;.json</c>, the new one keeps only the secret
+    /// and the start of the server.
+    /// </summary>
+    public void StartOver()
+    {
+        lock (Changes)
+        {
+            var old = State();
+            if (File.Exists(StatePath))
+            {
+                var k = 1;
+                while (File.Exists(Path.Combine(Folder, $"state-{k}.json")))
+                {
+                    k++;
+                }
+
+                File.Copy(StatePath, Path.Combine(Folder, $"state-{k}.json"));
+            }
+
+            var state = Empty();
+            state["server_at"] = old["server_at"]?.DeepClone();
+            state["secret_sha256"] = old["secret_sha256"]?.DeepClone();
+            AiflowJson.Write(StatePath, state);
+        }
+    }
+
+    /// <summary>The outcome of the check <paramref name="n"/>; null: there is none yet.</summary>
+    public AgentCheckOutcome? Check(long n) => AiflowJson.Read(CheckPath) is JsonObject check && JsonRead.Int(check["n"]) == n
+        && JsonRead.AsString(check["outcome"]) is { } outcome
+        ? new AgentCheckOutcome(outcome, JsonRead.AsString(check["reason"]) ?? string.Empty) : null;
+
+    /// <summary>Writes the outcome of the check <paramref name="n"/> in place of the one before it.</summary>
+    public void WriteCheck(long n, string phase, AgentCheckOutcome outcome, string at) => AiflowJson.Write(CheckPath, new JsonObject
+    {
+        ["n"] = n,
+        ["phase"] = phase,
+        ["outcome"] = outcome.Outcome,
+        ["reason"] = outcome.Reason,
+        ["at"] = at,
+    });
+
+    private static JsonObject Empty() => new() { ["server_at"] = null, ["failed"] = new JsonArray(), ["accepted"] = null };
 
     /// <summary>Changes the state; no other change of this process comes between the reading and the writing.</summary>
     public T Change<T>(Func<JsonObject, T> change)

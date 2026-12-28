@@ -20,7 +20,7 @@ public static class TaskKeys
     /// <summary>The user's messages word for word, when the coordinator retold them in <c>text</c>.</summary>
     public const string UserMessage = "user_message";
 
-    /// <summary>task | discuss | ask | session | goal.</summary>
+    /// <summary>task | discuss | ask | session | goal, or agent (only from the service).</summary>
     public const string Kind = "kind";
 
     /// <summary>The worker works with the user in its session (always for kind session).</summary>
@@ -175,9 +175,16 @@ public static class TaskKeys
     /// <summary>The answer to a question (kind ask): summary, details, at.</summary>
     public const string Answer = "answer";
 
+    /// <summary>
+    /// A run of a plugin agent (kind agent): plugin, agent, access, cli, model, effort (copies from its <c>run.json</c>);
+    /// check (the asked check: n, phase before | after, at); reminded (the agent was already told to give the result),
+    /// failed_seen (how many failures it was woken with), no_server_at (since when its ended turn has no tools).
+    /// </summary>
+    public const string AgentRun = "agent_run";
+
     // -- sessions
 
-    /// <summary>By role: planner, designer, worker.</summary>
+    /// <summary>By role: planner, designer, worker, agent.</summary>
     public const string Sessions = "sessions";
 
     /// <summary>A session is starting: role, name, at; if the start breaks, it is found by its name.</summary>
@@ -417,7 +424,7 @@ public static class TaskKeys
         GoalMaxRounds, GoalExtraRounds, GoalLog, GoalQuestionWakes, GoalQuestionsLeft,
         GoalAllowedPaths, GoalBaseFixes, GoalRetries, GoalStop, GoalRefused,
         State, StateAt, History, Stations, Pr, Complexity, PlanApproved, Route, RouteNote, SelfExecuted, Direct,
-        Brief, BaseFix, Answer,
+        Brief, BaseFix, Answer, AgentRun,
         Sessions, Launching, Usage, SessionActivity, Waits, Setup, FilesDropped, AfterMerge,
         ReportSeen, ReportPrev, Bounced, Nudged, AutoResumed, HungJobs, LimitHits, LimitStopped, LimitHold, ApiRetries,
         PlanCheck, PlanSeenAt, PlanQuestions, Hold, PlanAt, PlanOwed, Revising, ApproveHold, FolderTimes,

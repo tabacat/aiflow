@@ -149,6 +149,7 @@ public static class CliCatalog
         "coordinator" => Lang.L("координатор", "coordinator"),
         "goal" => Lang.L("цель", "goal"),
         "reviewer" => Lang.L("ревьюер", "reviewer"),
+        TaskStates.AgentKind => Lang.L("агент плагина", "plugin agent"),
         _ => role,
     };
 }

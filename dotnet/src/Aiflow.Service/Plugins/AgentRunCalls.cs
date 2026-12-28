@@ -88,13 +88,20 @@ public sealed class AgentRunCalls(Func<IReadOnlyList<string>?> roots, PluginTool
             throw new AiflowError(L("у задачи нет запуска агента", "the task has no run of an agent"));
         }
 
-        if (!run.Knows(JsonRead.AsString(request["secret"])))
+        if (!files.Knows(JsonRead.AsString(request["secret"])))
         {
             throw new AiflowError(L("вызов не от сессии этого запуска", "the call is not from the session of this run"));
         }
 
-        return TaskStates.Terminal.Contains(JsonRead.AsString(task[TaskKeys.State]) ?? string.Empty)
-            ? throw new AiflowError(L("задача уже закончена: инструменты закрыты", "the task is finished: its tools are closed"))
+        var state = JsonRead.AsString(task[TaskKeys.State]) ?? string.Empty;
+        if (TaskStates.Terminal.Contains(state))
+        {
+            throw new AiflowError(L("задача уже закончена: инструменты закрыты", "the task is finished: its tools are closed"));
+        }
+
+        // the server says that it started only once, and a stop of the task can come before it
+        return state != TaskStates.AgentWorking && JsonRead.AsString(request["cmd"]) != Started
+            ? throw new AiflowError(L("агент сейчас не работает: инструменты закрыты. Закончи ход", "the agent is not at work now: its tools are closed. End your turn"))
             : (PluginProject.Of(known), store, id, files, run);
     }
 

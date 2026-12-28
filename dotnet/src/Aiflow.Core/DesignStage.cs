@@ -41,10 +41,12 @@ public static class DesignStage
 
     /// <summary>
     /// The roles in the order in which their last session is the current one of the task: in the stage (also when it
-    /// stopped there for a human) the designer's, else the worker's, the planner's, the designer's.
+    /// stopped there for a human) the designer's, else the worker's, the planner's, the designer's; a run of a plugin
+    /// agent has only its own.
     /// </summary>
     public static IReadOnlyList<string> CurrentRoles(JsonObject t) =>
-        InStage(t) ? [Role, "worker", "planner"] : ["worker", "planner", Role];
+        TaskStates.IsAgent(t) ? [TaskStates.AgentKind]
+        : InStage(t) ? [Role, "worker", "planner"] : ["worker", "planner", Role];
 
     /// <summary>Why the project has no stage, for a refusal.</summary>
     public static string NoPreviewText() => Lang.L(
@@ -57,6 +59,11 @@ public static class DesignStage
     /// </summary>
     public static string? Refusal(JsonObject cfg, JsonObject t)
     {
+        if (TaskStates.WhyNotForAgent(t) is { } why)
+        {
+            return why;
+        }
+
         if (!Available(cfg))
         {
             return NoPreviewText();

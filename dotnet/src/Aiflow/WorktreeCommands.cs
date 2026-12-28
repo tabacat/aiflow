@@ -516,9 +516,10 @@ public static class WorktreeCommands
     /// <summary>
     /// Removes the worktree of a finished task. The queue starts it (<c>Dispatcher.DropWorktree</c>). Uncommitted work
     /// (and new files, except the ignored ones) goes to <c>git stash</c>: the worktree is removed, the work is not. The
-    /// branch stays. The result is in <c>.aiflow/&lt;id&gt;/worktree.json</c>.
+    /// branch stays. The result is in <c>.aiflow/&lt;id&gt;/worktree.json</c>. <paramref name="discard"/>: the uncommitted
+    /// work goes too (a run of a plugin agent, whose result is outside the worktree).
     /// </summary>
-    public static int DropWorktree(string id, string dir, string root, TextWriter stdout)
+    public static int DropWorktree(string id, string dir, string root, TextWriter stdout, bool discard = false)
     {
         dir = RealPath.Pure(dir); // a retry with the folder spelled differently is the same folder
         var store = new Store(root);
@@ -595,7 +596,7 @@ public static class WorktreeCommands
                 result["not_a_worktree"] = true;
             }
         }
-        else
+        else if (!discard)
         {
             if (started)
             {

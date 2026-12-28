@@ -120,6 +120,7 @@ public sealed partial class ServiceHost
         }
 
         Plugins.Noted(root); // the pass is over, also a failed one: its transitions become events
+        _agentChecks.Look(store);
         _nextAt[k] = Now + GlobalSettings.Read().TickSeconds;
         return ran;
     }

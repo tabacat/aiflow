@@ -289,7 +289,7 @@ public partial class Dispatcher
         {
             action = "paths";
         }
-        else if (ProtectedPaths.DeniedRegex().IsMatch(full))
+        else if (!TaskStates.IsAgent(t) && ProtectedPaths.DeniedRegex().IsMatch(full)) // the reason of a plugin can have such words
         {
             action = "denied"; // Claude Code denied the action: a permission for a path does not help
         }

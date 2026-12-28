@@ -90,11 +90,15 @@ public sealed record DispatchSpawners
 
     /// <summary>
     /// <c>aiflow drop-worktree --id &lt;id&gt; --dir &lt;worktree&gt;</c> in the project folder, output to
-    /// <c>.aiflow/&lt;id&gt;/worktree.log</c>.
+    /// <c>.aiflow/&lt;id&gt;/worktree.log</c>. The worktree of a plugin agent goes with <c>--discard</c>: its result is the
+    /// only thing that stays.
     /// </summary>
     public Func<Store, JsonObject, string, long?> SpawnDrop { get; init; } =
-        (store, t, dir) => AiflowProcess.Spawn(store, t, store.Root,
-            ["drop-worktree", "--id", JsonRead.Str(t["id"]), "--dir", dir], "worktree.log");
+        (store, t, dir) => AiflowProcess.Spawn(store, t, store.Root, DropArgs(t, dir), "worktree.log");
+
+    /// <summary>The arguments of <see cref="SpawnDrop"/>.</summary>
+    public static string[] DropArgs(JsonObject t, string dir) =>
+        ["drop-worktree", "--id", JsonRead.Str(t["id"]), "--dir", dir, .. TaskStates.IsAgent(t) ? ["--discard"] : Array.Empty<string>()];
 
     /// <summary>
     /// <c>aiflow after-merge --id &lt;id&gt; --from &lt;n&gt;</c> in the project folder (<c>n</c> is

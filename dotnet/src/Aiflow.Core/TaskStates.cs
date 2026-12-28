@@ -9,6 +9,18 @@ public readonly record struct StepSpan(DateTimeOffset Start, DateTimeOffset End,
 /// <summary>Task states, kinds, board steps and queue pauses.</summary>
 public static partial class TaskStates
 {
+    /// <summary>
+    /// The kind of a task that is one run of an agent of an app plugin (<see cref="AgentRun"/>), and the role of its
+    /// session. Only the service queues it, so it is not in <see cref="Kinds"/>.
+    /// </summary>
+    public const string AgentKind = "agent";
+
+    /// <summary>The agent of a plugin works: the only state in which its tools answer.</summary>
+    public const string AgentWorking = "agent_working";
+
+    /// <summary>A check of the plugin runs, before the work of its agent or after it.</summary>
+    public const string AgentChecking = "agent_checking";
+
     /// <summary>The main path of a task.</summary>
     public static readonly IReadOnlyList<string> Stages =
         ["new", "planning", "plan_review", "in_progress", "ready", "in_review", "merged", "done"];
@@ -27,6 +39,8 @@ public static partial class TaskStates
         ["plan_review"] = 2,
         ["approved"] = 2,
         ["in_progress"] = 3,
+        [AgentChecking] = 3,
+        [AgentWorking] = 3,
         ["ready"] = 4,
         ["in_review"] = 5,
         ["merged"] = 6,
@@ -40,7 +54,7 @@ public static partial class TaskStates
     public static readonly IReadOnlyList<string> SideStates = ["needs_human", "cancelled", "designing", "discussing", "answered", "approved"];
 
     /// <summary>The roles that have sessions in a task, in the order of the work.</summary>
-    public static readonly IReadOnlyList<string> SessionRoles = ["planner", DesignStage.Role, "worker"];
+    public static readonly IReadOnlyList<string> SessionRoles = ["planner", DesignStage.Role, "worker", AgentKind];
 
     /// <summary>A talk in the planner session; a PR only by agreement.</summary>
     public static readonly IReadOnlyList<string> TalkKinds = ["discuss", "ask"];
@@ -48,11 +62,11 @@ public static partial class TaskStates
     /// <summary>The states of a goal at work.</summary>
     public static readonly IReadOnlySet<string> GoalStates = new HashSet<string> { "goal_working", "goal_waiting" };
 
-    /// <summary>The kinds of a task.</summary>
+    /// <summary>The kinds of a task that a person can queue.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["task", "discuss", "ask", "session", "goal"];
 
-    /// <summary>The planner or the worker works on the task.</summary>
-    public static readonly IReadOnlySet<string> Implementing = new HashSet<string> { "planning", "in_progress" };
+    /// <summary>The planner, the worker or the agent of a plugin works on the task (its checks too: they keep its slot).</summary>
+    public static readonly IReadOnlySet<string> Implementing = new HashSet<string> { "planning", "in_progress", AgentWorking, AgentChecking };
 
     /// <summary>The task is over: finished or cancelled.</summary>
     public static readonly IReadOnlySet<string> Terminal = new HashSet<string> { "merged", "done", "cancelled" };
@@ -117,6 +131,8 @@ public static partial class TaskStates
         { "plan_review", "обсуждение плана", "discussing the plan" },
         { "approved", "ждёт исполнителя", "waiting for a worker" },
         { "in_progress", "реализация", "in progress" },
+        { AgentWorking, "агент работает", "agent at work" },
+        { AgentChecking, "проверка плагина", "plugin check" },
         { "ready", "ждёт ревью", "waiting for review" },
         { "in_review", "ревью", "in review" },
         { "merged", "смержено", "merged" },
@@ -291,6 +307,28 @@ public static partial class TaskStates
     /// <summary>The worker works with the user in its session and waits for them.</summary>
     public static bool IsInteractive(JsonObject t) => JsonRead.Truthy(t["interactive"]) || JsonRead.AsString(t["kind"]) == "session";
 
+    /// <summary>The task is a run of an agent of an app plugin.</summary>
+    public static bool IsAgent(JsonObject? t) => JsonRead.AsString(t?["kind"]) == AgentKind;
+
+    /// <summary>
+    /// Why the task takes no amendment, report, PR, approval, dependency, model, protected path or design: it is a run of a
+    /// plugin agent, and the plugin decides all of that. Null: it takes them.
+    /// </summary>
+    public static string? WhyNotForAgent(JsonObject? t) => IsAgent(t)
+        ? Lang.L("это запуск агента плагина: его задание, модель и права задаёт плагин. Его можно поставить на паузу, повторить или снять",
+            "it is a run of a plugin agent: the plugin sets its work, model and rights. You can pause it, retry it or cancel it")
+        : null;
+
+    /// <summary>Refuses what a run of a plugin agent does not take (<see cref="WhyNotForAgent"/>).</summary>
+    /// <exception cref="AiflowError">The task is such a run.</exception>
+    public static void NotForAgent(JsonObject? t)
+    {
+        if (WhyNotForAgent(t) is { } why)
+        {
+            throw new AiflowError($"{JsonRead.Str(t!["id"])}: {why}");
+        }
+    }
+
     /// <summary>The user turned on automatic approval for the task (<see cref="TaskKeys.AutoApprove"/>).</summary>
     public static bool IsAutoApproved(JsonObject t) => JsonRead.Truthy(t[TaskKeys.AutoApprove]);
 
@@ -309,7 +347,7 @@ public static partial class TaskStates
             ? Lang.L("это цель: планы её задач очередь одобряет сама", "it is a goal: the queue approves the plans of its tasks already")
         : IsInteractive(t)
             ? Lang.L("это интерактивная сессия: в ней решаете вы", "it is an interactive session: you decide in it")
-        : null;
+        : WhyNotForAgent(t);
 
     /// <summary>The task waits for a person and holds no concurrency slot.</summary>
     public static bool HoldsNoSlot(JsonObject t) =>
