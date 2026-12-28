@@ -193,7 +193,8 @@ public sealed class PluginStore(string home)
 
         return new InstalledPlugin(id, PluginText.Read(p["name"], id), PluginText.Read(p["description"], string.Empty),
             JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
-            [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"])) { Agents = agents };
+            [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]))
+        { Agents = agents };
     }
 
     // null: damaged. An older aiflow wrote no agents
