@@ -9,7 +9,7 @@ namespace Aiflow.Service.Limits;
 /// stale snapshot still shows the right elapsed share and a passed reset as <c>idle</c>.
 /// <code>
 /// limits: { warn_percent, providers: [ {
-///   id: "claude"|"opencode"|"codex", name, plan: string|null, source: "claude_code"|"claude_api"|"opencode_api"|"codex_app_server",
+///   id: "claude"|"opencode"|"codex"|"antigravity"|"antigravity_3p", name, plan: string|null, source: "claude_code"|"claude_api"|"opencode_api"|"codex_app_server"|"antigravity_cli",
 ///   status: "ok"|"no_data"|"error", reason: null|"no_snapshot"|"no_subscription"|"no_key"|"unauthorized"|"not_covered"|"network"|"bad_response"|"no_login"|"rate_limited"|"no_limits"|"unavailable",
 ///   account: string|null (<see cref="SubscriptionAccount"/>), note: string|null (localized), fetched_at: ISO|null, state: worst window state among ok/pace/high/out, or null,
 ///   windows: [ { id: "five_hour"|"week"|"month", state: "no_data"|"idle"|"ok"|"pace"|"high"|"out",
@@ -17,7 +17,8 @@ namespace Aiflow.Service.Limits;
 ///     elapsed: 0..1|null, target_percent: int|null, runs_out_at: ISO|null } ] } ],
 ///   holds: [ { provider, name, at, windows: [ { id, used_percent, threshold_percent, resets_at } ], waiting } ] }
 /// </code>
-/// Codex is there only while it is enabled and found, and after a read only with the windows that its plan has.
+/// Codex and Antigravity are there only while enabled and found, and after a read only with the windows that their
+/// plan has (<c>antigravity_3p</c> only when the third-party quota group is present).
 /// <c>holds</c> (added by <see cref="LimitsMonitor"/>): the subscriptions that wait for the permission of the user
 /// (<see cref="LimitHolds"/>), with the use at their thresholds; <c>waiting</c>: the tasks of all projects that stand.
 /// <c>idle</c>: the window has not started (a Claude window whose reset passed restarts with the next request; an
@@ -58,7 +59,12 @@ public static class LimitStates
             ["status"] = p.Status,
             ["reason"] = p.Reason,
             ["account"] = p.Account,
-            ["note"] = p.Id == Subscriptions.Codex ? CodexNote(p) : Note(p.Reason),
+            ["note"] = p.Id switch
+            {
+                Subscriptions.Codex => CodexNote(p),
+                Subscriptions.Antigravity or Subscriptions.Antigravity3p => AntigravityNote(p),
+                _ => Note(p.Reason),
+            },
             ["fetched_at"] = p.FetchedAt is { } at ? Time.Iso(at) : null,
             ["state"] = Worst(windows),
             ["windows"] = new JsonArray([.. windows]),
@@ -176,6 +182,23 @@ public static class LimitStates
         LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count == 0 => L("Codex не сообщил расход", "Codex did not tell the usage"),
         LimitReasons.Network or LimitReasons.BadResponse => L("Codex не сообщил новый расход; показаны последние данные",
             "Codex did not tell the new usage; the last data are shown"),
+        null when p.Complete && p.Windows.Count == 0 => L("у этого плана нет лимитов на 5 часов и на неделю",
+            "this plan has no limits of 5 hours and of a week"),
+        _ => null,
+    };
+
+    private static string? AntigravityNote(ProviderData p) => p.Reason switch
+    {
+        LimitReasons.NoLogin => L("нет входа Google в Antigravity CLI на этом компьютере: выполните agy login",
+            "Antigravity CLI has no Google login on this computer: run agy login"),
+        LimitReasons.NoLimits => L("у этого аккаунта Antigravity нет квот подписки",
+            "this Antigravity account has no subscription quotas"),
+        LimitReasons.Unavailable => L("эта версия Antigravity CLI не поддерживает agy usage: обновите agy",
+            "this Antigravity CLI version does not support agy usage: update agy"),
+        LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count == 0 => L("Antigravity CLI не сообщил расход",
+            "Antigravity CLI did not tell the usage"),
+        LimitReasons.Network or LimitReasons.BadResponse => L("Antigravity CLI не сообщил новый расход; показаны последние данные",
+            "Antigravity CLI did not tell the new usage; the last data are shown"),
         null when p.Complete && p.Windows.Count == 0 => L("у этого плана нет лимитов на 5 часов и на неделю",
             "this plan has no limits of 5 hours and of a week"),
         _ => null,

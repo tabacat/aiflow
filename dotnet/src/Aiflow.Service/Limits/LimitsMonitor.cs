@@ -9,8 +9,9 @@ namespace Aiflow.Service.Limits;
 
 /// <summary>
 /// The usage limits of the service: the Claude windows that the holder sessions saw (<see cref="ClaudeSnapshot"/>), the
-/// Claude usage endpoint (<see cref="ClaudeUsage"/>, with <c>claude_usage_poll</c> on), the opencode Go usage and, while
-/// Codex is enabled and found, what Codex tells (<see cref="CodexUsage"/>). The fetches run beside the loop, each in its
+/// Claude usage endpoint (<see cref="ClaudeUsage"/>, with <c>claude_usage_poll</c> on), the opencode Go usage, while
+/// Codex is enabled and found what Codex tells (<see cref="CodexUsage"/>), and while Antigravity CLI is enabled and
+/// found what Antigravity tells (<see cref="AntigravityUsage"/>). The fetches run beside the loop, each in its
 /// own slot: at most every 5 min, at once on a refresh (opencode also after a key change), never two of one kind at a
 /// time. The Claude value shown is merged per window from the poll and the snapshot (<see cref="Choose"/>) and goes down
 /// within one window only after a redeemed limit reset (<see cref="ClaudeSnapshot.WasReset"/>). A Codex window is the
@@ -18,7 +19,8 @@ namespace Aiflow.Service.Limits;
 /// (<see cref="Tick"/>) it notifies once per provider, window, reset and state (high, pace, out), again after a redeemed
 /// reset, and, with <c>limits_on_exhausted: pause</c>, pauses every project of the service until the Claude reset. It
 /// also keeps the holds of <c>limits_approval</c> (<see cref="LimitHolds"/>): the queues, the reviews and the waiting
-/// messages read them from their file. A Codex account without limits (an API key) ends the hold of Codex.
+/// messages read them from their file. A Codex or Antigravity account without limits (an API key / ADC / PAYG) ends its
+/// holds.
 /// </summary>
 public sealed class LimitsMonitor : IPanelLimits
 {
@@ -76,6 +78,15 @@ public sealed class LimitsMonitor : IPanelLimits
     private bool _codexReading;
     private IReadOnlyDictionary<string, CodexUsage.Seen> _codexSeen = new Dictionary<string, CodexUsage.Seen>();
 
+    // Antigravity: it is enabled and found, its last answer in this run of the service, why the last read gave none
+    // (with the cause that the log has), and the slot of the read
+    private bool _antigravityOn;
+    private AntigravityUsage.Answer? _antigravity;
+    private string? _antigravityReason;
+    private string? _antigravityCause;
+    private DateTimeOffset? _antigravityAskedAt;
+    private bool _antigravityReading;
+
     // the use shown per window and reset: only a redeemed limit reset lowers it within one window
     private readonly Dictionary<string, (DateTimeOffset Reset, double Used)> _shown = new(StringComparer.Ordinal);
 
@@ -117,17 +128,32 @@ public sealed class LimitsMonitor : IPanelLimits
         var settings = GlobalSettings.Read(_home);
         Poll(settings, force: false, inline: false);
         AskCodex(force: false, inline: false);
+        AskAntigravity(force: false, inline: false);
         var limits = Compute(settings);
         var held = Hold(limits);
         bool unlimited;
+        bool agyUnlimited;
+        bool agyNo3p;
         lock (_lock)
         {
             unlimited = _codex?.State == LimitReasons.NoLimits && _codexReason is null;
+            agyUnlimited = _antigravity?.State == LimitReasons.NoLimits && _antigravityReason is null;
+            agyNo3p = _antigravity is { State: AntigravityUsage.Ok, ThirdParty: null } && _antigravityReason is null;
         }
 
         if (unlimited)
         {
             EndCodexHold(); // when the file was busy at the read
+        }
+
+        if (agyUnlimited)
+        {
+            EndAntigravityHold(Subscriptions.Antigravity);
+            EndAntigravityHold(Subscriptions.Antigravity3p);
+        }
+        else if (agyNo3p)
+        {
+            EndAntigravityHold(Subscriptions.Antigravity3p);
         }
 
         Act(limits, settings, held);
@@ -290,6 +316,7 @@ public sealed class LimitsMonitor : IPanelLimits
         var settings = GlobalSettings.Read(_home);
         Poll(settings, force: true, inline: true);
         AskCodex(force: true, inline: true);
+        AskAntigravity(force: true, inline: true);
         return WithHolds(Compute(settings));
     }
 
@@ -520,6 +547,129 @@ public sealed class LimitsMonitor : IPanelLimits
             ok ? CodexUsage.Merge(_codex!, _codexSeen) : [], Complete: ok, Account: _codex?.Account);
     }
 
+    // the Antigravity read when Antigravity CLI is enabled and found and the read is due: beside the loop, or on this thread
+    private void AskAntigravity(bool force, bool inline)
+    {
+        var exe = AntigravityUsage.Exe(_seams, _home);
+        lock (_lock)
+        {
+            _antigravityOn = exe is not null;
+            if (exe is null)
+            {
+                (_antigravity, _antigravityReason, _antigravityCause, _antigravityAskedAt) = (null, null, null, null);
+                return;
+            }
+
+            var now = Now;
+            if (_antigravityReading || (!force && _antigravityAskedAt is { } at && now - at < FetchEvery))
+            {
+                return;
+            }
+
+            _antigravityReading = true;
+            _antigravityAskedAt = now;
+        }
+
+        if (inline)
+        {
+            AntigravityFinish(exe);
+        }
+        else
+        {
+            _run(() => AntigravityFinish(exe));
+        }
+    }
+
+    private void AntigravityFinish(string exe)
+    {
+        (AntigravityUsage.Answer? Answer, string Reason, string Cause) read;
+        try
+        {
+            read = AntigravityUsage.Read(_seams, _home, exe);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            read = (null, LimitReasons.Network, e is AiflowError ? e.Message : e.GetType().Name);
+        }
+
+        var told = false;
+        lock (_lock)
+        {
+            _antigravityReading = false;
+            if (!_antigravityOn)
+            {
+                return; // Antigravity was disabled meanwhile
+            }
+
+            if (read.Answer is { } answer)
+            {
+                (_antigravity, _antigravityReason, _antigravityCause) = (answer, null, null);
+            }
+            else
+            {
+                // no answer: the last one stays, the log has each cause once
+                told = _antigravityCause != read.Cause;
+                (_antigravityReason, _antigravityCause) = (read.Reason, read.Cause);
+            }
+        }
+
+        if (told)
+        {
+            _log($"лимиты Antigravity: запрос не удался ({read.Cause})");
+        }
+
+        if (read.Answer?.State == LimitReasons.NoLimits)
+        {
+            EndAntigravityHold(Subscriptions.Antigravity);
+            EndAntigravityHold(Subscriptions.Antigravity3p);
+        }
+        else if (read.Answer is { State: AntigravityUsage.Ok, ThirdParty: null })
+        {
+            EndAntigravityHold(Subscriptions.Antigravity3p);
+        }
+    }
+
+    // the Antigravity quota group has no limits (or the third-party group is absent): nothing to wait for
+    private void EndAntigravityHold(string subscription)
+    {
+        try
+        {
+            if (!LimitHolds.Drop(subscription, _home))
+            {
+                return;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log($"пауза по лимиту {Subscriptions.Name(subscription)} не снята: {e.Message}");
+            return;
+        }
+
+        _log($"лимит {Subscriptions.Name(subscription)}: у аккаунта нет квот подписки, пауза снята");
+        _holdsChanged();
+        foreach (var root in _roots())
+        {
+            _hurry(root);
+        }
+    }
+
+    // the Antigravity providers (call under the lock): primary (Gemini) always while enabled, third-party when present
+    private (ProviderData Primary, ProviderData? ThirdParty) AntigravityProviders()
+    {
+        var ok = _antigravity?.State == AntigravityUsage.Ok;
+        var status = _antigravityReason is not null ? "error" : ok ? "ok" : "no_data";
+        var reason = _antigravityReason ?? (ok ? null : _antigravity?.State);
+        var primary = new ProviderData(Subscriptions.Antigravity, Subscriptions.Name(Subscriptions.Antigravity), null,
+            AntigravityUsage.Source, status, reason, _antigravity?.At,
+            ok ? _antigravity!.Gemini : [], Complete: ok, Account: _antigravity?.Account);
+        ProviderData? thirdParty = ok && _antigravity!.ThirdParty is { } tp
+            ? new ProviderData(Subscriptions.Antigravity3p, Subscriptions.Name(Subscriptions.Antigravity3p), null,
+                AntigravityUsage.Source, status, reason, _antigravity.At,
+                tp, Complete: true, Account: _antigravity.ThirdPartyAccount)
+            : null;
+        return (primary, thirdParty);
+    }
+
     /// <summary>
     /// The key was set or deleted: the old data go, a new fetch starts at once. A fetch of the old key still in flight
     /// drops its answer and starts the fetch of the new key when it ends.
@@ -622,6 +772,8 @@ public sealed class LimitsMonitor : IPanelLimits
         ProviderData claude;
         ProviderData opencode;
         ProviderData? codex;
+        ProviderData? agy;
+        ProviderData? agy3p;
         lock (_lock)
         {
             var path = ClaudeSnapshot.PathOf(_home);
@@ -639,9 +791,26 @@ public sealed class LimitsMonitor : IPanelLimits
                 : OpencodeUsage.NoKey())) with
             { Account = SubscriptionAccount.Of(Subscriptions.OpencodeGo, key) };
             codex = _codexOn ? CodexProvider() : null;
+            (agy, agy3p) = _antigravityOn ? AntigravityProviders() : (null, null);
         }
 
-        return LimitStates.Limits(codex is null ? [claude, opencode] : [claude, opencode, codex], Now, settings.WarnPercent);
+        List<ProviderData> providers = [claude, opencode];
+        if (codex is not null)
+        {
+            providers.Add(codex);
+        }
+
+        if (agy is not null)
+        {
+            providers.Add(agy);
+        }
+
+        if (agy3p is not null)
+        {
+            providers.Add(agy3p);
+        }
+
+        return LimitStates.Limits(providers, Now, settings.WarnPercent);
     }
 
     // the file is large and the panel asks every few seconds: read again only when it changed or gave

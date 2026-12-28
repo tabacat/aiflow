@@ -627,8 +627,8 @@ public static partial class ProjectOptions
                 Txt("gh_account", 260, true, "активный аккаунт gh", "the active gh account") with { MaxLength = 39, LocalOnly = true })
                 with { ProjectOnly = true },
             F("Разрешения сессий", "Session permissions",
-                "auto — безопасные действия одобряются автоматически (классификатор Claude Code или песочница Antigravity CLI, с фоллбэком на accept-edits при недоступности); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
-                "auto: safe actions are approved automatically (the Claude Code classifier or Antigravity CLI sandbox, falling back to accept-edits when unavailable); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
+                "auto — безопасные действия одобряются автоматически (классификатор Claude Code; Antigravity CLI запускается с --dangerously-skip-permissions без запросов прав, хуки aiflow продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+                "auto: safe actions are approved automatically (the Claude Code classifier; Antigravity CLI runs with --dangerously-skip-permissions without permission prompts while aiflow hooks still apply); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
                 Seg("permission_mode", C("auto", "auto — решает классификатор", "auto — the classifier decides"),
                     C("acceptEdits", "acceptEdits — спрашивать", "acceptEdits — ask")) with { LocalOnly = true }),
             F("Задач одновременно", "Tasks at once",

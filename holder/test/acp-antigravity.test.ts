@@ -406,3 +406,50 @@ test("an untrusted folder is an error that says how to trust it", async () => {
   await r.holder.start();
   expect(r.record().error).toContain("open this folder once in `agy`");
 });
+
+test("an idle start sends no prompt and prepends the preface to the first user message only on the wire", async () => {
+  const preface = "<aiflow-instructions>\nRULES\n</aiflow-instructions>\n\n";
+  const r = rig({ preface }, {});
+  await r.holder.start();
+  await settled(r, "idle");
+  expect(r.fake.prompts()).toEqual([]);
+  expect(r.of("user")).toEqual([]);
+  expect(r.record().adapter_state).toMatchObject({ preface_due: true });
+
+  await r.holder.send("hello", "panel");
+  await ended(r);
+  expect(r.fake.prompts()).toEqual([`${preface}hello`]);
+  expect(r.of("user").map((l) => l.text)).toEqual(["hello"]);
+  expect(r.record().adapter_state).toMatchObject({ preface_due: false });
+
+  await r.holder.send("second", "panel");
+  await ended(r, 2);
+  expect(r.fake.prompts()).toEqual([`${preface}hello`, "second"]);
+});
+
+test("an idle holder restart keeps persisted preface_due for the first user message", async () => {
+  const preface = "<aiflow-instructions>\nRULES\n</aiflow-instructions>\n\n";
+  const first = rig({ preface }, {});
+  await first.holder.start();
+  await settled(first, "idle");
+  await first.holder.end("idle");
+  const saved = first.record();
+  expect(saved.thread_id).toBe("acp_1");
+  expect(saved.adapter_state).toMatchObject({ preface_due: true });
+
+  const second = rig({ preface }, { thread_id: saved.thread_id, adapter_state: saved.adapter_state });
+  await second.holder.start();
+  await settled(second, "idle");
+  expect(second.fake.params("session/resume")).toEqual([{ sessionId: "acp_1", cwd: second.home, mcpServers: [] }]);
+  expect(second.fake.prompts()).toEqual([]);
+
+  await second.holder.send("hello after restart", "panel");
+  await ended(second);
+  expect(second.fake.prompts()).toEqual([`${preface}hello after restart`]);
+  expect(second.of("user").map((l) => l.text)).toEqual(["hello after restart"]);
+  expect(second.record().adapter_state).toMatchObject({ preface_due: false });
+
+  await second.holder.send("follow-up", "panel");
+  await ended(second, 2);
+  expect(second.fake.prompts()).toEqual([`${preface}hello after restart`, "follow-up"]);
+});

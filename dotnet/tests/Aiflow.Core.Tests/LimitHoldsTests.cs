@@ -44,6 +44,15 @@ public sealed class LimitHoldsTests : IDisposable
             Assert.NotNull(GlobalSettings.SetApproval("claude", "week", bad, _home));
         }
 
+        Assert.Null(GlobalSettings.SetApproval("antigravity", "five_hour", 70, _home));
+        Assert.Null(GlobalSettings.SetApproval("antigravity_3p", "week", 85, _home));
+        Assert.NotNull(GlobalSettings.SetApproval("antigravity", "month", 80, _home));
+        Assert.NotNull(GlobalSettings.SetApproval("antigravity_3p", "month", 80, _home));
+        Assert.Equal("""{"antigravity": {"five_hour": 70}, "antigravity_3p": {"week": 85}}""",
+            AiflowJson.Line(GlobalSettings.ReadApproval(_home)));
+        Assert.Null(GlobalSettings.SetApproval("antigravity", "five_hour", null, _home));
+        Assert.Null(GlobalSettings.SetApproval("antigravity_3p", "week", null, _home));
+
         Assert.Empty(GlobalSettings.ReadApproval(_home));
         Threshold("week", 80);
         Threshold("five_hour", 95);
@@ -78,6 +87,17 @@ public sealed class LimitHoldsTests : IDisposable
     [InlineData("opencode", "sonnet", true, "opencode")] // a name of Claude Code: opencode takes its default
     [InlineData("codex", "gpt", true, "codex")]
     [InlineData("codex", null, false, "codex")]
+    [InlineData("antigravity", null, false, "antigravity")]
+    [InlineData("antigravity", "", false, "antigravity")]
+    [InlineData("antigravity", "gemini-4-neon", false, "antigravity")]
+    [InlineData("antigravity", "Orchestrator (Neon)", false, "antigravity")]
+    [InlineData("antigravity", "claude-sonnet-4-6", false, "antigravity_3p")]
+    [InlineData("antigravity", "Claude Opus", false, "antigravity_3p")]
+    [InlineData("antigravity", "gpt-5", false, "antigravity_3p")]
+    [InlineData("antigravity", "o1-preview", false, "antigravity_3p")]
+    [InlineData("antigravity", "o3-mini", false, "antigravity_3p")]
+    [InlineData("antigravity", "o4-mini", false, "antigravity_3p")]
+    [InlineData("antigravity", "openai/gpt-5", false, "antigravity_3p")]
     [InlineData("custom-codex", "gpt", true, null)]
     [InlineData(null, null, true, null)]
     public void Turn_spends_the_subscription_of_its_cli_and_model(string? tool, string? model, bool key, string? expected) =>

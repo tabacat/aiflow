@@ -20,6 +20,8 @@
   const opencode = $derived(providers.find(({ id }) => id === "opencode"));
   /** Only while Codex is enabled in the tools and found. */
   const codex = $derived(providers.find(({ id }) => id === "codex"));
+  /** Only while Antigravity CLI is enabled in the tools and found. */
+  const antigravity = $derived(providers.find(({ id }) => id === "antigravity"));
 
   function source(provider: LimitProvider | undefined): string {
     const from = {
@@ -27,6 +29,7 @@
       claude_api: T("от Claude по входу Claude Code, раз в 5 минут", "from Claude by the Claude Code login, every 5 minutes"),
       opencode_api: T("по ключу opencode", "by the opencode key"),
       codex_app_server: T("от Codex по его входу, раз в 5 минут", "from Codex by its own login, every 5 minutes"),
+      antigravity_cli: T("от Antigravity CLI по его входу, раз в 5 минут", "from Antigravity CLI by its own login, every 5 minutes"),
     }[provider?.source ?? ""];
     return [provider?.plan && T("план ", "plan ") + provider.plan, from].filter(Boolean).join(" · ");
   }
@@ -117,6 +120,15 @@
         {@render about(codex)}
       {:else}
         <span class="muted">{T("не запрашивается: Codex выключен или не найден, включить его можно в «Инструментах»", "not asked: Codex is disabled or not found; enable it in “Tools”")}</span>
+      {/if}
+    </span>
+
+    <span class="label">Antigravity</span>
+    <span class="source">
+      {#if antigravity}
+        {@render about(antigravity)}
+      {:else}
+        <span class="muted">{T("не запрашивается: Antigravity CLI выключен или не найден, включить его можно в «Инструментах»", "not asked: Antigravity CLI is disabled or not found; enable it in “Tools”")}</span>
       {/if}
     </span>
   {/if}

@@ -15,6 +15,8 @@
     { id: "claude", name: "Claude", windows: ["five_hour", "week"] },
     { id: "opencode", name: "opencode", windows: ["five_hour", "week", "month"] },
     { id: "codex", name: "Codex", windows: ["five_hour", "week"] },
+    { id: "antigravity", name: "Antigravity (Gemini)", windows: ["five_hour", "week"] },
+    { id: "antigravity_3p", name: "Antigravity (Claude/GPT)", windows: ["five_hour", "week"] },
   ];
   const label = $derived<Record<string, string>>({ five_hour: T("5 часов", "5 hours"), week: T("неделя", "week"), month: T("месяц", "month") });
   /** A value that was written into the file by hand stays in the list. */
@@ -45,7 +47,7 @@
 <style>
   .rows { display: flex; flex-direction: column; gap: 8px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-  .name { width: 76px; font-size: 13px; color: var(--ink-2); }
+  .name { width: 175px; font-size: 13px; color: var(--ink-2); }
   label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
   select { width: 86px; height: 34px; padding: 0 10px; }
   p { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: 0; }
