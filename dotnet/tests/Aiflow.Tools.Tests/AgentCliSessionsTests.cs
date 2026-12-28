@@ -339,23 +339,59 @@ public sealed class AgentCliSessionsTests : IDisposable
         Assert.Equal("aiflow hook prompt --cli antigravity", JsonRead.Str(group["PreInvocation"]![0]!["command"]));
         Assert.Equal("aiflow hook inbox --cli antigravity", JsonRead.Str(group["Stop"]![0]!["command"]));
         var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
-        Assert.Equal(["db", AntigravityCli.Group], servers.Select(p => p.Key));
+        Assert.Equal(["db", AntigravityCli.Group, LspMcp.ManagedServer], servers.Select(p => p.Key));
         Assert.Equal(["mcp"], servers[AntigravityCli.Group]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));
+        var lsp = (JsonObject)servers[LspMcp.ManagedServer]!;
+        Assert.Equal([LspMcp.Command, "--cwd", _root], lsp["args"]!.AsArray().Select(a => JsonRead.Str(a)));
+        Assert.Equal(_root, JsonRead.Str(lsp["cwd"]));
+        Assert.All(LspMcp.Tools, tool => Assert.True(JsonRead.Truthy(lsp["tools"]![tool]!["eager"])));
+        Assert.True(File.Exists(Path.Combine(folder, "agents", "explorer.md")));
+        Assert.True(File.Exists(Path.Combine(folder, "agents", "researcher.md")));
 
         var exclude = File.ReadAllLines(Path.Combine(_root, ".git", "info", "exclude"));
-        Assert.Equal(["/.agents/hooks.json", "/.agents/mcp_config.json"], exclude); // once, after two turns
+        Assert.Equal(
+            ["/.agents/hooks.json", "/.agents/mcp_config.json", "/.agents/agents/explorer.md", "/.agents/agents/researcher.md"],
+            exclude); // once, after two turns
     }
 
     [Fact]
-    public void A_tracked_hooks_file_is_not_excluded()
+    public void A_tracked_hooks_file_and_tracked_agents_are_not_overwritten_or_excluded()
     {
+        var agentsDir = Directory.CreateDirectory(Path.Combine(_root, ".agents", "agents")).FullName;
+        var customExplorer = Path.Combine(agentsDir, "explorer.md");
+        File.WriteAllText(customExplorer, "custom explorer");
         Directory.CreateDirectory(Path.Combine(_root, ".git"));
         var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = true, GitDir = ".git" };
 
         agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
 
         Assert.True(File.Exists(Path.Combine(_root, ".agents", "hooks.json")));
+        Assert.Equal("custom explorer", File.ReadAllText(customExplorer));
+        Assert.False(File.Exists(Path.Combine(agentsDir, "researcher.md")));
         Assert.False(File.Exists(Path.Combine(_root, ".git", "info", "exclude")));
+    }
+
+    [Fact]
+    public void Antigravity_session_run_strips_aiflow_lsp_and_skips_staging_agents()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, ".agents")).FullName;
+        AiflowJson.Write(Path.Combine(folder, "mcp_config.json"), new JsonObject
+        {
+            ["mcpServers"] = new JsonObject
+            {
+                ["db"] = new JsonObject { ["command"] = "db-mcp" },
+                [AntigravityCli.Group] = new JsonObject { ["command"] = "aiflow" },
+                [LspMcp.ManagedServer] = new JsonObject { ["command"] = "aiflow" },
+            },
+        });
+        Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = false, GitDir = ".git" };
+
+        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Run = new SessionRun(AgentAccess.Write, "task-1", "secret", 60) });
+
+        var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
+        Assert.Equal(["db"], servers.Select(p => p.Key));
+        Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
     }
 
     [Fact]

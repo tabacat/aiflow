@@ -1366,6 +1366,7 @@ public sealed class PanelActionsTests : PanelCase
         Assert.StartsWith("claude plugin marketplace update local", JsonRead.Str(body["output"]), StringComparison.Ordinal);
         Assert.Equal(["plugin list --json", "plugin marketplace update local", "plugin update aiflow@local"],
             runner.Args.Select(a => string.Join(' ', a)));
+        Assert.Contains("plugin update (claude-code): claude plugin marketplace update local", LogText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1395,6 +1396,7 @@ public sealed class PanelActionsTests : PanelCase
         var gemini = Run("install_plugin", new JsonObject { ["harness"] = "gemini" }, actions: actions);
         Assert.Equal(400, gemini.Status);
         Assert.Contains("gemini extensions install", JsonRead.Str(gemini.Body["error"]));
+        Assert.Contains("plugin install (gemini): ", LogText.ToString(), StringComparison.Ordinal);
         Assert.Equal("1.2.3", Harness.PluginStage.Version(Harness.PluginStage.PluginFolder(Path.Combine(Project.Tmp, "home"), "gemini")));
         Assert.Empty(runner.Calls);
     }

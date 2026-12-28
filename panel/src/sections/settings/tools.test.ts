@@ -91,11 +91,41 @@ describe("the rows", () => {
 
 describe("the plugin", () => {
   test("Claude Code: an update under the name of the harness, then a check for the version", async () => {
-    await open({ get_tools: () => change("claude", { plugin: { installed: true, version: "1", latest: "2" } }), update_plugin: () => ({ output: "2 files" }) });
+    await open({
+      get_tools: () => change("claude", { plugin: { installed: true, version: "1", latest: "2" } }),
+      update_plugin: () => ({ output: "2 files" }),
+      check_tool: () => change("claude", { plugin: { installed: true, version: "2", latest: "2" } }),
+    });
     expect(row("Claude Code").textContent).toContain("installed · 1 · outdated");
     await press("Update plugin", row("Claude Code"));
     expect(actions("update_plugin", "check_tool")).toEqual([{ action: "update_plugin", harness: "claude-code" }, { action: "check_tool", id: "claude" }]);
-    expect(row("Claude Code").textContent).toContain("updated\n2 files");
+    expect(row("Claude Code").textContent).toContain("updated · 2");
+    expect(row("Claude Code").textContent).not.toContain("2 files");
+  });
+
+  test("Codex install hides raw command output and switches the button to Update plugin after re-check", async () => {
+    await open({
+      get_tools: () => change("codex", { state: "ok", plugin: { installed: false, latest: "2.5.7" } }),
+      install_plugin: () => ({ output: "codex plugin add aiflow@aiflow-local: {\"pluginId\":\"aiflow@aiflow-local\"}" }),
+      check_tool: () => change("codex", { state: "ok", plugin: { installed: true, version: "2.5.7", latest: "2.5.7" } }),
+    });
+    await press("Install", row("Codex"));
+    expect(actions("install_plugin", "check_tool")).toEqual([{ action: "install_plugin", harness: "codex" }, { action: "check_tool", id: "codex" }]);
+    expect(row("Codex").textContent).toContain("installed · 2.5.7");
+    expect(row("Codex").textContent).not.toContain("pluginId");
+    expect(buttons("Codex")).toContain("Update plugin");
+    expect(buttons("Codex")).not.toContain("Install");
+  });
+
+  test("install reports an error when the re-check still finds no plugin", async () => {
+    await open({
+      get_tools: () => change("codex", { state: "ok", plugin: { installed: false, latest: "2.5.7" } }),
+      install_plugin: () => ({ output: "ok" }),
+      check_tool: () => change("codex", { state: "ok", plugin: { installed: false, latest: "2.5.7" } }),
+    });
+    await press("Install", row("Codex"));
+    expect(row("Codex").textContent).toContain("plugin was not detected");
+    expect(buttons("Codex")).toContain("Install");
   });
 
   test("Claude Code installs it itself: a command, no button", async () => {
