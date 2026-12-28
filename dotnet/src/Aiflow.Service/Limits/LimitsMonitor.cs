@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Server.Panel;
 using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
@@ -8,10 +9,11 @@ using static Aiflow.Core.Lang;
 namespace Aiflow.Service.Limits;
 
 /// <summary>
-/// The usage limits of the service: the Claude windows that the holder sessions saw (<see cref="ClaudeSnapshot"/>), the
-/// Claude usage endpoint (<see cref="ClaudeUsage"/>, with <c>claude_usage_poll</c> on), the opencode Go usage, while
-/// Codex is enabled and found what Codex tells (<see cref="CodexUsage"/>), and while Antigravity CLI is enabled and
-/// found what Antigravity tells (<see cref="AntigravityUsage"/>). The fetches run beside the loop, each in its
+/// The usage limits of the service: while Claude Code is enabled, the Claude windows that the holder sessions saw
+/// (<see cref="ClaudeSnapshot"/>) and the Claude usage endpoint (<see cref="ClaudeUsage"/>, with
+/// <c>claude_usage_poll</c> on), the opencode Go usage, while Codex is enabled and found what Codex tells
+/// (<see cref="CodexUsage"/>), and while Antigravity CLI is enabled and found what Antigravity tells
+/// (<see cref="AntigravityUsage"/>). The fetches run beside the loop, each in its
 /// own slot: at most every 5 min, at once on a refresh (opencode also after a key change), never two of one kind at a
 /// time. The Claude value shown is merged per window from the poll and the snapshot (<see cref="Choose"/>) and goes down
 /// within one window only after a redeemed limit reset (<see cref="ClaudeSnapshot.WasReset"/>). A Codex window is the
@@ -116,6 +118,9 @@ public sealed class LimitsMonitor : IPanelLimits
     }
 
     private DateTimeOffset Now => _seams.Clock.GetUtcNow();
+
+    private bool ClaudeEnabled() =>
+        CliToolConfig.IsEnabled(GlobalSettings.ReadTools(_home), CliCatalog.Find(CliCatalog.Claude)!, found: true);
 
     /// <inheritdoc/>
     public JsonNode? Limits() => WithHolds(Compute(GlobalSettings.Read(_home)));
@@ -334,7 +339,10 @@ public sealed class LimitsMonitor : IPanelLimits
                     _codexSeen = seen;
                 }
 
-                ClaudeSnapshot.Take(_home, records);
+                if (ClaudeEnabled())
+                {
+                    ClaudeSnapshot.Take(_home, records);
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -343,9 +351,20 @@ public sealed class LimitsMonitor : IPanelLimits
         }
     }
 
-    // the Claude poll when it is on, due and allowed: beside the loop, or on this thread
+    // the Claude poll when Claude Code and the poll are on, due and allowed: beside the loop, or on this thread
     private void Poll(GlobalSettings.Values settings, bool force, bool inline)
     {
+        if (!ClaudeEnabled())
+        {
+            lock (_lock)
+            {
+                (_poll, _pollReason, _polledAt, _pollRetryAt, _backoff, _noLogin, _noLoginMtime) = (null, null, null, null, null, false, null);
+                _shown.Clear();
+            }
+
+            return;
+        }
+
         if (!settings.ClaudeUsagePoll)
         {
             return;
@@ -418,6 +437,12 @@ public sealed class LimitsMonitor : IPanelLimits
         {
             var now = Now;
             _polling = false;
+            if (!ClaudeEnabled())
+            {
+                (_poll, _pollReason, _polledAt, _pollRetryAt, _backoff, _noLogin, _noLoginMtime) = (null, null, null, null, null, false, null);
+                return; // Claude Code was disabled meanwhile
+            }
+
             _noLogin = answer.Outcome == ClaudeUsage.Outcome.NoLogin;
             _noLoginMtime = _noLogin ? mtime : null;
             _pollReason = answer.Reason;
@@ -769,22 +794,31 @@ public sealed class LimitsMonitor : IPanelLimits
 
     private JsonObject Compute(GlobalSettings.Values settings)
     {
-        ProviderData claude;
+        var claudeOn = ClaudeEnabled();
+        ProviderData? claude;
         ProviderData opencode;
         ProviderData? codex;
         ProviderData? agy;
         ProviderData? agy3p;
         lock (_lock)
         {
-            var path = ClaudeSnapshot.PathOf(_home);
-            DateTime? mtime = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null;
-            if (mtime != _claudeMtime)
+            if (claudeOn)
             {
-                _claudeMtime = mtime;
-                _claude = ClaudeSnapshot.Read(_home);
+                var path = ClaudeSnapshot.PathOf(_home);
+                DateTime? mtime = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null;
+                if (mtime != _claudeMtime)
+                {
+                    _claudeMtime = mtime;
+                    _claude = ClaudeSnapshot.Read(_home);
+                }
+
+                claude = Guard(settings.ClaudeUsagePoll ? Merge(_claude, _poll, _pollReason) : _claude) with { Account = ClaudeAccount() };
+            }
+            else
+            {
+                claude = null;
             }
 
-            claude = Guard(settings.ClaudeUsagePoll ? Merge(_claude, _poll, _pollReason) : _claude) with { Account = ClaudeAccount() };
             var key = GlobalSettings.ReadKey(_home);
             opencode = (_opencode ?? (key is not null
                 ? new ProviderData("opencode", "opencode", "Go", "opencode_api", "no_data", null, null, [])
@@ -794,7 +828,13 @@ public sealed class LimitsMonitor : IPanelLimits
             (agy, agy3p) = _antigravityOn ? AntigravityProviders() : (null, null);
         }
 
-        List<ProviderData> providers = [claude, opencode];
+        List<ProviderData> providers = [];
+        if (claude is not null)
+        {
+            providers.Add(claude);
+        }
+
+        providers.Add(opencode);
         if (codex is not null)
         {
             providers.Add(codex);

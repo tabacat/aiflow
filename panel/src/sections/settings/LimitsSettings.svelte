@@ -89,8 +89,10 @@
   <span class="source">
     {#if !providers.length}
       <span class="muted">{T("лимиты видны в панели службы", "limits are shown in the service panel")}</span>
-    {:else}
+    {:else if claude}
       {@render about(claude)}
+    {:else}
+      <span class="muted">{T("не запрашивается: Claude Code выключен, включить его можно в «Инструментах»", "not asked: Claude Code is disabled; enable it in “Tools”")}</span>
     {/if}
   </span>
 
