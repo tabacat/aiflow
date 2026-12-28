@@ -11,11 +11,11 @@ namespace Aiflow.Hooks;
 public static class AgentCliHooks
 {
     /// <summary>The payloads of a hook call of <paramref name="cli"/> (null: Claude Code itself).</summary>
-    public static List<JsonObject> Payloads(string? cli, JsonObject data, string? session) => cli switch
+    public static List<JsonObject> Payloads(string? cli, JsonObject data, string? session, bool plugin = false) => cli switch
     {
         CliCatalog.Codex => CodexHook.Payloads(data, session),
         CliCatalog.Qwen => QwenHook.Payloads(data, session),
-        CliCatalog.Antigravity => AntigravityHook.Payloads(data, session),
+        CliCatalog.Antigravity => AntigravityHook.Payloads(data, session, plugin),
         _ => [data],
     };
 
@@ -68,22 +68,31 @@ public static class QwenHook
 /// The payload of an Antigravity CLI hook (<c>--cli antigravity</c>): camelCase (<c>conversationId</c>, <c>cwd</c>,
 /// <c>hookEventName</c>, <c>toolCall{name,args}</c>). <c>run_command</c> (<c>CommandLine</c>) becomes <c>Bash</c>,
 /// <c>write_file</c> and <c>edit_file</c> (<c>Path</c>) <c>Write</c> and <c>Edit</c>, <c>PreInvocation</c> the
-/// <c>UserPromptSubmit</c> of the prompt hook. The hooks live in the project's <c>.agents/hooks.json</c>, which the
-/// user's own <c>agy</c> runs read too: without <c>AIFLOW_SESSION</c> there is no payload, so no opinion.
+/// <c>UserPromptSubmit</c> of the prompt hook (at <c>invocationNum == 0</c>). The project's <c>.agents/hooks.json</c>
+/// (<c>plugin: false</c>) has no opinion outside an aiflow session (<c>AIFLOW_SESSION</c>); the installed plugin
+/// (<c>--plugin</c>) handles manual sessions using <c>conversationId</c>.
 /// </summary>
 public static class AntigravityHook
 {
-    public static List<JsonObject> Payloads(JsonObject data, string? session)
+    public static List<JsonObject> Payloads(JsonObject data, string? session, bool plugin = false)
     {
-        if (string.IsNullOrEmpty(session))
+        var sid = !string.IsNullOrEmpty(session)
+            ? session
+            : plugin ? First(data, "conversationId", "session_id") : null;
+        if (string.IsNullOrEmpty(sid))
         {
             return [];
         }
 
         var evt = JsonRead.AsString(data["hookEventName"]) ?? JsonRead.AsString(data["hook_event_name"]) ?? string.Empty;
+        if (evt == "PreInvocation" && NonZeroInvocation(data["invocationNum"]))
+        {
+            return [];
+        }
+
         var payload = new JsonObject
         {
-            ["session_id"] = session,
+            ["session_id"] = sid,
             ["cwd"] = data["cwd"]?.DeepClone() ?? data["workspace"]?.DeepClone(),
             ["hook_event_name"] = evt switch
             {
@@ -92,7 +101,7 @@ public static class AntigravityHook
                 _ => evt,
             },
         };
-        if (First(data, "prompt", "userPrompt", "input") is { } prompt)
+        if (First(data, "lastUserInput", "prompt", "userPrompt", "input") is { } prompt)
         {
             payload["prompt"] = prompt;
         }
@@ -112,6 +121,9 @@ public static class AntigravityHook
 
         return [payload];
     }
+
+    private static bool NonZeroInvocation(JsonNode? node) => node is JsonValue v
+        && ((v.TryGetValue<int>(out var i) && i != 0) || (v.TryGetValue<long>(out var l) && l != 0));
 
     /// <summary>
     /// The answer for Antigravity: a refusal (<c>permissionDecision: deny</c>) becomes <c>{"decision":"deny","reason"}</c>
