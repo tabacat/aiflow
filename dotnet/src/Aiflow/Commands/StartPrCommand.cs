@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Tools;
 using static Aiflow.Core.Lang;
 
@@ -81,7 +82,9 @@ public static partial class StartPrCommand
         // GitHub opens no PR for a branch without commits of its own
         if (Git(c, cwd, "rev-list", "--count", $"origin/{@base}..HEAD") == "0")
         {
-            Git(c, cwd, HookTimeout, "commit", "--allow-empty", "-m", $"{(plan ? "plan" : "start")}: {id}");
+            var env = GhAccount.CurrentEnvironment();
+            env[CoAuthor.SkipEnvVariable] = "1";
+            Git(c, cwd, HookTimeout, env, "commit", "--allow-empty", "-m", $"{(plan ? "plan" : "start")}: {id}");
         }
 
         Git(c, cwd, HookTimeout, "push", "-u", "origin", branch);
@@ -130,7 +133,10 @@ public static partial class StartPrCommand
     private static string Git(CliContext c, string cwd, params string[] args) => Git(c, cwd, GitTimeout, args);
 
     private static string Git(CliContext c, string cwd, int timeout, params string[] args) =>
-        Output("git", args, c.Seams.RunProcess(["git", .. args], cwd, timeout, null));
+        Git(c, cwd, timeout, null, args);
+
+    private static string Git(CliContext c, string cwd, int timeout, IReadOnlyDictionary<string, string>? env, params string[] args) =>
+        Output("git", args, c.Seams.RunProcess(["git", .. args], cwd, timeout, env));
 
     private static string Gh(CliContext c, string cwd, params string[] args)
     {

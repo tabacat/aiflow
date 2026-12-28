@@ -152,6 +152,24 @@ public sealed class PlanReviewMainTests : RussianTests
         Assert.Contains("**AI plan review**: findings: 1", body, StringComparison.Ordinal);
         Assert.DoesNotContain(body, ch => ch is >= 'А' and <= 'я');
         Assert.Equal("**AI plan review**: no findings", PlanReview.FormatPlanBody([], string.Empty).Split('\n')[1]);
+        Assert.Equal(
+            "**AI plan review** (opencode · opencode-go/deepseek-v4.1-flash): no findings",
+            PlanReview.FormatPlanBody([], string.Empty, "opencode · opencode-go/deepseek-v4.1-flash").Split('\n')[1]);
+    }
+
+    [Fact]
+    public void PlanReviewCommentIncludesReviewerToolAndModel()
+    {
+        var path = Path.Combine(_f.P.Root, ".aiflow", "config.json");
+        var cfg = AiflowJson.Read(path) as JsonObject ?? [];
+        cfg["reviewer_tool"] = "opencode";
+        cfg["reviewer_model"] = "opencode-go/deepseek-v4.1-flash";
+        AiflowJson.Write(path, cfg);
+
+        var (code, _, _) = _f.Run();
+
+        Assert.Equal(0, code);
+        Assert.Contains("**AI plan review** (opencode · opencode-go/deepseek-v4.1-flash): no findings", _f.Comments[0], StringComparison.Ordinal);
     }
 
     [Fact]

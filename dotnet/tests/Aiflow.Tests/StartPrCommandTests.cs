@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Testing;
 
 namespace Aiflow.Tests;
@@ -146,5 +147,27 @@ public sealed class StartPrCommandTests : CliCase
         Assert.Equal("", Git(Root, "branch", "--list", "ai/*"));
         Assert.Empty(_gh);
         Assert.Null(Reported);
+    }
+
+    [Fact]
+    public void Placeholder_commit_sets_skip_coauthor_over_full_environment()
+    {
+        IReadOnlyDictionary<string, string>? commitEnv = null;
+        Runner.Answer = call =>
+        {
+            if (call.Cmd[0] == "git" && call.Cmd.Contains("commit"))
+            {
+                commitEnv = call.Env;
+            }
+
+            return call.Cmd[0] == "git" ? ProcessRunner.Default(call.Cmd, call.Cwd, call.Timeout, call.Env) : FakeGhProgram(call);
+        };
+
+        var (code, _, stderr) = Run("start-pr", "a", "--role", "worker", "--title", "Fix it");
+
+        Assert.True(code == 0, stderr);
+        Assert.NotNull(commitEnv);
+        Assert.Equal("1", commitEnv![CoAuthor.SkipEnvVariable]);
+        Assert.Contains(commitEnv.Keys, k => string.Equals(k, "PATH", StringComparison.OrdinalIgnoreCase));
     }
 }

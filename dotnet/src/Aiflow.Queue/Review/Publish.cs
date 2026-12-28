@@ -69,9 +69,42 @@ public static class ReviewPublish
         return (comments.Count > 0 ? "changes" : "approve", comments, Get(data, "summary").Trim(Reviewer.Whitespace));
     }
 
+    /// <summary>
+    /// Formats the reviewer tool, model, and effort for PR and plan review headers. Returns an empty string when
+    /// <paramref name="tool"/> is null.
+    /// </summary>
+    public static string FormatReviewer(ReviewerTool? tool, string? model)
+    {
+        if (tool is null)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>(3);
+        var name = tool.Name?.Trim() ?? string.Empty;
+        if (name.Length > 0)
+        {
+            parts.Add(name);
+        }
+
+        var cleanModel = model?.Trim() ?? string.Empty;
+        if (cleanModel.Length > 0)
+        {
+            parts.Add(cleanModel);
+        }
+
+        var effort = tool.Effort?.Trim() ?? string.Empty;
+        if (effort.Length > 0)
+        {
+            parts.Add(cleanModel.Length > 0 ? effort : $"effort: {effort}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
     /// <summary>The text of the review: the verdict, the summary and the findings with no place in the code.</summary>
     public static string FormatBody(long rnd, long maxRounds, string verdict, string summary, IReadOnlyList<JsonObject> offDiff,
-        int inlineCount)
+        int inlineCount, string? reviewer = null)
     {
         var left = inlineCount > 0 || offDiff.Count > 0;
         var head = verdict != "approve"
@@ -79,10 +112,11 @@ public static class ReviewPublish
             : left
                 ? "✅ approved, the remaining findings are optional"
                 : "✅ no findings";
+        var label = string.IsNullOrWhiteSpace(reviewer) ? string.Empty : $" ({reviewer.Trim()})";
         var parts = new List<string>
         {
             ReviewTexts.ReviewMarker,
-            $"**AI review, round {rnd}/{maxRounds}**: {head}",
+            $"**AI review, round {rnd}/{maxRounds}**{label}: {head}",
             string.Empty,
         };
         if (summary.Length > 0)
@@ -169,7 +203,7 @@ public static class ReviewPublish
     /// </summary>
     public static List<JsonObject> Publish(IReviewRunner r, long pr, string? headSha, string verdict, long rnd, long maxRounds,
         string summary, IReadOnlyList<JsonObject> comments, IReadOnlyDictionary<string, HashSet<int>> lines, string tmp,
-        string identity = "bot")
+        string identity = "bot", string? reviewer = null)
     {
         List<JsonObject> inline = [], inFile = [], off = [];
         foreach (var c in comments)
@@ -202,7 +236,7 @@ public static class ReviewPublish
         {
             ["commit_id"] = headSha,
             ["event"] = ReviewEvent(identity, verdict),
-            ["body"] = FormatBody(rnd, maxRounds, verdict, summary, off, inline.Count + filed.Count),
+            ["body"] = FormatBody(rnd, maxRounds, verdict, summary, off, inline.Count + filed.Count, reviewer),
             ["comments"] = new JsonArray([.. inline.Select(c => (JsonNode)new JsonObject
             {
                 ["path"] = c["file"]?.DeepClone(),

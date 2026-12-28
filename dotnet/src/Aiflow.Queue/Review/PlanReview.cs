@@ -132,12 +132,13 @@ public static class PlanReview
         }));
 
     /// <summary>The PR comment of the plan review.</summary>
-    public static string FormatPlanBody(IReadOnlyList<JsonObject> findings, string summary)
+    public static string FormatPlanBody(IReadOnlyList<JsonObject> findings, string summary, string? reviewer = null)
     {
         var head = findings.Count == 0
             ? "no findings"
             : $"findings: {findings.Count}";
-        var parts = new List<string> { Marker, $"**AI plan review**: {head}", string.Empty };
+        var label = string.IsNullOrWhiteSpace(reviewer) ? string.Empty : $" ({reviewer.Trim()})";
+        var parts = new List<string> { Marker, $"**AI plan review**{label}: {head}", string.Empty };
         if (summary.Length > 0)
         {
             parts.AddRange([summary, string.Empty]);
@@ -262,7 +263,8 @@ public static class PlanReview
             var data = call(r, ctx, prNumber, model, brief, tmp, idle);
             var (findings, summary) = NormalizePlan(data);
             var body = Path.Combine(tmp, "plan-review.md");
-            File.WriteAllText(body, AiflowJson.TextMode(FormatPlanBody(findings, summary)), new UTF8Encoding(false));
+            var reviewer = ReviewPublish.FormatReviewer(ctx.Tool, model);
+            File.WriteAllText(body, AiflowJson.TextMode(FormatPlanBody(findings, summary, reviewer)), new UTF8Encoding(false));
             var posted = r.GhRun(["pr", "comment", prNumber.ToString(CultureInfo.InvariantCulture), "--body-file", body],
                 check: false).ExitCode == 0;
             return Done(findings.Count > 0 ? "findings" : "ok", new JsonObject

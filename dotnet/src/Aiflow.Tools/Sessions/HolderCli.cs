@@ -868,6 +868,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         {
             try
             {
+                EnsureCoAuthorHooks(current);
                 Prepare(current);
                 PrepareGhShim(current);
                 launch = LaunchOf(current);

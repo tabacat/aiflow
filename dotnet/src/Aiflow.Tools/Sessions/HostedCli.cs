@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Tools.Sessions;
 
@@ -125,8 +126,28 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             ["CLAUDE_JOB_DIR"] = HostedSessions.JobDir(sid, Home),
             [HeadlessBrowser] = "true",
         };
+        var coAuthorAiflow = _preparedCoAuthorAiflow.TryGetValue(sid, out var cachedAiflow) ? cachedAiflow : Seams.Aiflow();
+        GitCoAuthorHooks.ApplyEnv(env, Tool, JsonRead.AsString(record["model"]), Home, coAuthorAiflow);
         PrependGhShimPath(env, sid, JsonRead.AsString(record["cwd"]) ?? Root);
         return env;
+    }
+
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>?> _preparedCoAuthorAiflow = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Ensures the per-home git hook shims exist when this session injects a co-author trailer and caches
+    /// <see cref="HostedSeams.Aiflow"/> for <see cref="TurnEnv"/> so it performs no filesystem lookup under the session
+    /// record lock.
+    /// </summary>
+    protected void EnsureCoAuthorHooks(JsonObject record)
+    {
+        var sid = JsonRead.Str(record["sid"]);
+        var aiflow = Seams.Aiflow();
+        _preparedCoAuthorAiflow[sid] = aiflow;
+        if (CoAuthor.Format(Tool, JsonRead.AsString(record["model"])) is not null && aiflow is { Count: > 0 })
+        {
+            GitCoAuthorHooks.Ensure(Home);
+        }
     }
 
     private readonly ConcurrentDictionary<string, string?> _preparedGhShimBin = new(StringComparer.Ordinal);
@@ -573,6 +594,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
             try
             {
+                EnsureCoAuthorHooks(current);
                 Prepare(current);
                 PrepareGhShim(current);
             }
@@ -759,6 +781,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
         try
         {
+            EnsureCoAuthorHooks(record);
             Prepare(record);
             PrepareGhShim(record);
         }
