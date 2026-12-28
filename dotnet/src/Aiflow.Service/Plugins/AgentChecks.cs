@@ -31,8 +31,11 @@ public sealed class NoAgentChecks : IAgentChecks
 public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Action<string> log, TimeProvider? clock = null) : IDisposable
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<(string Project, string Task, long N), (CancellationTokenSource Stop, Task Work)> _running = [];
+    private readonly Dictionary<(string Project, string Task, Request Check), (CancellationTokenSource Stop, Task Work)> _running = [];
     private bool _disposed;
+
+    // The check that a task waits for. The time tells apart two runs: a new task with the id of an old one counts from 1 again.
+    private readonly record struct Request(long N, string Phase, string At);
 
     /// <summary>After a pass of the project: starts what is asked and does not run yet, cancels what is not asked any more.</summary>
     public void Look(Store store)
@@ -42,24 +45,22 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
             var project = PanelLinks.ProjectKey(store.Root);
             var asked = store.Tasks().Where(t => Asked(t) is not null).ToDictionary(t => (project, JsonRead.Str(t["id"]), Asked(t)!.Value));
             var paused = TaskStates.QueuePauses(store.Queue()["pauses"] as JsonObject).Count > 0;
+            CancellationTokenSource[] stale;
             lock (_gate)
             {
-                foreach (var (key, check) in _running.Where(r => r.Key.Project == project && !asked.ContainsKey(r.Key)))
-                {
-                    check.Stop.Cancel();
-                }
-
+                stale = [.. _running.Where(r => r.Key.Project == project && !asked.ContainsKey(r.Key)).Select(r => r.Value.Stop)];
                 foreach (var (key, task) in asked)
                 {
                     if (!_disposed && !paused && !JsonRead.Truthy(task[TaskKeys.Hold]) && !_running.ContainsKey(key)
-                        && AgentRunFiles.Of(store, key.Item2).Check(key.Value) is null)
+                        && AgentRunFiles.Of(store, key.Item2).Check(key.Value.N) is null)
                     {
                         var stop = new CancellationTokenSource();
-                        var phase = JsonRead.Str(task[TaskKeys.AgentRun]!["check"]!["phase"]);
-                        _running[key] = (stop, Task.Run(() => RunAsync(store, key, phase, stop), CancellationToken.None));
+                        _running[key] = (stop, Task.Run(() => RunAsync(store, key, stop), CancellationToken.None));
                     }
                 }
             }
+
+            Cancel(stale);
         }
         catch (Exception e) when (e is AiflowError or IOException or UnauthorizedAccessException)
         {
@@ -69,35 +70,41 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
 
     public void Dispose()
     {
-        Task[] work;
+        (CancellationTokenSource Stop, Task Work)[] running;
         lock (_gate)
         {
             _disposed = true;
-            foreach (var (stop, _) in _running.Values)
-            {
-                stop.Cancel();
-            }
-
-            work = [.. _running.Values.Select(r => r.Work)];
+            running = [.. _running.Values];
         }
 
-        Task.WaitAll(work, TimeSpan.FromSeconds(5)); // a check that does not listen must not hold the end of the service
+        Cancel(running.Select(r => r.Stop));
+        Task.WaitAll([.. running.Select(r => r.Work)], TimeSpan.FromSeconds(5)); // a check that does not listen must not hold the end of the service
     }
 
-    // the number of the check that the task waits for
-    private static long? Asked(JsonObject? t) => t is not null && JsonRead.AsString(t[TaskKeys.State]) == TaskStates.AgentChecking
-        ? JsonRead.Int(((t[TaskKeys.AgentRun] as JsonObject)?["check"] as JsonObject)?["n"]) : null;
+    // Outside the lock and not on this thread: what a plugin does on a cancel can end the check at once, and that needs the lock.
+    private static void Cancel(IEnumerable<CancellationTokenSource> stops)
+    {
+        foreach (var stop in stops)
+        {
+            _ = stop.CancelAsync();
+        }
+    }
 
-    private async Task RunAsync(Store store, (string Project, string Task, long N) key, string phase, CancellationTokenSource stop)
+    private static Request? Asked(JsonObject? t) => t is not null && JsonRead.AsString(t[TaskKeys.State]) == TaskStates.AgentChecking
+        && (t[TaskKeys.AgentRun] as JsonObject)?["check"] is JsonObject check && JsonRead.Int(check["n"]) is { } n
+            ? new Request(n, JsonRead.AsString(check["phase"]) ?? string.Empty, JsonRead.AsString(check["at"]) ?? string.Empty) : null;
+
+    private async Task RunAsync(Store store, (string Project, string Task, Request Check) key, CancellationTokenSource stop)
     {
         var written = false;
+        var (n, phase, _) = key.Check;
         try
         {
             var files = AgentRunFiles.Of(store, key.Task);
-            var outcome = Known(files, key.N) ?? await OutcomeAsync(store, key.Task, files, phase, stop.Token).ConfigureAwait(false);
-            if (!stop.IsCancellationRequested && Asked(store.Task(key.Task)) == key.N)
+            var outcome = Known(files, n) ?? await OutcomeAsync(store, key.Task, files, phase, stop.Token).ConfigureAwait(false);
+            if (!stop.IsCancellationRequested && Asked(store.Task(key.Task)) == key.Check)
             {
-                Write(files, key.N, phase, outcome);
+                Write(files, n, phase, outcome);
                 written = true;
             }
         }
@@ -114,8 +121,7 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
         {
             lock (_gate)
             {
-                _running.Remove(key);
-                stop.Dispose();
+                _running.Remove(key); // the source is not disposed: a cancel can be on its way, and without a timer it holds nothing
             }
         }
 

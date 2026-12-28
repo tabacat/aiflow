@@ -181,6 +181,80 @@ public sealed class AgentChecksTests : ServiceCase
         Assert.Null(Files.Check(1));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_old_check_does_not_answer_for_a_new_run_with_the_same_id_and_number(bool seen)
+    {
+        var old = new TaskCompletionSource<AgentCheckOutcome>();
+        _plugin.Answer = (_, _) => old.Task; // does not listen to the cancel
+        Ask();
+        using var checks = Checks();
+        checks.Look(Store);
+        Until(() => !_plugin.Calls.IsEmpty);
+
+        var next = Gate();
+        Ask(change: t => t[TaskKeys.AgentRun]!["check"]!["at"] = "2026-03-01T11:00:00Z");
+        if (seen)
+        {
+            checks.Look(Store);
+            Until(() => _plugin.Calls.Count == 2); // it does not wait for the end of the old one
+        }
+
+        old.SetResult(new AgentCheckOutcome(AgentCheckOutcome.Refused, "old"));
+        if (!seen)
+        {
+            checks.Look(Store);
+            Until(() => _plugin.Calls.Count == 2);
+        }
+
+        Assert.Null(Files.Check(1));
+        Assert.Empty((JsonArray)Files.State()["failed"]!);
+        next.SetResult(Passed);
+        Assert.Equal(Passed, Outcome());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Checks_that_end_inside_the_cancel_do_not_break_it(bool dispose)
+    {
+        // the continuation of the check runs in the callback of the cancel
+        _plugin.Answer = (_, stop) =>
+        {
+            var end = new TaskCompletionSource<AgentCheckOutcome>();
+            stop.Register(() => end.TrySetCanceled(stop));
+            return end.Task;
+        };
+        Ask();
+        var other = Store.Task(Id)!;
+        other["id"] = "other";
+        Store.SaveTask(other);
+        AgentRunFiles.Of(Store, "other").Create(Files.Run()!, "Work.", null);
+        using var checks = Checks();
+        checks.Look(Store);
+        Until(() => _plugin.Calls.Count == 2);
+
+        if (dispose)
+        {
+            checks.Dispose();
+        }
+        else
+        {
+            foreach (var id in new[] { Id, "other" })
+            {
+                var t = Store.Task(id)!;
+                t["state"] = "cancelled";
+                Store.SaveTask(t);
+            }
+
+            checks.Look(Store);
+        }
+
+        Assert.All(_plugin.Stops, s => Assert.True(s.IsCancellationRequested));
+        Assert.Null(Files.Check(1));
+    }
+
     [Fact]
     public void A_stop_between_the_failure_and_the_outcome_adds_no_second_failure()
     {

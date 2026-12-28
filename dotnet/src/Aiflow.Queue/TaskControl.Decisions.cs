@@ -120,6 +120,7 @@ public static partial class TaskControl
 
     private static void RequirePlan(Store store, JsonObject? t, string planAt, Actor? plugin)
     {
+        TaskStates.NotForAgent(t);
         if (plugin is not null && t is not null && TaskStates.IsDirect(t))
         {
             throw new AiflowError(L("задача идёт без плана: одобрять нечего", "the task has no plan: there is nothing to approve"));
@@ -197,9 +198,13 @@ public static partial class TaskControl
     private static JsonObject OpenTask(Store store, string tid)
     {
         var t = store.Task(tid) ?? throw new AiflowError(L($"нет задачи {tid}", $"no task {tid}"));
-        return TaskStates.Terminal.Contains(JsonRead.Str(t["state"]))
-            ? throw new AiflowError(L($"задача {tid} уже завершена", $"task {tid} is already finished"))
-            : t;
+        if (TaskStates.Terminal.Contains(JsonRead.Str(t["state"])))
+        {
+            throw new AiflowError(L($"задача {tid} уже завершена", $"task {tid} is already finished"));
+        }
+
+        TaskStates.NotForAgent(t);
+        return t;
     }
 
     /// <summary>
