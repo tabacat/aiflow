@@ -6,11 +6,15 @@
   import Attachment from "./Attachment.svelte";
   import type { Chat } from "./chat.svelte.ts";
   import Field from "./Field.svelte";
+  import { isLongPaste, textFile } from "./paste.ts";
 
   /** The message to the session; a message continues an ended one. A read-only session has a line that says so instead. */
   let { chat }: { chat: Chat } = $props();
   let picker = $state<HTMLInputElement>();
   let box = $state<HTMLElement>();
+  let field = $state<Field>();
+  let plainPaste = false;
+  let plainPasteTimer: ReturnType<typeof setTimeout> | undefined;
   // Without a field to write in the wish is dropped: a field that comes later must not take the focus from where the user is then.
   $effect(() => {
     if (!chat.wantsFocus) return;
@@ -29,6 +33,15 @@
     : T("Сообщение в сессию…", "Message to the session…"));
 
   function keydown(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && !event.isComposing) {
+      const key = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace(/^Key/, "").toLowerCase();
+      if (key === "v") {
+        plainPaste = true;
+        clearTimeout(plainPasteTimer);
+        plainPasteTimer = setTimeout(() => (plainPaste = false), 0);
+        return;
+      }
+    }
     if (event.key !== "Enter" || touch || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     void chat.send();
@@ -37,13 +50,57 @@
     chat.attach([...(event.currentTarget.files ?? [])]);
     event.currentTarget.value = ""; // the same file can be picked again
   }
+  function attachText(plain: string, withUndo: boolean): boolean {
+    if (!chat.canAttach) return false;
+    const target = chat;
+    const sid = target.sid;
+    const file = textFile(plain, target.files);
+    target.attach([file]);
+    if (!target.files.includes(file)) return true;
+    if (withUndo) {
+      toast(
+        T(`Длинный текст приложен как ${file.name}`, `Long text attached as ${file.name}`),
+        {
+          label: T("Вставить текстом", "Paste as text"),
+          run: () => {
+            if (chat !== target || target.sid !== sid || !target.files.includes(file)) return;
+            target.files = target.files.filter((other) => other !== file);
+            field?.insertText(plain);
+          },
+        },
+      );
+    }
+    return true;
+  }
   function paste(event: ClipboardEvent) {
+    const bypass = plainPaste;
+    plainPaste = false;
+    clearTimeout(plainPasteTimer);
     if (!chat.canAttach) return;
+    const plain = event.clipboardData?.getData("text/plain") ?? "";
     const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
     // office programs put a picture of the copied text next to the text: the user wants the text
-    if (!images.length || event.clipboardData!.getData("text/plain")) return;
-    event.preventDefault();
-    chat.attach(images);
+    if (!plain) {
+      if (!images.length) return;
+      event.preventDefault();
+      chat.attach(images);
+      return;
+    }
+    if (!bypass && isLongPaste(plain)) {
+      event.preventDefault();
+      attachText(plain, true);
+    }
+  }
+  function pasteText(text: string, bypassLong: boolean): boolean {
+    if (!bypassLong && chat.canAttach && isLongPaste(text)) return attachText(text, true);
+    return false;
+  }
+  function pasteAsFile(text: string) {
+    if (!text) {
+      toast(T("В буфере обмена нет текста", "The clipboard has no text"));
+      return;
+    }
+    attachText(text, false);
   }
   /** The menu of the field on a phone may offer no picture: a button reads the clipboard. */
   const canPaste = $derived(touch && chat.onServer && typeof navigator.clipboard?.read === "function");
@@ -80,8 +137,8 @@
         {/each}
       </div>
     {/if}
-    <Field lines={2} disabled={closed} {placeholder} aria-label={T("Сообщение в сессию", "Message to the session")} bind:value={chat.text} onkeydown={keydown}
-      onpaste={paste} />
+    <Field bind:this={field} lines={2} disabled={closed} {placeholder} aria-label={T("Сообщение в сессию", "Message to the session")}
+      bind:value={chat.text} canAttach={chat.canAttach} onpasteAsFile={pasteAsFile} onpasteText={pasteText} onkeydown={keydown} onpaste={paste} />
     <div class="row">
       {#if chat.canAttach}
         <button type="button" class="square attach" disabled={closed} onclick={() => picker?.click()} aria-label={T("Приложить файл", "Attach a file")}
