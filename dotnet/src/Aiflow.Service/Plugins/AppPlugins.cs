@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
+using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Notifications;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
 using Aiflow.PluginHost;
 using Aiflow.Server.Modes;
+using Aiflow.Service.CliTools;
 using static Aiflow.Core.Lang;
 
 namespace Aiflow.Service.Plugins;
@@ -34,6 +37,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly PluginRights _rights;
     private readonly PluginAccess _access;
     private readonly PluginTasks _tasks;
+    private readonly PluginAgentRuns _runs;
     private readonly PluginNotices _notices;
     private readonly PluginDecisions _decisions;
 
@@ -42,7 +46,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     private readonly ConcurrentDictionary<string, PluginRunner> _runners = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PreparedPackage> _prepared = new(StringComparer.Ordinal); // by the id of the plugin
     private readonly ConcurrentDictionary<string, SourceRead> _read = new(StringComparer.Ordinal); // by the address
-    private readonly ConcurrentDictionary<string, IReadOnlyList<PluginTool>> _tools = new(StringComparer.Ordinal); // by the folder of the package
+    private readonly ConcurrentDictionary<string, PluginManifest> _manifests = new(StringComparer.Ordinal); // by the folder of the package
 
     // there while an installed plugin has the right `events`; _change guards the field
     private volatile EventJournal? _journal;
@@ -55,9 +59,11 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
 
     /// <summary>
     /// <paramref name="changed"/>: the state for the panel changed. <paramref name="access"/>: the queue for the API of the
-    /// plugins; null: there are no projects.
+    /// plugins; null: there are no projects. <paramref name="cliState"/>: the state of a CLI for an agent
+    /// (<see cref="Core.CliTools.CliStates"/>); null: it is detected.
     /// </summary>
-    public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log, PluginAccess? access = null)
+    public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log, PluginAccess? access = null,
+        Func<CliToolSpec, string>? cliState = null)
     {
         (_seams, _home, _changed, _log) = (seams, home, changed, log);
         _store = new PluginStore(home);
@@ -66,11 +72,18 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         _tasks = new PluginTasks(_access, seams.Clock);
         _notices = new PluginNotices(_access, home, seams.Clock);
         _decisions = new PluginDecisions(_access, seams);
-        Tools = new PluginToolCalls(_store.Read, ToolsOf, id => _runners.GetValueOrDefault(id));
+        Tools = new PluginToolCalls(_store.Read, ToolsOf, _runners.GetValueOrDefault);
+        Checks = new PluginCheckCalls(_store.Read, ManifestOf, _runners.GetValueOrDefault, seams.PluginTimes.CheckWait);
+        var detector = new CliDetector(seams);
+        _runs = new PluginAgentRuns(_tasks, _access, new AgentSources(_store.Read, ManifestOf, _store.Package, _runners.GetValueOrDefault,
+            cliState ?? (spec => JsonRead.Str(detector.Row(spec, models: false)["state"]))), seams.Clock);
     }
 
     /// <summary>The calls of the tools that the plugins give to agents.</summary>
     public PluginToolCalls Tools { get; }
+
+    /// <summary>The checks of the runs of the plugins' agents.</summary>
+    public PluginCheckCalls Checks { get; }
 
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
     private sealed record SourceRead(string Kind, PluginCatalog? Catalog, string? Error);
@@ -201,7 +214,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
 
     /// <summary>
     /// Downloads and checks the newest version that this aiflow runs: → what the user has to agree to, with the
-    /// <c>token</c> of the package for <see cref="Install"/>.
+    /// <c>token</c> of the package for <see cref="Install"/>. <c>ask</c>: it is an install or something is new, so the user
+    /// has to see it first.
     /// </summary>
     public JsonObject Prepare(string id, string address)
     {
@@ -239,8 +253,10 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             ["rights"] = PluginStore.Texts(package.Manifest.Rights),
             ["critical"] = PluginStore.Texts(_rights.Critical(package.Manifest.Rights)),
             ["touches"] = PluginStore.Texts(package.Touches),
+            ["ask"] = installed is null || Asks(package, installed),
         };
         ShowTools(answer, package.Manifest.Tools);
+        ShowAgents(answer, package.Manifest, installed);
         if (installed is not null)
         {
             answer["from"] = installed.Version;
@@ -269,7 +285,10 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             }
 
             var plugin = new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
-                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit);
+                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit)
+            {
+                Agents = manifest.Agents.ToDictionary(a => a.Name, a => new AcceptedAgent(a.Access, a.ForeignTools), StringComparer.Ordinal),
+            };
             var folder = _store.Package(plugin);
             if (Directory.Exists(folder))
             {
@@ -304,7 +323,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         _changed();
     }
 
-    /// <summary>The largest number of unfinished tasks of the plugin; those above it go on, new ones are refused.</summary>
+    /// <summary>The largest number of unfinished tasks and runs of the plugin; those above it go on, new ones are refused.</summary>
     public void SetTaskLimit(string id, double limit)
     {
         if (limit is not (>= 1 and <= InstalledPlugin.MaxTaskLimit) || limit % 1 != 0)
@@ -315,7 +334,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         lock (_change)
         {
             var plugin = Installed(id);
-            if (!plugin.Rights.Contains(PluginRights.TasksCreate))
+            if (!plugin.Queues)
             {
                 throw new AiflowError(PluginRights.Refusal(PluginRights.TasksCreate));
             }
@@ -401,6 +420,10 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
 
     private static List<string> Added(PreparedPackage package, InstalledPlugin installed) => [.. package.Manifest.Rights.Except(installed.Rights)];
 
+    // the new version waits for the consent: a new right or a new part of an agent
+    private static bool Asks(PreparedPackage package, InstalledPlugin installed) => Added(package, installed).Count > 0
+        || package.Manifest.Agents.Any(a => AgentNews.Of(a, installed.Agents.GetValueOrDefault(a.Name)).Any);
+
     private static void CheckSource(InstalledPlugin? installed, string address)
     {
         if (installed is not null && installed.Source != address)
@@ -455,21 +478,51 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
     }
 
-    /// <summary>The tools in the manifest of the installed version; the files of a version do not change.</summary>
-    private IReadOnlyList<PluginTool> ToolsOf(InstalledPlugin plugin)
+    /// <summary>The agents and the checks of a manifest.</summary>
+    /// <param name="installed">The version that an update replaces: an agent gets <c>added</c> with what is new in it.</param>
+    private static void ShowAgents(JsonObject answer, PluginManifest manifest, InstalledPlugin? installed = null)
     {
-        if (!plugin.Rights.Contains(PluginRights.AgentsTools))
+        if (manifest.Agents.Count > 0)
         {
-            return [];
+            answer["agents"] = new JsonArray([.. manifest.Agents.Select(a =>
+            {
+                var agent = new JsonObject
+                {
+                    ["name"] = a.Name,
+                    ["title"] = a.Title.Current,
+                    ["description"] = a.Description.Current,
+                    ["access"] = a.Access,
+                    ["foreign_tools"] = PluginStore.Texts(a.ForeignTools),
+                };
+                if (installed is not null && AgentNews.Of(a, installed.Agents.GetValueOrDefault(a.Name)) is { Any: true } news)
+                {
+                    agent["added"] = new JsonObject { ["access"] = news.Write, ["foreign_tools"] = PluginStore.Texts(news.Tools) };
+                }
+
+                return (JsonNode)agent;
+            })]);
         }
 
+        if (manifest.Checks.Count > 0)
+        {
+            answer["checks"] = new JsonArray([.. manifest.Checks.Select(c =>
+                (JsonNode)new JsonObject { ["name"] = c.Name, ["description"] = c.Description.Current })]);
+        }
+    }
+
+    private IReadOnlyList<PluginTool> ToolsOf(InstalledPlugin plugin) =>
+        plugin.Rights.Contains(PluginRights.AgentsTools) ? ManifestOf(plugin)?.Tools ?? [] : [];
+
+    /// <summary>The manifest of the installed version, whose files do not change; null: it cannot be read, and the start of the plugin says it.</summary>
+    private PluginManifest? ManifestOf(InstalledPlugin plugin)
+    {
         try
         {
-            return _tools.GetOrAdd(_store.Package(plugin), folder => PluginManifest.Read(folder).Tools);
+            return _manifests.GetOrAdd(_store.Package(plugin), PluginManifest.Read);
         }
         catch (AiflowError)
         {
-            return []; // the package is damaged: the start of the plugin says it
+            return null;
         }
     }
 
@@ -507,12 +560,16 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             row["error"] = error;
         }
 
-        if (plugin.Rights.Contains(PluginRights.TasksCreate))
+        if (plugin.Queues)
         {
             row["task_limit"] = plugin.TaskLimit ?? InstalledPlugin.DefaultTaskLimit;
         }
 
         ShowTools(row, ToolsOf(plugin));
+        if (plugin.Rights.Contains(PluginRights.Agents) && ManifestOf(plugin) is { } manifest)
+        {
+            ShowAgents(row, manifest);
+        }
 
         var newest = _read.GetValueOrDefault(plugin.Source)?.Catalog?.Plugins.FirstOrDefault(p => p.Id == plugin.Id)?.Best(_seams.OwnVersion);
         // the plugin of an author keeps its version while he works on it: there the files count
@@ -532,7 +589,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
 
         var runner = _runners.GetValueOrDefault(plugin.Id);
-        if (_prepared.GetValueOrDefault(plugin.Id) is { } next && Added(next, plugin).Count > 0)
+        if (_prepared.GetValueOrDefault(plugin.Id) is { } next && Asks(next, plugin))
         {
             return ("consent", string.Empty);
         }
@@ -627,8 +684,13 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             case "tasks.read.get":
                 return _tasks.Get(JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } task ? PluginJson.Of(task) : null;
             case "tasks.create.enqueue":
-                return PluginJson.Of(await _tasks.EnqueueAsync(plugin.Id, plugin.Name.Current, PluginJson.To<NewTask>(args),
-                    () => _store.Read().Find(plugin.Id)?.TaskLimit ?? InstalledPlugin.DefaultTaskLimit, cancellation).ConfigureAwait(false));
+                return PluginJson.Of(await _tasks.EnqueueAsync(plugin.Id, plugin.Name.Current, PluginJson.To<NewTask>(args), () => LimitOf(plugin.Id), cancellation)
+                    .ConfigureAwait(false));
+            case "agents.run":
+                return PluginJson.Of(await _runs.RunAsync(plugin.Id, plugin.Name.Current, PluginJson.To<NewRun>(args), () => LimitOf(plugin.Id), cancellation)
+                    .ConfigureAwait(false));
+            case "agents.get":
+                return _runs.Get(plugin.Id, JsonRead.AsString(args["project"]), JsonRead.AsString(args["id"])) is { } run ? PluginJson.Of(run) : null;
             case "events.read":
                 return PluginJson.Of(await Journal().ReadAsync(plugin.Id, (int)Math.Clamp(JsonRead.Int(args["max"]) ?? 100, 1, 500), EventWait, cancellation)
                     .ConfigureAwait(false));
@@ -642,6 +704,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 return _decisions.Answer(method, args, new Actor(plugin.Id, plugin.Name.Current)); // the critical rights
         }
     };
+
+    private int LimitOf(string id) => _store.Read().Find(id)?.TaskLimit ?? InstalledPlugin.DefaultTaskLimit;
 
     private EventJournal Journal() => _journal ?? throw PluginAccess.Failed(L("журнал событий недоступен", "the events are not available"));
 

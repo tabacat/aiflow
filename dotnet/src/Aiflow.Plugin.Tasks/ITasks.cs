@@ -54,6 +54,12 @@ public sealed record TaskInfo
     /// <summary>One of <see cref="TaskState"/>, or a value of a newer aiflow: ignore what you do not know.</summary>
     public string State { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The kind: <c>task</c> for a usual task, <c>agent</c> for a run of an agent of a plugin, or another one of the queue: ignore
+    /// what you do not know. Null: an aiflow with the API 1.3 or older.
+    /// </summary>
+    public string? Kind { get; init; }
+
     /// <summary>The number of its pull request; null without one.</summary>
     public long? PullRequest { get; init; }
 
