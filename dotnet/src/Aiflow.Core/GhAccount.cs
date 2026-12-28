@@ -113,6 +113,13 @@ public static partial class GhAccount
     /// <summary>The program is gh (by the file name without its extension, any case).</summary>
     public static bool IsGh(string exe) => Path.GetFileNameWithoutExtension(exe).ToLowerInvariant() == "gh";
 
+    /// <summary>The localized error when <paramref name="login"/> is not signed in to <c>gh</c>.</summary>
+    public static string NotSignedInError(string login) => Lang.L(
+        $"aiflow: аккаунт gh «{login}» (gh_account в .aiflow/config.json) не авторизован: "
+        + "gh auth login, затем gh auth switch обратно на прежний аккаунт",
+        $"aiflow: the gh account '{login}' (gh_account in .aiflow/config.json) is not signed in: "
+        + "gh auth login, then gh auth switch back to the previous account");
+
     /// <summary>
     /// The environment of a gh call in a project with <c>gh_account</c>: <c>GH_TOKEN</c> of that account, unless a
     /// token is already given (the review bot). Returns the environment (null: inherit) and an error: the account is
@@ -137,11 +144,7 @@ public static partial class GhAccount
         var value = (token ?? (l => Token(l)))(login);
         if (value.Length == 0)
         {
-            return (env, Lang.L(
-                $"aiflow: аккаунт gh «{login}» (gh_account в .aiflow/config.json) не авторизован: "
-                + "gh auth login, затем gh auth switch обратно на прежний аккаунт",
-                $"aiflow: the gh account '{login}' (gh_account in .aiflow/config.json) is not signed in: "
-                + "gh auth login, then gh auth switch back to the previous account"));
+            return (env, NotSignedInError(login));
         }
 
         var output = env is null ? CurrentEnvironment() : new Dictionary<string, string>(env);

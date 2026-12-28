@@ -22,6 +22,7 @@ import {
 import { list, obj, str } from "./acp";
 import { type Adapter, type Ask, CompactionStopped, num, type Rewound, type Server, type Sink, type Source, sleep, toolTitle, type UsageLimit, Withdrawn } from "./adapter";
 import { lineDiff } from "./diff";
+import { mergeEnv } from "./env";
 import { type ContextEvent, type Diff, explained, type Question } from "./events";
 import { perQuestion } from "./opencode2";
 import type { Launch } from "./record";
@@ -102,19 +103,7 @@ const DefaultTiming: Timing = { open: 120_000, followUp: 10_000, exit: 3000, tak
 
 /** The variables of the holder with those of the launch; an empty value in the launch removes the variable. */
 export function claudeEnv(base: Record<string, string | undefined>, own: Record<string, string> | undefined): Record<string, string | undefined> {
-  const env = { ...base };
-  for (const [name, value] of Object.entries(own ?? {})) {
-    // Windows does not tell `Path` from `PATH`: the variable of the launch replaces the other spelling
-    for (const known of Object.keys(env)) {
-      if (known === name || (process.platform === "win32" && known.toLowerCase() === name.toLowerCase())) {
-        delete env[known];
-      }
-    }
-    if (value !== "") {
-      env[name] = value;
-    }
-  }
-  return env;
+  return mergeEnv(base, own);
 }
 
 /** The settings of the user that a CLI without the user's settings file still needs: the login, the provider, the model. */
