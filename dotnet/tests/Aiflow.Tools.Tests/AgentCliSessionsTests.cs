@@ -210,6 +210,7 @@ public sealed class AgentCliSessionsTests : IDisposable
 
     [Theory]
     [InlineData("bypassPermissions", null)]
+    [InlineData("auto", "auto")]
     [InlineData("acceptEdits", "accept-edits")]
     [InlineData("plan", "plan")]
     [InlineData("default", "default")]
@@ -281,7 +282,9 @@ public sealed class AgentCliSessionsTests : IDisposable
         var group = (JsonObject)hooks[AntigravityCli.Group]!;
         Assert.Equal(["PreToolUse", "PostToolUse", "PreInvocation", "Stop"], group.Select(p => p.Key));
         Assert.Equal(AntigravityCli.GuardedTools, JsonRead.Str(group["PreToolUse"]![0]!["matcher"]));
-        Assert.Equal("aiflow hook prompt --cli antigravity", JsonRead.Str(group["PreInvocation"]![0]!["hooks"]![0]!["command"]));
+        Assert.Equal(string.Empty, JsonRead.Str(group["PostToolUse"]![0]!["matcher"]));
+        Assert.Equal("aiflow hook prompt --cli antigravity", JsonRead.Str(group["PreInvocation"]![0]!["command"]));
+        Assert.Equal("aiflow hook inbox --cli antigravity", JsonRead.Str(group["Stop"]![0]!["command"]));
         var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
         Assert.Equal(["db", AntigravityCli.Group], servers.Select(p => p.Key));
         Assert.Equal(["mcp"], servers[AntigravityCli.Group]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));

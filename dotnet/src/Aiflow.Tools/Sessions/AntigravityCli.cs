@@ -74,12 +74,14 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
     }
 
     /// <summary>
-    /// The mode of agy for a mode of aiflow; null: nothing is asked (<c>--dangerously-skip-permissions</c>). In a mode that
-    /// aiflow does not know agy asks as by default.
+    /// The mode of agy for a mode of aiflow; null: nothing is asked (<c>--dangerously-skip-permissions</c>). In
+    /// <c>auto</c>, the holder asks agy for <c>auto</c> and falls back to <c>accept-edits</c> (then <c>default</c>) when
+    /// agy does not offer it on this machine or account. In a mode that aiflow does not know agy asks as by default.
     /// </summary>
     public static string? ModeOf(string? mode) => mode switch
     {
         "bypassPermissions" => null,
+        "auto" => "auto",
         "acceptEdits" => "accept-edits",
         "plan" => "plan",
         _ => "default",
@@ -219,30 +221,31 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
     /// <summary>
     /// The group of aiflow in <c>.agents/hooks.json</c>: the search guard before and after the shell and the file writes,
     /// the amendments inbox after a tool and at the end of a turn, the prompts of the user (<c>PreInvocation</c>). Each
-    /// runs <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session.
+    /// runs <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session. Per the
+    /// Antigravity hooks schema, <c>PreToolUse</c> and <c>PostToolUse</c> use <c>{matcher, hooks}</c> groups, while
+    /// <c>PreInvocation</c> and <c>Stop</c> list handler objects directly.
     /// </summary>
     public JsonObject Hooks(IReadOnlyList<string> aiflow)
     {
-        JsonArray Groups(string? matcher, params string[] names) => [.. names.Select(name =>
+        JsonObject Handler(string name) => new()
         {
-            var group = new JsonObject();
-            if (matcher is not null)
-            {
-                group["matcher"] = matcher;
-            }
+            ["type"] = "command",
+            ["command"] = HookCommand(aiflow, name),
+            ["timeout"] = 30,
+        };
 
-            group["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = HookCommand(aiflow, name), ["timeout"] = 30 });
-            return (JsonNode?)group;
-        })];
+        JsonObject Group(string matcher, string name) => new()
+        {
+            ["matcher"] = matcher,
+            ["hooks"] = new JsonArray(Handler(name)),
+        };
 
-        var post = Groups(null, "inbox");
-        post.Add(Groups(GuardedTools, "search-guard")[0]!.DeepClone());
         return new JsonObject
         {
-            ["PreToolUse"] = Groups(GuardedTools, "search-guard"),
-            ["PostToolUse"] = post,
-            ["PreInvocation"] = Groups(null, "prompt"),
-            ["Stop"] = Groups(null, "inbox"),
+            ["PreToolUse"] = new JsonArray(Group(GuardedTools, "search-guard")),
+            ["PostToolUse"] = new JsonArray(Group(string.Empty, "inbox"), Group(GuardedTools, "search-guard")),
+            ["PreInvocation"] = new JsonArray(Handler("prompt")),
+            ["Stop"] = new JsonArray(Handler("inbox")),
         };
     }
 

@@ -43,11 +43,12 @@ public static class HomeCoordinator
 
     /// <summary>
     /// The coordinator chat, ready for the user: the running chat of the mark, the stopped one resumed, or a new one.
-    /// Writes the skill <c>aiflow-home</c> into the home folder first. The CLI is <c>coordinator_tool</c> of the defaults:
-    /// the chat of the mark keeps its CLI while that setting stays; another setting starts a new chat. Returns the short id
-    /// and whether a session was started (a resume or a launch). <paramref name="fresh"/>: a new chat in any case
-    /// (<see cref="Coordinator.BusyError"/> during a turn of the current one); the old one stops after the new one has
-    /// started.
+    /// Writes the skill <c>aiflow-home</c> into the home folder first. The CLI, model, effort and permission mode come
+    /// from the defaults (<c>coordinator_tool</c>, <c>coordinator_model</c>, <c>coordinator_effort</c>,
+    /// <c>permission_mode</c>): the chat of the mark keeps its conversation while those settings stay; a change starts a
+    /// new chat. Returns the short id and whether a session was started (a resume or a launch). <paramref name="fresh"/>:
+    /// a new chat in any case (<see cref="Coordinator.BusyError"/> during a turn of the current one); the old one stops
+    /// after the new one has started.
     /// </summary>
     public static (string Sid, bool Started) Open(string home, SessionClis clis, bool fresh = false)
     {
@@ -84,11 +85,18 @@ public static class HomeCoordinator
         var markPath = Path.Combine(home, MarkFile);
         var mark = AiflowJson.Read(markPath) as JsonObject ?? [];
         var markSession = JsonRead.AsString(JsonRead.Or(mark["session_id"], null));
-        var tool = JsonRead.Truthy(Store.Defaults(home)["coordinator_tool"])
-            ? JsonRead.Str(Store.Defaults(home)["coordinator_tool"]).Trim() : CliCatalog.Claude;
+        var defaults = Store.Defaults(home);
+        var serviceDefaults = Store.ServiceDefaults(home);
+        var tool = JsonRead.Truthy(defaults["coordinator_tool"])
+            ? JsonRead.Str(defaults["coordinator_tool"]).Trim() : CliCatalog.Claude;
+        var model = Setting(serviceDefaults, "coordinator_model");
+        var effort = Setting(serviceDefaults, "coordinator_effort");
+        var mode = Setting(defaults, "permission_mode");
         var markSid = JsonRead.AsString(JsonRead.Or(mark["sid"], null));
         // the session id of Claude Code has no tool in it: the short id says which CLI the chat is on
         var markTool = HostedSessions.ToolOf(markSid) ?? HostedSessions.ToolOf(markSession) ?? CliCatalog.Claude;
+        var markModel = Setting(mark, "model");
+        var markEffort = Setting(mark, "effort");
         // a chat that the user moved to another CLI stays while the setting is the one it was opened under
         var setting = JsonRead.AsString(JsonRead.Or(mark[SettingField], null));
         if (fresh && markSid is not null && clis.Sessions().TryGetValue(markSid, out var current)
@@ -97,7 +105,7 @@ public static class HomeCoordinator
             throw new Coordinator.BusyError();
         }
 
-        if (!fresh && markSession is not null && (setting ?? markTool) == tool)
+        if (!fresh && markSession is not null && (setting ?? markTool) == tool && markModel == model && markEffort == effort)
         {
             if (markSid is not null && clis.Sessions().TryGetValue(markSid, out var live) && JsonRead.AsString(live["state"]) != "stopped")
             {
@@ -111,10 +119,18 @@ public static class HomeCoordinator
             }
 
             // stopped or gone from the list: the conversation is kept, resume it
-            var (resumed, why) = cli.Resume(markSession, null, new LaunchSpec { Cwd = home, Name = Name, System = System(home, markTool) });
+            var (resumed, why) = cli.Resume(markSession, null, new LaunchSpec
+            {
+                Cwd = home,
+                Name = Name,
+                Model = setting is null ? model : null,
+                Effort = setting is null ? effort : null,
+                Mode = mode,
+                System = System(home, markTool),
+            });
             if (!string.IsNullOrEmpty(resumed))
             {
-                Write(markPath, resumed, cli.SessionId(resumed) ?? markSession, setting);
+                Write(markPath, resumed, cli.SessionId(resumed) ?? markSession, setting, model, effort);
                 return (resumed, true);
             }
 
@@ -125,7 +141,15 @@ public static class HomeCoordinator
         string output;
         try
         {
-            (sid, output) = clis.For(tool).Launch(new LaunchSpec { Name = Name, Cwd = home, System = System(home, tool) });
+            (sid, output) = clis.For(tool).Launch(new LaunchSpec
+            {
+                Name = Name,
+                Cwd = home,
+                Model = model,
+                Effort = effort,
+                Mode = mode,
+                System = System(home, tool),
+            });
         }
         catch (AiflowError e)
         {
@@ -139,7 +163,7 @@ public static class HomeCoordinator
                 "could not start the aiflow coordinator session: ") + Dispatcher.Tail(output, 200));
         }
 
-        Write(markPath, sid, clis.Of(sid).SessionId(sid));
+        Write(markPath, sid, clis.Of(sid).SessionId(sid), model: model, effort: effort);
         Coordinator.Link(sid, markSid, home);
         if (fresh && markSid is not null && markSid != sid)
         {
@@ -171,15 +195,16 @@ public static class HomeCoordinator
     /// </summary>
     internal const string SettingField = "setting";
 
-    internal static void Write(string markPath, string sid, string? sessionId, string? setting = null)
+    internal static void Write(string markPath, string sid, string? sessionId, string? setting = null,
+        string? model = null, string? effort = null)
     {
         var mark = new JsonObject
         {
             ["sid"] = sid,
             ["session_id"] = sessionId,
             ["version"] = BuildInfo.Version,
-            ["model"] = null,
-            ["effort"] = null,
+            ["model"] = model,
+            ["effort"] = effort,
             ["at"] = Time.Iso(TimeProvider.System),
         };
         if (setting is not null)
@@ -188,5 +213,11 @@ public static class HomeCoordinator
         }
 
         AiflowJson.Write(markPath, mark);
+    }
+
+    private static string? Setting(JsonObject cfg, string key)
+    {
+        var value = JsonRead.Truthy(cfg[key]) ? JsonRead.Str(cfg[key]).Trim() : string.Empty;
+        return value.Length > 0 ? value : null;
     }
 }

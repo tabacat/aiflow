@@ -79,8 +79,10 @@ public static class ChatMove
             }
 
             var setting = JsonRead.AsString(mark[HomeCoordinator.SettingField]) ?? own.Tool;
+            var markModel = JsonRead.AsString(JsonRead.Or(mark["model"], null));
+            var markEffort = JsonRead.AsString(JsonRead.Or(mark["effort"], null));
             return Move(own, target, sid, old => Spec(old, model, effort) with { System = HomeCoordinator.System(home, target.Tool) },
-                next => HomeCoordinator.Write(markPath, next, target.SessionId(next), setting));
+                next => HomeCoordinator.Write(markPath, next, target.SessionId(next), setting, markModel, markEffort));
         }
         finally
         {

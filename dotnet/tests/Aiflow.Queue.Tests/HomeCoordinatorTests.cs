@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core.CliTools;
 using Aiflow.Tools.Sessions;
 
 namespace Aiflow.Queue.Tests;
@@ -208,6 +209,42 @@ public sealed class HomeCoordinatorTests : IDisposable
         var (fresh, _) = HomeCoordinator.Open(_home, clis);
         Assert.NotEqual(sid, fresh);
         Assert.Single(_claude.Launched);
+    }
+
+    [Fact]
+    public void Coordinator_model_effort_and_mode_from_defaults_are_passed_and_a_change_replaces_the_chat()
+    {
+        AiflowJson.Write(Path.Combine(_home, "config.json"), new JsonObject
+        {
+            ["coordinator_tool"] = "antigravity",
+            ["coordinator_model"] = "gemini-4-neon",
+            ["coordinator_effort"] = "high",
+        });
+        var agy = new FakeAgentCli(CliCatalog.Antigravity, _home, home: _home);
+        var clis = new SessionClis([_claude, agy.Cli]);
+
+        var (sid, started) = HomeCoordinator.Open(_home, clis);
+
+        Assert.True(started);
+        Assert.Equal("antigravity", HostedSessions.ToolOf(sid));
+        var record = HostedSessions.Read(sid, _home)!;
+        Assert.Equal(("gemini-4-neon", "high", "auto"),
+            (JsonRead.AsString(record["model"]), JsonRead.AsString(record["effort"]), JsonRead.AsString(record["mode"])));
+        Assert.Equal(("gemini-4-neon", "high"), (JsonRead.AsString(Mark()["model"]), JsonRead.AsString(Mark()["effort"])));
+
+        Assert.Equal((sid, false), HomeCoordinator.Open(_home, clis));
+
+        AiflowJson.Write(Path.Combine(_home, "config.json"), new JsonObject
+        {
+            ["coordinator_tool"] = "antigravity",
+            ["coordinator_model"] = "gemini-4-neon",
+            ["coordinator_effort"] = "xhigh",
+            ["permission_mode"] = "auto",
+        });
+        var (replaced, changed) = HomeCoordinator.Open(_home, clis);
+        Assert.True(changed);
+        Assert.NotEqual(sid, replaced);
+        Assert.Equal("xhigh", JsonRead.AsString(Mark()["effort"]));
     }
 
     private JsonObject Mark() => (JsonObject)AiflowJson.Read(Path.Combine(_home, HomeCoordinator.MarkFile))!;
