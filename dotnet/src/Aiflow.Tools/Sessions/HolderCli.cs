@@ -34,7 +34,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
     /// What the holder starts for the session of <paramref name="record"/>: <c>serve_argv</c>, <c>cwd</c>, <c>env</c>,
     /// <c>model</c>, <c>agent</c>, <c>variant</c>, <c>major</c>, <c>harness</c> (none: <c>opencode</c>) and what the
     /// harness needs (<c>codex</c>, <c>claude</c>); an <see cref="AiflowError"/> says why it cannot. <see cref="Start"/> adds
-    /// <c>idle_minutes</c>.
+    /// <c>idle_minutes</c>, and for the harness <c>acp</c> the server of a run (<c>mcp_servers</c>).
     /// </summary>
     protected abstract JsonObject LaunchOf(JsonObject record);
 
@@ -59,6 +59,15 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         ["model"] = model is { Length: > 0 } ? model : null,
         ["effort"] = null,
     };
+
+    // the servers as `session/new` of the Agent Client Protocol takes them; it has no time limit of a call
+    private static JsonArray AcpServers(RunServer server) => new(new JsonObject
+    {
+        ["name"] = AgentRun.Server,
+        ["command"] = server.Argv[0],
+        ["args"] = server.Args(),
+        ["env"] = new JsonArray([.. server.Env.Select(e => (JsonNode?)new JsonObject { ["name"] = e.Key, ["value"] = e.Value })]),
+    });
 
     /// <summary>The record has a launch of its own (<c>launch_fixed</c>): a start does not build one from the record.</summary>
     public static bool FixedLaunch(JsonObject record) => JsonRead.Truthy(record["launch_fixed"]) && record["launch"] is JsonObject;
@@ -103,6 +112,11 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
 
     public override (string? Sid, string Output) Resume(string sessionId, string? prompt, LaunchSpec spec)
     {
+        if (HostedSessions.Read(sessionId, Home) is { } known && SessionRun.Mismatch(known, spec.Run) is { } mismatch)
+        {
+            return (null, mismatch);
+        }
+
         try
         {
             if (HostedSessions.Update(sessionId, r => Apply(r, spec), Home, Seams.LockWaitSeconds) is null)
@@ -367,13 +381,21 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
 
     /// <summary>
     /// Why the chat of the session cannot go to another CLI now: the agent is at work, or a message waits for it, which
-    /// would stay behind. Null: it can.
+    /// would stay behind. Never for a session of a run: its rights belong to this CLI. Null: it can.
     /// </summary>
     public string? LeaveError(string sid) =>
         HostedSessions.Read(sid, Home) is { } record ? LeaveError(record) : NoSession(sid);
 
+    /// <summary>Why the chat of the session can never go to another CLI; null: it is not a session of a run.</summary>
+    public string? BoundError(string sid) => HostedSessions.Read(sid, Home) is { } record ? BoundError(record) : null;
+
+    private static string? BoundError(JsonObject record) => SessionRun.Of(record) is null ? null
+        : Lang.L("харнесс агента плагина не меняется: его права и инструменты заданы при запуске",
+            "the harness of an agent of a plugin does not change: its rights and tools are set at the start");
+
     private string? LeaveError(JsonObject record) =>
-        AtWork(record) ? Lang.L("агент сейчас работает: харнесс меняется только между ходами",
+        BoundError(record) is { } bound ? bound
+        : AtWork(record) ? Lang.L("агент сейчас работает: харнесс меняется только между ходами",
             "the agent is at work: the harness changes only between turns")
         : HolderStart.AnyWaits(record) ? Lang.L("сообщение ещё ждёт отправки: отзовите его или продолжите сессию",
             "a message still waits to be sent: take it back or continue the session")
@@ -781,7 +803,8 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
 
     private (Prepared? Ready, string Error) Prepare(string sid, JsonObject current)
     {
-        if (TurnError(current) is { } turnError)
+        // an update of aiflow can change what a CLI may run
+        if ((RunError(SessionRun.Of(current)) ?? TurnError(current)) is { } turnError)
         {
             return (null, turnError);
         }
@@ -809,6 +832,10 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             {
                 Prepare(current);
                 launch = LaunchOf(current);
+                if (JsonRead.AsString(launch["harness"]) == "acp" && ServerOf(current) is { } server)
+                {
+                    launch["mcp_servers"] = AcpServers(server);
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

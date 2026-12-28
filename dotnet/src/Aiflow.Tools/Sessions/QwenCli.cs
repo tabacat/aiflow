@@ -89,7 +89,8 @@ public sealed class QwenCli(string root, HostedSeams? seams = null) : HolderCli(
         var sid = JsonRead.Str(record["sid"]);
         var job = HostedSessions.JobDir(sid, Home);
         var system = SystemSettings(job, Environment.GetEnvironmentVariable(SettingsVariable));
-        WriteFiles(job, JsonRead.Str(JsonRead.Or(record["instructions"], JsonValue.Create(string.Empty))), Settings(system, Seams.Aiflow()));
+        WriteFiles(job, JsonRead.Str(JsonRead.Or(record["instructions"], JsonValue.Create(string.Empty))),
+            Settings(system, Seams.Aiflow(), SessionRun.Of(record) is not null));
     }
 
     // the settings and the rules of a session in its job folder
@@ -103,9 +104,10 @@ public sealed class QwenCli(string root, HostedSeams? seams = null) : HolderCli(
     /// <summary>
     /// The settings of the session: <paramref name="system"/> (the machine's system settings) with the aiflow hooks added
     /// to the hooks there, the aiflow MCP server, the folder trust off for this run and the context files of the included
-    /// folders loaded.
+    /// folders loaded. <paramref name="run"/>: in place of the aiflow server a rule that allows the one of the run, which
+    /// comes with the session (<c>launch.mcp_servers</c>).
     /// </summary>
-    public JsonObject Settings(JsonObject? system, IReadOnlyList<string>? aiflow)
+    public JsonObject Settings(JsonObject? system, IReadOnlyList<string>? aiflow, bool run = false)
     {
         var settings = system is null ? new JsonObject() : (JsonObject)system.DeepClone();
         var context = Child(settings, "context");
@@ -117,11 +119,25 @@ public sealed class QwenCli(string root, HostedSeams? seams = null) : HolderCli(
             return settings;
         }
 
-        Child(settings, "mcpServers")["aiflow"] = new JsonObject
+        if (run)
         {
-            ["command"] = aiflow[0],
-            ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
-        };
+            var permissions = Child(settings, "permissions");
+            if (permissions["allow"] is not JsonArray allow)
+            {
+                permissions["allow"] = allow = [];
+            }
+
+            allow.Add("mcp__" + AgentRun.Server);
+        }
+        else
+        {
+            Child(settings, "mcpServers")["aiflow"] = new JsonObject
+            {
+                ["command"] = aiflow[0],
+                ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
+            };
+        }
+
         var hooks = Child(settings, "hooks");
         void Add(string evt, string? matcher, string name)
         {

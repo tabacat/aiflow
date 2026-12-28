@@ -43,9 +43,14 @@ git config core.autocrlf false
 git remote add origin "$work/origin.git"
 echo 'bin/' > .gitignore
 
-plugin() { # id, version, code
+plugin() { # id, version, code; "bell" has its texts in two languages
   mkdir -p "dotnet/app-plugins/$1"
-  echo "{\"id\": \"$1\", \"name\": \"Acme $1\", \"description\": \"Задачи\", \"version\": \"$2\", \"api\": \"1.3\"}" > "dotnet/app-plugins/$1/plugin.json"
+  local name="\"Acme $1\"" description='"Задачи"'
+  if [ "$1" = bell ]; then
+    name="{\"en\": \"Acme $1\", \"ru\": \"Акме $1\"}"
+    description='{"en": "Tasks", "ru": "Задачи"}'
+  fi
+  echo "{\"id\": \"$1\", \"name\": $name, \"description\": $description, \"version\": \"$2\", \"api\": \"1.3\"}" > "dotnet/app-plugins/$1/plugin.json"
   echo "$3" > "dotnet/app-plugins/$1/code.cs"
 }
 save() { git add -A; git commit -q -m "$1"; }
@@ -63,7 +68,10 @@ index = json.loads((root / "index.json").read_text(encoding="utf-8"))
 assert index["schema"] == 1
 rows = []
 for plugin in index["plugins"]:
-    assert (plugin["name"], plugin["description"]) == ("Acme " + plugin["id"], "Задачи")
+    name, description = "Acme " + plugin["id"], "Задачи"
+    if plugin["id"] == "bell":
+        name, description = {"en": name, "ru": "Акме bell"}, {"en": "Tasks", "ru": description}
+    assert (plugin["name"], plugin["description"]) == (name, description)
     for one in plugin["versions"]:
         data = (root / one["file"]).read_bytes()
         assert hashlib.sha256(data).hexdigest() == one["sha256"] and one["api"] == "1.3"

@@ -102,6 +102,17 @@ describe("an installed plugin", () => {
     expect(actions("get_app_plugins")).toHaveLength(before + 1);
     expect(row().textContent).toContain("running");
   });
+
+  test("another language reads the list again: it has the names and descriptions in it", async () => {
+    let language: "en" | "ru" = "en";
+    const state = () => ({ ...fixture("board"), lang: language });
+    const panel = await open({}, { state });
+    const before = actions("get_app_plugins").length;
+    language = "ru";
+    await nextState(panel);
+    await settle();
+    expect(actions("get_app_plugins")).toHaveLength(before + 1);
+  });
 });
 
 describe("the consent", () => {

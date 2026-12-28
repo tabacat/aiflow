@@ -63,6 +63,7 @@ public sealed partial class ServiceHost
         ServiceClient.RestrictTokens();
         Panel = new PanelHost(this);
         ServiceChannel? channel = null;
+        Plugins.AgentRunChannel? runs = null;
         try
         {
             Panel.Ensure();
@@ -77,6 +78,10 @@ public sealed partial class ServiceHost
             // node.json it only waits for a join
             _node = Seams.StartNode(this);
             Plugins.Start();
+            // after the plugins: a session that waits for the service calls their tools at once
+            runs = new Plugins.AgentRunChannel(ServiceInstance.RunPipeName(home),
+                new Plugins.AgentRunCalls(ServiceClient.RegisteredRoots, Plugins.Tools, Seams.Clock).AnswerAsync, LogLine);
+            runs.Start();
             LogLine($"служба aiflow {BuildInfo.Current} запущена, панель: "
                 + (ServiceState.PanelUrl(ServiceState.Info()) is { Length: > 0 } url ? url
                     : Panel.Error.Length > 0 ? "не запущена" : "выключена")); // the reason is logged by the panel
@@ -116,6 +121,7 @@ public sealed partial class ServiceHost
         finally
         {
             channel?.Dispose();
+            runs?.Dispose();
             Console.CancelKeyPress -= OnCancel;
             AppDomain.CurrentDomain.ProcessExit -= OnExit;
             _node?.Close(TimeSpan.Zero);

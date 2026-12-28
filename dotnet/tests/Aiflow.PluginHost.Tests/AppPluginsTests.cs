@@ -8,7 +8,12 @@ using Aiflow.Testing;
 
 namespace Aiflow.PluginHost.Tests;
 
+/// <summary>A test of this collection changes <c>AIFLOW_LANG</c> of the process: nothing else runs beside it.</summary>
+[CollectionDefinition(nameof(OwnLanguage), DisableParallelization = true)]
+public sealed class OwnLanguage;
+
 /// <summary>From a source to a running process: the plugins of the service with the real <c>aiflow plugin-host</c>.</summary>
+[Collection(nameof(OwnLanguage))]
 public sealed class AppPluginsTests : IDisposable
 {
     private const string Id = "acme-test";
@@ -260,6 +265,33 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
     }
 
+    [Fact]
+    public async Task A_running_plugin_is_named_in_the_language_of_the_moment()
+    {
+        var old = Environment.GetEnvironmentVariable("AIFLOW_LANG");
+        try
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", "en");
+            var source = _packages.Copy("dev", m => m["name"] = new JsonObject { ["en"] = "Acme Test", ["ru"] = "Тест Acme" });
+            _plugins.AddSource(source);
+            Install(source);
+            UntilState("running");
+
+            foreach (var (language, name) in new[] { ("en", "Acme Test"), ("ru", "Тест Acme") })
+            {
+                Environment.SetEnvironmentVariable("AIFLOW_LANG", language); // the process of the plugin runs on
+                var answer = await CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "notify" });
+
+                Assert.False(answer.IsError, answer.Text);
+                Assert.Equal($"aiflow · {name}", _toasts.Items[^1].Title);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", old);
+        }
+    }
+
     private Task<ToolResult> CallAsync(string tool, string caller, bool readOnly = false, JsonNode? arguments = null, string plugin = Id) =>
         _plugins.Tools.CallAsync(plugin, tool, arguments, new ToolCaller(caller, "analyst", readOnly), new ToolContext { Project = "webshop", Task = "paint" });
 
@@ -299,6 +331,51 @@ public sealed class AppPluginsTests : IDisposable
         _plugins.Enable(Id, false);
         await Refused(Id, CallAsync("idea", Id));
         Assert.Equal(shown, Row()["tools"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_run_calls_the_tools_in_its_name_and_a_reading_one_changes_nothing()
+    {
+        _plugins.AddSource(_packages.Copy("dev"));
+        Install(Assert.Single(_plugins.List(TimeSpan.FromSeconds(30))["offered"]!.AsArray())!["source"]!.GetValue<string>());
+        UntilState("running");
+        using var project = new TempProject();
+        var secret = AgentRun.NewSecret();
+        void Task(string id, string access)
+        {
+            project.Store.SaveTask(new JsonObject { ["id"] = id, ["state"] = "working" });
+            AgentRunFiles.Of(project.Store, id).Create(new AgentRun
+            {
+                Plugin = Id,
+                Agent = "analyst",
+                Access = access,
+                Tools = [new AgentRunTool("find", Id, "idea", "Finds", null, 20), new AgentRunTool("publish", Id, "publish", "Publishes", null, 20)],
+                Format = AgentRun.PlainText,
+                SecretSha256 = AgentRun.HashOf(secret),
+            }, "Work.", null);
+        }
+
+        Task("look", AgentAccess.Read);
+        Task("paint", AgentAccess.Write);
+        var copy = Directory.CreateDirectory(Path.Combine(project.Root, ".claude", "worktrees", "paint")).FullName;
+        var calls = new AgentRunCalls(() => [project.Root], _plugins.Tools);
+        Task<ToolResult> RunAsync(string task, string tool) =>
+            calls.AnswerAsync(AgentRunCalls.Request(AgentRunCalls.Call, project.Root, task, secret, tool, new JsonObject { ["title"] = "Fence" }));
+
+        // the project, its folder, the task and the working copy come from the run, not from the agent
+        var key = PluginProject.Of(project.Root).Id;
+        Assert.Equal(ToolResult.Ok($"idea {key} {project.Root} look {project.Root} {Id} analyst"), await RunAsync("look", "find"));
+        Assert.Equal(ToolResult.Ok($"idea {key} {project.Root} paint {copy} {Id} analyst"), await RunAsync("paint", "find"));
+
+        var refused = await RunAsync("look", "publish");
+        Assert.True(refused.IsError);
+        Assert.Contains("analyst", refused.Text, StringComparison.Ordinal);
+        var written = await RunAsync("paint", "publish");
+        Assert.False(written.IsError, written.Text);
+
+        // a tool that an update or the user took away: the agent hears it, the run goes on
+        _plugins.Enable(Id, false);
+        Assert.True((await RunAsync("look", "find")).IsError);
     }
 
     [Fact]

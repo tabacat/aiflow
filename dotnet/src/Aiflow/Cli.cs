@@ -246,6 +246,20 @@ public static class Cli
             return new McpServer(new McpProjects(seams.Service, seams.Links, seams.Time), seams.Time).Serve(stdin, stdout);
         }
 
+        if (args is [Tools.Sessions.SessionRun.Command, ..])
+        {
+            // the same for the session of a plugin agent, which gives the run in the environment; no help: only aiflow starts it
+            try
+            {
+                return RunMcpServer.FromEnvironment(Environment.GetEnvironmentVariable).Serve(stdin, stdout);
+            }
+            catch (AiflowError e)
+            {
+                stderr.Write($"aiflow: {e.Message}\n");
+                return 1;
+            }
+        }
+
         var argv = args.ToList();
         List<string>? tail = null;
         if (argv.Count > 0 && argv[0] == "serve" && argv.IndexOf("--") is var cut and >= 0)

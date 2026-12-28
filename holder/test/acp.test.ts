@@ -53,6 +53,19 @@ test("a new session: the handshake, the thread id, the prompt and the end of the
   await settled(r, "idle");
 });
 
+const mcp_servers = [{ name: "aiflow_run", command: "aiflow", args: ["agent-mcp"], env: [{ name: "AIFLOW_RUN_TASK", value: "paint" }] }];
+
+test("the servers of the launch go into a new session and into a loaded one", async () => {
+  const fresh = rig({ mcp_servers });
+  await fresh.holder.start();
+  expect(fresh.fake.params("session/new")).toEqual([{ cwd: fresh.home, mcpServers: mcp_servers }]);
+
+  const known = rig({ mcp_servers }, { thread_id: "old_1" });
+  known.fake.routes.set("session/load", () => ({}));
+  await known.holder.start();
+  expect(known.fake.params("session/load")).toEqual([{ sessionId: "old_1", cwd: known.home, mcpServers: mcp_servers }]);
+});
+
 test("an agent of another protocol version is refused by name", async () => {
   const r = rig();
   r.fake.routes.set("initialize", () => ({ protocolVersion: 2 }));

@@ -73,7 +73,8 @@
     untrack(() => show(section));
   });
   // The state has the plugins in short: a change of it (a plugin started or failed) is a reason to read the list again.
-  const plugins = $derived(shown && store.state && !noPlugins ? JSON.stringify(store.state.app_plugins ?? []) : "");
+  // So is another language: the list has the names and descriptions in it, also of the offers that the state does not have.
+  const plugins = $derived(shown && store.state && !noPlugins ? `${lang()} ${JSON.stringify(store.state.app_plugins ?? [])}` : "");
   $effect(() => {
     if (plugins) void untrack(appPlugins(panel).load);
   });

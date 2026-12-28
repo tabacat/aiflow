@@ -26,6 +26,10 @@ export interface Launch {
   preface?: string | null;
   /** acp: the folder for the prompts that go through a file. */
   prompt_dir?: string | null;
+  /** acp: the MCP servers that the agent starts for the session, given to it at each opening; none when absent. */
+  mcp_servers?: { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] | null;
+  /** opencode 2: the MCP server whose tools the first prompt waits for; no wait when absent. */
+  wait_mcp?: string | null;
   /** The major version of opencode: picks its adapter; not used by other harnesses. */
   major?: number;
   /** The agent's own version (codex: the line of `codex --version`), for error messages and `agentVersion`. */
