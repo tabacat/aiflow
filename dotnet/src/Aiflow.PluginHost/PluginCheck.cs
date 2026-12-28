@@ -21,7 +21,7 @@ public static class PluginCheck
     /// <param name="input">The file with its arguments; null: <c>{}</c>.</param>
     public static int Run(string folder, TextWriter stdout, TextWriter stderr, string? tool = null, string? input = null)
     {
-        var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Environment.ProcessId}");
+        var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Guid.NewGuid():N}"); // its own: checks can run side by side in one process
         try
         {
             var manifest = PluginManifest.Read(folder);

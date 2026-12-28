@@ -259,6 +259,14 @@ test("a known conversation resumes by its id, without the rules", async () => {
   expect(r.record().thread_id).toBe("old_1");
 });
 
+const mcp_servers = [{ name: "aiflow_run", command: "aiflow", args: ["agent-mcp"], env: [{ name: "AIFLOW_RUN_TASK", value: "paint" }] }];
+
+test("a resumed conversation gets the servers of the launch again", async () => {
+  const r = rig({ mcp_servers }, { thread_id: "old_1" });
+  await r.holder.start();
+  expect(r.fake.params("session/resume")).toEqual([{ sessionId: "old_1", cwd: r.home, mcpServers: mcp_servers }]);
+});
+
 test("without resume a known conversation is loaded", async () => {
   const r = rig({}, { thread_id: "old_1", pending_prompt: "go on" });
   r.fake.capabilities = { loadSession: true };

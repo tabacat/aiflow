@@ -49,6 +49,27 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
         .. DeniedGit.Select(c => $"Bash(git {c}:*)"), .. DeniedPr.Select(c => $"Bash(gh pr {c}:*)"),
     ];
 
+    // the server of a run: this rule names all its tools
+    private const string RunTools = "mcp__" + AgentRun.Server;
+
+    // an agent that only reads has these tools and those of its run. They are not in `allowedTools`: that would open
+    // reading outside its folder too
+    private static readonly string[] ReadTools = ["Read", "Grep", "Glob"];
+
+    // `tools` leaves these out already; a new version that offers one in another way still finds it denied
+    private static readonly string[] ReadDenied =
+    [
+        "Bash", "BashOutput", "KillShell", "PowerShell", "REPL", "Monitor", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
+        "Task", "Agent", "Skill", "Workflow", "SendMessage", "ToolSearch", "LSP", "ListMcpResourcesTool", "ReadMcpResourceTool", "EnterWorktree",
+        "ExitWorktree", "CronCreate", "CronDelete", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Artifact", "AskUserQuestion",
+    ];
+
+    // the aiflow plugin brings its server together with the hooks: an agent of a plugin gets only the hooks
+    private const string PluginServer = "mcp__plugin_aiflow_aiflow";
+
+    // more than an answer of a tool has: a longer one goes into a file, which an agent that only reads cannot open
+    private const string McpOutputTokens = "200000";
+
     // what a Claude Code session gives its commands (a review that a worker starts): it names another session
     private static readonly string[] SessionVariables =
     [
@@ -115,13 +136,54 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
             claude["autocompact"] = window;
         }
 
+        if (SessionRun.Of(record) is { } run && ServerOf(record) is { } server)
+        {
+            ForRun(run, server, claude, env);
+        }
+
         return LaunchObject(JsonRead.Str(record["cwd"]), env, claude, JsonRead.AsString(record["model"]), JsonRead.AsString(record["effort"]));
+    }
+
+    // the launch of a session of a run: `write` is that of a worker with the server of the run in place of the server
+    // `aiflow`; `read` has only the reading tools inside its folder, no settings files (so no hooks and no plugins), no other
+    // server and no memory, and every other call is refused without a question
+    private static void ForRun(SessionRun run, RunServer server, JsonObject claude, JsonObject env)
+    {
+        claude["mcpServers"] = new JsonObject
+        {
+            [AgentRun.Server] = new JsonObject
+            {
+                ["type"] = "stdio",
+                ["command"] = server.Argv[0],
+                ["args"] = server.Args(),
+                ["env"] = server.EnvObject(),
+                ["timeout"] = server.Milliseconds,
+                ["alwaysLoad"] = true,
+            },
+        };
+        claude["allowedTools"] = Strings([RunTools]);
+        env["MAX_MCP_OUTPUT_TOKENS"] = McpOutputTokens;
+        if (run.Access == AgentAccess.Write)
+        {
+            claude["disallowedTools"] = Strings([PluginServer]);
+            return;
+        }
+
+        claude["permissionMode"] = "dontAsk";
+        claude["tools"] = Strings(ReadTools);
+        claude["disallowedTools"] = Strings(ReadDenied);
+        claude["settingSources"] = new JsonArray();
+        claude["strictMcpConfig"] = true;
+        claude.Remove("additionalDirectories");
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
+        env["ENABLE_TOOL_SEARCH"] = "false"; // else the tools of the run are behind ToolSearch
     }
 
     /// <summary>
     /// <paramref name="sessionId"/> is a short id or the id of a conversation: then its newest session of this project
     /// goes on, and a conversation without one (a background session of an older aiflow) gets a new session on it in
-    /// <see cref="LaunchSpec.Cwd"/>, with the agent and the system text of <paramref name="spec"/>.
+    /// <see cref="LaunchSpec.Cwd"/>, with the agent and the system text of <paramref name="spec"/>. Not for a run: such a
+    /// conversation has no access level.
     /// </summary>
     public override (string? Sid, string Output) Resume(string sessionId, string? prompt, LaunchSpec spec)
     {
@@ -133,6 +195,11 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
         if (OfThread(sessionId) is { } known)
         {
             return base.Resume(known, prompt, spec);
+        }
+
+        if (spec.Run is not null)
+        {
+            return (null, SessionRun.NoRun());
         }
 
         return LaunchError() is { } error ? (null, error) : base.Resume(Import(sessionId, spec), prompt, spec);

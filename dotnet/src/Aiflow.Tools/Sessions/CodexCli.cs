@@ -81,6 +81,19 @@ public sealed partial class CodexCli(string root, HostedSeams? seams = null) : H
         {
             config["mcp_servers.aiflow.command"] = aiflow[0];
             config["mcp_servers.aiflow.args"] = Strings(aiflow.Skip(1).Append("mcp"));
+            if (ServerOf(record) is { } server)
+            {
+                // the user's own codex can have it too: an agent of a plugin has no use for the board of all projects
+                config["mcp_servers.aiflow.enabled"] = false;
+                const string Key = "mcp_servers." + AgentRun.Server;
+                config[Key + ".command"] = server.Argv[0];
+                config[Key + ".args"] = server.Args();
+                config[Key + ".env"] = server.EnvObject();
+                config[Key + ".startup_timeout_sec"] = 30;
+                config[Key + ".tool_timeout_sec"] = server.Milliseconds / 1000;
+                config[Key + ".default_tools_approval_mode"] = "approve";
+            }
+
             config["hooks"] = Hooks(aiflow);
         }
 

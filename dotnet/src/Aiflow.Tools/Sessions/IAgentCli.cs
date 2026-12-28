@@ -47,6 +47,12 @@ public sealed record LaunchSpec
     public IReadOnlyList<string>? Dirs { get; init; }
 
     public string? Cwd { get; init; }
+
+    /// <summary>
+    /// The run of an agent of an app plugin; null: an aiflow session. Its instructions are only <see cref="System"/>, and
+    /// <see cref="Agent"/> is not used. For a resume it says which run the caller means: another one is refused.
+    /// </summary>
+    public SessionRun? Run { get; init; }
 }
 
 /// <summary>
