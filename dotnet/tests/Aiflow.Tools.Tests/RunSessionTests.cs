@@ -283,6 +283,7 @@ public sealed class RunSessionTests : IDisposable
         (launch["claude"] as JsonObject)?.Remove("model");
         (launch["claude"] as JsonObject)?.Remove("effort");
         (launch["claude"] as JsonObject)?.Remove("resume");
+        (launch["env"] as JsonObject)?.Remove(CoAuthor.EnvVariable);
         return launch.ToJsonString().Replace("\"-m\",\"other/model\",", string.Empty, StringComparison.Ordinal) + (fake.Tool == CliCatalog.Opencode ? File(sid, "opencode.json").ToJsonString() : string.Empty);
     }
 
