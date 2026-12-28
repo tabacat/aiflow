@@ -63,21 +63,18 @@ public static partial class Reviewer
         return output;
     }
 
-    // what the reviewer session gets: the instructions, the folders, the model, the effort, gh as the project's account
+    // what the reviewer session gets: the instructions, the folders, the model, the effort, gh via PATH shim
     private static ReviewerSpec HostedSpec(IReviewRunner r, ReviewContext ctx, string sid, string name, string model,
-        string? templates)
-    {
-        var (env, _) = GhAccount.Env(["gh"], r.Cwd, r.PlainEnv);
-        return new ReviewerSpec(sid, name, ReviewerPrompt(r, ctx.BaseBranch, name, templates), ctx.Folders, model,
-            ctx.Tool?.Effort ?? string.Empty, Overlay(env ?? r.PlainEnv), r.Cwd, r.PlainEnv);
-    }
+        string? templates) =>
+        new(sid, name, ReviewerPrompt(r, ctx.BaseBranch, name, templates), ctx.Folders, model,
+            ctx.Tool?.Effort ?? string.Empty, Overlay(r.PlainEnv), r.Cwd, r.PlainEnv);
 
     // the launch of the reviewer with its files, or why there is none; both null: the CLI has no reviewer in a holder
     private static (JsonObject? Launch, string? Error) HostedLaunch(HolderCli cli, ReviewerSpec spec)
     {
         try
         {
-            return (cli.ReviewerLaunch(spec), null);
+            return (cli.PrepareReviewerLaunch(spec), null);
         }
         catch (AiflowError e)
         {
