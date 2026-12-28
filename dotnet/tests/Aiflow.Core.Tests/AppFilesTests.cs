@@ -82,7 +82,22 @@ public sealed class AppFilesTests : IDisposable
         Assert.Contains("plugin/antigravity/plugin.json", AppFiles.Names);
         Assert.Contains("plugin/antigravity/mcp_config.json", AppFiles.Names);
         Assert.Contains("plugin/antigravity/hooks.json", AppFiles.Names);
+        Assert.Contains("plugin/antigravity/agents/explorer.md", AppFiles.Names);
+        Assert.Contains("plugin/antigravity/agents/researcher.md", AppFiles.Names);
         Assert.Contains(AppFiles.PluginContext, AppFiles.Names);
+    }
+
+    [Fact]
+    public void Antigravity_plugin_mcp_config_registers_eager_lsp_server()
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(AppFiles.Text("plugin/antigravity/mcp_config.json"))!;
+        var lsp = json["mcpServers"]![LspMcp.PluginServer]!;
+        Assert.Equal("aiflow", (string?)lsp["command"]);
+        Assert.Equal([LspMcp.Command, "--plugin"], lsp["args"]!.AsArray().Select(a => (string?)a));
+        foreach (var tool in LspMcp.Tools)
+        {
+            Assert.True((bool?)lsp["tools"]![tool]!["eager"]);
+        }
     }
 
     [Theory]

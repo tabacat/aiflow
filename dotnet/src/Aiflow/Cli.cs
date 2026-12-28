@@ -266,6 +266,12 @@ public static class Cli
             }
         }
 
+        if (args is [LspMcp.Command, ..])
+        {
+            // built-in multi-language LSP MCP server over stdio; hidden dispatch alongside mcp / agent-mcp
+            return Service.Lsp.LspMcpServer.Run([.. args.Skip(1)], stdin, stdout, stderr);
+        }
+
         var argv = args.ToList();
         List<string>? tail = null;
         if (argv.Count > 0 && argv[0] == "serve" && argv.IndexOf("--") is var cut and >= 0)
