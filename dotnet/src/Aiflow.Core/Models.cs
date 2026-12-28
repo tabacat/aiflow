@@ -142,7 +142,8 @@ public static partial class Models
     /// <summary>
     /// The CLI a new session of the role runs on: the worker by complexity (<c>worker_tool</c>), the designer by
     /// <c>designer_tool</c>, a goal, a question and a discussion by their own row (<c>goal_tool</c>, <c>ask_tool</c>,
-    /// <c>discuss_tool</c>), the planner by its level (<c>planner_tool</c>); absent: Claude Code.
+    /// <c>discuss_tool</c>), the planner by its level (<c>planner_tool</c>), the agent of a plugin by its run; absent:
+    /// Claude Code.
     /// </summary>
     public static string ToolChoice(JsonObject cfg, JsonObject t, string role)
     {
@@ -150,6 +151,7 @@ public static partial class Models
         {
             ("worker", _) => ByComplexity(cfg["worker_tool"], JsonRead.Str(JsonRead.Or(t["complexity"], JsonValue.Create("simple")))),
             ("designer", _) => cfg["designer_tool"],
+            (TaskStates.AgentKind, _) => (t[TaskKeys.AgentRun] as JsonObject)?["cli"],
             (_, "goal") => cfg["goal_tool"],
             (_, "ask") => cfg["ask_tool"],
             (_, "discuss") => cfg["discuss_tool"],
@@ -160,10 +162,16 @@ public static partial class Models
 
     /// <summary>
     /// The context window of the role's session in tokens (<c>planner_context</c>, <c>designer_context</c>,
-    /// <c>worker_context</c>): the task's, then the project's, within 100 000..1 000 000; 0 is "do not set".
+    /// <c>worker_context</c>): the task's, then the project's, within 100 000..1 000 000; 0 is "do not set", also for
+    /// the agent of a plugin.
     /// </summary>
     public static long ContextChoice(JsonObject cfg, JsonObject t, string role)
     {
+        if (role == TaskStates.AgentKind)
+        {
+            return 0;
+        }
+
         var project = role is "planner" or "designer"
             ? cfg[$"{role}_context"]
             : ByComplexity(cfg["worker_context"], JsonRead.Str(JsonRead.Or(t["complexity"], JsonValue.Create("simple"))));

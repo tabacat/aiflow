@@ -63,6 +63,7 @@ public static class AmendCommand
                 $"task {id} is already finished ({label}): queue a new one"));
         }
 
+        TaskStates.NotForAgent(t);
         var file = a.Str("file");
         var text = !string.IsNullOrEmpty(file)
             ? file == "-" ? c.ReadStdin() : c.ReadText(file)
@@ -127,6 +128,8 @@ public static class AmendCommand
             {
                 throw new AiflowError(L($"задачи {target} нет", $"there is no task {target}"));
             }
+
+            TaskStates.NotForAgent(other); // it takes no part of another task
 
             var items = new Dictionary<long, JsonObject>();
             foreach (var am in (t["amendments"] as JsonArray ?? []).OfType<JsonObject>())

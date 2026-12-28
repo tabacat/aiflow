@@ -18,7 +18,7 @@ public sealed class TaskSchemaTests
         "split_into", "goal", "goal_round", "goal_max_rounds", "goal_extra_rounds", "goal_log", "goal_question_wakes",
         "goal_questions_left", "goal_allowed_paths", "goal_base_fixes", "goal_retries", "goal_stop", "goal_refused",
         "state", "state_at", "history", "stations", "pr", "complexity", "plan_approved", "route", "route_note",
-        "self_executed", "direct", "brief", "base_fix", "answer",
+        "self_executed", "direct", "brief", "base_fix", "answer", "agent_run",
         "sessions", "launching", "usage", "session_activity", "waits", "setup", "files_dropped", "after_merge",
         "report_seen", "report_prev", "bounced", "nudged", "auto_resumed", "hung_jobs", "limit_hits", "limit_stopped", "limit_hold",
         "api_retries",

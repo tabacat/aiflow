@@ -124,6 +124,47 @@ public static class HumanCodes
             + "and allowing a path in aiflow does not help. Open session and do this step yourself or allow it; or "
             + "drop the step from the task (Amend), then press Retry."
         },
+        {
+            "agent_before",
+            "Плагин не дал агенту начать: причина выше. Устраните её и нажмите «Повторить» — проверка пройдёт заново; "
+            + "либо «Снять».",
+            "The plugin did not let its agent start: the reason is above. Remove it and press Retry, the check runs "
+            + "again; or cancel the task."
+        },
+        {
+            "agent_check",
+            "Проверка плагина не сработала: дело в плагине, а не в агенте. Посмотрите плагин в «Настройках» и нажмите "
+            + "«Повторить»: принятый результат не потерян.",
+            "The check of the plugin did not work: the cause is the plugin, not the agent. Look at the plugin in Settings "
+            + "and press Retry: an accepted result is not lost."
+        },
+        {
+            "agent_result",
+            "Агент не дал результата, который подходит плагину. «Открыть сессию» покажет, что он делал; «Повторить» "
+            + "даст ему новые попытки.",
+            "The agent gave no result that fits the plugin. Open session shows what it did; Retry gives it new attempts."
+        },
+        {
+            "agent_server",
+            "У сессии агента не заработали инструменты aiflow. Проверьте, что служба aiflow запущена, и нажмите "
+            + "«Повторить».",
+            "The aiflow tools did not start in the session of the agent. Check that the aiflow service runs, and press "
+            + "Retry."
+        },
+        {
+            "agent_timeout",
+            "Агент работал дольше, чем разрешил плагин. «Повторить» продолжит с того же места; принятый результат не "
+            + "потерян.",
+            "The agent worked longer than the plugin allows. Retry goes on from the same place; an accepted result is not "
+            + "lost."
+        },
+        {
+            "agent_files",
+            "Файлы запуска в .aiflow/<задача>/agent повреждены: продолжить его нельзя. «Снять» — и запустите агента "
+            + "заново.",
+            "The files of the run in .aiflow/<task>/agent are damaged: it cannot go on. Cancel the task and run the agent "
+            + "again."
+        },
     };
 
     /// <summary>The reason code of an <c>aiflow review</c> status.</summary>
@@ -162,6 +203,12 @@ public static class HumanCodes
         { "goal_rounds", "цель прошла все круги", "goal used all its rounds" },
         { "label", "метка needs-human на PR", "needs-human label on the PR" },
         { "closed", "PR закрыт", "PR closed" },
+        { "agent_before", "плагин не дал агенту начать", "the plugin did not let its agent start" },
+        { "agent_check", "проверка плагина не сработала", "the check of the plugin did not work" },
+        { "agent_result", "агент не дал подходящего результата", "the agent gave no fitting result" },
+        { "agent_server", "инструменты агента не запустились", "the tools of the agent did not start" },
+        { "agent_timeout", "время агента вышло", "the time of the agent is over" },
+        { "agent_files", "файлы запуска агента повреждены", "the files of the agent run are damaged" },
         { "other", "прочее", "other" },
     };
 

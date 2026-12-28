@@ -457,6 +457,7 @@ public static partial class TaskControl
             throw new AiflowError(L($"задача {tid} уже завершена", $"task {tid} is already finished"));
         }
 
+        TaskStates.NotForAgent(t);
         var service = new FileLock(Path.Combine(store.Runs, "monitor.lock")).Owner() != 0;
         var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, clock);
         // The panel used to wait up to 2 minutes for the pass lock while the service passed the project: the button
@@ -612,6 +613,7 @@ public static partial class TaskControl
             throw new AiflowError(L($"задача {tid} уже завершена — поставьте новую", $"task {tid} is already finished: queue a new one"));
         }
 
+        TaskStates.NotForAgent(t);
         var paths = SaveTaskFiles(store, tid, files);
         var keep = store.Config()["files_keep_days"];
         var text = FilesAmendment(paths, note, JsonRead.Truthy(keep) ? JsonRead.Float(keep) ?? 0 : 0);

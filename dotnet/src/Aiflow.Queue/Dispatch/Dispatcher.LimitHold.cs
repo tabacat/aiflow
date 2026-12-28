@@ -91,6 +91,7 @@ public partial class Dispatcher
         "planning" or "discussing" or "goal_working" => HeldWake(t, "planner"),
         "in_progress" => HeldWake(t, "worker"),
         DesignStage.State => HeldWake(t, DesignStage.Role),
+        TaskStates.AgentWorking or TaskStates.AgentChecking => RetryWakes(t) && HeldWake(t, Agent),
         _ => false,
     };
 

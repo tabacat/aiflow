@@ -162,6 +162,7 @@ public static partial class Prompts
                 throw new AiflowError(Lang.L($"нет задачи {tid}", $"no task {tid}"));
             }
 
+            TaskStates.NotForAgent(t);
             var deps = Items(t["depends_on"]).Select(x => x?.DeepClone()).ToList();
             string note;
             if (remove)

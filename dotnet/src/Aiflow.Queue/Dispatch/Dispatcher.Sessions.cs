@@ -106,7 +106,7 @@ public partial class Dispatcher
 
     // a question of the session waits for no one: it decides itself
     private static bool NobodyAnswers(JsonObject t) =>
-        InGoal(t) || (TaskStates.IsAutoApproved(t) && UnattendedStages.Contains(JsonRead.AsString(t["state"]) ?? string.Empty));
+        InGoal(t) || TaskStates.IsAgent(t) || (TaskStates.IsAutoApproved(t) && UnattendedStages.Contains(JsonRead.AsString(t["state"]) ?? string.Empty));
 
     /// <summary>The session waits for an answer: always tell the human; also check that it is not a limit.</summary>
     public void Blocked(JsonObject t, string role, JsonObject e)
@@ -146,6 +146,7 @@ public partial class Dispatcher
         {
             "planner" => Lang.L("планировщик", "the planner"),
             DesignStage.Role => Lang.L("дизайнер", "the designer"),
+            Agent => Lang.L("агент плагина", "the plugin agent"),
             _ => role,
         };
         // what exactly it waits for is in its last message: without it the panel shows only "the session waits"
@@ -242,7 +243,10 @@ public partial class Dispatcher
     /// an interactive session is the role worker with the agent session. The caller asks <see cref="HeldLaunch"/> first.
     /// </summary>
     public bool Launch(JsonObject t, string role, string prompt, JsonNode? model = null, JsonNode? effort = null,
-        string? agent = null)
+        string? agent = null) => Launch(t, role, prompt, model, effort, agent, null);
+
+    // start: a session of an agent of an app plugin, with its own instructions and tools
+    private bool Launch(JsonObject t, string role, string prompt, JsonNode? model, JsonNode? effort, string? agent, AgentStart? start)
     {
         var id = JsonRead.Str(t["id"]);
         if ((Q["pauses"] as JsonObject)?["integration_red"] is JsonObject red && JsonRead.Truthy(red) && role == "worker"
@@ -288,6 +292,8 @@ public partial class Dispatcher
             WindowSetting = WindowSetting(t, role),
             CacheSetting = CacheSetting(t, role),
             Dirs = folders.Dirs.Count > 0 ? folders.Dirs : null,
+            System = start?.System,
+            Run = start is null ? null : new SessionRun(start.Run.Access, id, start.Secret, start.Run.ToolSeconds),
         };
         IAgentCli? cli = null;
         var output = string.Empty;
@@ -318,7 +324,8 @@ public partial class Dispatcher
 
         var first = !(t["sessions"] as JsonObject ?? []).Any(x => JsonRead.Truthy(x.Value));
         Adopt(t, role, sid, name, model, effort, window);
-        if (first && (Cfg["worktree_setup"] as JsonArray ?? []).Any(c => JsonRead.Str(c).Trim().Length > 0))
+        // an agent that only reads builds nothing
+        if (first && start?.Run.Access != AgentAccess.Read && (Cfg["worktree_setup"] as JsonArray ?? []).Any(c => JsonRead.Str(c).Trim().Length > 0))
         {
             // Only for a new task: in the worktree of a running task the worker can be building the project, and a
             // reinstall of the dependencies under it would break the build.
@@ -329,9 +336,10 @@ public partial class Dispatcher
         return true;
     }
 
-    // the project setting the window of the session comes from; empty when the task names its own size
+    // the project setting the window of the session comes from; empty when the task names its own size, and for the agent of
+    // a plugin, which has the default of its CLI
     internal static string WindowSetting(JsonObject t, string role) =>
-        JsonRead.Truthy(t[$"{role}_context"]) ? string.Empty : role + "_context";
+        role == Agent || JsonRead.Truthy(t[$"{role}_context"]) ? string.Empty : role + "_context";
 
     // the project option with the prompt cache lifetime of the session. Empty: a goal, a discussion, a question and an
     // interactive session wait for a person or for a round of tasks, one hour suits them; other roles have no option
@@ -584,6 +592,11 @@ public partial class Dispatcher
             return Models.DesignerChoice(Cfg, t);
         }
 
+        if (role == Agent)
+        {
+            return AgentModel(t);
+        }
+
         var asPlanner = role == "planner" || JsonRead.Str(JsonRead.Or(entry["name"], JsonValue.Create(string.Empty)))
             .StartsWith("planner:", StringComparison.Ordinal);
         if (asPlanner)
@@ -610,11 +623,13 @@ public partial class Dispatcher
             return;
         }
 
+        var role = JsonRead.Str(info["role"]);
+        // an earlier session of the agent has the same name, and its secret is not good any more
+        var known = role == Agent ? ((t["sessions"] as JsonObject)?[role] as JsonArray ?? []).Select(e => JsonRead.Str(e?["id"])).ToHashSet() : [];
         foreach (var (sid, s) in Sessions)
         {
-            if (JsonNode.DeepEquals(s["name"], info["name"]))
+            if (JsonNode.DeepEquals(s["name"], info["name"]) && !known.Contains(sid))
             {
-                var role = JsonRead.Str(info["role"]);
                 var (model, effort) = SessionModel(t, role, []);
                 Adopt(t, role, sid, JsonRead.Str(info["name"]), model, effort, Models.ContextChoice(Cfg, t, role));
                 return;
@@ -624,6 +639,10 @@ public partial class Dispatcher
         if (AgeMinutes(info["at"]) > 5)
         {
             t.Remove("launching");
+            if (JsonRead.AsString(t["state"]) == TaskStates.AgentWorking)
+            {
+                SetState(t, "new", Lang.L("сессия не началась", "the session did not start")); // its state is written before the start
+            }
         }
     }
 

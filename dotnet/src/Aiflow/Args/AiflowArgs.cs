@@ -237,6 +237,7 @@ public static class AiflowArgs
         var dw = ap.AddParser(sub, "drop-worktree", S);
         dw.Add("--id", required: true);
         dw.Add("--dir", required: true);
+        dw.Add("--discard", "do not keep the uncommitted changes", ArgKind.StoreTrue);
         var rvp = ap.AddParser(sub, "review-plan", S);
         rvp.Add("--pr", type: ArgType.Int, required: true);
         ap.AddParser(sub, "intake-rules", S);

@@ -36,7 +36,6 @@ public sealed class RunMcpServerTests : ServiceCase
             new AgentRunTool("slow", "acme", "slow", "Takes long", null, 60),
         ],
         Format = format,
-        SecretSha256 = AgentRun.HashOf("s"),
     };
 
     // the service: `started` is agreed, a call gets the answer of the test

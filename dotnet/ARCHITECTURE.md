@@ -34,9 +34,14 @@
   исключение) и канал процесса, метод `tool` (`ToolChannel`: не больше 8 вызовов плагина сразу, остальные ждут в службе). В
   процессе плагина `AgentTools` зовёт метод `IAgentTools` или скрипт (`ToolScripts`: без оболочки, аргументы на stdin,
   дерево процессов убивается по времени).
-  Запуск агента плагина (пока без очереди: его создают только тесты). Уровни `read`/`write` и какой CLI их держит —
-  `Aiflow.Core/AgentAccess`; файлы запуска `.aiflow/<id>/agent/` (`run.json` не меняется, `state.json` пишет служба, в файле
-  только хэш секрета) и имена инструментов для модели — `AgentRunFiles`; проверка результата по схеме — `JsonSchemaCheck`.
+  Запуск агента плагина — задача вида `agent` (пока её ставят только тесты, через `QueueIntake` с `IntakeCall.Run`): без PR,
+  плана и отчётов, `new` → `agent_checking` → `agent_working` → `agent_checking` → `done`. Двигает её только очередь
+  (`Dispatch/Dispatcher.Agent.cs`: конец хода, попытки, остановки `agent_*`, «Повторить»), тексты — `Prompts/Prompts.Agent.cs`,
+  отказ командам, которые ей не подходят, — `TaskStates.NotForAgent`. Проверки плагина очередь просит в `agent_run.check`, служба
+  выполняет их вне прохода (`Service/Plugins/AgentChecks`, шов `IAgentChecks`) и пишет исход в `agent/check.json`.
+  Уровни `read`/`write` и какой CLI их держит —
+  `Aiflow.Core/AgentAccess`; файлы запуска `.aiflow/<id>/agent/` (`run.json` не меняется; `state.json` во время хода пишет служба,
+  между ходами очередь, секрет у каждой сессии свой, в файле только его хэш) и имена инструментов для модели — `AgentRunFiles`; проверка результата по схеме — `JsonSchemaCheck`.
   Сессия: `LaunchSpec.Run` → блок `run` записи (`Tools/Sessions/SessionRun`), из него каждый старт заново строит права и
   MCP-сервер `aiflow_run` (Claude Code, opencode, Codex — в конфиге сессии, CLI на ACP — `launch.mcp_servers`; opencode 2
   ждёт его по `launch.wait_mcp`); уровень, режим, папки и CLI такой сессии не меняются. Сервер — скрытая команда

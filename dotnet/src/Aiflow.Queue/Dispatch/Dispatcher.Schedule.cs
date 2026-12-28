@@ -42,6 +42,11 @@ public partial class Dispatcher
                 DropDesign(t);
             }
 
+            if (st == TaskStates.AgentChecking)
+            {
+                StartChecked(t); // here and not in its stage: a pause of the queue holds it
+            }
+
             if (st is not ("new" or "approved"))
             {
                 continue;
@@ -101,7 +106,7 @@ public partial class Dispatcher
         }
 
         var sessions = t["sessions"] as JsonObject;
-        return new[] { "planner", "worker" }
+        return new[] { "planner", "worker", Agent }
             .SelectMany(role => sessions?[role] as JsonArray ?? [])
             .Select(entry => Time.ParseIso(JsonRead.AsString((entry as JsonObject)?["started_at"])) ?? DateTimeOffset.MinValue)
             .DefaultIfEmpty(DateTimeOffset.MinValue)
@@ -111,6 +116,12 @@ public partial class Dispatcher
     /// <summary>Start the session that a new or an approved task waits for, when its dependencies allow it.</summary>
     private void StartNext(JsonObject t, Dictionary<string, JsonObject> byId)
     {
+        if (TaskStates.IsAgent(t))
+        {
+            BeginAgent(t); // it has no dependencies
+            return;
+        }
+
         var kind = JsonRead.AsString(t["kind"]);
         var st = JsonRead.AsString(t["state"]);
         // the gate of the task: a planner or a talk starts when every dependency is in review, everything that

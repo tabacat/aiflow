@@ -39,7 +39,7 @@ public static class Cli
         ["review-plan"] = c => PokeAfter(c, Aiflow.Queue.Review.PlanReview.Main(c.PrArgs(), c.Stdout, c.Stderr)),
         ["setup-worktree"] = c => WorktreeCommands.SetupWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout),
         ["after-merge"] = c => WorktreeCommands.AfterMerge(c.Args.Str("id")!, (int)(c.Args.Int("from_index") ?? 0), c.Root, c.Stdout),
-        ["drop-worktree"] = c => WorktreeCommands.DropWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout),
+        ["drop-worktree"] = c => WorktreeCommands.DropWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout, c.Args.Flag("discard")),
         ["pause"] = QueueControlCommands.Pause,
         ["resume"] = QueueControlCommands.Resume,
         ["fix-base"] = QueueControlCommands.FixBase,

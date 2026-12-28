@@ -466,6 +466,22 @@ public sealed class PluginDecisionsTests : PluginQueueCase
         Assert.Empty(TakeCommands());
     }
 
+    [Theory]
+    [InlineData("plans.approve.approve")]
+    [InlineData("paths.allow.allow")]
+    [InlineData("settings.security.auto_approval")]
+    public void A_run_of_a_plugin_agent_takes_no_decision(string method)
+    {
+        Add("a", new JsonObject { ["state"] = TaskStates.AgentWorking });
+        Patch("a", new JsonObject { ["kind"] = TaskStates.AgentKind });
+
+        var why = Refused(method, new JsonObject { ["task"] = "a", ["version"] = "v1", ["paths"] = new JsonArray("infra/a.yml"), ["on"] = true });
+
+        Assert.EndsWith(TaskStates.WhyNotForAgent(Store.Task("a"))!, why, StringComparison.Ordinal);
+        Assert.Empty(TakeCommands());
+        NothingRecorded();
+    }
+
     [Fact]
     public void An_unknown_call_is_refused() =>
         Assert.Throws<PluginCallException>(() => Call("merge.now", new JsonObject { ["task"] = "a" }));
