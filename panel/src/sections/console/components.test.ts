@@ -1134,6 +1134,8 @@ describe("the chat", () => {
       expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
 
       await fireEvent.pointerDown(area, { button: 0 });
+      await settle(10);
+      expect(area.value).toBe("a **word** b");
       area.focus();
       area.setSelectionRange(12, 12);
       await fireEvent(document, new Event("selectionchange"));
