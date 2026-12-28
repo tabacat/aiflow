@@ -35,6 +35,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
         [CliCatalog.Codex] = CliCatalog.Codex,
         [CliCatalog.Qwen] = CliCatalog.Qwen,
         [CliCatalog.Opencode] = CliCatalog.Opencode,
+        [CliCatalog.Antigravity] = CliCatalog.Antigravity,
     };
 
     private const int MaxModels = 500;
