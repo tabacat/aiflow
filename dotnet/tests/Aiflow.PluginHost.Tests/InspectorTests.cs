@@ -49,6 +49,7 @@ public sealed class InspectorTests : IDisposable
         { "settings.security", typeof(Plugin.Settings.Security.ISecuritySettings) },
         { "agents.tools", typeof(Plugin.Agents.Tools.IAgentTools) },
         { "agents", typeof(Plugin.Agents.IAgents) },
+        { "agents.shared", typeof(Plugin.Agents.Shared.ISharedAgents) },
     };
 
     [Theory]
@@ -77,6 +78,7 @@ public sealed class InspectorTests : IDisposable
         Assert.Contains("1.1", problem, StringComparison.Ordinal);
         Assert.Contains("1.2", Assert.Single(Old("agents.tools").Problems), StringComparison.Ordinal);
         Assert.Contains("1.4", Assert.Single(Old("agents").Problems), StringComparison.Ordinal);
+        Assert.Contains("1.5", Assert.Single(Old("agents.shared").Problems), StringComparison.Ordinal);
         Assert.All(Packages.Critical, right =>
         {
             Assert.Contains("1.3", Assert.Single(Old(right).Problems), StringComparison.Ordinal);

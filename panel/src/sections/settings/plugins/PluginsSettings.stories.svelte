@@ -37,10 +37,10 @@
     ],
   };
   const withAgents: AppPlugin = {
-    ...withTools, rights: [...withTools.rights, "agents"],
+    ...withTools, rights: [...withTools.rights, "agents", "agents.shared"],
     agents: [
-      { name: "sorter", title: "Сортировщик идей", description: "Читает новые идеи и предлагает порядок", access: "read", foreign_tools: [] },
-      { name: "writer", title: "Автор описаний", description: "Пишет описание идеи в файл проекта", access: "write", foreign_tools: ["acme-search/find", "acme-search/open_page"] },
+      { name: "sorter", title: "Сортировщик идей", description: "Читает новые идеи и предлагает порядок", access: "read", shared: true, foreign_tools: [] },
+      { name: "writer", title: "Автор описаний", description: "Пишет описание идеи в файл проекта", access: "write", shared: false, foreign_tools: ["acme-search/find", "acme-search/open_page"] },
     ],
     checks: [{ name: "has_links", description: "В описании есть ссылки на источники" }],
   };

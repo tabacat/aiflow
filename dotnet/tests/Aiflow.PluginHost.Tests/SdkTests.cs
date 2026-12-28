@@ -158,9 +158,28 @@ public sealed class SdkTests : IDisposable
         }
         """;
 
+    private const string SharedCode = """
+        using Aiflow.Plugin;
+        using Aiflow.Plugin.Agents.Shared;
+
+        public sealed class Hello : IAppPlugin
+        {
+            public async Task StartAsync(IPluginContext context, CancellationToken stopping)
+            {
+                var agents = context.Api<ISharedAgents>();
+                context.Log.Info($"{(await agents.ListAsync(stopping)).Count} agents, {await agents.ProblemAsync("acme-board", "reader", stopping)}");
+                var run = await agents.RunAsync(new NewSharedRun { Project = "webshop", Plugin = "acme-board", Agent = "reader", Key = "1", Title = "Read" }, stopping);
+                context.Log.Info($"nothing {await agents.GetAsync(run.Project, run.Id, stopping) is null}");
+            }
+
+            public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        }
+        """;
+
     /// <summary>
     /// A plugin for the first API, one with every right of the queue in the check, where nothing is changed, one with a tab, one
-    /// with the critical rights and those with the rights to tools and to agents that declare none.
+    /// with the critical rights, those with the rights to tools and to agents that declare none, and one that starts the agents of
+    /// others.
     /// </summary>
     [Theory]
     [InlineData("1.0", """["secrets"]""", OldCode, "0 secrets")]
@@ -171,6 +190,7 @@ public sealed class SdkTests : IDisposable
         "0 plans, 0 requests", "the plan of webshop/paint", "infra/a.yml", "merge True", "max_rounds = 5", "automatic approval of webshop/paint: on")]
     [InlineData("1.2", """["agents.tools"]""", ToolCode, "refused: ")]
     [InlineData("1.4", """["agents"]""", AgentCode, "no check: ", "no run: ", "nothing True")]
+    [InlineData("1.5", """["agents.shared"]""", SharedCode, "0 agents, ", "a run of the agent acme-board/reader for webshop: Read (1)", "nothing True")]
     public void A_plugin_builds_with_the_package_and_has_no_contract_in_its_output(string api, string rights, string code, params string[] says)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;

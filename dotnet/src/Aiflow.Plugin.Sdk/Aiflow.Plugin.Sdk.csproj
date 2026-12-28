@@ -28,6 +28,7 @@
     <ProjectReference Include="..\Aiflow.Plugin.Settings.Security\Aiflow.Plugin.Settings.Security.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Aiflow.Plugin.Agents\Aiflow.Plugin.Agents.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Aiflow.Plugin.Agents.Shared\Aiflow.Plugin.Agents.Shared.csproj" PrivateAssets="all" />
     <None Include="Aiflow.Plugin.Sdk.props" Pack="true" PackagePath="build" />
   </ItemGroup>
   <Target Name="AddContracts" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences">

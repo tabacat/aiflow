@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aiflow.Plugin;
 using Aiflow.Plugin.Agents;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Merge;
@@ -71,6 +72,7 @@ internal static class PluginApis
         [typeof(ISecuritySettings)] = PluginRights.SettingsSecurity,
         [typeof(IAgentTools)] = PluginRights.AgentsTools,
         [typeof(IAgents)] = PluginRights.Agents,
+        [typeof(ISharedAgents)] = PluginRights.AgentsShared,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>
@@ -110,6 +112,7 @@ internal static class PluginApis
             PluginRights.Merge => new MergeClient(Call),
             PluginRights.SettingsSecurity => new SecurityClient(Call),
             PluginRights.Agents => new AgentsClient(Call, checks!),
+            PluginRights.AgentsShared => new SharedAgentsClient(Call),
             _ => throw new ArgumentOutOfRangeException(nameof(right), right, null),
         };
     }
@@ -174,8 +177,16 @@ internal static class PluginApis
 
                     output.WriteLine($"[check] a run of the agent {run.Agent} for {run.Project}: {run.Title} ({run.Key})");
                     return PluginJson.Of(new QueuedRun { Project = run.Project, Id = "check", Created = true });
+                case "agents.shared.list":
+                    return new JsonArray();
+                case "agents.shared.problem":
+                    return L($"плагин {args["plugin"]} не установлен", $"the plugin {args["plugin"]} is not installed");
+                case "agents.shared.run":
+                    var shared = PluginJson.To<NewSharedRun>(args);
+                    output.WriteLine($"[check] a run of the agent {shared.Plugin}/{shared.Agent} for {shared.Project}: {shared.Title} ({shared.Key})");
+                    return PluginJson.Of(new QueuedSharedRun { Project = shared.Project, Id = "check", Created = true });
                 default:
-                    return null; // tasks.read.get, events.confirm, agents.get
+                    return null; // tasks.read.get, events.confirm, agents.get, agents.shared.get
             }
         }, checks);
     }
@@ -301,5 +312,22 @@ internal static class PluginApis
                 : null;
 
         public void OnCheck(string name, Func<CheckCall, CancellationToken, Task<CheckResult>> handler) => checks.OnCheck(name, handler);
+    }
+
+    private sealed class SharedAgentsClient(PluginCall call) : ISharedAgents
+    {
+        public async Task<IReadOnlyList<SharedAgent>> ListAsync(CancellationToken cancellationToken = default) =>
+            PluginJson.To<SharedAgent[]>(await call("agents.shared.list", [], cancellationToken).ConfigureAwait(false));
+
+        public async Task<string?> ProblemAsync(string plugin, string agent, CancellationToken cancellationToken = default) =>
+            (string?)await call("agents.shared.problem", new JsonObject { ["plugin"] = plugin, ["agent"] = agent }, cancellationToken).ConfigureAwait(false);
+
+        public async Task<QueuedSharedRun> RunAsync(NewSharedRun run, CancellationToken cancellationToken = default) =>
+            PluginJson.To<QueuedSharedRun>(await call("agents.shared.run", PluginJson.Of(run), cancellationToken).ConfigureAwait(false));
+
+        public async Task<SharedRunInfo?> GetAsync(string project, string id, CancellationToken cancellationToken = default) =>
+            await call("agents.shared.get", new JsonObject { ["project"] = project, ["id"] = id }, cancellationToken).ConfigureAwait(false) is { } run
+                ? PluginJson.To<SharedRunInfo>(run)
+                : null;
     }
 }

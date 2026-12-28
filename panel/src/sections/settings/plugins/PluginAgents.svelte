@@ -18,11 +18,12 @@
   <div class={{ small }}>
     <h3>{T("Агенты", "Agents")}</h3>
     <ul>
-      {#each agents as { name, title, description, access, foreign_tools, added } (name)}
+      {#each agents as { name, title, description, access, shared, foreign_tools, added } (name)}
         <li>
           <b>{title}</b>: {description}
           <div>
             <span class={["mark", { warn: access === "write" }]}>{access === "write" ? T("может писать и запускать программы", "can write and run programs") : T("только читает", "only reads")}</span>{#if added?.access}{@render fresh()}{/if}
+            {#if shared}<span class="mark">{T("могут запускать другие плагины", "other plugins may start it")}</span>{/if}
           </div>
           {#if foreign_tools.length}
             <div>{T("берёт инструменты других плагинов: ", "uses tools of other plugins: ")}{#each foreign_tools as tool, index (tool)}{index ? ", " : ""}{tool}{#if added?.foreign_tools.includes(tool)}{@render fresh()}{/if}{/each}</div>

@@ -201,8 +201,8 @@ describe("the tools for agents", () => {
 
 describe("the agents of a plugin", () => {
   const agents: AppPlugin["agents"] = [
-    { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read", foreign_tools: [] },
-    { name: "writer", title: "Idea writer", description: "Writes about an idea", access: "write", foreign_tools: ["search/find", "search/open"] },
+    { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read", shared: true, foreign_tools: [] },
+    { name: "writer", title: "Idea writer", description: "Writes about an idea", access: "write", shared: false, foreign_tools: ["search/find", "search/open"] },
   ];
   const checks: AppPlugin["checks"] = [{ name: "has_links", description: "The text has links" }];
   const item = (inside: HTMLElement, text: string) => within(inside).getByText(text).closest("li")!.textContent;
@@ -217,6 +217,20 @@ describe("the agents of a plugin", () => {
     expect(item(row(), "Idea writer")).toContain("uses tools of other plugins: search/find, search/open");
     expect(item(row(), "has_links")).toContain("The text has links");
     expect(within(row()).queryByText("new")).toBeNull();
+    expect(field(/^Unfinished tasks at the same time/).value).toBe("4");
+  });
+
+  test("the consent marks the agent that other plugins may start", async () => {
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, rights: ["agents"], added: ["agents"], agents }) });
+    await press("Update to 1.3.0", row());
+    const dialog = screen.getByRole("dialog");
+    expect(item(dialog, "Idea sorter")).toContain("other plugins may start it");
+    expect(item(dialog, "Idea writer")).not.toContain("other plugins may start it");
+  });
+
+  test("a plugin that only starts agents of others says that they can write, and has the limit", async () => {
+    await open({ get_app_plugins: withBoard({ rights: ["agents.shared"], task_limit: 4 }) });
+    expect(row().textContent).toContain("start agents of other plugins that allow it, also those that can write and run programs");
     expect(field(/^Unfinished tasks at the same time/).value).toBe("4");
   });
 
