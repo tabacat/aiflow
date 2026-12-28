@@ -70,6 +70,12 @@ describe("machine settings", () => {
     expect(toasts.text).toBe("Failed: busy");
   });
 
+  test("Claude says when it is disabled while keeping its permission thresholds", async () => {
+    await open({}, { state: () => { const state = fixture("board"); state.limits!.providers = state.limits!.providers.filter(({ id }) => id !== "claude"); return state; } });
+    expect(card("Limits").textContent).toContain("Claude Code is disabled; enable it in “Tools”");
+    expect(within(screen.getByRole("group", { name: "Permission threshold: Claude" })).getAllByRole("combobox")).toHaveLength(2);
+  });
+
   test("Codex has thresholds for its two windows, also while it is disabled", async () => {
     await open({}, { state: () => { const state = fixture("board"); state.limits!.providers = state.limits!.providers.filter(({ id }) => id !== "codex"); return state; } });
     const row = within(screen.getByRole("group", { name: "Permission threshold: Codex" }));
