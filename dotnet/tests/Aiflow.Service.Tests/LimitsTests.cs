@@ -1166,4 +1166,52 @@ public sealed class LimitsMonitorTests : ServiceCase
         Assert.Single(_deferred)();
         Assert.Single(_http.Requests);
     }
+
+    [Fact]
+    public void Disabled_claude_is_not_polled_not_shown_and_does_not_pause()
+    {
+        var reset = Clock.Now.AddHours(2);
+        Snapshot(100, reset);
+        Login();
+        _http.Body = ClaudeBody(100, reset);
+        Assert.Null(GlobalSettings.EditTools(tools =>
+        {
+            tools["claude"] = new JsonObject { ["enabled"] = false };
+            return null;
+        }));
+        var monitor = Monitor();
+
+        monitor.Tick();
+        monitor.Refresh();
+
+        Assert.Empty(_http.Requests);
+        Assert.DoesNotContain((JsonArray)monitor.Limits()!["providers"]!, p => JsonRead.AsString(p!["id"]) == "claude");
+        Assert.Empty(Shown);
+        Assert.Empty(Commands());
+
+        // re-enabling brings Claude back and polls at once
+        Assert.Null(GlobalSettings.EditTools(tools =>
+        {
+            tools["claude"] = new JsonObject { ["enabled"] = true };
+            return null;
+        }));
+        _http.Body = ClaudeBody(25, reset);
+        Snapshot(25, reset);
+        monitor.Tick();
+
+        Assert.Single(_http.Requests);
+        Assert.Equal(25.0, (double)FiveHour(Provider(monitor.Limits(), "claude"))["used_percent"]!);
+
+        // disabling while a poll runs drops its answer and hides the row immediately
+        Defer = true;
+        Clock.Now += LimitsMonitor.FetchEvery;
+        monitor.Tick();
+        Assert.Null(GlobalSettings.EditTools(tools =>
+        {
+            tools["claude"] = new JsonObject { ["enabled"] = false };
+            return null;
+        }));
+        Assert.Single(_deferred)();
+        Assert.DoesNotContain((JsonArray)monitor.Limits()!["providers"]!, p => JsonRead.AsString(p!["id"]) == "claude");
+    }
 }

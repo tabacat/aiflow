@@ -41,8 +41,8 @@
     switch (news?.kind) {
       case "busy": return plugin?.installed ? T("обновляю…", "updating…") : T("устанавливаю…", "installing…");
       case "error": return news.message;
-      case "installed": return T("установлен", "installed") + (news.output && "\n" + news.output);
-      case "updated": return T("обновлён", "updated") + (news.output && "\n" + news.output);
+      case "installed": return [T("установлен", "installed"), plugin?.version].filter(Boolean).join(" · ");
+      case "updated": return [T("обновлён", "updated"), plugin?.version].filter(Boolean).join(" · ");
     }
     if (!plugin?.installed) return T("не установлен", "not installed");
     return [T("установлен", "installed"), plugin.version, outdated && T("устарел", "outdated")].filter(Boolean).join(" · ");

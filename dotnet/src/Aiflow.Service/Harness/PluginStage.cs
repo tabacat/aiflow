@@ -88,6 +88,11 @@ public static class PluginStage
                 if (json["mcpServers"] is JsonObject servers)
                 {
                     servers["aiflow"] = mcp.DeepClone();
+                    if (servers[LspMcp.PluginServer] is JsonObject lsp
+                        && JsonRead.AsString(mcp["command"]) is { Length: > 0 } binary)
+                    {
+                        lsp["command"] = binary;
+                    }
                 }
             });
         }

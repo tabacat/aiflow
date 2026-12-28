@@ -108,7 +108,15 @@ public sealed partial class PanelActions
 
             return null;
         });
-        return error is not null ? Error(400, error) : (200, Used(_c.ToolsDetector.Tools()));
+        if (error is not null)
+        {
+            return Error(400, error);
+        }
+
+        _c.Host?.Feed.Changed();
+        _c.Host?.NodeStateChanged();
+        _c.Wake();
+        return (200, Used(_c.ToolsDetector.Tools()));
     }
 
     /// <summary>
@@ -290,7 +298,15 @@ public sealed partial class PanelActions
 
             return null;
         }, setupDone: true);
-        return error is not null ? Error(400, error) : (200, Used(_c.ToolsDetector.Tools()));
+        if (error is not null)
+        {
+            return Error(400, error);
+        }
+
+        _c.Host?.Feed.Changed();
+        _c.Host?.NodeStateChanged();
+        _c.Wake();
+        return (200, Used(_c.ToolsDetector.Tools()));
 
         static JsonObject Set(JsonObject entry, bool on)
         {

@@ -17,8 +17,9 @@ namespace Aiflow.Service.Limits;
 ///     elapsed: 0..1|null, target_percent: int|null, runs_out_at: ISO|null } ] } ],
 ///   holds: [ { provider, name, at, windows: [ { id, used_percent, threshold_percent, resets_at } ], waiting } ] }
 /// </code>
-/// Codex and Antigravity are there only while enabled and found, and after a read only with the windows that their
-/// plan has (<c>antigravity_3p</c> only when the third-party quota group is present).
+/// Claude is omitted while Claude Code is disabled in tools. Codex and Antigravity are there only while enabled and
+/// found, and after a read only with the windows that their plan has (<c>antigravity_3p</c> only when the third-party
+/// quota group is present).
 /// <c>holds</c> (added by <see cref="LimitsMonitor"/>): the subscriptions that wait for the permission of the user
 /// (<see cref="LimitHolds"/>), with the use at their thresholds; <c>waiting</c>: the tasks of all projects that stand.
 /// <c>idle</c>: the window has not started (a Claude window whose reset passed restarts with the next request; an

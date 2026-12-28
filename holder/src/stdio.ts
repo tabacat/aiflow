@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { NoAnswer, type Server } from "./adapter";
+import { mergeEnv } from "./env";
 import { killTree } from "./server";
 
 type Obj = Record<string, unknown>;
@@ -162,7 +163,7 @@ export function startLines(
   }
   const child = spawn(argv[0], argv.slice(1), {
     cwd,
-    env: { ...process.env, ...env },
+    env: mergeEnv(process.env, env),
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
