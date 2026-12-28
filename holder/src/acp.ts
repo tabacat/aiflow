@@ -905,8 +905,6 @@ function normalizeAcpUsage(u: AcpUsage): {
       input = rawInput - cacheWrite;
     } else if (sumInclRead >= 0 && (sumInclRead + effectiveOutput === total || rawInput + effectiveOutput === total)) {
       input = rawInput;
-    } else if (cacheRead > 0 && rawInput >= cacheRead) {
-      input = rawInput;
     }
   }
 

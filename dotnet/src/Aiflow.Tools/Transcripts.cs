@@ -37,7 +37,8 @@ public static partial class Transcripts
     }
 
     /// <summary>
-    /// Every message with usage of a Claude session and its subagents: id → message.
+    /// Every message with usage of a Claude session and its subagents, or the finished turns of a hosted session
+    /// (<see cref="Sessions.HostedSessions.TurnMessages"/>): id → message.
     /// <paramref name="since"/>: logs not changed since then are skipped, they hold no later messages.
     /// </summary>
     public static OrderedDictionary<string, SessionMessage> SessionMessages(string? sessionId, DateTimeOffset? since = null,
