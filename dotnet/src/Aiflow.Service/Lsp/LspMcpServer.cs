@@ -326,7 +326,7 @@ public sealed class LspMcpServer : IDisposable
             try
             {
                 var reply = await tcs.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
-                if (reply["result"]?["roots"] is JsonArray roots)
+                if (reply["result"] is JsonObject result && result["roots"] is JsonArray roots)
                 {
                     foreach (var node in roots)
                     {
@@ -342,7 +342,7 @@ public sealed class LspMcpServer : IDisposable
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (Exception e) when (e is OperationCanceledException or ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
             {
             }
             finally
