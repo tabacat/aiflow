@@ -211,6 +211,12 @@ public static class Cli
             return Hooks.HookCommand.Run([.. args.Skip(1)], stdin, stdout, stderr, seams);
         }
 
+        if (args.Count > 0 && args[0] == "git-hook")
+        {
+            // git hooks installed by aiflow (e.g. prepare-commit-msg): fail-safe exit 0; no parser, no state
+            return Hooks.GitHookCommand.Run([.. args.Skip(1)]);
+        }
+
         if (args.Count > 0 && args[0] == GhShim.Command)
         {
             // hidden PATH shim proxy for gh_account in hosted/holder sessions; all gh flags pass through untouched

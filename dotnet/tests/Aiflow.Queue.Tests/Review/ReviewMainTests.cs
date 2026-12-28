@@ -324,6 +324,37 @@ public sealed class ReviewMainTests : RussianTests
         _r.Files = ["src/a.py", ".github/workflows/ci.yml"];
         Assert.Equal("changes_requested", Status());
         Assert.Empty(_r.FileComments);
+        var body = JsonRead.Str(_r.Published[0]["body"]);
+        Assert.Contains("**AI review, round 1/5**: ❌ changes needed", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FormatReviewerAndReviewBodyIncludeToolModelAndEffort()
+    {
+        Assert.Equal(string.Empty, ReviewPublish.FormatReviewer(null, "some-model"));
+        Assert.Equal("opencode · opencode-go/deepseek-v4.1-flash",
+            ReviewPublish.FormatReviewer(new ReviewerTool("opencode", "opencode", "opencode", string.Empty), "opencode-go/deepseek-v4.1-flash"));
+        Assert.Equal("opencode · opencode-go/deepseek-v4.1-flash · high",
+            ReviewPublish.FormatReviewer(new ReviewerTool("opencode", "opencode", "opencode", "high"), "opencode-go/deepseek-v4.1-flash"));
+        Assert.Equal("Claude Code · effort: high",
+            ReviewPublish.FormatReviewer(new ReviewerTool("claude", "Claude Code", "claude", "high"), string.Empty));
+        Assert.Equal("Codex",
+            ReviewPublish.FormatReviewer(new ReviewerTool("codex", "Codex", "codex", string.Empty), string.Empty));
+
+        var withReviewer = ReviewPublish.FormatBody(1, 5, "approve", string.Empty, [], 0, "opencode · opencode-go/deepseek-v4.1-flash");
+        Assert.Contains("**AI review, round 1/5** (opencode · opencode-go/deepseek-v4.1-flash): ✅ no findings", withReviewer, StringComparison.Ordinal);
+
+        var withoutReviewer = ReviewPublish.FormatBody(1, 5, "approve", string.Empty, [], 0);
+        Assert.Contains("**AI review, round 1/5**: ✅ no findings", withoutReviewer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EndToEndReviewIncludesReviewerToolAndModelInHeader()
+    {
+        Config("""{"reviewer_tool": "opencode", "reviewer_model": "opencode-go/deepseek-v4.1-flash"}""");
+        Assert.Equal("approved", Status());
+        var body = JsonRead.Str(_r.Published[0]["body"]);
+        Assert.Contains("**AI review, round 1/5** (opencode · opencode-go/deepseek-v4.1-flash): ✅ no findings", body, StringComparison.Ordinal);
     }
 
     [Fact]
