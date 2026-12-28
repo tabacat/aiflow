@@ -291,6 +291,7 @@ public sealed class LspMcpTests : IDisposable
         using var pipeServer = new AnonymousPipeServerStream(PipeDirection.Out);
         using var pipeClient = new AnonymousPipeClientStream(PipeDirection.In, pipeServer.ClientSafePipeHandle);
         var received = new List<JsonObject>();
+        var gotRoots = new ManualResetEventSlim(false);
         var gotDef = new ManualResetEventSlim(false);
         var sw = new StreamWriter(pipeServer, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         var writeLock = new Lock();
@@ -302,27 +303,32 @@ public sealed class LspMcpTests : IDisposable
                 return;
             }
 
-            // Answer server-initiated roots/list request with user-workspace URI
+            // Answer server-initiated roots/list request asynchronously (never write back to the pipe on the reader thread)
             if (JsonRead.AsString(obj["method"]) == "roots/list" && obj["id"] is { } reqId)
             {
-                var reply = new JsonObject
+                var idClone = reqId.DeepClone();
+                _ = Task.Run(() =>
                 {
-                    ["jsonrpc"] = "2.0",
-                    ["id"] = reqId.DeepClone(),
-                    ["result"] = new JsonObject
+                    var reply = new JsonObject
                     {
-                        ["roots"] = new JsonArray(new JsonObject
+                        ["jsonrpc"] = "2.0",
+                        ["id"] = idClone,
+                        ["result"] = new JsonObject
                         {
-                            ["uri"] = LspClient.PathToUri(workspaceDir),
-                            ["name"] = "user-workspace",
-                        }),
-                    },
-                };
-                lock (writeLock)
-                {
-                    sw.WriteLine(AiflowJson.Line(reply));
-                }
+                            ["roots"] = new JsonArray(new JsonObject
+                            {
+                                ["uri"] = LspClient.PathToUri(workspaceDir),
+                                ["name"] = "user-workspace",
+                            }),
+                        },
+                    };
+                    lock (writeLock)
+                    {
+                        sw.WriteLine(AiflowJson.Line(reply));
+                    }
 
+                    gotRoots.Set();
+                });
                 return;
             }
 
@@ -346,6 +352,11 @@ public sealed class LspMcpTests : IDisposable
                 ["method"] = "initialize",
                 ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
             }));
+        }
+
+        Assert.True(gotRoots.Wait(TimeSpan.FromSeconds(10)));
+        lock (writeLock)
+        {
             sw.WriteLine(AiflowJson.Line(new JsonObject
             {
                 ["jsonrpc"] = "2.0",
