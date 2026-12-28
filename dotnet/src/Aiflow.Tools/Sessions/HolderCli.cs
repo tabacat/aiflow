@@ -46,6 +46,32 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
     public virtual JsonObject? ReviewerLaunch(ReviewerSpec spec) => null;
 
     /// <summary>
+    /// Builds the reviewer launch via <see cref="ReviewerLaunch"/> and, when the project configures <c>gh_account</c>,
+    /// writes the <c>gh</c> shim into <c>&lt;jobDir&gt;/bin</c> and prepends it to <c>launch.env.PATH</c>.
+    /// </summary>
+    public JsonObject? PrepareReviewerLaunch(ReviewerSpec spec)
+    {
+        var launch = ReviewerLaunch(spec);
+        if (launch is null)
+        {
+            return null;
+        }
+
+        if (PrepareGhShim(spec.Sid, spec.Cwd) is { } binDir)
+        {
+            if (launch["env"] is not JsonObject env)
+            {
+                env = [];
+                launch["env"] = env;
+            }
+
+            PrependGhShimPath(env, binDir);
+        }
+
+        return launch;
+    }
+
+    /// <summary>
     /// The launch of an agent that speaks the Agent Client Protocol on stdio (<c>harness</c> <c>acp</c>);
     /// <paramref name="dialect"/> names its extensions and login in the holder.
     /// </summary>
@@ -827,6 +853,15 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         if (FixedLaunch(current))
         {
             // a reviewer: its launch and files were made for it, the session files of the CLI are never written
+            try
+            {
+                PrepareGhShim(current);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return (null, Lang.L("не удалось записать файлы сессии: ", "could not write the files of the session: ") + e.Message);
+            }
+
             launch = (JsonObject)current["launch"]!.DeepClone();
         }
         else
@@ -835,6 +870,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             {
                 EnsureCoAuthorHooks(current);
                 Prepare(current);
+                PrepareGhShim(current);
                 launch = LaunchOf(current);
                 if (JsonRead.AsString(launch["harness"]) == "acp" && ServerOf(current) is { } server)
                 {

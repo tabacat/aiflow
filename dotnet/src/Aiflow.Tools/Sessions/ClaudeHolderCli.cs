@@ -95,10 +95,12 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
 
     protected override JsonObject LaunchOf(JsonObject record)
     {
-        var job = HostedSessions.JobDir(JsonRead.Str(record["sid"]), Home);
+        var sid = JsonRead.Str(record["sid"]);
+        var job = HostedSessions.JobDir(sid, Home);
         Directory.CreateDirectory(Path.Combine(job, "tmp"));
         var env = OwnEnv([], job);
         env["PATH"] = ClaudeEnv.Env().GetValueOrDefault("PATH", string.Empty);
+        PrependGhShimPath(env, sid, JsonRead.AsString(record["cwd"]) ?? Root);
         env[HeadlessBrowser] = "true"; // Claude Code gives its environment to the MCP servers
         var settings = (JsonObject)AiflowJson.Parse(ClaudeEnv.SessionSettings)!;
         // in the settings of the session: the option of the project wins over the settings file of the user

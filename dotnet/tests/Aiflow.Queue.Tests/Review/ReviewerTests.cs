@@ -806,6 +806,42 @@ public sealed class ReviewerTests : RussianTests
         Assert.Equal("5m", JsonRead.AsString(fake.Turns[0]["launch"]!["env"]!["CLAUDE_CODE_PROMPT_CACHE_TTL"]));
     }
 
+    [Fact]
+    public void HostedReviewerWithGhAccountUsesPathShimWithoutWritingToken()
+    {
+        AiflowJson.Write(Path.Combine(_p.Root, ".aiflow", "config.json"), new JsonObject { ["gh_account"] = "anon-cat" });
+        var saved = Environment.GetEnvironmentVariable("GH_TOKEN");
+        Environment.SetEnvironmentVariable("GH_TOKEN", "bot-secret-token");
+        try
+        {
+            var fake = Fake();
+            var ctx = Context();
+            var r = new FakeReviewRunner(_p.Root);
+            Reviewer.CallReviewer(r, ctx, 7, 1, 5, "m/x", "brief", Tmp(), templates: FakeOpencode.Templates,
+                hosted: fake.Seams, sleep: _ => { });
+
+            var turn = fake.Turns[0];
+            var sid = JsonRead.Str(turn["sid"]);
+            var binDir = GhShim.BinDir(HostedSessions.JobDir(sid, _p.Home));
+            Assert.True(File.Exists(Path.Combine(binDir, "gh")));
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.True(File.Exists(Path.Combine(binDir, "gh.cmd")));
+            }
+
+            var env = turn["launch"]!["env"]!.AsObject();
+            Assert.StartsWith(binDir + Path.PathSeparator, JsonRead.Str(env["PATH"]), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(string.Empty, JsonRead.AsString(env["GH_TOKEN"]));
+
+            var recordText = File.ReadAllText(HostedSessions.RecordPath(sid, _p.Home));
+            Assert.DoesNotContain("bot-secret-token", recordText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GH_TOKEN", saved);
+        }
+    }
+
     private static JsonObject Json(string text) => (JsonObject)AiflowJson.Parse(text)!;
 
     private const string Verdict = """{"summary": "ок", "comments": []}""";

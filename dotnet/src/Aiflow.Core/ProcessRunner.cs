@@ -224,6 +224,15 @@ public static class ProcessRunner
             return null;
         }
 
+        return FindOnPath(name, path);
+    }
+
+    /// <summary>
+    /// Searches <paramref name="path"/> for <paramref name="name"/> without checking <see cref="Refuse"/>; skips
+    /// <see cref="GhShim"/> files when looking up <c>gh</c>.
+    /// </summary>
+    internal static string? FindOnPath(string name, string? path)
+    {
         var candidates = new List<string>();
         if (OperatingSystem.IsWindows())
         {
@@ -243,9 +252,12 @@ public static class ProcessRunner
             candidates.Add(name);
         }
 
+        var skipGhShim = GhAccount.IsGh(name);
+        bool Match(string full) => IsProgram(full) && (!skipGhShim || !GhShim.IsShim(full));
+
         if (Path.GetDirectoryName(name) is { Length: > 0 })
         {
-            return candidates.FirstOrDefault(IsProgram);
+            return candidates.FirstOrDefault(Match);
         }
 
         var dirs = (path ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
@@ -254,7 +266,7 @@ public static class ProcessRunner
             foreach (var candidate in candidates)
             {
                 var full = Path.Combine(dir, candidate);
-                if (IsProgram(full))
+                if (Match(full))
                 {
                     return full;
                 }

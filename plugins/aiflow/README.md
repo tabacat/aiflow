@@ -73,8 +73,8 @@ Two parts: the app and the plugin.
 
    The plugin also declares the read-only MCP server for Claude Code. For the Claude app (Claude Desktop) add it
    with `aiflow mcp install --harness claude-desktop` (section “In the Claude chat”).
-3. **Other agent CLIs (optional).** For your own work in Codex, Qwen Code or opencode:
-   `aiflow plugin install --harness codex|qwen|opencode`, or «Установить» in the plugin row of that CLI
+3. **Other agent CLIs (optional).** For your own work in Codex, Qwen Code, opencode or Antigravity CLI:
+   `aiflow plugin install --harness codex|qwen|opencode|antigravity`, or «Установить» in the plugin row of that CLI
    under “Tools” in the panel (section “Other agent CLIs”).
 
 The plugin needs a minimum app version: when the app is older, every new session says so at start
@@ -538,7 +538,7 @@ The **Settings** tab:
     shows the state (connected, sign-in needed, not installed, error, off), the version, the path, the sign-in and
     the models, with the actions for that state: sign in (opens a terminal), copy the install command, check again,
     refresh the models, enable or disable. A CLI that roles run cannot be disabled. The rows of Claude Code, Codex,
-    Qwen Code and opencode also show the aiflow plugin: not installed (Claude Code: the command to copy;
+    Qwen Code, opencode and Antigravity CLI also show the aiflow plugin: not installed (Claude Code: the command to copy;
     the others: «Установить»), or its version with «Обновить плагин», and «устарел» when it is older than the app.
     The choice is kept in `tools` of `~/.aiflow/config.json`; on the first start
     the panel asks once which found CLIs to enable (`tools_setup`).
@@ -666,7 +666,7 @@ changes nothing. Without the plugin it runs `claude mcp add --scope user aiflow 
 
 ### Other agent CLIs
 
-For your own work in Codex, Gemini CLI, Qwen Code and opencode aiflow has a plugin too (the aiflow sessions on
+For your own work in Codex, Gemini CLI, Qwen Code, opencode and Antigravity CLI aiflow has a plugin too (the aiflow sessions on
 these CLIs do not need it: they get the instructions, hooks and MCP at each start). The sources are in
 `plugins/aiflow/cli/<cli>/` with the shared `skills/` and the guide `cli/AIFLOW.md`; the app carries them and
 `aiflow plugin install --harness <cli>` writes the package of that CLI into `~/.aiflow/plugins/<cli>/` (with the
@@ -678,6 +678,7 @@ stamp `aiflow-version`), then installs it with the CLI's own command:
 | Gemini CLI | extension: skills, the MCP server, hooks, `AIFLOW.md` as its context file | `gemini extensions install <folder> --consent`; an update: `gemini extensions update aiflow` |
 | Qwen Code | the same extension in the Qwen format | `qwen extensions install <folder>`; an update: `qwen extensions update aiflow` |
 | opencode | skills, the MCP server, the agent `aiflow` (its prompt is `AIFLOW.md`); no hooks: opencode hooks need a JS plugin | entries in the global config: `OPENCODE_CONFIG`, else `~/.config/opencode/opencode.json` (`mcp.aiflow`, `agent.aiflow`, `skills.paths`). A config with comments is not edited: the command prints the entries to add by hand |
+| Antigravity CLI | native plugin: skills, the MCP server (`mcp_config.json`), hooks (`hooks.json`), rules (`rules/AGENTS.md`) | `agy plugin install <folder>` (also replaces an existing installation on update); the installed version comes from `agy plugin list --json` |
 
 Limits: the hooks of Gemini CLI and Qwen Code are installed but do nothing until aiflow learns the hook format of
 these CLIs. In an aiflow session on a CLI with the plugin the plugin hooks step aside (`--plugin` with
@@ -739,9 +740,9 @@ Status line in Claude Code (`~/.claude/settings.json`):
 | `aiflow projects` / `forget [path]` | The service's projects / remove a project |
 | `aiflow app [--remove]` | Autostart and the installable panel app |
 | `aiflow update [--check] [--harness NAME]…` | The newest app release: `--check` only names it; without it Windows installs it (the app restarts), Linux prints the `install.sh` command. Each `--harness` then updates the plugin there, also when the app is already the latest |
-| `aiflow plugin update --harness NAME` | Update the aiflow plugin in a harness: `claude-code` (the marketplace it came from, then the plugin), or `codex`, `gemini`, `qwen`, `opencode` (the app writes the new version, the CLI installs it). Open sessions keep the old hooks until they are restarted |
-| `aiflow plugin install --harness NAME` | Install the aiflow plugin in `codex`, `gemini`, `qwen` or `opencode` (section “Other agent CLIs”); `claude-code` and `claude-desktop` are refused with what to use instead |
-| `aiflow mcp install --harness NAME` | Add the MCP server to a harness: `claude-desktop` (its config files), `claude-code` or `opencode` (`mcp.aiflow` of its config); `codex`, `gemini`, `qwen` are refused: their MCP comes with the plugin |
+| `aiflow plugin update --harness NAME` | Update the aiflow plugin in a harness: `claude-code` (the marketplace it came from, then the plugin), or `codex`, `gemini`, `qwen`, `opencode`, `antigravity` (the app writes the new version, the CLI installs it). Open sessions keep the old hooks until they are restarted |
+| `aiflow plugin install --harness NAME` | Install the aiflow plugin in `codex`, `gemini`, `qwen`, `opencode` or `antigravity` (section “Other agent CLIs”); `claude-code` and `claude-desktop` are refused with what to use instead |
+| `aiflow mcp install --harness NAME` | Add the MCP server to a harness: `claude-desktop` (its config files), `claude-code` or `opencode` (`mcp.aiflow` of its config); `codex`, `gemini`, `qwen`, `antigravity` are refused: their MCP comes with the plugin |
 | `aiflow --version` | The app version |
 | `aiflow ui [--open] [--detach]` | Print the panel address and a one-time sign-in link, or open the panel (as an app window with `--open`) |
 | `aiflow chat` | Chat with the project's coordinator in this terminal; the tab is named after the project and is not renamed |
@@ -1154,9 +1155,9 @@ nothing is installed by itself. Install it with “Update to …” in the panel
 `install.sh` again. The plugin: `aiflow plugin update --harness claude-code` (or both at once:
 `aiflow update --harness claude-code`), or the button “Update Claude Code plugin” under “Update to …” in the panel.
 The harness is always named: aiflow does not guess where the plugin is installed. An unknown or missing name is
-an error that lists the known ones (`claude-code`, `claude-desktop`, `codex`, `gemini`, `qwen`, `opencode`); a
+an error that lists the known ones (`claude-code`, `claude-desktop`, `codex`, `gemini`, `qwen`, `opencode`, `antigravity`); a
 harness without the operation is an error before anything runs, with what to use instead (the Claude app has no
-plugin; the Claude Code plugin is installed in Claude Code; the MCP of Codex, Gemini CLI and Qwen Code comes with
+plugin; the Claude Code plugin is installed in Claude Code; the MCP of Codex, Gemini CLI, Qwen Code and Antigravity CLI comes with
 their plugin). When the CLI is not found or a step fails, the command prints the commands to run by hand and exits
 with 1; the app update stays applied. The plugin of the other CLIs is written by the app itself: after an app update
 `aiflow plugin update --harness <cli>` (or «Обновить плагин» in “Tools”) installs the new version.
