@@ -15,4 +15,7 @@
     <EmbeddedResource Include="..\..\..\plugins\aiflow\skills\**\*" LogicalName="plugin/skills/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" Link="AppFiles\plugin\skills\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\..\plugins\aiflow\cli\**\*" LogicalName="plugin/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" Link="AppFiles\plugin\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aiflow.Core.Tests" />
+  </ItemGroup>
 </Project>
