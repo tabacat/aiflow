@@ -118,6 +118,25 @@ describe("files", () => {
     expect(button("Attach a file")).toBeNull();
     await paste();
     expect(names()).toEqual([]);
+    // long text pastes inline and context menu omits attachment actions
+    expect(await fireEvent.paste(field(), { clipboardData: { files: [], getData: () => "a".repeat(1500) } })).toBe(true);
+    expect(names()).toEqual([]);
+    await fireEvent.contextMenu(field(), { clientX: 20, clientY: 20 });
+    await tick();
+    expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /Paste as file/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Paste as text/ })).toBeNull();
+  });
+
+  test("long-text paste refused at the 20-file limit skips the undo toast", async () => {
+    await openTask();
+    model().attach(Array.from({ length: 20 }, (_, i) => png(`${i + 1}.png`)));
+    expect(names()).toHaveLength(20);
+    expect(await fireEvent.paste(field(), { clipboardData: { files: [], getData: () => "a".repeat(1500) } })).toBe(false);
+    expect(names()).toHaveLength(20);
+    expect(toasts.error).toBe(true);
+    expect(toasts.undo).toBeNull();
+    expect(toasts.text).toContain("pasted.txt");
   });
 
   test("a pasted picture is attached, a text beside it wins", async () => {

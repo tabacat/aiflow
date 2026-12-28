@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  export type FormatKind = "bold" | "code" | "codeBlock" | "quote";
-  export type ActiveFormats = Record<FormatKind, boolean>;
+  import type { ActiveFormats, FormatKind } from "./formatting.ts";
+  export type { ActiveFormats, FormatKind };
   export type FieldAction =
     | "cut" | "copy" | "paste"
     | FormatKind
@@ -44,6 +44,8 @@
     hasText: boolean;
     canUndo: boolean;
     canRedo: boolean;
+    /** Clipboard write API is available on this origin. */
+    canCopy?: boolean;
     /** Clipboard read API is available on this origin. */
     canPaste?: boolean;
     /** The host field accepts file attachments (main chat composer with `chat.canAttach`). */
@@ -62,6 +64,7 @@
     hasText,
     canUndo,
     canRedo,
+    canCopy = true,
     canPaste = true,
     canAttach = false,
     active = NO_FORMATS,
@@ -89,11 +92,12 @@
     | { action: FieldAction; icon: IconKey; label: string; shortcut?: string; disabled?: boolean; note?: string }
     | "separator";
 
+  const copyNote = $derived(canCopy ? "" : T("Буфер обмена недоступен на этом адресе", "Clipboard is not available on this address"));
   const pasteNote = $derived(canPaste ? "" : T("Буфер обмена недоступен на этом адресе", "Clipboard is not available on this address"));
 
   const clipboardButtons = $derived<BarButton[]>([
-    { action: "cut", icon: "cut", label: T("Вырезать", "Cut"), shortcut: "Ctrl+X", disabled: !hasSelection },
-    { action: "copy", icon: "copy", label: T("Копировать", "Copy"), shortcut: "Ctrl+C", disabled: !hasSelection },
+    { action: "cut", icon: "cut", label: T("Вырезать", "Cut"), shortcut: "Ctrl+X", disabled: !hasSelection || !canCopy, note: copyNote },
+    { action: "copy", icon: "copy", label: T("Копировать", "Copy"), shortcut: "Ctrl+C", disabled: !hasSelection || !canCopy, note: copyNote },
     { action: "paste", icon: "paste", label: T("Вставить", "Paste"), shortcut: "Ctrl+V", disabled: !canPaste, note: pasteNote },
   ]);
 

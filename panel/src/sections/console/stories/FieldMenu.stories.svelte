@@ -21,6 +21,7 @@
       hasText: true,
       canUndo: true,
       canRedo: false,
+      canCopy: true,
       canPaste: true,
       canAttach: true,
       active: { ...NO_FORMATS, bold: true },
@@ -77,7 +78,7 @@
   {#snippet template(args)}{@render stage(args as Args)}{/snippet}
 </Story>
 
-<Story name="Clipboard unavailable" args={{ canPaste: false, hasSelection: false, canUndo: false, canRedo: false, active: NO_FORMATS }}>
+<Story name="Clipboard unavailable" args={{ canCopy: false, canPaste: false, hasSelection: false, canUndo: false, canRedo: false, active: NO_FORMATS }}>
   {#snippet template(args)}{@render stage(args as Args)}{/snippet}
 </Story>
 

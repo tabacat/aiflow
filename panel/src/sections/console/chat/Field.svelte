@@ -1,8 +1,13 @@
 <script lang="ts">
   import type { HTMLTextareaAttributes } from "svelte/elements";
+  import { menuPoint } from "../../../kit/ContextMenu.svelte";
+  import { toastError } from "../../../kit/toast.svelte.ts";
+  import { T } from "../../../lib/lang.svelte.ts";
   import {
     draftOf, edit, EditHistory, replace, select, selectedText, settled, viewRange, viewText, type Draft, type EditKind,
   } from "./editing.ts";
+  import FieldMenu, { type FieldAction } from "./FieldMenu.svelte";
+  import { activeFormats, applyFormat, type FormatKind } from "./formatting.ts";
   import Typed from "./Typed.svelte";
 
   /**
@@ -13,22 +18,42 @@
    * The textarea has no asterisks of bold text unless the caret is in it (editing.ts); `value` always has them. So the clipboard and undo are
    * here and not left to the browser.
    */
-  let { value = $bindable(), lines = 1, ...rest }: HTMLTextareaAttributes & { value: string; lines?: number } = $props();
+  let {
+    value = $bindable(),
+    lines = 1,
+    canAttach = false,
+    onpasteAsFile,
+    onpasteText,
+    ...rest
+  }: HTMLTextareaAttributes & {
+    value: string;
+    lines?: number;
+    canAttach?: boolean;
+    onpasteAsFile?: (text: string) => void;
+    onpasteText?: (text: string, bypassLong: boolean) => boolean;
+  } = $props();
   let area: HTMLTextAreaElement;
+  let menu = $state<{ x: number; y: number } | null>(null);
   // a textarea has no other line breaks
   const text = $derived(value.replace(/\r\n?/g, "\n"));
   let own = $state.raw<Draft>(draftOf(""));
   /** What the field shows: the draft of the user, or a value that has come from outside. */
   const draft = $derived(own.text === text ? own : draftOf(text));
-  let history = new EditHistory();
+  let history = $state.raw(new EditHistory());
 
   // While one of these goes on, the view stays as it is: a letter must not move under the pointer, and a composition breaks.
   let pressed = false;
   let composing = false;
   let dragging = false;
-  const held = () => pressed || composing || dragging;
+  const held = () => pressed || composing || dragging || menu !== null;
   /** The composition has changed the text already: its next changes belong to the same step of undo. */
   let composed = false;
+
+  export function insertText(words: string) {
+    const normalized = words.replace(/\r\n?/g, "\n");
+    if (document.activeElement === area) look();
+    change(replace(draft, draft.start, draft.end, normalized), "other");
+  }
 
   const settle = (next: Draft) => (held() ? next : settled(next, document.activeElement === area));
 
@@ -103,9 +128,113 @@
     // in another keyboard layout the key has another letter
     const key = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace(/^Key/, "").toLowerCase();
     const redo = key === "z" ? event.shiftKey : key === "y" && event.ctrlKey && !event.shiftKey;
-    if (key !== "z" && !redo) return;
+    if (key === "z" || redo) {
+      event.preventDefault();
+      travel(!redo);
+      return;
+    }
+    const kind: FormatKind | null =
+      key === "b" && !event.shiftKey ? "bold"
+      : key === "e" && !event.shiftKey ? "code"
+      : key === "e" && event.shiftKey ? "codeBlock"
+      : (event.key === "." || event.key === ">" || event.code === "Period") && event.shiftKey ? "quote"
+      : null;
+    if (!kind) return;
     event.preventDefault();
-    travel(!redo);
+    look();
+    change(applyFormat(draft, kind), "other");
+  }
+
+  function contextmenu(event: MouseEvent) {
+    if (rest.disabled || matchMedia("(pointer: coarse)").matches || area.closest("[data-phone]")) return;
+    event.preventDefault();
+    look();
+    menu = menuPoint(event, area);
+  }
+
+  function closeMenu(restoreFocus: boolean) {
+    menu = null;
+    if (restoreFocus) {
+      area.focus();
+      const [start, end] = viewRange(draft);
+      area.setSelectionRange(start, end, draft.back ? "backward" : "forward");
+    } else {
+      follow();
+    }
+  }
+
+  async function readClipboard(): Promise<string | null> {
+    try {
+      return await navigator.clipboard.readText();
+    } catch (error) {
+      toastError((error as Error).name === "NotAllowedError"
+        ? T("Браузер не дал прочитать буфер обмена: разрешите это странице", "The browser did not let the page read the clipboard: allow it")
+        : T("Буфер обмена не прочитан: ", "The clipboard was not read: ") + (error as Error).message);
+      return null;
+    }
+  }
+
+  async function writeClipboard(words: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(words);
+      return true;
+    } catch {
+      toastError(T("Не удалось скопировать", "Could not copy"));
+      return false;
+    }
+  }
+
+  async function menuAction(action: FieldAction) {
+    switch (action) {
+      case "cut": {
+        if (draft.start === draft.end) return;
+        const picked = selectedText(draft);
+        if (!(await writeClipboard(picked))) return;
+        change(replace(draft, draft.start, draft.end, ""), "other");
+        return;
+      }
+      case "copy": {
+        if (draft.start === draft.end) return;
+        await writeClipboard(selectedText(draft));
+        return;
+      }
+      case "paste": {
+        const clip = await readClipboard();
+        if (clip === null) return;
+        if (onpasteText?.(clip, false)) return;
+        insertText(clip);
+        return;
+      }
+      case "pasteText": {
+        const clip = await readClipboard();
+        if (clip === null) return;
+        if (onpasteText?.(clip, true)) return;
+        insertText(clip);
+        return;
+      }
+      case "pasteFile": {
+        const clip = await readClipboard();
+        if (clip === null) return;
+        onpasteAsFile?.(clip);
+        return;
+      }
+      case "undo":
+        travel(true);
+        return;
+      case "redo":
+        travel(false);
+        return;
+      case "selectAll":
+        own = settled({ ...draft, start: 0, end: draft.text.length, back: false }, document.activeElement === area);
+        history.close();
+        return;
+      case "bold":
+      case "code":
+      case "codeBlock":
+      case "quote":
+        change(applyFormat(draft, action), "other");
+        return;
+    }
   }
 
   function copy(event: ClipboardEvent) {
@@ -142,6 +271,7 @@
   <div class="under" aria-hidden="true"><Typed text={draft.text} hidden={draft.hidden} /></div>
   <textarea rows="1" bind:this={area} {...rest}
     onbeforeinput={also(rest.onbeforeinput, beforeinput)} oninput={also(rest.oninput, input)} onkeydown={also(rest.onkeydown, keydown)}
+    oncontextmenu={also(rest.oncontextmenu, contextmenu)}
     oncopy={also(rest.oncopy, copy)} oncut={also(rest.oncut, copy)}
     onfocus={also(rest.onfocus, follow)} onblur={also(rest.onblur, follow)}
     onpointerdown={also(rest.onpointerdown, (event) => (pressed = event.button === 0))}
@@ -159,6 +289,13 @@
       follow();
     })}></textarea>
 </div>
+{#if menu}
+  <FieldMenu x={menu.x} y={menu.y} hasSelection={draft.start < draft.end} hasText={draft.text.length > 0}
+    canUndo={history.canUndo} canRedo={history.canRedo}
+    canCopy={typeof navigator.clipboard?.writeText === "function"}
+    canPaste={typeof navigator.clipboard?.readText === "function"}
+    {canAttach} active={activeFormats(draft)} onaction={(action) => void menuAction(action)} onclose={closeMenu} />
+{/if}
 
 <style>
   /* The field scrolls, not the textarea: both texts move together and have the same width. */
