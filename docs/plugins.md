@@ -766,7 +766,7 @@ in a plugin.
 | --- | --- | --- |
 | passed | exit code 0, `CheckResult.Pass()` | the run goes on |
 | refused | another exit code: the reason is the end of stderr, or of stdout when stderr is empty; `CheckResult.Refuse("…")` | before the work: the run stops and waits for the user. After it: the agent gets the reason and tries again, while it has attempts |
-| broken | the time is over, the program does not start, an exception, the check is gone, the plugin is off or stopped | the run stops and waits for the user; the agent loses no attempt |
+| broken | the time is over, the program does not start, an exception, the installed version no longer has the check or the right `agents`, the plugin is off, stopped or removed | the run stops and waits for the user; the agent loses no attempt |
 
 **A script** gets JSON on stdin: `check`, `phase` (`before` or `after`), `input`, `format` and `result`, the path of the file with
 the result, null before the work. The environment is that of a script of a tool, with `AIFLOW_CHECK`, `AIFLOW_PHASE` and

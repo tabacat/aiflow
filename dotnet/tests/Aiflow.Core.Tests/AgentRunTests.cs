@@ -49,6 +49,15 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [Fact]
+    public void An_unknown_cli_is_not_called_an_own_one()
+    {
+        var unknown = AgentAccess.Refusal("newcli", AgentAccess.Write)!;
+
+        Assert.Contains("newcli", unknown, StringComparison.Ordinal);
+        Assert.NotEqual(AgentAccess.Refusal("custom-newcli", AgentAccess.Write)!.Replace("custom-newcli", "newcli", StringComparison.Ordinal), unknown);
+    }
+
+    [Fact]
     public void A_run_is_written_once_and_read_back()
     {
         Files.Create(Run(), "Look for ideas.", new JsonObject { ["type"] = "object" });

@@ -187,10 +187,8 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
         foreach (var entry in agent.RunsOn)
         {
             var spec = CliCatalog.Find(entry.Cli);
-            var reason = spec is null && !entry.Cli.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
-                ? L("этот aiflow не знает такого CLI", "this aiflow does not know this CLI")
-                : AgentAccess.Refusal(entry.Cli, agent.Access)
-                    ?? (sources.CliState(spec!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
+            var reason = AgentAccess.Refusal(entry.Cli, agent.Access)
+                ?? (sources.CliState(spec!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
             if (reason is null)
             {
                 return entry;
