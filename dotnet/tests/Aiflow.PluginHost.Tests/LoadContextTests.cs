@@ -185,6 +185,42 @@ public sealed class LoadContextTests : IDisposable
     }
 
     [Fact]
+    public void The_check_prints_a_run_and_refuses_one_that_the_manifest_does_not_have()
+    {
+        var package = _packages.Copy("run");
+        File.WriteAllText(Path.Combine(package, "mode"), "run");
+        var good = Check(package);
+        Assert.True(good.Code == 0, good.Error);
+        Assert.Contains("[check] ", good.Out, StringComparison.Ordinal);
+        Assert.Contains("Look at the ideas (run-1)", good.Out, StringComparison.Ordinal);
+
+        var other = _packages.Copy("other", m => m["agents"]![0]!["name"] = "writer");
+        File.WriteAllText(Path.Combine(other, "mode"), "run");
+        var refused = Check(other);
+        Assert.Equal(1, refused.Code);
+        Assert.Contains("reader", refused.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_check_names_the_agent_with_a_problem()
+    {
+        var nowhere = Check(_packages.Copy("nowhere", m => m["agents"]![0]!["runs_on"] = new JsonArray(new JsonObject { ["cli"] = "codex" }))); // it cannot only read
+        Assert.True(nowhere.Code == 0, nowhere.Error);
+        Assert.Contains("[check] ", nowhere.Out, StringComparison.Ordinal);
+        Assert.Contains("reader", nowhere.Out, StringComparison.Ordinal);
+
+        var package = _packages.Copy("noschema");
+        File.WriteAllText(Path.Combine(package, "agents", "reader.schema.json"), """{"uniqueItems":true}""");
+        var schema = Check(package);
+        Assert.Equal(1, schema.Code);
+        Assert.Contains("uniqueItems", schema.Error, StringComparison.Ordinal);
+
+        var method = Check(_packages.Copy("nomethod", m => m["checks"]!.AsArray().Add(new JsonObject { ["name"] = "lost", ["description"] = "Lost" })));
+        Assert.Equal(1, method.Code);
+        Assert.Contains("lost", method.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_check_names_the_missing_right_and_an_other_api()
     {
         var stderr = new StringWriter();

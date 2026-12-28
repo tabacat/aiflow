@@ -184,6 +184,31 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [Fact]
+    public void The_attempts_count_over_a_new_start_and_the_result_is_there_only_when_it_is_accepted()
+    {
+        Assert.Equal(0, Files.Attempts());
+        Files.Create(Run(), "Work.", null);
+        Assert.Equal(0, Files.Attempts());
+        foreach (var count in new[] { 1, 2, 3 })
+        {
+            Files.Change(s =>
+            {
+                ((JsonArray)s["failed"]!).Add(new JsonObject { ["reason"] = "r" });
+                return true;
+            });
+            Assert.Equal(count, Files.Attempts());
+            Files.StartOver();
+            Assert.Equal(count, Files.Attempts());
+        }
+
+        Files.Change(s => s["accepted"] = Files.WriteResult(AgentRun.Json, "{ }"u8.ToArray(), "t"));
+        Assert.Equal((4, "{ }"), (Files.Attempts(), Files.Result(AgentRun.Json)));
+
+        Files.Change(s => s["accepted"] = null); // a check refused it
+        Assert.Null(Files.Result(AgentRun.Json));
+    }
+
+    [Fact]
     public void The_model_sees_short_names_that_do_not_repeat()
     {
         var names = AgentRun.Names("acme", [

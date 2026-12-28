@@ -48,6 +48,7 @@ public sealed class InspectorTests : IDisposable
         { "merge", typeof(Plugin.Merge.IMerge) },
         { "settings.security", typeof(Plugin.Settings.Security.ISecuritySettings) },
         { "agents.tools", typeof(Plugin.Agents.Tools.IAgentTools) },
+        { "agents", typeof(Plugin.Agents.IAgents) },
     };
 
     [Theory]
@@ -75,6 +76,7 @@ public sealed class InspectorTests : IDisposable
         Assert.Contains("events", problem, StringComparison.Ordinal);
         Assert.Contains("1.1", problem, StringComparison.Ordinal);
         Assert.Contains("1.2", Assert.Single(Old("agents.tools").Problems), StringComparison.Ordinal);
+        Assert.Contains("1.4", Assert.Single(Old("agents").Problems), StringComparison.Ordinal);
         Assert.All(Packages.Critical, right =>
         {
             Assert.Contains("1.3", Assert.Single(Old(right).Problems), StringComparison.Ordinal);
@@ -102,6 +104,72 @@ public sealed class InspectorTests : IDisposable
 
             Assert.Equal(named is null ? 0 : 1, problems.Count);
             Assert.All(problems, p => Assert.Contains(named!, p, StringComparison.Ordinal));
+        }
+    }
+
+    private const string AgentManifest = """
+        {"id":"acme","version":"1.0","api":"1.4","entry":"Acme.dll","rights":["agents"],
+         "agents":[{"name":"reader","description":"Reads","instructions":"agents/reader.md","access":"read",
+                    "result":{"format":"json","schema":"agents/reader.json"},"runs_on":[{"cli":"claude"}]}],
+         "checks":[{"name":"polite","description":"Polite","script":["sh","{package}/agents/polite.sh"]}]}
+        """;
+
+    /// <summary>One file of the package gets another content; null: it is not there.</summary>
+    [Theory]
+    [InlineData("reader.md", "Read.", null)]
+    [InlineData("reader.md", null, "reader: instructions")]
+    [InlineData("reader.md", " \n", "reader: instructions")]
+    [InlineData("reader.json", null, "reader: result.schema")]
+    [InlineData("reader.json", "{", "reader: result.schema")]
+    [InlineData("reader.json", """{"type":"array","uniqueItems":true}""", "#/uniqueItems")]
+    [InlineData("polite.sh", null, "polite")]
+    public void The_files_of_the_agents_and_the_checks_are_there_and_well(string file, string? content, string? named)
+    {
+        var folder = Folder();
+        var agents = Directory.CreateDirectory(Path.Combine(folder, "agents")).FullName;
+        foreach (var (name, text) in new[] { ("reader.md", "Read."), ("reader.json", """{"type":"object"}"""), ("polite.sh", "exit 0") })
+        {
+            if ((name == file ? content : text) is { } written)
+            {
+                File.WriteAllText(Path.Combine(agents, name), written);
+            }
+        }
+
+        var problems = PackageInspector.Inspect(folder, PluginManifest.Parse(AgentManifest), PluginRights.App).Problems;
+
+        Assert.Equal(named is null ? 0 : 1, problems.Count);
+        Assert.All(problems, p => Assert.Contains(named!, p, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Files_of_an_agent_outside_the_package_or_too_large_are_refused()
+    {
+        var outside = Directory.CreateTempSubdirectory("aiflow-outside-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "reader.md"), "Read.");
+            var folder = Folder();
+            var agents = Directory.CreateDirectory(Path.Combine(folder, "agents")).FullName;
+            File.WriteAllText(Path.Combine(agents, "reader.json"), "{}");
+            File.WriteAllText(Path.Combine(agents, "polite.sh"), "exit 0");
+            IReadOnlyList<string> With(string instructions) => PackageInspector.Inspect(folder,
+                PluginManifest.Parse(AgentManifest.Replace("agents/reader.md", instructions, StringComparison.Ordinal)), PluginRights.App).Problems;
+
+            Assert.Contains("instructions", Assert.Single(With($"../{Path.GetFileName(outside)}/reader.md")), StringComparison.Ordinal);
+            Assert.Contains("instructions", Assert.Single(With(Path.Combine(outside, "reader.md").Replace('\\', '/'))), StringComparison.Ordinal);
+
+            File.WriteAllText(Path.Combine(agents, "reader.md"), new string('x', 64 * 1024));
+            Assert.Empty(With("agents/reader.md"));
+            File.AppendAllText(Path.Combine(agents, "reader.md"), "x");
+            Assert.Contains("64", Assert.Single(With("agents/reader.md")), StringComparison.Ordinal);
+
+            File.WriteAllText(Path.Combine(agents, "reader.md"), "Read.");
+            File.WriteAllText(Path.Combine(agents, "reader.json"), $$"""{"title":"{{new string('x', 32 * 1024)}}"}""");
+            Assert.Contains("32", Assert.Single(With("agents/reader.md")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Testing.TempDirs.Delete(outside);
         }
     }
 
