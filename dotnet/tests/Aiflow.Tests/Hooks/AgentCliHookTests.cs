@@ -61,12 +61,51 @@ public sealed class AgentCliHookRulesTests
     {
         var call = new JsonObject
         {
+            ["conversationId"] = "conv-1",
             ["hookEventName"] = "PreToolUse",
             ["toolCall"] = new JsonObject { ["name"] = "run_command", ["args"] = new JsonObject { ["CommandLine"] = "rm -rf /" } },
         };
 
         Assert.Empty(AgentCliHooks.Payloads("antigravity", call, null));
         Assert.Empty(AgentCliHooks.Payloads("antigravity", call, string.Empty));
+    }
+
+    [Fact]
+    public void Antigravity_plugin_hooks_use_conversation_id_last_user_input_and_first_invocation_only()
+    {
+        var first = Assert.Single(AgentCliHooks.Payloads("antigravity", new JsonObject
+        {
+            ["conversationId"] = "conv-42",
+            ["cwd"] = "/r",
+            ["hookEventName"] = "PreInvocation",
+            ["lastUserInput"] = "fix the bug",
+            ["invocationNum"] = 0,
+        }, null, plugin: true));
+        Assert.Equal(("conv-42", "/r", "UserPromptSubmit", "fix the bug"),
+            (JsonRead.AsString(first["session_id"]), JsonRead.AsString(first["cwd"]),
+                JsonRead.AsString(first["hook_event_name"]), JsonRead.AsString(first["prompt"])));
+
+        // follow-up tool rounds in the same turn (invocationNum > 0) are ignored
+        Assert.Empty(AgentCliHooks.Payloads("antigravity", new JsonObject
+        {
+            ["conversationId"] = "conv-42",
+            ["hookEventName"] = "PreInvocation",
+            ["lastUserInput"] = "fix the bug",
+            ["invocationNum"] = 1,
+        }, null, plugin: true));
+        Assert.Empty(AgentCliHooks.Payloads("antigravity", new JsonObject
+        {
+            ["hookEventName"] = "PreInvocation",
+            ["lastUserInput"] = "fix the bug",
+            ["invocationNum"] = 2,
+        }, "antigravity-1a2b3c4d"));
+
+        // plugin hook without conversationId produces no payload
+        Assert.Empty(AgentCliHooks.Payloads("antigravity", new JsonObject
+        {
+            ["hookEventName"] = "PreInvocation",
+            ["lastUserInput"] = "fix the bug",
+        }, null, plugin: true));
     }
 
     [Fact]
@@ -212,5 +251,30 @@ public sealed class AgentCliHookCommandTests : HookCase
         Assert.Null(Run("antigravity", AgySid, "search-guard", Call(Path.Combine(Wt, "b.txt"))));
         // the user's own agy run in the project reads the same hooks: no aiflow session, no opinion
         Assert.Null(Run("antigravity", string.Empty, "search-guard", Call(Path.Combine(Root, "README.md"))));
+    }
+
+    [Fact]
+    public void An_antigravity_plugin_hook_uses_conversation_id_and_steps_aside_in_aiflow_sessions()
+    {
+        GuardOf("antigravity", SessionId);
+        var payload = new JsonObject
+        {
+            ["conversationId"] = SessionId,
+            ["cwd"] = Wt,
+            ["hookEventName"] = "PreToolUse",
+            ["toolCall"] = new JsonObject { ["name"] = "write_file", ["args"] = new JsonObject { ["Path"] = Path.Combine(Root, "README.md") } },
+        };
+
+        // manual session (no AIFLOW_SESSION) with --plugin uses conversationId
+        Environment.SetEnvironmentVariable(CodexHook.SessionVariable, string.Empty);
+        var (code, output, err) = RunWithInput(AiflowJson.Line(payload), "hook", "search-guard", "--cli", "antigravity", "--plugin");
+        Assert.Equal((0, string.Empty), (code, err));
+        var answer = (JsonObject)AiflowJson.Parse(output)!;
+        Assert.Equal("deny", JsonRead.Str(answer["decision"]));
+
+        // inside an aiflow session (AIFLOW_SESSION set), --plugin steps aside so hooks do not run twice
+        Environment.SetEnvironmentVariable(CodexHook.SessionVariable, SessionId);
+        var skipped = RunWithInput(AiflowJson.Line(payload), "hook", "search-guard", "--cli", "antigravity", "--plugin");
+        Assert.Equal((0, string.Empty, string.Empty), skipped);
     }
 }
