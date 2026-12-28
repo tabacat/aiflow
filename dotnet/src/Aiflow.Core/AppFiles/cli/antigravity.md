@@ -13,7 +13,9 @@ this map:
 - `WebSearch`, `WebFetch`: use the web tools of Antigravity when they are available; otherwise say what you could not
   check.
 - `$CLAUDE_JOB_DIR` is set: it is your folder for temporary files, as in the rules.
-- `aiflow` commands (`aiflow report`, `aiflow review`, `aiflow reply`, …) work the same. Run them in the shell.
+- `aiflow` commands work in the shell; on Windows always pass `BypassSandbox: true` to `run_command` directly (the
+  sandbox blocks `aiflow`). For `aiflow enqueue` / `amend`, write the JSON/text to `$CLAUDE_JOB_DIR/tmp/` with
+  `write_file` and pass the file path instead of stdin.
 - A command or a write can need the approval of the user (it depends on the mode of the session): the tool call waits
   until the user answers, also for a long time. A refusal is an answer: do not try the same action another way. Words of
   the user after a refusal come as a new message. The write fence of aiflow refuses files outside the task; the search

@@ -37,8 +37,10 @@ public static class AiflowArgs
         e.Add("--split-of", "the queued tasks are the other parts of the task ID that the user decided to split",
             metavar: "ID", dest: "split_of");
         e.Add("--goal", "tasks of the goal ID (its session queues them): a round of the goal, the queue approves the plans", metavar: "ID");
+        e.Add("--wait", kind: ArgKind.StoreTrue,
+            help: "wait for the planner sessions to start before printing links");
         e.Add("--no-wait", kind: ArgKind.StoreTrue, dest: "no_wait",
-            help: "do not hurry the queue and do not wait for the planner sessions");
+            help: "do not wait for the planner sessions (default; kept for compatibility)");
         e.Add("--title", "with --split-of: the new title of the task ID, for what stays in it as the first part");
         var s = ap.AddParser(sub, "status", "queue state", Queue);
         s.Add("--json", "print JSON", ArgKind.StoreTrue);

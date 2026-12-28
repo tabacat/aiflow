@@ -27,7 +27,7 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
     public const string GuardedTools = "run_command|write_file|edit_file";
 
     /// <summary>The longest rules put into the first message; longer ones are read from their file.</summary>
-    public const int InlineRules = 24_000;
+    public const int InlineRules = 28_000;
 
     /// <summary>The dialect of the ACP adapter of the holder for agy.</summary>
     public const string Dialect = "antigravity";
@@ -70,6 +70,16 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
         launch["mode"] = mode;
         launch["effort"] = JsonRead.AsString(record["effort"]) is { Length: > 0 } e && (CliCatalog.Find(Tool)?.Efforts ?? []).Contains(e) ? e : null;
         launch["preface"] = Preface(record);
+        if (SessionRun.Of(record) is null && mode is "auto" or "accept-edits")
+        {
+            launch["auto_approve_aiflow"] = true;
+        }
+
+        if (Seams.Aiflow() is { Count: > 0 } aiflow)
+        {
+            launch["aiflow_exe"] = aiflow[0];
+        }
+
         return launch;
     }
 

@@ -226,6 +226,59 @@ public sealed class AgentCliSessionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("auto", false)]
+    [InlineData("acceptEdits", true)]
+    [InlineData("plan", false)]
+    [InlineData("default", false)]
+    [InlineData("bypassPermissions", false)]
+    public void Antigravity_sets_auto_approve_aiflow_only_for_acceptEdits(string mode, bool expected)
+    {
+        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
+        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = mode });
+
+        var launch = (JsonObject)agy.Turns[^1]["launch"]!;
+        Assert.Equal(expected, JsonRead.Truthy(launch["auto_approve_aiflow"]));
+        Assert.Equal("aiflow", JsonRead.AsString(launch["aiflow_exe"]));
+    }
+
+    [Fact]
+    public void Antigravity_never_sets_auto_approve_aiflow_for_a_plugin_agent_run()
+    {
+        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
+        agy.Cli.Launch(new LaunchSpec
+        {
+            Name = "x",
+            Prompt = "go",
+            Mode = "acceptEdits",
+            Run = new SessionRun(AgentAccess.Write, "task-1", "secret", 60),
+        });
+
+        var launch = (JsonObject)agy.Turns[^1]["launch"]!;
+        Assert.False(launch.ContainsKey("auto_approve_aiflow"));
+    }
+
+    [Fact]
+    public void Antigravity_opens_an_idle_session_without_an_opening_turn()
+    {
+        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
+        var (sid, output) = agy.Cli.Launch(new LaunchSpec
+        {
+            Agent = "aiflow:orchestrator",
+            Name = "aiflow",
+            Prompt = null,
+            Mode = "auto",
+            System = "rules",
+        });
+
+        Assert.Equal(string.Empty, output);
+        Assert.NotNull(sid);
+        var turn = Assert.Single(agy.Turns);
+        Assert.Null(JsonRead.AsString(turn["prompt"]));
+        Assert.StartsWith("<aiflow-instructions>", JsonRead.Str(turn["launch"]!["preface"]));
+        Assert.Equal(HostedSessions.Idle, JsonRead.AsString(HostedSessions.Read(sid!)!["status"]));
+    }
+
+    [Theory]
     [InlineData("agy 1.5.30", "too old")]
     [InlineData("agy version unknown", "could not tell the version")]
     public void An_antigravity_older_than_the_minimum_is_a_launch_error(string version, string error)
