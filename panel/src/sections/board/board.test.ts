@@ -9,6 +9,7 @@ import type { Panel } from "../../lib/panel.svelte.ts";
 import type { ActionRequest, GoalInfo, ManualWorkflow, Mode, PanelState, Project, Task, WorkflowInput } from "../../lib/types.ts";
 import { openProjectChat, openSession } from "../console/index.ts";
 import { openProjectSettings } from "../project-settings/index.ts";
+import type { RunAnswer } from "./model/result.ts";
 import { boardOf } from "./state.svelte.ts";
 import { makeProject, makeState, makeTask } from "./testing.ts";
 
@@ -631,6 +632,95 @@ describe("the windows of a task", () => {
     await vi.advanceTimersByTimeAsync(9000);
     expect(asked).toHaveBeenCalledTimes(last);
     expect(dialog().getByText("line")).toBeTruthy();
+  });
+});
+
+describe("the result of a run of a plugin's agent", () => {
+  const run = (more: Partial<RunAnswer> = {}): RunAnswer => ({ state: "done", format: "text", result: "ready", attempt: 1, attempts: 3, refusal: null, ...more });
+  const agentTask = (state = "agent_working") => makeTask("a", { title: "Sort ideas", kind: "agent", state });
+  const openResult = async (answer: () => object) => {
+    const asked = vi.fn(answer);
+    await open([webshop([agentTask()])], { routes: { "GET /api/agent_result": asked } });
+    await click(inRow("a").getByRole("button", { name: "Result: Sort ideas" }));
+    await settle();
+    return asked;
+  };
+  const text = () => screen.getByRole("dialog").textContent;
+
+  test("only the row of a run has the button, and only on this computer", async () => {
+    await open([webshop([agentTask(), makeTask("b", { title: "Footer" })])]);
+    expect(inRow("a").getByRole("button", { name: /^Result/ })).toBeTruthy();
+    expect(inRow("b").queryByRole("button", { name: /^Result/ })).toBeNull();
+    cleanup();
+    await open([webshop([agentTask()], { node: { id: "n1", name: "office", online: true } as Project["node"] })], { mode: "server" });
+    expect(rowOf("a").textContent).toContain("Sort ideas");
+    expect(screen.queryByRole("button", { name: /^Result/ })).toBeNull();
+  });
+
+  test("it is read again until the run is over, and says how far it is", async () => {
+    let now = run({ state: "new", result: null, attempt: 0 });
+    const asked = await openResult(() => now);
+    expect(text()).toContain("The agent has not begun");
+    const next = async (more: Partial<RunAnswer>) => {
+      now = run({ result: null, ...more });
+      await vi.advanceTimersByTimeAsync(3000);
+    };
+    await next({ state: "agent_working", attempt: 2, refusal: { at: "2026-12-16T10:00:00+00:00", kind: "check", reason: "<b>no links</b>" } });
+    expect(text()).toContain("Attempt 2 of 3");
+    expect(text()).toContain("Last refusal: the plugin did not accept the result");
+    expect(text()).toContain("<b>no links</b>");
+    expect(text()).toContain("There is no result yet");
+    await next({ state: "agent_checking" });
+    expect(text()).toContain("The plugin checks the work");
+    await next({ state: "needs_human", attempt: 3 }); // the user can still retry it
+    expect(text()).toContain("The agent is stopped");
+    await next({ state: "done", result: "ready" });
+    expect(dialog().getByText("ready")).toBeTruthy();
+    const last = asked.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(asked).toHaveBeenCalledTimes(last);
+  });
+
+  test("a failed reading is told, keeps what is there and is tried again", async () => {
+    let answer: () => object = () => run({ state: "agent_working", result: null });
+    await openResult(() => answer());
+    answer = () => json({ error: "the files of the agent run are damaged" }, 500);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(dialog().getByRole("alert").textContent).toContain("the files of the agent run are damaged");
+    expect(text()).toContain("Attempt 1 of 3");
+    answer = () => run();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(dialog().queryByRole("alert")).toBeNull();
+    expect(dialog().getByText("ready")).toBeTruthy();
+  });
+
+  test.each(["markdown", "text", "json"] as const)("HTML and a link to a script stay text: %s", async (format) => {
+    const result = '"<img src=x onerror=alert(1)> <script>alert(2)</script> [press](javascript:alert(3))"';
+    await openResult(() => run({ format, result }));
+    const window = screen.getByRole("dialog");
+    expect(window.querySelector("img, script, [onerror], a")).toBeNull();
+    expect(window.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(window.textContent).toContain("press");
+  });
+
+  test("JSON has indents, a large number keeps its digits, and the copy is what the agent gave", async () => {
+    const writeText = vi.fn(async (_: string) => undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const result = '{"id":12345678901234567890,"list":[1]}';
+    await openResult(() => run({ format: "json", result }));
+    expect(screen.getByRole("dialog").querySelector("pre")!.textContent).toBe('{\n  "id": 12345678901234567890,\n  "list": [\n    1\n  ]\n}');
+    await click(dialog().getByRole("button", { name: "Copy" }));
+    await settle();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(result);
+    expect(dialog().getByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+
+  test("an empty result and a lost file are not the same", async () => {
+    await openResult(() => run({ result: "" }));
+    expect(text()).toContain("The result is empty.");
+    cleanup();
+    await openResult(() => run({ result: null }));
+    expect(text()).toContain("The file of the result is not there.");
   });
 });
 

@@ -1,4 +1,5 @@
 // The actions of the settings page and of the window of the project settings, as a service without real files answers them.
+import type { CliChoice } from "../sections/settings/plugins/agentCli.ts";
 import type { AppPlugin, PluginsAnswer } from "../sections/settings/plugins/types.ts";
 import type { ToolsAnswer } from "../sections/settings/types.ts";
 import { answer, fakeActions, type Routes } from "./index.ts";
@@ -45,6 +46,9 @@ export function settingsActions(): Handlers {
     enable_app_plugin: ({ id, enabled }) => plugin(id, { enabled: !!enabled, state: enabled ? "starting" : "off" }),
     restart_app_plugin: ({ id }) => plugin(id, { state: "starting" }),
     set_app_plugin_task_limit: ({ id, value }) => plugin(id, { task_limit: Number(value) }),
+    set_app_plugin_agent: ({ id, agent, value }) => plugin(id, {
+      agents: plugins.plugins.find((one) => one.id === id)?.agents?.map((one) => (one.name === agent ? { ...one, chosen: (value as CliChoice | null) ?? undefined } : one)),
+    }),
     remove_app_plugin: ({ id }) => (plugins = { ...plugins, plugins: plugins.plugins.filter((one) => one.id !== id) }),
     get_app_plugin_log: () => ({ log: "2026-01-01T10:00:00+00:00 hello\n" }),
     get_machine_settings: () => machine,

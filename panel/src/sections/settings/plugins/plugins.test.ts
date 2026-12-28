@@ -5,6 +5,8 @@ import { pluginsAnswer, settingsRoutes } from "../../../fixtures/settings.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../../fixtures/testing.ts";
 import { toasts } from "../../../kit/toast.svelte.ts";
 import { SettingsPage } from "../index.ts";
+import type { Tool } from "../types.ts";
+import type { CliChoice } from "./agentCli.ts";
 import type { AppPlugin, PluginPackage } from "./types.ts";
 
 testPage();
@@ -252,6 +254,93 @@ describe("the agents of a plugin", () => {
     await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, agents: [writer] }) });
     await press("Update to 1.3.0", row());
     expect(within(screen.getByRole("dialog")).getByText("new").parentElement!.textContent).toContain("can write and run programs");
+  });
+});
+
+describe("what an agent runs on", () => {
+  const both = { read: null, write: null };
+  const tool = (id: string, name: string, more: Partial<Tool> = {}): Tool =>
+    ({ id, name, abbr: name.slice(0, 2), custom: false, enabled: true, state: "ok", why: "", models: [], session: true, used_by: [], agents: both, ...more });
+  const tools = [
+    tool("claude", "Claude Code", { models: ["opus", "haiku"], efforts: ["low", "high"] }),
+    tool("opencode", "opencode", { models: ["acme/large"], state: "login", why: "sign-in needed" }),
+    tool("codex", "Codex", { agents: { read: "Codex cannot keep it from writing", write: null } }),
+  ];
+  const plugin = [{ cli: "opencode", model: "acme/large", effort: "" }, { cli: "claude", model: "haiku", effort: "low" }];
+  const sorter = { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read" as const, shared: false, foreign_tools: [], runs_on: plugin };
+  const withAgent = (chosen?: CliChoice) => withBoard({ agents: [{ ...sorter, ...(chosen && { chosen }) }] });
+  const openAgent = async (handlers: Parameters<typeof settingsRoutes>[0] = {}) => {
+    await open({ get_tools: () => ({ ok: true, setup_done: true, tools }), get_app_plugins: withAgent(), set_app_plugin_agent: ({ value }) => withAgent(value as CliChoice)(), ...handlers });
+    await settle();
+  };
+  const cli = (name: string | RegExp) => within(within(row()).getByRole("radiogroup", { name: "Idea sorter — CLI" })).getByRole<HTMLButtonElement>("radio", { name });
+  const pick = async (name: string) => {
+    await fireEvent.click(cli(name));
+    await settle();
+  };
+
+  test("the entry of the plugin that works now is shown, not the first one", async () => {
+    await openAgent();
+    expect(row().textContent).toMatch(/Runs on: Claude Code · Haiku · low as the plugin decided/);
+  });
+
+  test("a CLI that cannot run the agent is there with its reason, but off", async () => {
+    await openAgent();
+    await press("Change the CLI: Idea sorter", row());
+    expect(cli(/^opencode/).textContent).toContain("sign-in needed");
+    for (const [name, reason] of [[/^opencode/, "sign-in needed"], [/^Codex/, "Codex cannot keep it from writing"]] as const) {
+      expect(cli(name).title).toContain(reason);
+      expect(cli(name).disabled).toBe(true);
+    }
+  });
+
+  test("a CLI starts with the values of the plugin, each change is saved whole, and the way back is one press", async () => {
+    await openAgent();
+    await press("Change the CLI: Idea sorter", row());
+    await pick("Claude Code");
+    expect(row().textContent).toContain("your choice");
+    await fireEvent.click(within(within(row()).getByRole("radiogroup", { name: "Idea sorter — effort" })).getByRole("radio", { name: "high" }));
+    await settle();
+    expect(row().textContent).toContain("Claude Code · Haiku · high");
+    await pick("as the plugin decided");
+    expect(actions("set_app_plugin_agent").map(({ id, agent, value }) => [id, agent, value])).toEqual([
+      ["acme-board", "sorter", { cli: "claude", model: "haiku", effort: "low" }],
+      ["acme-board", "sorter", { cli: "claude", model: "haiku", effort: "high" }],
+      ["acme-board", "sorter", null],
+    ]);
+    expect(row().textContent).toContain("as the plugin decided");
+  });
+
+  test("a refused change says why and shows the old value again", async () => {
+    await openAgent({ set_app_plugin_agent: () => json({ error: "the disk is full" }, 400) });
+    await press("Change the CLI: Idea sorter", row());
+    await pick("Claude Code");
+    expect(within(row()).getByRole("alert").textContent).toBe("the disk is full");
+    expect(cli("as the plugin decided").getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("a choice that cannot work now is told: no run will start", async () => {
+    await openAgent({ get_app_plugins: withAgent({ cli: "opencode", model: "", effort: "" }) });
+    expect(row().textContent).toMatch(/New runs will not start\. opencode: sign-in needed/);
+  });
+
+  test("the list of the CLIs that cannot be read is told; the plugin of an older service has no choice", async () => {
+    await openAgent({ get_tools: () => json({ error: "the settings are damaged" }, 500) });
+    expect(row().textContent).toContain("the settings are damaged");
+    expect(within(row()).queryByRole("button", { name: /^Change the CLI/ })).toBeNull();
+  });
+
+  test("a choice stays in sight when the CLIs cannot be read, with the reason", async () => {
+    await openAgent({ get_app_plugins: withAgent({ cli: "claude", model: "haiku", effort: "low" }), get_tools: () => json({ error: "the settings are damaged" }, 500) });
+    expect(row().textContent).toContain("your choice");
+    expect(row().textContent).toContain("the settings are damaged");
+  });
+
+  test("the window of the consent does not ask for it", async () => {
+    await openAgent({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, agents: [{ ...sorter, runs_on: undefined }] }) });
+    await press("Update to 1.3.0", row());
+    expect(screen.getByRole("dialog").textContent).toContain("Idea sorter");
+    expect(screen.getByRole("dialog").textContent).not.toContain("Runs on");
   });
 });
 

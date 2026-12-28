@@ -132,6 +132,7 @@ public static class ActionRegistry
         new("remove_app_plugin", false, ActionNeed.None),
         new("get_app_plugin_log", false, ActionNeed.None),
         new("set_app_plugin_task_limit", false, ActionNeed.None),
+        new("set_app_plugin_agent", false, ActionNeed.None),
         // a session in a holder, found by its sid (also a session of the home folder): send, answer, stop, continue
         new(SessionSend, true, ActionNeed.None),
         new("session_unsend", true, ActionNeed.None),

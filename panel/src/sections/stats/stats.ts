@@ -31,6 +31,8 @@ export interface DailyRow extends DayActivity {
   finished_tokens?: ByRole;
   /** The spending of the day by role and model. */
   models?: ByModel<ModelSpend>;
+  /** What the role of the agents of plugins spent, by plugin and agent; an older service does not say. */
+  agents?: Record<string, Record<string, ModelSpend>>;
   cache?: InputTokens;
   cache_claude?: InputTokens;
   cache_reviewer?: InputTokens;

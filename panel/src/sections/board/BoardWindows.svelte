@@ -10,6 +10,7 @@
   import Legend from "./dialogs/Legend.svelte";
   import MoreRounds from "./dialogs/MoreRounds.svelte";
   import RemoveProject from "./dialogs/RemoveProject.svelte";
+  import RunResultWindow from "./dialogs/RunResultWindow.svelte";
   import ScriptOutput from "./dialogs/ScriptOutput.svelte";
   import StartAfter from "./dialogs/StartAfter.svelte";
   import { boardOf } from "./state.svelte.ts";
@@ -39,4 +40,5 @@
 {:else if dialog?.kind === "rounds"}<MoreRounds project={dialog.project} task={dialog.task} {onclose} />
 {:else if dialog?.kind === "files"}<AttachFiles project={dialog.project} task={dialog.task} files={dialog.files} {onclose} />
 {:else if dialog?.kind === "script"}<ScriptOutput project={dialog.project} task={dialog.task} index={dialog.index} {onclose} />
+{:else if dialog?.kind === "result"}<RunResultWindow project={dialog.project} task={dialog.task} {onclose} />
 {/if}

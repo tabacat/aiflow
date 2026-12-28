@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { describe, expect, test } from "vitest";
-import { json } from "../../fixtures/index.ts";
+import { fixture, json } from "../../fixtures/index.ts";
 import { openSection, press, settle, testPage } from "../../fixtures/testing.ts";
 import type { Project } from "../../lib/types.ts";
 import { StatsPage } from "./index.ts";
@@ -283,6 +283,28 @@ describe("on the page", () => {
     expect(card().textContent).toContain("7K");
     await fireEvent.click(screen.getByRole("checkbox", { name: "Plugin agent" }));
     expect(screen.queryAllByRole("region", { name: "Tokens per task" }).map((one) => one.textContent).join()).not.toContain("7K");
+  });
+
+  test("the runs of the agents of plugins by plugin and agent; a removed plugin has its id", async () => {
+    const agents = { "acme-board": { sorter: { tokens: 5000, cost: 2 }, writer: { tokens: 1000, cost: 0.5 } }, gone: { sorter: { tokens: 300, cost: 0.1 } } };
+    const state = () => ({ ...fixture("board"), app_plugins: [{ id: "acme-board", name: "Acme Board", version: "1.2.0", state: "running" as const }] });
+    await openSection(StatsPage, { "GET /api/daily": () => ({ days: 7, rows: [row("2026-12-15"), row("2026-12-16", { agents })] }) }, { tab: "stats", state });
+    expect(screen.getByRole("heading", { name: "By plugin agent" })).toBeTruthy();
+    for (const [name, values] of [["Cost by agent", ["$2.00", "$0.50", "$0.10"]], ["Tokens by agent", ["5K", "1K", "300"]]] as const) {
+      const chart = region(name);
+      await fireEvent.pointerEnter(chart.querySelector("[data-day='2026-12-16']")!);
+      const shown = within(chart).getByRole("tooltip").textContent!;
+      for (const [at, agent] of ["Acme Board · sorter", "Acme Board · writer", "gone · sorter"].entries()) {
+        expect(shown).toContain(agent);
+        expect(shown).toContain(values[at]);
+      }
+    }
+  });
+
+  test("without such runs and from an older service there is no part about them", async () => {
+    await open(() => ({ days: 7, rows: [row("2026-12-15", { agents: {} }), row("2026-12-16")] }));
+    expect(screen.queryByRole("heading", { name: "By plugin agent" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Cost by agent" })).toBeNull();
   });
 
   test("the stored roles are read; with none there is nothing to count", async () => {

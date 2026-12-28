@@ -21,6 +21,9 @@ public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Desc
     /// <summary>What the user agreed to for each agent, by its name.</summary>
     public IReadOnlyDictionary<string, AcceptedAgent> Agents { get; init; } = new Dictionary<string, AcceptedAgent>();
 
+    /// <summary>What the user chose for an agent to run on, by its name; no entry: the plugin decides.</summary>
+    public IReadOnlyDictionary<string, PluginAgentCli> RunsOn { get; init; } = new Dictionary<string, PluginAgentCli>();
+
     /// <summary>It can queue: tasks, runs of agents or both. They share one limit.</summary>
     public bool Queues => Rights.Any(r => r is PluginRights.TasksCreate or PluginRights.Agents or PluginRights.AgentsShared);
 }
@@ -132,6 +135,11 @@ public sealed class PluginStore(string home)
                     KeyValuePair.Create(a.Key, (JsonNode?)new JsonObject { ["access"] = a.Value.Access, ["tools"] = Texts(a.Value.Tools) })));
             }
 
+            if (p.RunsOn.Count > 0)
+            {
+                plugin["runs_on"] = new JsonObject(p.RunsOn.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value.Json())));
+            }
+
             plugins[p.Id] = plugin;
         }
 
@@ -186,7 +194,7 @@ public sealed class PluginStore(string home)
             || p["enabled"]?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)
             || p["rights"] is not JsonArray rights || rights.Any(r => JsonRead.AsString(r) is null)
             || (p["task_limit"] is { } limit && JsonRead.Int(limit) is not (>= 1 and <= InstalledPlugin.MaxTaskLimit))
-            || AgentsOf(p["agents"]) is not { } agents)
+            || AgentsOf(p["agents"]) is not { } agents || RunsOnOf(p["runs_on"]) is not { } runsOn)
         {
             throw Damaged(L($"запись плагина {id}", $"the entry of the plugin {id}"));
         }
@@ -194,7 +202,30 @@ public sealed class PluginStore(string home)
         return new InstalledPlugin(id, PluginText.Read(p["name"], id), PluginText.Read(p["description"], string.Empty),
             JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
             [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]))
-        { Agents = agents };
+        { Agents = agents, RunsOn = runsOn };
+    }
+
+    // null: damaged. Only the shape: the start of a run says what of a choice does not fit
+    private static Dictionary<string, PluginAgentCli>? RunsOnOf(JsonNode? node)
+    {
+        if (node is not (null or JsonObject))
+        {
+            return null;
+        }
+
+        var chosen = new Dictionary<string, PluginAgentCli>(StringComparer.Ordinal);
+        foreach (var (name, entry) in node as JsonObject ?? [])
+        {
+            if (entry is not JsonObject choice || JsonRead.AsString(choice["cli"]) is not { Length: > 0 } cli
+                || JsonRead.AsString(choice["model"]) is not { } model || JsonRead.AsString(choice["effort"]) is not { } effort)
+            {
+                return null;
+            }
+
+            chosen[name] = new PluginAgentCli(cli, model, effort);
+        }
+
+        return chosen;
     }
 
     // null: damaged. An older aiflow wrote no agents

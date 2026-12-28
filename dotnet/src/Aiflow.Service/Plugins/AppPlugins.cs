@@ -289,6 +289,8 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit)
             {
                 Agents = manifest.Agents.ToDictionary(a => a.Name, a => new AcceptedAgent(a.Access, a.ForeignTools), StringComparer.Ordinal),
+                RunsOn = (installed?.RunsOn ?? new Dictionary<string, PluginAgentCli>()).Where(r => manifest.Agents.Any(a => a.Name == r.Key))
+                    .ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal),
             };
             var folder = _store.Package(plugin);
             if (Directory.Exists(folder))
@@ -341,6 +343,33 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             }
 
             _store.Change(f => f.With(plugin with { TaskLimit = (int)limit }));
+        }
+    }
+
+    /// <summary>
+    /// What the new runs of the agent work on; null: the plugin decides again. A CLI that is not ready is taken, that changes
+    /// without this setting.
+    /// </summary>
+    public void SetAgentCli(string id, string agent, PluginAgentCli? value)
+    {
+        lock (_change)
+        {
+            var plugin = Installed(id);
+            var manifest = ManifestOf(plugin) ?? throw new AiflowError(L($"пакет плагина {id} не читается", $"the package of the plugin {id} cannot be read"));
+            var found = manifest.Agents.FirstOrDefault(a => a.Name == agent)
+                ?? throw new AiflowError(L($"у плагина {id} нет агента {agent}", $"the plugin {id} has no agent {agent}"));
+            if (value is not null && AgentAccess.Refusal(value.Cli, found.Access) is { } refusal)
+            {
+                throw new AiflowError($"{CliCatalog.Find(value.Cli)?.Name ?? value.Cli}: {refusal}");
+            }
+
+            var chosen = plugin.RunsOn.Where(r => r.Key != agent).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal);
+            if (value is not null)
+            {
+                chosen[agent] = value;
+            }
+
+            _store.Change(f => f.With(plugin with { RunsOn = chosen }));
         }
     }
 
@@ -571,6 +600,14 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         if (plugin.Rights.Contains(PluginRights.Agents) && ManifestOf(plugin) is { } manifest)
         {
             ShowAgents(row, manifest);
+            foreach (var (agent, shown) in manifest.Agents.Zip((row["agents"] as JsonArray ?? []).OfType<JsonObject>()))
+            {
+                shown["runs_on"] = new JsonArray([.. agent.RunsOn.Select(r => (JsonNode)r.Json())]);
+                if (plugin.RunsOn.GetValueOrDefault(agent.Name) is { } chosen)
+                {
+                    shown["chosen"] = chosen.Json();
+                }
+            }
         }
 
         var newest = _read.GetValueOrDefault(plugin.Source)?.Catalog?.Plugins.FirstOrDefault(p => p.Id == plugin.Id)?.Best(_seams.OwnVersion);

@@ -256,6 +256,48 @@ public sealed class PluginAgentRunsTests : PluginQueueCase
         Assert.Equal("opencode", AgentRunFiles.Of(Store, (await Start(Run("over", title: "Over"))).Id).Run()!.Cli);
     }
 
+    private void Choose(string agent, PluginAgentCli? choice) => Change("acme", p => p with
+    {
+        RunsOn = choice is null ? new Dictionary<string, PluginAgentCli>() : new Dictionary<string, PluginAgentCli> { [agent] = choice },
+    });
+
+    [Fact]
+    public async Task The_choice_of_the_user_takes_the_place_of_the_list_for_new_runs()
+    {
+        async Task<(string, string, string)> Cli(string key) => AgentRunFiles.Of(Store, (await Start(Run(key, title: key))).Id).Run() is { } run ? (run.Cli, run.Model, run.Effort) : default;
+
+        Assert.Equal(("claude", "opus", "low"), await Cli("before"));
+        Choose("reader", new PluginAgentCli("opencode", "acme/large", "high"));
+        Assert.Equal(("opencode", "acme/large", "high"), await Cli("after"));
+        Assert.Equal("claude", AgentRunFiles.Of(Store, "before").Run()!.Cli); // a queued run keeps its own
+        Assert.Equal("codex", AgentRunFiles.Of(Store, (await Start(Run("w", "writer", "Write"))).Id).Run()!.Cli); // as does another agent
+
+        Choose("reader", null);
+        Assert.Equal(("claude", "opus", "low"), await Cli("again"));
+    }
+
+    /// <summary>The first entry of <c>runs_on</c> would work each time: it is not taken.</summary>
+    [Theory]
+    [InlineData("opencode", "", CliStates.Login, "sign-in needed")]
+    [InlineData("opencode", "", CliStates.Off, "disabled")]
+    [InlineData("codex", "", CliStates.Ok, "Codex")] // it cannot only read
+    [InlineData("newer-cli", "", CliStates.Ok, "newer-cli")]
+    [InlineData("claude", "endless", CliStates.Ok, "effort")]
+    public async Task A_choice_that_cannot_work_is_refused_and_no_other_cli_is_taken(string cli, string effort, string state, string says)
+    {
+        if (state != CliStates.Ok)
+        {
+            _clis[cli] = state;
+        }
+
+        Choose("reader", new PluginAgentCli(cli, string.Empty, effort));
+
+        var error = await Refused("the user chose");
+
+        Assert.Contains("reader", error.Message, StringComparison.Ordinal);
+        Assert.Contains(says, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_file_of_the_agent_that_is_gone_refuses_the_run()
     {
@@ -370,6 +412,19 @@ public sealed class PluginAgentRunsTests : PluginQueueCase
             _runs.GetShared("other", First.Id, queued.Id));
         Assert.Null(_runs.GetShared("acme", First.Id, queued.Id));
         Assert.Null(_runs.Get("acme", First.Id, queued.Id));
+    }
+
+    [Fact]
+    public async Task The_choice_of_the_user_holds_for_a_start_by_another_plugin()
+    {
+        Install("acme", $"[{SharedReader}]");
+        Choose("reader", new PluginAgentCli("opencode", "acme/large", "high"));
+
+        var run = AgentRunFiles.Of(Store, (await StartShared()).Id).Run()!;
+        Assert.Equal(("opencode", "acme/large", "high"), (run.Cli, run.Model, run.Effort));
+
+        _clis["opencode"] = CliStates.Login;
+        Assert.Contains("the user chose", _runs.Problem("other", "acme", "reader"), StringComparison.Ordinal);
     }
 
     /// <summary>The reason is there without a start, and a start is refused with the same words.</summary>

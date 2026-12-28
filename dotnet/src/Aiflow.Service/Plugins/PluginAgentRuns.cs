@@ -198,7 +198,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
 
         List<(string Plugin, PluginTool Tool)> tools = [.. names.Select(n => ToolOf(file, plugin, found, n))];
         var called = AgentRun.Names(owner, tools.Select(t => (t.Plugin, t.Tool.Name)));
-        var cli = CliFor(found, cliState);
+        var cli = plugin.RunsOn.GetValueOrDefault(found.Name) is { } chosen ? Chosen(found, chosen, cliState) : CliFor(found, cliState);
         var folder = sources.Folder(plugin);
         return new AgentIntake(new AgentRun
         {
@@ -266,17 +266,38 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
         List<string> reasons = [];
         foreach (var entry in agent.RunsOn)
         {
-            var spec = CliCatalog.Find(entry.Cli);
-            var reason = AgentAccess.Refusal(entry.Cli, agent.Access)
-                ?? (cliState(spec!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
-            if (reason is null)
+            if (Obstacle(entry, agent, cliState) is not { } reason)
             {
                 return entry;
             }
 
-            reasons.Add($"{spec?.Name ?? entry.Cli}: {reason}");
+            reasons.Add($"{NameOf(entry)}: {reason}");
         }
 
         throw new AiflowError(L($"агенту {agent.Name} не на чем работать. ", $"the agent {agent.Name} has nothing to run on. ") + string.Join("; ", reasons));
     }
+
+    // no other CLI in its place: the user decided who works and who is paid
+    private static PluginAgentCli Chosen(PluginAgent agent, PluginAgentCli chosen, Func<CliToolSpec, string> cliState)
+    {
+        string? reason;
+        try
+        {
+            chosen = PluginAgentCli.Of(chosen.Json()); // another aiflow may have written it
+            reason = Obstacle(chosen, agent, cliState);
+        }
+        catch (AiflowError e)
+        {
+            reason = e.Message;
+        }
+
+        return reason is null ? chosen : throw new AiflowError(L(
+            $"для агента {agent.Name} пользователь выбрал {NameOf(chosen)}, а он не может работать: {reason}",
+            $"the user chose {NameOf(chosen)} for the agent {agent.Name}, and it cannot work: {reason}"));
+    }
+
+    private static string? Obstacle(PluginAgentCli entry, PluginAgent agent, Func<CliToolSpec, string> cliState) => AgentAccess.Refusal(entry.Cli, agent.Access)
+        ?? (cliState(CliCatalog.Find(entry.Cli)!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
+
+    private static string NameOf(PluginAgentCli entry) => CliCatalog.Find(entry.Cli)?.Name ?? entry.Cli;
 }

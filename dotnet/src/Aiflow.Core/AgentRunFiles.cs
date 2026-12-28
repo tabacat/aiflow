@@ -261,6 +261,21 @@ public sealed class AgentRunFiles(string folder)
         : Directory.GetFiles(Folder, "state-*.json").Append(StatePath)
             .Sum(f => ((AiflowJson.Read(f) as JsonObject)?["failed"] as JsonArray)?.Count ?? 0) + (State()["accepted"] is JsonObject ? 1 : 0);
 
+    /// <summary>The last failure (<c>{at, kind, reason}</c>), also from before a new start of the attempts; null: there was none.</summary>
+    public JsonObject? LastRefusal()
+    {
+        var before = !Directory.Exists(Folder) ? [] : Directory.GetFiles(Folder, "state-*.json")
+            .Select(f => (File: f, Number: int.TryParse(Path.GetFileNameWithoutExtension(f)["state-".Length..], out var k) ? k : 0))
+            .OrderByDescending(f => f.Number).Select(f => f.File);
+        return before.Prepend(StatePath).Select(f => ((AiflowJson.Read(f) as JsonObject)?["failed"] as JsonArray)?.LastOrDefault())
+            .OfType<JsonObject>().FirstOrDefault() is not { } last ? null : new JsonObject
+            {
+                ["at"] = last["at"]?.DeepClone(),
+                ["kind"] = last["kind"]?.DeepClone(),
+                ["reason"] = last["reason"]?.DeepClone(),
+            };
+    }
+
     /// <summary>The text of the result; null: there is none.</summary>
     public string? Result(string format) =>
         Path.Combine(folder, ResultName(format)) is var path && State()["accepted"] is JsonObject && File.Exists(path) ? File.ReadAllText(path) : null;

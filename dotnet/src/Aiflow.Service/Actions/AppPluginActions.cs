@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.PluginHost;
 using Aiflow.Server.Modes;
 using Aiflow.Service.Plugins;
 using static Aiflow.Core.Lang;
@@ -29,6 +30,7 @@ internal sealed class AppPluginActions(PanelContext context)
         handlers["restart_app_plugin"] = (_, b, _) => Listed(p => p.Restart(IdOf(b)));
         handlers["remove_app_plugin"] = (_, b, _) => Listed(p => p.Remove(IdOf(b), JsonRead.Truthy(b["data"])));
         handlers["set_app_plugin_task_limit"] = (_, b, _) => Listed(p => p.SetTaskLimit(IdOf(b), Number(b, "value")));
+        handlers["set_app_plugin_agent"] = (_, b, _) => Listed(p => p.SetAgentCli(IdOf(b), Text(b, "agent"), Choice(b)));
         handlers["get_app_plugin_log"] = (_, b, _) => Run(p => new JsonObject { ["log"] = p.Log(IdOf(b)) });
     }
 
@@ -44,6 +46,16 @@ internal sealed class AppPluginActions(PanelContext context)
     private static double Number(JsonObject body, string field) =>
         body[field] is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.Number ? JsonRead.Float(value)!.Value
             : throw new AiflowError(L($"поле {field} — не число", $"the field {field} is not a number"));
+
+    // null gives the decision back to the plugin; a missing value must not do that
+    private static PluginAgentCli? Choice(JsonObject body) => !body.TryGetPropertyValue("value", out var value)
+        ? throw new AiflowError(L("нет поля value", "no field value"))
+        : value switch
+        {
+            null => null,
+            JsonObject choice => PluginAgentCli.Of(choice),
+            _ => throw new AiflowError(L("поле value — не объект", "the field value is not an object")),
+        };
 
     private (int, JsonObject) Listed(Action<AppPlugins> act) => Run(p =>
     {

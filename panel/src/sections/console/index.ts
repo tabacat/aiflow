@@ -21,6 +21,8 @@ export { default as ConsoleTabs } from "./ConsoleTabs.svelte";
 /** The whole page of /terminal/<id>. */
 export { default as ConsoleWindow } from "./ConsoleWindow.svelte";
 export { default as ConsoleWindows } from "./ConsoleWindows.svelte";
+/** The Markdown of a model as elements, with tables: for a text of an agent outside of a chat too. */
+export { default as Markdown } from "./chat/Markdown.svelte";
 /** For the preview, which follows the active tab, and for the dock of the frame. */
 export { getConsoles, type Consoles } from "./consoles.svelte.ts";
 export type { Tab } from "./tab.svelte.ts";

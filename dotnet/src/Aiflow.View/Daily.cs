@@ -34,7 +34,7 @@ public static class Daily
     /// The statistics by day for the last <paramref name="days"/> days: tasks (created, finished, cancelled), the price
     /// and the tokens by role (<see cref="Roles"/>). The price is by the API prices as in the token
     /// usage; the tokens are input + output + cache write, as on the board. <c>models</c> of a day has both by role and
-    /// model, <c>finished_tasks</c> what each model used in each task finished in the period. <c>compactions</c> and
+    /// model, <c>agents</c> what the role of the plugins' agents spent by plugin and agent, <c>finished_tasks</c> what each model used in each task finished in the period. <c>compactions</c> and
     /// <c>work_minutes</c> are the stored activity of the sessions by role (<see cref="SessionActivity"/>): a compaction on
     /// its day, a turn on the day it started; <c>human_calls</c> is how often a task went to a person.
     /// </summary>
@@ -56,7 +56,7 @@ public static class Daily
         var midnight = first.ToDateTime(TimeOnly.MinValue);
         var since = new DateTimeOffset(midnight, zone.GetUtcOffset(midnight)) - TimeSpan.FromDays(1);
 
-        void Spend(string role, string? day, string model, JsonObject u, double? cost = null)
+        void Spend(string role, string? day, string model, JsonObject u, double? cost = null, (string Plugin, string Agent)? agent = null)
         {
             if (day is null || !rows.TryGetValue(day, out var r))
             {
@@ -82,6 +82,11 @@ public static class Daily
                 var key = (i, Usage.ModelName(model));
                 var had = r.Models.GetValueOrDefault(key);
                 r.Models[key] = (had.Tokens + tokens, had.Cost + cost.Value);
+                if (agent is { } a)
+                {
+                    var before = r.Agents.GetValueOrDefault(a);
+                    r.Agents[a] = (before.Tokens + tokens, before.Cost + cost.Value);
+                }
             }
 
             foreach (var part in (string[])["cache", role == "reviewer" ? "cache_reviewer" : "cache_claude"])
@@ -93,13 +98,13 @@ public static class Daily
             }
         }
 
-        void SpendSession(string role, string? sessionId)
+        void SpendSession(string role, string? sessionId, (string Plugin, string Agent)? agent = null)
         {
             foreach (var (mid, message) in Transcripts.SessionMessages(sessionId, since, clock))
             {
                 if (seen.Add(mid))
                 {
-                    Spend(role, LocalDay(message.At, clock), message.Model, message.Usage());
+                    Spend(role, LocalDay(message.At, clock), message.Model, message.Usage(), agent: agent);
                 }
             }
         }
@@ -190,7 +195,8 @@ public static class Daily
             {
                 foreach (var e in (list as JsonArray ?? []).OfType<JsonObject>())
                 {
-                    SpendSession(role is "planner" or DesignStage.Role or TaskStates.AgentKind ? role : "worker", JsonRead.AsString(e["session_id"]));
+                    SpendSession(role is "planner" or DesignStage.Role or TaskStates.AgentKind ? role : "worker", JsonRead.AsString(e["session_id"]),
+                        role == TaskStates.AgentKind ? AgentOf(t) : null);
                 }
             }
 
@@ -260,6 +266,9 @@ public static class Daily
         return new JsonObject { ["at"] = at, ["models"] = roles };
     }
 
+    private static (string Plugin, string Agent)? AgentOf(JsonObject t) => t[TaskKeys.AgentRun] is JsonObject run
+        && JsonRead.AsString(run["plugin"]) is { Length: > 0 } plugin && JsonRead.AsString(run["agent"]) is { Length: > 0 } agent ? (plugin, agent) : null;
+
     private static Row? At(Dictionary<string, Row> rows, string? day) => day is not null && rows.TryGetValue(day, out var r) ? r : null;
 
     // two JSON values are the same: 7 equals 7.0, null equals null
@@ -299,6 +308,8 @@ public static class Daily
 
         /// <summary>By the index of the role and the model.</summary>
         public Dictionary<(int Role, string Model), (long Tokens, double Cost)> Models { get; } = [];
+
+        public Dictionary<(string Plugin, string Agent), (long Tokens, double Cost)> Agents { get; } = [];
 
         public Dictionary<string, long[]> Caches { get; } = Daily.Cache.ToDictionary(c => c, _ => new long[3]);
 
@@ -342,6 +353,17 @@ public static class Daily
                 byModel[model] = new JsonObject { ["tokens"] = n, ["cost"] = ExactNumbers.Round(c, 4) };
             }
 
+            var agents = new JsonObject();
+            foreach (var ((plugin, agent), (n, c)) in Agents)
+            {
+                if (agents[plugin] is not JsonObject byAgent)
+                {
+                    agents[plugin] = byAgent = [];
+                }
+
+                byAgent[agent] = new JsonObject { ["tokens"] = n, ["cost"] = ExactNumbers.Round(c, 4) };
+            }
+
             var row = new JsonObject
             {
                 ["date"] = date,
@@ -352,6 +374,7 @@ public static class Daily
                 ["tokens"] = tokens,
                 ["finished_tokens"] = finishedTokens,
                 ["models"] = models,
+                ["agents"] = agents,
             };
             foreach (var part in Daily.Cache)
             {

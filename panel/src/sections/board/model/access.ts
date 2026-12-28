@@ -21,10 +21,12 @@ export interface Access {
   redBase: boolean;
   /** Running CI jobs and the scripts of a step again, and the output of the scripts. */
   runs: boolean;
+  /** The result of a run of a plugin's agent: it never leaves the computer. */
+  results: boolean;
 }
 
 /** Without a project: what does not depend on it. */
 export function accessOf(mode: Mode, project?: Project): Access {
   const local = mode === "local";
-  return { sessions: local || !!project?.chats, terminals: local, groups: local || !!project?.node?.groups, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local };
+  return { sessions: local || !!project?.chats, terminals: local, groups: local || !!project?.node?.groups, projects: local, folders: local, files: local, paths: local, redBase: local, runs: local, results: local };
 }

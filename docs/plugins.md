@@ -725,7 +725,8 @@ At most 20 agents.
 
 - **`runs_on`.** The first entry that works on this computer is taken: the CLI is on, installed and signed in. A CLI that this
   aiflow does not know is passed over. Only `claude` and `opencode` can run an agent with `read`: aiflow is not sure that the
-  others keep it from more.
+  others keep it from more. The user can choose another CLI, model and effort for the agent in the row of the plugin. This choice takes
+  the place of the whole list, for new runs, and stays over updates; one that cannot work is a refusal, not another CLI.
 - **Tools.** An own `write` tool does not fit an agent with `read`. One of another plugin must have `"shared": true`. Your plugin
   needs the right `agents.tools` only to declare tools of its own.
 - **The names of tools for the model.** An own tool has its name: `find_idea`. One of another plugin has the name
@@ -740,7 +741,8 @@ package with another keyword is refused.
 ### A run
 
 - **`RunAsync`** refuses a run that could not work, with the reason, and queues nothing: the user has not agreed to the agent or
-  to a tool, another plugin is off or its tool is gone, no CLI of `runs_on` is ready. It can take some seconds.
+  to a tool, another plugin is off or its tool is gone, no CLI of `runs_on` is ready, or the one that the user chose is not. It can
+  take some seconds.
 - **`Key`** works as for `tasks.create`, and tasks and runs have their keys in common: while a task or a run with this key is not
   finished, the call returns it and starts nothing.
 - **The limit** of 10 unfinished tasks counts tasks and runs together. The user changes it in the row of the plugin.
@@ -751,6 +753,7 @@ package with another keyword is refused.
 - **`GetAsync`** gives null for what is not a run that your plugin started. `Result` is there only in the state `done`, because before that a
   check can still refuse it. `Attempts` counts all attempts, `StopReason` says why the run waits for the user.
 - With `tasks.read` and `events` a run is a task with the `Kind` `agent`.
+- The user opens the result, the attempt and the last refusal from the task of the run, and sees in the statistics what each agent costs.
 
 ### Checks
 
@@ -888,7 +891,8 @@ the button. It never installs or updates anything by itself.
   write secrets there.
 - **Language.** `context.Language` is the language of aiflow at the start of the plugin; it does not change while it runs.
 
-Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins, their accepted rights and agents) and for
+Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins, their accepted rights and agents,
+what the user chose for the agents) and for
 each id `versions/`, `data/` (`context.DataFolder`), `secrets.json` and `log.txt`; `events.db` has the events of the
 queue while a plugin with that right is installed. "Remove" keeps the data and the secrets
 unless the user ticks the box.
