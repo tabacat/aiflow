@@ -159,7 +159,7 @@ public static partial class EnqueueCommand
         // the links for the answer of the orchestrator: the session is named in the answer, and it should run by then
         if (single)
         {
-            PrintOpenLinks(c, root, ids, wait: !a.Flag("no_wait"), limit: c.Seams.EnqueueWait);
+            PrintOpenLinks(c, root, ids, wait: a.Flag("wait") && !a.Flag("no_wait"), limit: c.Seams.EnqueueWait);
         }
 
         return 0;

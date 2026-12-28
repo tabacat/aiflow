@@ -18,7 +18,9 @@ import {
 } from "@agentclientprotocol/sdk";
 import { type Adapter, type Ask, num, type Server, type Sink, type Source, toolTitle, Withdrawn } from "./adapter";
 import { lineDiff } from "./diff";
-import type { Diff, PlanEntry } from "./events";
+import type { Diff, PlanEntry, Question } from "./events";
+import { explained } from "./events";
+import { perQuestion } from "./opencode2";
 import type { Launch } from "./record";
 import type { Wire } from "./stdio";
 import { Version } from "./version";
@@ -75,6 +77,8 @@ export interface AcpDialect {
   settings?(launch: Launch): AcpSettings;
   /** What the user can do about an error of the agent; null when there is nothing to add. */
   advice?(error: string): string | null;
+  /** Whether a permission request may be auto-approved with `allow_once` without asking the user. */
+  allowPermission?(tool: { kind: string; title: string; input: unknown }, launch: Launch): boolean;
   /** The extension methods of the CLI; a message of the agent comes here as a request or as a notification. */
   extensions?: Record<string, (params: Obj, host: AcpHost) => unknown>;
 }
@@ -155,7 +159,8 @@ export class Acp implements Adapter {
     this.cost = this.costBefore = num(state.cost);
     const app = client({ name: "aiflow-holder" })
       .onNotification("session/update", (ctx) => this.onUpdate(ctx.params))
-      .onRequest("session/request_permission", (ctx) => this.onPermission(ctx.params, ctx.signal));
+      .onRequest("session/request_permission", (ctx) => this.onPermission(ctx.params, ctx.signal))
+      .onRequest("elicitation/create", obj, (ctx) => this.onElicitation(ctx.params, ctx.signal));
     const host: AcpHost = {
       ask: (ask, answer, cancelled) => this.ask(ask, answer, cancelled),
       plan: (entries, text) => this.plan(entries, text),
@@ -177,7 +182,11 @@ export class Acp implements Adapter {
     const init = await this.call("initialize", this.timeouts.initialize, () =>
       this.connection.agent.request("initialize", {
         protocolVersion: Protocol,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+          elicitation: { form: {} },
+        },
         clientInfo: { name: "aiflow-holder", version: Version },
       }),
     );
@@ -523,6 +532,15 @@ export class Acp implements Adapter {
     const what = title || (tool ? toolTitle(tool.name, tool.input) : "a tool");
     const kind = tool && tool.name !== "other" ? `${tool.name}: ` : "";
     const cancelled: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
+    if (!this.prompting || this.cancelling || this.closed || withdrawn.aborted) {
+      return cancelled;
+    }
+    if (tool && this.dialect.allowPermission?.({ kind: tool.name, title: tool.title, input: tool.input }, this.launch)) {
+      const option = params.options.find((o) => o.kind === "allow_once");
+      if (option) {
+        return { outcome: { outcome: "selected", optionId: option.optionId } };
+      }
+    }
     const result = await this.ask(
       { kind: "permission", text: `${kind}${what}`, options: ["once", "always", "reject"] },
       (reply, text) => {
@@ -541,6 +559,62 @@ export class Acp implements Adapter {
       withdrawn,
     );
     return result as RequestPermissionResponse;
+  }
+
+  private async onElicitation(params: Obj, withdrawn: AbortSignal): Promise<Obj> {
+    const mode = str(params.mode);
+    if (mode && mode !== "form") {
+      return { action: "decline" };
+    }
+    const message = str(params.message).trim();
+    const schema = obj(params.requestedSchema);
+    const props = obj(schema.properties);
+    const entries = Object.entries(props);
+    if (entries.length === 0 && !message) {
+      return { action: "decline" };
+    }
+    const fields: ElicitationField[] =
+      entries.length > 0
+        ? entries.map(([key, raw]) => parseElicitationField(key, obj(raw), entries.length === 1 ? message : ""))
+        : [
+            {
+              key: "answer",
+              type: "string",
+              multiple: false,
+              choices: [],
+              question: { key: "answer", header: "", text: message, options: [], multiple: false, custom: true },
+            },
+          ];
+    const questions = fields.map((f) => f.question);
+    const askText = message || questions.map((q) => q.text).join("\n");
+    const cancelled = { action: "cancel" };
+    const result = await this.ask(
+      { kind: "question", text: askText, options: questions[0]?.options ?? [], questions },
+      (reply, text) => {
+        if (text === Withdrawn) {
+          return cancelled;
+        }
+        if (reply === "reject" && !text) {
+          return { action: "decline" };
+        }
+        const per = perQuestion(questions, reply, text);
+        const content: Obj = {};
+        fields.forEach((field, i) => {
+          const values = per[i] ?? [];
+          if (!values.length) {
+            return;
+          }
+          const mapped = mapElicitationValue(field, values);
+          if (mapped !== undefined) {
+            content[field.key] = mapped;
+          }
+        });
+        return { action: "accept", content };
+      },
+      cancelled,
+      withdrawn,
+    );
+    return obj(result);
   }
 
   // the words of an answer join the turn; when it has ended meanwhile, they were taken as the next prompt
@@ -855,4 +929,118 @@ function optionFor(options: PermissionOption[], reply: string): string | undefin
     }
   }
   return undefined;
+}
+
+interface ElicitationChoice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+interface ElicitationField {
+  key: string;
+  type: string;
+  multiple: boolean;
+  choices: ElicitationChoice[];
+  question: Question;
+}
+
+function parseChoices(schema: Obj): ElicitationChoice[] {
+  const keyed = Array.isArray(schema.oneOf) ? schema.oneOf : Array.isArray(schema.anyOf) ? schema.anyOf : null;
+  if (keyed) {
+    return keyed.map((item) => {
+      const o = obj(item);
+      const value = str(o.const);
+      const label = str(o.title) || value;
+      const description = typeof o.description === "string" ? o.description : undefined;
+      return { value, label, ...(description ? { description } : {}) };
+    });
+  }
+  if (Array.isArray(schema.enum)) {
+    const names = list(schema.enumNames).map(str);
+    return schema.enum.map((item, i) => {
+      const value = str(item);
+      return { value, label: names[i] || value };
+    });
+  }
+  return [];
+}
+
+function parseElicitationField(key: string, prop: Obj, fallbackMessage: string): ElicitationField {
+  const type = str(prop.type) || "string";
+  const header = str(prop.title).trim();
+  const text = str(prop.description).trim() || header || fallbackMessage || key;
+  if (type === "boolean") {
+    return {
+      key,
+      type,
+      multiple: false,
+      choices: [],
+      question: { key, header, text, options: ["Yes", "No"], multiple: false, custom: false },
+    };
+  }
+  if (type === "array") {
+    const choices = parseChoices(obj(prop.items));
+    return {
+      key,
+      type,
+      multiple: true,
+      choices,
+      question: {
+        key,
+        header,
+        text,
+        options: choices.map((c) => c.label),
+        ...explained(choices),
+        multiple: true,
+        custom: true,
+      },
+    };
+  }
+  const choices = type === "string" ? parseChoices(prop) : [];
+  return {
+    key,
+    type,
+    multiple: false,
+    choices,
+    question: {
+      key,
+      header,
+      text,
+      options: choices.map((c) => c.label),
+      ...explained(choices),
+      multiple: false,
+      custom: true,
+    },
+  };
+}
+
+function mapChoice(choices: ElicitationChoice[], label: string): string {
+  const match = choices.find((c) => c.label === label) ?? choices.find((c) => c.value === label);
+  return match ? match.value : label;
+}
+
+function mapElicitationValue(field: ElicitationField, values: string[]): unknown {
+  if (field.multiple) {
+    return values.map((v) => mapChoice(field.choices, v));
+  }
+  const raw = values[0];
+  if (field.type === "boolean") {
+    const lower = raw.trim().toLowerCase();
+    if (lower === "yes" || lower === "true") {
+      return true;
+    }
+    if (lower === "no" || lower === "false") {
+      return false;
+    }
+    return undefined;
+  }
+  if (field.type === "integer" || field.type === "number") {
+    const n = Number(raw);
+    if (raw.trim() !== "" && (field.type === "integer" ? Number.isInteger(n) : Number.isFinite(n))) {
+      return n;
+    }
+    return raw;
+  }
+  return mapChoice(field.choices, raw);
 }

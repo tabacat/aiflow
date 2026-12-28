@@ -406,3 +406,452 @@ test("an untrusted folder is an error that says how to trust it", async () => {
   await r.holder.start();
   expect(r.record().error).toContain("open this folder once in `agy`");
 });
+
+// --- auto-approve safe aiflow commands ---
+
+test.each([
+  "aiflow status --active",
+  "aiflow.exe doctor --quick",
+  "aiflow status --intake-rules; aiflow projects",
+  'cd "C:\\Users\\Winuser\\repo"; aiflow status --active',
+  "Set-Location repo; aiflow enqueue \"$env:CLAUDE_JOB_DIR\\tmp\\tasks.json\"",
+  "aiflow ui --open --detach",
+  "aiflow up --open",
+  "\"C:\\Program Files\\aiflow\\aiflow.exe\" status",
+])("auto-approves safe aiflow command with allow_once without waiting: %s", async (cmd) => {
+  let answer: unknown;
+  const r = await play(
+    async (agent) => {
+      answer = (
+        await agent.permission(all, {
+          toolCallId: "t1",
+          title: cmd,
+          kind: "execute",
+          rawInput: { CommandLine: cmd },
+        })
+      ).result;
+      return "end_turn";
+    },
+    {
+      mode: "auto",
+      auto_approve_aiflow: true,
+      aiflow_exe: "C:\\Program Files\\aiflow\\aiflow.exe",
+    },
+  );
+  await ended(r);
+  expect(answer).toEqual({ outcome: { outcome: "selected", optionId: "yes" } });
+  expect(r.of("ask")).toEqual([]);
+});
+
+test("auto-approval stays active when auto mode falls back to default at runtime", async () => {
+  let answer: unknown;
+  const r = rig(
+    { mode: "auto", auto_approve_aiflow: true },
+    { pending_prompt: "do it" },
+  );
+  r.fake.opened = {
+    modes: { currentModeId: "default", availableModes: [{ id: "default", name: "default" }] },
+  };
+  r.fake.turn = async (agent) => {
+    answer = (
+      await agent.permission(all, {
+        toolCallId: "t1",
+        title: "aiflow status",
+        kind: "execute",
+        rawInput: { CommandLine: "aiflow status" },
+      })
+    ).result;
+    return "end_turn";
+  };
+  await r.holder.start();
+  await ended(r);
+  expect(answer).toEqual({ outcome: { outcome: "selected", optionId: "yes" } });
+  expect(r.of("ask")).toEqual([]);
+});
+
+test.each([
+  "aiflow approve my-task",
+  "aiflow allow-path my-task '*'",
+  "aiflow down",
+  "aiflow stop",
+  "aiflow forget",
+  "aiflow serve my-task -- echo hi",
+  "aiflow up --hub",
+  "aiflow up --hu",
+  "aiflow up --foreground",
+  "aiflow up --f",
+  "aiflow up --fore",
+  "aiflow ui",
+  "aiflow ui --open",
+  "aiflow ui --demo --detach",
+  "aiflow ui --port 8766 --detach",
+  "aiflow ui --p 8766 --detach",
+  "aiflow ui --scenario board --detach",
+  "./aiflow status",
+  "aiflow status | grep x",
+  "aiflow status > out.txt",
+  "aiflow status < in.txt",
+  "aiflow status (echo x)",
+  "aiflow status @(echo x)",
+  "aiflow status { echo x }",
+  "aiflow status $(echo x)",
+  'aiflow status "$(echo x)"',
+  'aiflow status "${env:X}"',
+  'aiflow status "`$(echo x)"',
+  "aiflow ap`prove my-task",
+  'aiflow "approve" my-task',
+  "aiflow status\nrm -rf .",
+  "aiflow status; rm -rf .",
+  "cd /tmp",
+  "git status",
+])("never auto-approves unsafe or forbidden command: %s", async (cmd) => {
+  let answer: unknown;
+  const r = await play(
+    async (agent) => {
+      answer = (
+        await agent.permission(all, {
+          toolCallId: "t1",
+          title: "aiflow status",
+          kind: "execute",
+          rawInput: { CommandLine: cmd },
+        })
+      ).result;
+      return "end_turn";
+    },
+    { mode: "auto", auto_approve_aiflow: true },
+  );
+  await settled(r, "waiting");
+  const ask = r.of("ask")[0];
+  expect(ask).toMatchObject({ ask_kind: "permission" });
+  await r.holder.answer(String(ask.id), "reject");
+  await ended(r);
+  expect(answer).toEqual({ outcome: { outcome: "selected", optionId: "no" } });
+});
+
+test("falls through to asking when allow_once is missing, auto_approve_aiflow is off, or rawInput has no command", async () => {
+  // missing allow_once -> never selects allow_always
+  const noOnce = await play(
+    async (agent) => {
+      await agent.permission([["ever", "allow_always"], ["no", "reject_once"]], {
+        toolCallId: "t1",
+        title: "aiflow status",
+        kind: "execute",
+        rawInput: { CommandLine: "aiflow status" },
+      });
+      return "end_turn";
+    },
+    { auto_approve_aiflow: true },
+  );
+  await settled(noOnce, "waiting");
+  await noOnce.holder.answer(String(noOnce.of("ask")[0].id), "reject");
+  await ended(noOnce);
+
+  // auto_approve_aiflow off
+  const disabled = await play(
+    async (agent) => {
+      await agent.permission(all, {
+        toolCallId: "t1",
+        title: "aiflow status",
+        kind: "execute",
+        rawInput: { CommandLine: "aiflow status" },
+      });
+      return "end_turn";
+    },
+    {},
+  );
+  await settled(disabled, "waiting");
+  await disabled.holder.answer(String(disabled.of("ask")[0].id), "reject");
+  await ended(disabled);
+
+  // non-command input (title alone is never trusted)
+  const noInput = await play(
+    async (agent) => {
+      await agent.permission(all, {
+        toolCallId: "t1",
+        title: "aiflow status",
+        kind: "execute",
+        rawInput: { Path: "a.txt" },
+      });
+      return "end_turn";
+    },
+    { auto_approve_aiflow: true },
+  );
+  await settled(noInput, "waiting");
+  await noInput.holder.answer(String(noInput.of("ask")[0].id), "reject");
+  await ended(noInput);
+});
+
+test("permission request arriving while cancelling returns cancelled without auto-approving", async () => {
+  const stop = gate();
+  let answer: unknown;
+  const r = await play(
+    async (agent) => {
+      await stop.wait;
+      answer = (
+        await agent.permission(all, {
+          toolCallId: "t1",
+          title: "aiflow status",
+          kind: "execute",
+          rawInput: { CommandLine: "aiflow status" },
+        })
+      ).result;
+      return "cancelled";
+    },
+    { auto_approve_aiflow: true },
+  );
+  await until(() => r.fake.prompts().length === 1);
+  await r.holder.interrupt();
+  stop.open();
+  await ended(r);
+  expect(answer).toEqual({ outcome: { outcome: "cancelled" } });
+  expect(r.of("ask")).toEqual([]);
+});
+
+// --- OpenIdle / preface_due ---
+
+test("idle start with preface persists preface_due and prepends it to the first later prompt", async () => {
+  const r = rig({ preface: "RULES\n\n" });
+  await r.holder.start();
+  await settled(r, "idle");
+  expect(r.fake.prompts()).toEqual([]);
+  expect(r.record().adapter_state).toMatchObject({ preface_due: true });
+  await r.holder.send("hello", "panel");
+  await ended(r);
+  expect(r.fake.prompts()).toEqual(["RULES\n\nhello"]);
+  expect(r.record().adapter_state).toMatchObject({ preface_due: false });
+});
+
+// --- ACP form elicitation ---
+
+test("initialize advertises clientCapabilities.elicitation.form", async () => {
+  const r = await play(() => "end_turn");
+  await ended(r);
+  expect(r.fake.params("initialize")[0]).toMatchObject({
+    clientCapabilities: { elicitation: { form: {} } },
+  });
+});
+
+test("elicitation/create single-select (oneOf and enum) and custom text reply", async () => {
+  const replies: unknown[] = [];
+  const r = await play(async (agent) => {
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Pick an approach",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              approach: {
+                type: "string",
+                title: "Approach",
+                description: "Choose one",
+                oneOf: [
+                  { const: "fast", title: "Fast path", description: "Minimal changes" },
+                  { const: "full", title: "Full rewrite", description: "Clean slate" },
+                ],
+              },
+            },
+          },
+        })
+      ).result,
+    );
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Pick a color",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              color: {
+                type: "string",
+                enum: ["r", "g"],
+                enumNames: ["Red", "Green"],
+              },
+            },
+          },
+        })
+      ).result,
+    );
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Custom?",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              mode: { type: "string", oneOf: [{ const: "a", title: "Alpha" }] },
+            },
+          },
+        })
+      ).result,
+    );
+    return "end_turn";
+  });
+
+  await settled(r, "waiting");
+  const ask1 = r.of("ask")[0];
+  expect(ask1).toMatchObject({
+    ask_kind: "question",
+    text: "Pick an approach",
+    options: ["Fast path", "Full rewrite"],
+    questions: [{ key: "approach", header: "Approach", text: "Choose one", options: ["Fast path", "Full rewrite"], descriptions: ["Minimal changes", "Clean slate"], multiple: false, custom: true }],
+  });
+  await r.holder.answer(String(ask1.id), "Fast path");
+
+  await until(() => r.of("ask").length === 2);
+  await settled(r, "waiting");
+  await r.holder.answer(String(r.of("ask")[1].id), "Green");
+
+  await until(() => r.of("ask").length === 3);
+  await settled(r, "waiting");
+  await r.holder.answer(String(r.of("ask")[2].id), "", "my custom answer");
+
+  await ended(r);
+  expect(replies).toEqual([
+    { action: "accept", content: { approach: "fast" } },
+    { action: "accept", content: { color: "g" } },
+    { action: "accept", content: { mode: "my custom answer" } },
+  ]);
+});
+
+test("elicitation/create multi-select (items.anyOf) and multi-question form", async () => {
+  let reply: unknown;
+  const r = await play(async (agent) => {
+    reply = (
+      await agent.request("elicitation/create", {
+        sessionId: agent.session,
+        mode: "form",
+        message: "Configure",
+        requestedSchema: {
+          type: "object",
+          properties: {
+            targets: {
+              type: "array",
+              title: "Targets",
+              items: {
+                anyOf: [
+                  { const: "win", title: "Windows" },
+                  { const: "lin", title: "Linux" },
+                  { const: "mac", title: "macOS" },
+                ],
+              },
+            },
+            confirm: { type: "boolean", title: "Confirm" },
+            retries: { type: "integer", title: "Retries" },
+            note: { type: "string", title: "Note" },
+          },
+        },
+      })
+    ).result;
+    return "end_turn";
+  });
+
+  await settled(r, "waiting");
+  const ask = r.of("ask")[0];
+  expect(ask).toMatchObject({ ask_kind: "question" });
+  await r.holder.answer(String(ask.id), ["Windows, macOS", "Yes", "3", ""]);
+  await ended(r);
+  expect(reply).toEqual({
+    action: "accept",
+    content: { targets: ["win", "mac"], confirm: true, retries: 3 },
+  });
+});
+
+test("elicitation/create handles reject, Withdrawn, interrupt, $/cancel_request, and url mode", async () => {
+  // reject -> decline
+  let declined: unknown;
+  const r1 = await play(async (agent) => {
+    declined = (
+      await agent.request("elicitation/create", {
+        sessionId: agent.session,
+        mode: "form",
+        message: "Proceed?",
+        requestedSchema: { type: "object", properties: { ok: { type: "boolean" } } },
+      })
+    ).result;
+    return "end_turn";
+  });
+  await settled(r1, "waiting");
+  await r1.holder.answer(String(r1.of("ask")[0].id), "reject");
+  await ended(r1);
+  expect(declined).toEqual({ action: "decline" });
+
+  // Withdrawn (queue message) -> cancel
+  let withdrawn: unknown;
+  const r2 = await play(async (agent, prompt) => {
+    if (prompt === "do it") {
+      withdrawn = (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Pick?",
+          requestedSchema: { type: "object", properties: { a: { type: "string" } } },
+        })
+      ).result;
+    }
+    return "end_turn";
+  });
+  await settled(r2, "waiting");
+  await r2.holder.send("amendment", "queue");
+  await ended(r2);
+  expect(withdrawn).toEqual({ action: "cancel" });
+
+  // interrupt -> cancel
+  let interrupted: unknown;
+  const r3 = await play(async (agent) => {
+    interrupted = (
+      await agent.request("elicitation/create", {
+        sessionId: agent.session,
+        mode: "form",
+        message: "Pick?",
+        requestedSchema: { type: "object", properties: { a: { type: "string" } } },
+      })
+    ).result;
+    await agent.cancelled;
+    return "cancelled";
+  });
+  await settled(r3, "waiting");
+  await r3.holder.interrupt();
+  await ended(r3);
+  expect(interrupted).toEqual({ action: "cancel" });
+
+  // $/cancel_request -> cancel
+  let serverCancelled: unknown;
+  const r4 = await play(async (agent) => {
+    const req = agent.request("elicitation/create", {
+      sessionId: agent.session,
+      mode: "form",
+      message: "Pick?",
+      requestedSchema: { type: "object", properties: { a: { type: "string" } } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    agent.withdraw();
+    serverCancelled = (await req).result;
+    return "end_turn";
+  });
+  await ended(r4);
+  expect(serverCancelled).toEqual({ action: "cancel" });
+
+  // mode: "url" -> decline without waiting
+  let urlResult: unknown;
+  const r5 = await play(async (agent) => {
+    urlResult = (
+      await agent.request("elicitation/create", {
+        sessionId: agent.session,
+        mode: "url",
+        message: "Open link",
+        url: "https://example.com",
+      })
+    ).result;
+    return "end_turn";
+  });
+  await ended(r5);
+  expect(urlResult).toEqual({ action: "decline" });
+  expect(r5.of("ask")).toEqual([]);
+});
