@@ -81,7 +81,7 @@ export function headRole(tab: Tab, { role }: TabInfo): string {
   if (tab.project === HOME) return T("общий чат aiflow · все проекты", "the shared aiflow chat · all projects");
   if (tab.task && tab.state === "none") {
     const state = tab.taskData?.state ?? "";
-    const first = state === "designing" ? "designer" : ["new", "planning"].includes(state) ? "planner" : "worker";
+    const first = tab.taskData?.kind === "agent" ? "agent" : state === "designing" ? "designer" : ["new", "planning"].includes(state) ? "planner" : "worker";
     return (role || roleName(first)) + T(" · ещё не начат", " · not started yet");
   }
   return role;

@@ -18,6 +18,7 @@
       about: T("Вопрос планировщика, обсуждение плана, сбой, который решаете вы", "A planner question, a plan discussion, a failure that you resolve"),
     }),
     work: () => ({ name: T("Реализация", "Implementation"), about: T("Исполнитель пишет код и тесты", "The worker writes the code and the tests") }),
+    agent: () => ({ name: T("Агент плагина", "Plugin agent"), about: T("Агент плагина работает, плагин проверяет", "The agent of a plugin works, the plugin checks") }),
     ready: () => ({ name: T("Ждёт ревью", "Waits for review"), about: T("Нет свободного места или ждёт зелёной сборки", "No free slot, or waits for a green build") }),
     review: () => ({
       name: T("Ревью", "Review"), about: T("Раунды ревьюера opencode и правки исполнителя", "Rounds of the opencode reviewer and the worker's fixes"),

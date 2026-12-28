@@ -62,6 +62,7 @@ internal static class BoardSessions
         ["nudge"] = Lang.L("напоминание об отчёте", "report reminder"),
         ["report"] = Lang.L("отчёт не принят", "report rejected"),
         ["paths"] = Lang.L("разрешены пути", "paths allowed"),
+        ["agent"] = Lang.L("продолжение", "continued"),
     };
 
     /// <summary>The label of a session in the list: why it was woken. The first session of a role has none.</summary>

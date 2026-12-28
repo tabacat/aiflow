@@ -5,7 +5,9 @@ import { toasts } from "../../kit/toast.svelte.ts";
 import { json } from "../../fixtures/index.ts";
 import { setLang } from "../../lib/lang.svelte.ts";
 import type { SessionPanelId } from "../../lib/ui.svelte.ts";
+import { ROLES, senderOf } from "./chat/roles.ts";
 import type { AskEvent } from "./chat/types.ts";
+import { headRole } from "./info.ts";
 import { getConsoles, type Consoles } from "./consoles.svelte.ts";
 import { openCoordinator, openedSession, openProjectChat, openSession } from "./index.ts";
 import type { Tab } from "./tab.svelte.ts";
@@ -684,6 +686,23 @@ describe("chats", () => {
     await start();
     expect(tabOf("search-suggest").chat?.readOnly).toBe(true);
   });
+
+  test("the chat of a plugin agent is written to, but its model is not changed", async () => {
+    const sid = "opencode-000000a3";
+    service.histories[sid] = history([]);
+    service.action = () => ({ kind: "chat", sid, task: "search-suggest", role: "agent" });
+    await start();
+    openSession(service.panel, "shop-api", "search-suggest");
+    await settle();
+    const chat = tabOf("search-suggest").chat!;
+    expect([chat.readOnly, chat.ownsModel, chat.switchesModel]).toEqual([false, true, false]);
+  });
+});
+
+test("a tab of a plugin agent without a session has its role, and its messages come from the queue", () => {
+  const tab = { project: "shop-api", task: "brick", state: "none", taskData: { kind: "agent", state: "new" } } as unknown as Tab;
+  expect(headRole(tab, { role: "", word: "", tone: "" })).toBe("plugin agent · not started yet");
+  expect([ROLES.agent!(), senderOf("agent")]).toEqual(["Plugin agent", "The aiflow queue"]);
 });
 
 describe("a finished task", () => {

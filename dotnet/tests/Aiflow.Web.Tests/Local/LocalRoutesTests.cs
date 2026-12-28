@@ -149,7 +149,7 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         Assert.Equal(2, last.GetProperty("created").GetInt32());
         Assert.Equal(84, last.GetProperty("finished_tokens").GetProperty("worker").GetInt32());
         Assert.Equal("""{"added":6,"deleted":2,"prs":2,"kinds":{"code":2,"tests":2,"docs":2,"other":0}}""", last.GetProperty("lines").GetRawText());
-        Assert.Equal("""{"planner":0,"designer":0,"worker":2,"reviewer":0,"coordinator":0}""", last.GetProperty("compactions").GetRawText());
+        Assert.Equal("""{"planner":0,"designer":0,"worker":2,"agent":0,"reviewer":0,"coordinator":0}""", last.GetProperty("compactions").GetRawText());
         Assert.Equal((2.2, 2), (last.GetProperty("work_minutes").GetProperty("worker").GetDouble(), last.GetProperty("human_calls").GetInt32()));
         Assert.Equal(2, all.GetProperty("projects").GetArrayLength());
 

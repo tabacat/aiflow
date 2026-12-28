@@ -42,7 +42,7 @@ export function lookOf(deps: Deps, project: Project, task: Task): TaskLook {
 }
 
 /** The states in which the work is the current session itself. */
-const OWN_SESSION = new Set(["designing", "planning", "in_progress", "discussing"]);
+const OWN_SESSION = new Set(["designing", "planning", "in_progress", "agent_working", "discussing"]);
 
 export const capital = (text: string): string => text.slice(0, 1).toUpperCase() + text.slice(1);
 
@@ -94,6 +94,8 @@ function stateText(task: Task, look: TaskLook): string {
       return T("План одобрен, ждёт свободного исполнителя.", "The plan is approved, waiting for a free worker.");
     case "in_progress":
       return T("Исполнитель пишет код и прогоняет проверки.", "The worker writes the code and runs the checks.");
+    case "agent_working":
+      return T("Агент плагина работает.", "The plugin agent is at work.");
     case "ready":
       return T("PR ждёт ревьюера.", "The PR is waiting for the reviewer.");
     case "in_review":

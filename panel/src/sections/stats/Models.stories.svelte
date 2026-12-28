@@ -13,6 +13,7 @@
     { key: "planner", name: T("Планировщик", "Planner"), color: "var(--role-planner)" },
     { key: "designer", name: T("Дизайнер", "Designer"), color: "var(--role-designer)" },
     { key: "worker", name: T("Исполнитель", "Worker"), color: "var(--role-worker)" },
+    { key: "agent", name: T("Агент плагина", "Plugin agent"), color: "var(--role-agent)" },
     { key: "reviewer", name: T("Ревьюер", "Reviewer"), color: "var(--role-reviewer)" },
     { key: "coordinator", name: T("Координатор", "Coordinator"), color: "var(--role-coordinator)" },
   ];
@@ -29,6 +30,7 @@
       planner: opus(90_000, 125_000),
       designer: day % 3 ? {} : opus(60_000, 70_000),
       worker: { ...opus(250_000, 340_000), "claude-sonnet-5-5": (day % 2) * 60_000 },
+      agent: day % 2 ? { "claude-sonnet-5-5": 40_000 * wave } : {},
       reviewer: { "opencode-go/deepseek-v4.1-flash": 110_000 * wave },
       coordinator: { "claude-sonnet-5-5": 12_000 * wave },
     };

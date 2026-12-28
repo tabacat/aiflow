@@ -27,6 +27,8 @@ export class Chat {
   sid = $state<string | null>(null);
   /** A reviewer: the queue leads it and answers its questions, the user only looks. */
   readOnly = $state(false);
+  /** A plugin agent: its plugin sets the model. */
+  fixedModel = $state(false);
   /** `none`: the task has no session yet. `stopped`: the tab shows a terminal now. */
   phase = $state<"none" | "loading" | "ready" | "error" | "gone" | "stopped">("none");
   /** On the server: why nothing new comes. */
@@ -135,6 +137,11 @@ export class Chat {
   /** A loaded chat that the user can write to. */
   get ownsModel(): boolean {
     return !this.readOnly && !this.cutOff && !!this.status && (this.phase === "ready" || this.phase === "error");
+  }
+
+  /** The user can change the model here. */
+  get switchesModel(): boolean {
+    return this.ownsModel && !this.fixedModel;
   }
 
   /** What the user has written or picked here and not sent. */

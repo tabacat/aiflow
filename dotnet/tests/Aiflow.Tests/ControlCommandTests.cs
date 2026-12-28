@@ -733,6 +733,21 @@ public sealed class StatuslineCommandTests : ControlCase
     }
 
     [Fact]
+    public void ARunOfAPluginAgentIsWork()
+    {
+        foreach (var (tid, state) in new[] { ("w", "agent_working"), ("c", "agent_checking") })
+        {
+            // the intake of the queue file takes no such kind: only a plugin starts it
+            var run = Add(tid, new JsonObject { ["state"] = state });
+            run["kind"] = "agent";
+            Store.SaveTask(run);
+        }
+
+        using var _ = new Releaser(Service());
+        Assert.Equal("aiflow: 2 в работе\n", Run("statusline").Out);
+    }
+
+    [Fact]
     public void NothingToSayIsNoLine()
     {
         Add("m", new JsonObject { ["state"] = "merged" });

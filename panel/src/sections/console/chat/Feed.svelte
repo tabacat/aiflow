@@ -227,6 +227,7 @@
   .planner { background: var(--goal); color: var(--on-goal); }
   .designer { background: var(--role-designer); color: var(--on-goal); }
   .worker { background: var(--run); color: var(--on-run); }
+  .agent { background: var(--role-agent); color: var(--on-goal); }
   .reviewer { background: var(--ok-fill); color: var(--ok-text); }
   .coordinator { background: var(--wait-fill); color: var(--wait-text); }
   .who { font-weight: 600; }

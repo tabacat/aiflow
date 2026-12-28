@@ -158,6 +158,7 @@ export class Tab {
       this.#owner.log.add("bind", this);
     });
     this.chat.readOnly = this.role === "reviewer";
+    this.chat.fixedModel = this.role === "agent";
     this.chat.bind(sid, keep);
   }
 
