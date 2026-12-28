@@ -237,8 +237,9 @@ public partial class Dispatcher
                         ["project"] = mine,
                         ["task"] = t["id"]?.DeepClone(),
                         ["role"] = role,
-                        // a CLI without LSP and subagents searches itself: only the write fence and the test command
-                        ["mode"] = cli == Aiflow.Core.CliTools.CliCatalog.Claude ? mode : "off",
+                        // a CLI without LSP and subagents, or a plugin agent without them, searches itself: only the write
+                        // fence and the test command
+                        ["mode"] = cli == Aiflow.Core.CliTools.CliCatalog.Claude && role != Agent ? mode : "off",
                         ["explorer"] = P.ExplorerMode(Cfg),
                         ["root"] = root,
                     };
@@ -443,8 +444,10 @@ public partial class Dispatcher
     {
         string State(JsonObject t) => JsonRead.AsString(t["state"]) ?? string.Empty;
         var live = tasks.Where(t => !TaskStates.Terminal.Contains(State(t)) && State(t) is not ("needs_human" or "answered")
-            && !(TaskStates.TalkKinds.Contains(JsonRead.AsString(t["kind"]) ?? "\0") || JsonRead.AsString(t["kind"]) == "session"));
-        var unannounced = tasks.Where(t => TaskStates.Finished.Contains(State(t)) && !JsonRead.Truthy(t["batch_announced"]))
+            && !(TaskStates.TalkKinds.Contains(JsonRead.AsString(t["kind"]) ?? "\0") || JsonRead.AsString(t["kind"]) == "session"
+                || TaskStates.IsAgent(t)));
+        // the batch is the tasks of the user: a run of a plugin agent is not one of them
+        var unannounced = tasks.Where(t => TaskStates.Finished.Contains(State(t)) && !JsonRead.Truthy(t["batch_announced"]) && !TaskStates.IsAgent(t))
             .ToList();
         if (live.Any() || unannounced.Count == 0)
         {

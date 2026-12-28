@@ -10,7 +10,7 @@ public sealed class AgentRunCallsTests : ServiceCase
 {
     private const string Task = "paint";
 
-    private readonly string _secret = AgentRun.NewSecret();
+    private string _secret = "none";
 
     private AgentRunFiles Files => AgentRunFiles.Of(Store, Task);
 
@@ -18,7 +18,7 @@ public sealed class AgentRunCallsTests : ServiceCase
 
     private void Run(string format = AgentRun.PlainText, string? schema = null, int attempts = 3)
     {
-        Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = "working" });
+        Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = TaskStates.AgentWorking });
         Files.Create(new AgentRun
         {
             Plugin = "acme",
@@ -27,8 +27,8 @@ public sealed class AgentRunCallsTests : ServiceCase
             Tools = [new AgentRunTool("idea", "acme", "idea", "Finds an idea", null, 20)],
             Format = format,
             Attempts = attempts,
-            SecretSha256 = AgentRun.HashOf(_secret),
         }, "Work.", schema is null ? null : JsonNode.Parse(schema));
+        _secret = Files.NewSession();
     }
 
     private Task<ToolResult> AskAsync(string cmd = AgentRunCalls.Call, string? tool = "idea", JsonNode? arguments = null, string? secret = null,
@@ -64,7 +64,14 @@ public sealed class AgentRunCallsTests : ServiceCase
         Refused("закончена", await AskAsync(tool: "lost"));
         Refused("закончена", await AskAsync(tool: AgentRun.Submit, arguments: new JsonObject { ["result"] = "late" }));
 
-        Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = "working" });
+        foreach (var state in new[] { "new", TaskStates.AgentChecking, "needs_human" })
+        {
+            Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = state });
+            Refused("не работает", await AskAsync(tool: "lost"));
+            Refused("не работает", await AskAsync(tool: AgentRun.Submit, arguments: new JsonObject { ["result"] = "late" }));
+        }
+
+        Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = TaskStates.AgentWorking });
         Refused("нет инструмента lost", await AskAsync(tool: "lost"));
         Refused("acme не установлен", await AskAsync()); // the last word is that of the plugins
         Assert.Empty((JsonArray)Files.State()["failed"]!);
@@ -81,6 +88,32 @@ public sealed class AgentRunCallsTests : ServiceCase
         Assert.False((await AskAsync(AgentRunCalls.Started)).IsError);
 
         Assert.Equal(Time.Iso(Clock), JsonRead.Str(Files.State()["server_at"]));
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData(TaskStates.AgentChecking)]
+    [InlineData("needs_human")]
+    public async Task The_server_says_once_that_it_started_so_every_open_state_takes_it(string state)
+    {
+        Run();
+        Store.SaveTask(new JsonObject { ["id"] = Task, ["state"] = state });
+
+        Assert.False((await AskAsync(AgentRunCalls.Started)).IsError);
+        Assert.NotNull(Files.State()["server_at"]);
+    }
+
+    [Fact]
+    public async Task A_session_that_was_replaced_can_no_longer_call()
+    {
+        Run();
+        var old = _secret;
+        _secret = Files.NewSession();
+
+        Refused("не от сессии", await AskAsync(AgentRunCalls.Started, secret: old));
+        Refused("не от сессии", await AskAsync(tool: AgentRun.Submit, arguments: new JsonObject { ["result"] = "x" }, secret: old));
+        Assert.Null(Files.State()["accepted"]);
+        Assert.False((await SubmitAsync("x")).IsError);
     }
 
     [Theory]

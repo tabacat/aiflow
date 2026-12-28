@@ -32,7 +32,16 @@ public sealed record IntakeCall(Store Store, Func<IReadOnlyList<JsonObject>> Tas
 
     /// <summary>The app plugin that queues (<see cref="TaskKeys.QueuedBy"/>). Only the service gives it.</summary>
     public JsonObject? QueuedBy { get; init; }
+
+    /// <summary>
+    /// The run of the only task of the call, one of <see cref="TaskIntake.AgentTask"/>: its files are there before the
+    /// task. Only the service gives it.
+    /// </summary>
+    public AgentIntake? Run { get; init; }
 }
+
+/// <summary>What the files of a new run of a plugin agent get (<see cref="AgentRunFiles.Create"/>).</summary>
+public sealed record AgentIntake(AgentRun Run, string Instructions, JsonNode? Schema);
 
 /// <summary>
 /// What was queued. <paramref name="NoDesign"/>: why a task that asked for the interface design does not get it.
@@ -69,6 +78,7 @@ public static partial class QueueIntake
         try
         {
             var tasks = call.Tasks();
+            CheckRun(call, tasks);
             var ids = tasks.Select(t => JsonRead.Str(t["id"])).ToList();
             var existing = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
             foreach (var t in store.Tasks())
@@ -224,6 +234,11 @@ public static partial class QueueIntake
                     t[TaskKeys.QueuedBy] = by.DeepClone();
                 }
 
+                if (call.Run is { } run)
+                {
+                    AgentRunFiles.Of(store, tid).Create(run.Run, run.Instructions, run.Schema);
+                }
+
                 store.SaveTask(t);
                 var note = call.Source ?? (JsonRead.Truthy(t["complexity"]) ? JsonRead.Str(t["complexity"]) : null);
                 store.Event("enqueued", tid, L($"{tid}: поставлена в очередь", $"{tid}: queued") + (note is null ? string.Empty : $" ({note})"));
@@ -240,6 +255,28 @@ public static partial class QueueIntake
         {
             tickLock.Release();
         }
+    }
+
+    // a run of a plugin agent comes alone, with its files; a task of that kind without them could never start
+    private static void CheckRun(IntakeCall call, IReadOnlyList<JsonObject> tasks)
+    {
+        if (call.Run is not { } run)
+        {
+            if (tasks.Any(TaskStates.IsAgent))
+            {
+                throw new AiflowError(L("запуск агента плагина ставит в очередь только служба aiflow", "only the aiflow service queues a run of a plugin agent"));
+            }
+
+            return;
+        }
+
+        if (tasks.Count != 1 || !TaskStates.IsAgent(tasks[0]) || call.Goal is { Length: > 0 } || call.SplitOf is { Length: > 0 } || call.Then is { Length: > 0 }
+            || (tasks[0]["depends_on"] as JsonArray ?? []).Count > 0)
+        {
+            throw new AiflowError(L("запуск агента плагина — одна задача без цели, частей и зависимостей", "a run of a plugin agent is one task without a goal, parts or dependencies"));
+        }
+
+        AgentRunFiles.CheckSchema(run.Run, run.Schema);
     }
 
     // the task stays as the first part and names the others

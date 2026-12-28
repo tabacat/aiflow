@@ -233,9 +233,11 @@ public partial class Dispatcher
             var e = Cur(t, role);
             if (TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) || e is null || e.Count == 0
                 || !JsonNode.DeepEquals(e["id"], ls["sid"]) || SState(e) == "working"
-                || (role == "worker" && TaskApproval.Of(t).Reviewed))
+                || (role == "worker" && TaskApproval.Of(t).Reviewed)
+                || (role == Agent && JsonRead.AsString(t["state"]) != TaskStates.AgentWorking))
             {
-                // the task moved on, the session is awake already, or its PR is approved and only waits for the merge
+                // the task moved on, the session is awake already, or its PR is approved and only waits for the merge;
+                // a stopped agent goes on only with "Retry"
                 t.Remove("limit_stopped");
                 Store.SaveTask(t);
                 continue;
@@ -680,6 +682,11 @@ public partial class Dispatcher
             return;
         }
 
+        if (NotTaken(t))
+        {
+            return;
+        }
+
         var text = JsonRead.AsString(JsonRead.Or(c["text"], null)) ?? string.Empty;
         if (text.Trim().Length == 0 || CommandApplied(t, c))
         {
@@ -707,12 +714,24 @@ public partial class Dispatcher
         Store.SaveTask(t);
     }
 
+    // a run of a plugin agent does not take the command: the user hears why
+    private bool NotTaken(JsonObject t)
+    {
+        if (TaskStates.WhyNotForAgent(t) is not { } why)
+        {
+            return false;
+        }
+
+        Emit(t, "error", $"{JsonRead.Str(t["id"])}: {why}");
+        return true;
+    }
+
     private void AllowPaths(JsonObject t, JsonObject c)
     {
         // the permission from the panel while a pass ran: applied here, under the pass lock
         var paths = (JsonRead.Or(c["paths"], null) as JsonArray ?? [])
             .Select(x => JsonRead.Str(x)).Where(x => x.Trim().Length > 0).ToList();
-        if (TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) || paths.Count == 0)
+        if (TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) || paths.Count == 0 || NotTaken(t))
         {
             return;
         }

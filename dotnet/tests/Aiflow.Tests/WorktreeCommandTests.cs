@@ -86,9 +86,9 @@ public sealed class DropWorktreeCommandTests : CommandTests
         Git(_wt, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "-m", "work");
     }
 
-    private JsonObject Drop(string? path = null, string tid = "a")
+    private JsonObject Drop(string? path = null, string tid = "a", bool discard = false)
     {
-        WorktreeCommands.DropWorktree(tid, path ?? _wt, Project.Root, Out);
+        WorktreeCommands.DropWorktree(tid, path ?? _wt, Project.Root, Out, discard);
         return Json(Path.Combine(Project.Root, ".aiflow", tid, "worktree.json"));
     }
 
@@ -116,6 +116,28 @@ public sealed class DropWorktreeCommandTests : CommandTests
         Assert.Contains("незакоммиченное", JsonRead.Str(res["stashed"]), StringComparison.Ordinal);
         Assert.Contains("aiflow: a", Stashes(), StringComparison.Ordinal);
         Assert.Contains("new.txt", Git(Project.Root, "show", "--name-only", "--format=", "stash@{0}^3").Stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscardRemovesChangesAndCommitsWithoutAStash()
+    {
+        File.WriteAllText(Path.Combine(_wt, "src", "big.bin"), "changed");
+        File.WriteAllText(Path.Combine(_wt, "src", "new.txt"), "new file");
+
+        var res = Drop(discard: true);
+
+        Assert.Equal("done", JsonRead.Str(res["status"]));
+        Assert.Null(res["stashed"]);
+        Assert.Empty(Stashes());
+        Assert.False(Directory.Exists(_wt));
+    }
+
+    [Fact]
+    public void DiscardAlsoRemovesOnlyTheFolderOfTheTask()
+    {
+        Assert.Equal("failed", JsonRead.Str(Drop(Project.Root, discard: true)["status"]));
+        Assert.Equal("failed", JsonRead.Str(Drop(_wt, "b", discard: true)["status"]));
+        Assert.True(File.Exists(Path.Combine(_wt, "src", "big.bin")));
     }
 
     [SkippableFact]

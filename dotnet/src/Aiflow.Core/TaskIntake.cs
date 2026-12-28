@@ -130,6 +130,27 @@ public static class TaskIntake
         return task;
     }
 
+    /// <summary>
+    /// The task of a run of a plugin agent, with the same keys. Only this kind may have no text: <paramref name="input"/>
+    /// is what the plugin gives its agent. Throws <see cref="AiflowError"/> for a bad id.
+    /// </summary>
+    public static JsonObject AgentTask(string id, string title, string input, AgentRun run, TimeProvider? clock = null)
+    {
+        var task = NormalizeTask(new JsonObject { ["id"] = id, ["title"] = title, ["text"] = "-" }, clock);
+        task["text"] = input;
+        task["kind"] = TaskStates.AgentKind;
+        task[TaskKeys.AgentRun] = new JsonObject
+        {
+            ["plugin"] = run.Plugin,
+            ["agent"] = run.Agent,
+            ["access"] = run.Access,
+            ["cli"] = run.Cli,
+            ["model"] = run.Model,
+            ["effort"] = run.Effort,
+        };
+        return task;
+    }
+
     // only the JSON true
     private static bool IsTrue(JsonNode? node) =>
         node is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.True;

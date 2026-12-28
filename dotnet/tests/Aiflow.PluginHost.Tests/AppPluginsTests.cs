@@ -340,19 +340,20 @@ public sealed class AppPluginsTests : IDisposable
         Install(Assert.Single(_plugins.List(TimeSpan.FromSeconds(30))["offered"]!.AsArray())!["source"]!.GetValue<string>());
         UntilState("running");
         using var project = new TempProject();
-        var secret = AgentRun.NewSecret();
+        var secrets = new Dictionary<string, string>();
         void Task(string id, string access)
         {
-            project.Store.SaveTask(new JsonObject { ["id"] = id, ["state"] = "working" });
-            AgentRunFiles.Of(project.Store, id).Create(new AgentRun
+            project.Store.SaveTask(new JsonObject { ["id"] = id, ["state"] = TaskStates.AgentWorking });
+            var files = AgentRunFiles.Of(project.Store, id);
+            files.Create(new AgentRun
             {
                 Plugin = Id,
                 Agent = "analyst",
                 Access = access,
                 Tools = [new AgentRunTool("find", Id, "idea", "Finds", null, 20), new AgentRunTool("publish", Id, "publish", "Publishes", null, 20)],
                 Format = AgentRun.PlainText,
-                SecretSha256 = AgentRun.HashOf(secret),
             }, "Work.", null);
+            secrets[id] = files.NewSession();
         }
 
         Task("look", AgentAccess.Read);
@@ -360,7 +361,7 @@ public sealed class AppPluginsTests : IDisposable
         var copy = Directory.CreateDirectory(Path.Combine(project.Root, ".claude", "worktrees", "paint")).FullName;
         var calls = new AgentRunCalls(() => [project.Root], _plugins.Tools);
         Task<ToolResult> RunAsync(string task, string tool) =>
-            calls.AnswerAsync(AgentRunCalls.Request(AgentRunCalls.Call, project.Root, task, secret, tool, new JsonObject { ["title"] = "Fence" }));
+            calls.AnswerAsync(AgentRunCalls.Request(AgentRunCalls.Call, project.Root, task, secrets[task], tool, new JsonObject { ["title"] = "Fence" }));
 
         // the project, its folder, the task and the working copy come from the run, not from the agent
         var key = PluginProject.Of(project.Root).Id;

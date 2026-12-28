@@ -76,6 +76,7 @@ public static class ModelCommand
                 throw new AiflowError(L($"нет задачи {tid}", $"no task {tid}"));
             }
 
+            TaskStates.NotForAgent(t!);
             var state = JsonRead.AsString(t!["state"]);
             if (state is not null && TaskStates.Terminal.Contains(state))
             {

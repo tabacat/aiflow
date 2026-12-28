@@ -227,6 +227,11 @@ public sealed partial class PanelActions
             return Error(400, L("пустое или слишком длинное дополнение", "the amendment is empty or too long"));
         }
 
+        if (store.Task(tid) is { } t && TaskStates.WhyNotForAgent(t) is { } why)
+        {
+            return Error(400, why);
+        }
+
         var cmd = new JsonObject { ["cmd"] = "amend", ["id"] = tid, ["text"] = text, ["source"] = "panel" };
         if (ActionTexts.RemoteUser(origin) is { } user)
         {
