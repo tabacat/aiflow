@@ -46,10 +46,15 @@ public partial class Dispatcher
 
     /// <summary>
     /// The human replied to the session directly (gave access, "all fine"), and it went on with the work: the task goes
-    /// back to its stage without a retry.
+    /// back to its stage without a retry. Not a run of a plugin agent: only "Retry" gives it attempts.
     /// </summary>
     public bool ContinuedByHuman(JsonObject t)
     {
+        if (TaskStates.IsAgent(t))
+        {
+            return false;
+        }
+
         var w = t["human_watch"] as JsonObject;
         var role = JsonRead.AsString(JsonRead.Or(w?["role"], null));
         var prev = StageBeforeHuman(t);
@@ -165,6 +170,12 @@ public partial class Dispatcher
     /// </summary>
     public void DoRetry(JsonObject t)
     {
+        if (TaskStates.IsAgent(t))
+        {
+            RetryAgent(t);
+            return;
+        }
+
         if (!Withdraw(t, keepRecord: true))
         {
             return; // retry_requested stays: the next pass tries again

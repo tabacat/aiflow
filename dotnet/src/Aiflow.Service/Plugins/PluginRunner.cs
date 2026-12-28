@@ -30,6 +30,9 @@ public sealed record PluginTimes
 
     /// <summary>How long a plugin may stop; then its processes are killed.</summary>
     public TimeSpan Stop { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a check waits for a plugin that starts.</summary>
+    public TimeSpan CheckWait { get; init; } = TimeSpan.FromMinutes(10);
 }
 
 /// <summary>What a runner needs to run its plugin.</summary>
@@ -74,6 +77,9 @@ public sealed class PluginRunner
 
     /// <summary>The way to the tools of the plugin while its process runs, or null. Each start gives another one.</summary>
     public ToolChannel? Tools => _status.Tools;
+
+    /// <summary>The way to the checks of the plugin, as <see cref="Tools"/>.</summary>
+    public CheckChannel? Checks => _status.Checks;
 
     /// <summary>Stops the plugin; ends when its process is gone.</summary>
     public async Task StopAsync()
@@ -146,7 +152,8 @@ public sealed class PluginRunner
                 connection = await Before(ended, ConnectAsync(server, token, tabToken, starting.Token)).ConfigureAwait(false);
                 var port = JsonRead.Int(await Before(ended, connection.CallAsync("start", [], starting.Token)).ConfigureAwait(false));
                 worked.Start();
-                Set(Running, page: port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/", tools: new ToolChannel(connection));
+                Set(new Status(Running, string.Empty, port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/", new ToolChannel(connection),
+                    new CheckChannel(connection)));
                 await WatchAsync(connection, ended).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
@@ -294,13 +301,15 @@ public sealed class PluginRunner
 
     private static string Secret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 
-    private void Set(string state, string error = "", string page = "", ToolChannel? tools = null)
+    private void Set(string state, string error = "") => Set(new Status(state, error, string.Empty));
+
+    private void Set(Status status)
     {
-        _status = new Status(state, error, page, tools);
+        _status = status;
         _changed();
     }
 
-    private sealed record Status(string State, string Error, string Page, ToolChannel? Tools = null);
+    private sealed record Status(string State, string Error, string Page, ToolChannel? Tools = null, CheckChannel? Checks = null);
 
     /// <summary>The end of a process. <paramref name="Final"/>: another start gives the same.</summary>
     private sealed record Failure(string Reason, TimeSpan Worked, bool Final = false);

@@ -43,23 +43,7 @@ public sealed class AgentToolsTests : IDisposable
     private static JsonObject Method(string name) => new() { ["name"] = name, ["description"] = "A tool", ["access"] = "read" };
 
     /// <summary>A tool with a script for this system in the package.</summary>
-    private JsonObject Script(string name, string sh, string powershell)
-    {
-        var tool = Method(name);
-        if (OperatingSystem.IsWindows())
-        {
-            File.WriteAllText(Path.Combine(_dir, name + ".ps1"),
-                "[Console]::InputEncoding = [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\n" + powershell);
-            tool["script_windows"] = new JsonArray("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $"{{package}}/{name}.ps1");
-        }
-        else
-        {
-            File.WriteAllText(Path.Combine(_dir, name + ".sh"), sh);
-            tool["script"] = new JsonArray("sh", $"{{package}}/{name}.sh");
-        }
-
-        return tool;
-    }
+    private JsonObject Script(string name, string sh, string powershell) => Packages.WithScript(Method(name), _dir, sh, powershell);
 
     private AgentTools Registered(Func<ToolCall, CancellationToken, Task<ToolResult>> handler)
     {
@@ -245,7 +229,7 @@ public sealed class AgentToolsTests : IDisposable
         }
     }
 
-    private sealed class Log : IPluginLog
+    internal sealed class Log : IPluginLog
     {
         public List<Exception?> Errors { get; } = [];
 

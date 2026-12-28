@@ -359,7 +359,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
     public (string? Sid, string Output) Launch(LaunchSpec spec)
     {
-        if (LaunchError() is { } launchError)
+        if ((RunError(spec.Run) ?? LaunchError()) is { } launchError)
         {
             return (null, launchError);
         }
@@ -387,7 +387,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             ["tool"] = Tool,
             ["thread_id"] = NewThread(),
             ["name"] = spec.Name,
-            ["agent"] = spec.Agent,
+            ["agent"] = spec.Run is null ? spec.Agent : null,
             ["root"] = NormRoot,
             ["cwd"] = cwd,
             ["pid"] = null,
@@ -398,9 +398,25 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         };
         Apply(record, spec);
         Stamp(record);
-        record["instructions"] = Instructions(spec, sid);
+        // the rules of an aiflow role and the preamble of the CLI speak of commands that an agent of a plugin does not have
+        record["instructions"] = spec.Run is null ? Instructions(spec, sid) : spec.System?.Trim() ?? string.Empty;
+        spec.Run?.Write(record);
         return record;
     }
+
+    /// <summary>Why this CLI cannot start a session of <paramref name="run"/>; null: it can, or there is no run.</summary>
+    protected string? RunError(SessionRun? run) => run is null ? null
+        : AgentAccess.Refusal(Tool, run.Access)
+            ?? (Seams.Aiflow() is { Count: > 0 } ? null : Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+
+    /// <summary>The MCP server of the run of <paramref name="record"/>, with the aiflow of now; null: it has no run.</summary>
+    protected RunServer? ServerOf(JsonObject record) => SessionRun.Of(record) is { } run && Seams.Aiflow() is { Count: > 0 } aiflow
+        ? new RunServer([.. aiflow, SessionRun.Command],
+            [
+                new(SessionRun.HomeVariable, Home), new(SessionRun.RootVariable, Root),
+                new(SessionRun.TaskVariable, run.Task), new(SessionRun.SecretVariable, run.Secret),
+            ], run.CallSeconds * 1000L)
+        : null;
 
     /// <summary>Starts the new session without a task: by default a short turn, so that it has a conversation.</summary>
     protected virtual (string? Sid, string Output) OpenIdle(string sid) => Turn(sid, OpeningPrompt);
@@ -413,9 +429,10 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
     // the settings of the turns: a resume may change the model, the effort, the window, the folders and the mode. The
     // model with its effort and the window that the user chose for the session stay; of the window only its default
-    // follows the settings.
+    // follows the settings. The mode and the folders of a session of a run never change.
     protected void Apply(JsonObject record, LaunchSpec spec)
     {
+        var fixedRights = SessionRun.Of(record) is not null;
         if (JsonRead.AsString(record["model_source"]) != "session")
         {
             if (spec.Model is { Length: > 0 } && Runs(spec.Model))
@@ -431,7 +448,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             record["model_source"] = "project";
         }
 
-        if (spec.Mode is { Length: > 0 })
+        if (spec.Mode is { Length: > 0 } && !fixedRights)
         {
             record["mode"] = spec.Mode;
         }
@@ -453,7 +470,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             record["cache_setting"] = spec.CacheSetting;
         }
 
-        if (spec.Dirs is not null)
+        if (spec.Dirs is not null && !fixedRights)
         {
             record["dirs"] = new JsonArray([.. spec.Dirs.Select(d => (JsonNode?)d)]);
         }
@@ -548,6 +565,11 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         if (record is null)
         {
             return (null, Lang.L($"нет сессии {sid}", $"there is no session {sid}"));
+        }
+
+        if (SessionRun.Mismatch(record, spec.Run) is { } mismatch)
+        {
+            return (null, mismatch);
         }
 
         if (JsonRead.AsString(record["status"]) == HostedSessions.Running && JsonRead.Int(record["pid"]) is { } pid && Seams.Alive(pid))

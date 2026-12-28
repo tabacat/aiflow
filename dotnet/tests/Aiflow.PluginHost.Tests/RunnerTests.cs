@@ -51,7 +51,7 @@ public sealed class RunnerTests : IDisposable
         Directory.CreateDirectory(Data);
         File.WriteAllText(Path.Combine(Data, "mode"), mode);
         rights ??= Packages.Rights;
-        var plugin = new InstalledPlugin("acme-test", "Acme", string.Empty, "1.0.0", PluginApi.Current, Packages.TestPlugin, "1", _dir, "00", true, rights);
+        var plugin = new InstalledPlugin("acme-test", new("Acme"), new(string.Empty), "1.0.0", PluginApi.Current, Packages.TestPlugin, "1", _dir, "00", true, rights);
         var runner = new PluginRunner(new PluginLaunch([Exe, "plugin-host"], plugin, folder ?? Packages.Built, Data,
             new PluginApiCalls(rights, Path.Combine(_dir, "secrets.json"), NoProjectsAsync), new PluginLog(LogFile), times ?? Quick), () => { });
         _runners.Add(runner);
@@ -374,6 +374,8 @@ public sealed class RunnerTests : IDisposable
     [InlineData("events", "events.read")]
     [InlineData("events", "events.confirm")]
     [InlineData("notifications", "notifications.show")]
+    [InlineData("agents", "agents.run")]
+    [InlineData("agents", "agents.get")]
     [InlineData("plans.approve", "plans.approve.list")]
     [InlineData("plans.approve", "plans.approve.approve")]
     [InlineData("paths.allow", "paths.allow.list")]

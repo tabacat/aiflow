@@ -119,6 +119,22 @@ test("the options of the launch go to the SDK, with the user's settings and with
   expect(r.fake.options.env?.AIFLOW_TEST_VAR).toBe("1");
 });
 
+test("the rights of a run replace the settings of the user: tools, server, no settings files", async () => {
+  const claude = {
+    permissionMode: "dontAsk" as const,
+    tools: ["Read", "Grep", "Glob"],
+    allowedTools: ["mcp__aiflow_run"],
+    disallowedTools: ["Bash", "Write"],
+    settingSources: [],
+    strictMcpConfig: true,
+    mcpServers: { aiflow_run: { type: "stdio" as const, command: "aiflow", args: ["agent-mcp"], env: { AIFLOW_RUN_TASK: "paint" }, timeout: 125_000 } },
+  };
+  const r = rig({ claude });
+  await r.holder.start();
+  expect(r.fake.options).toMatchObject(claude);
+  expect(r.fake.options.settingSources).toEqual([]);
+});
+
 /** A Claude Code folder of the user with this `settings.json`. */
 function configDir(settings: unknown): string {
   const dir = mkdtempSync(join(tmpdir(), "aiflow-claude-config-"));

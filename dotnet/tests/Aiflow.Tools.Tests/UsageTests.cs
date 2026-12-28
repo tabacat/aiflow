@@ -39,7 +39,7 @@ public sealed class UsageTests : IDisposable
               "reviewer": {"role": "reviewer", "models": {"o": {"input": 300, "output": 30, "cache_read": 5, "cache_write": 0}}}}}
             """);
         var byRole = Usage.TaskTokensByRole(t);
-        Assert.Equal("""{"planner": 115, "designer": 0, "worker": 1111, "reviewer": 330}""", AiflowJson.Line(byRole));
+        Assert.Equal("""{"planner": 115, "designer": 0, "worker": 1111, "agent": 0, "reviewer": 330}""", AiflowJson.Line(byRole));
         Assert.Equal(Usage.TaskTokens(t), byRole.Sum(p => (long)p.Value!));
     }
 
@@ -50,7 +50,7 @@ public sealed class UsageTests : IDisposable
             {"usage": {"s3": {"role": "session", "model": "claude-x", "input": 50, "output": 5, "cache_write": 4},
                        "s4": {"role": "planner", "models": {}, "input": 1, "output": 0, "cache_write": 0}}}
             """);
-        Assert.Equal("""{"planner": 1, "designer": 0, "worker": 59, "reviewer": 0}""", AiflowJson.Line(Usage.TaskTokensByRole(t)));
+        Assert.Equal("""{"planner": 1, "designer": 0, "worker": 59, "agent": 0, "reviewer": 0}""", AiflowJson.Line(Usage.TaskTokensByRole(t)));
         // without the key cache_write_1h the whole write is for an hour; a record without models goes to its model or "?"
         Assert.Equal(
             """{"claude-x": {"input": 50, "output": 5, "cache_read": 0, "cache_write": 4, "cache_write_1h": 4}, "?": {"input": 1, "output": 0, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0}}""",
@@ -69,6 +69,22 @@ public sealed class UsageTests : IDisposable
         Assert.Equal([222L, 1100L], [(long)tokens["designer"]!, (long)tokens["worker"]!]);
         Assert.Equal(Usage.TaskTokens(t), tokens.Sum(p => (long)p.Value!));
         Assert.Equal("""{"planner": 2, "designer": 6, "worker": 3}""", AiflowJson.Line(Usage.TaskCycles(t)));
+    }
+
+    [Fact]
+    public void ThePluginAgentIsCountedOnceUnderItsOwnRole()
+    {
+        var t = Obj("""
+            {"usage": {"g": {"role": "agent", "model": "m", "input": 200, "output": 20, "cache_write": 2, "cycles": 6, "steps": {"3": {"cycles": 6}}},
+                       "x": {"role": "odd", "model": "m", "input": 10, "output": 1, "cache_write": 0, "cycles": 2, "steps": {"3": {"cycles": 2}}}}}
+            """);
+        var tokens = Usage.TaskTokensByRole(t);
+        Assert.Equal([222L, 11L], [(long)tokens["agent"]!, (long)tokens["worker"]!]);
+        Assert.Equal(Usage.TaskTokens(t), tokens.Sum(p => (long)p.Value!));
+        Assert.Equal(["agent", "worker"], Usage.TaskByModel(t).Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("""{"worker": 2, "agent": 6}""", AiflowJson.Line(Usage.TaskCycles(t)));
+        var step = Assert.Single(Usage.TaskSteps(t));
+        Assert.Equal("""{"worker": 2, "agent": 6}""", AiflowJson.Line(step["cycles"]));
     }
 
     [Fact]

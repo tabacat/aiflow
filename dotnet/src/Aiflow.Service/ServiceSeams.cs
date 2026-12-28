@@ -267,6 +267,9 @@ public sealed record ServiceSeams
     /// <summary>The waits of the supervisor of the app plugins.</summary>
     public Plugins.PluginTimes PluginTimes { get; init; } = new();
 
+    /// <summary>Calls the checks of the agents of app plugins (<see cref="Plugins.AgentChecks"/>); null: the processes of the plugins do.</summary>
+    public Plugins.IAgentChecks? AgentChecks { get; init; }
+
     /// <summary>The rights that a plugin can have.</summary>
     public PluginHost.PluginRights PluginRights { get; init; } = PluginHost.PluginRights.App;
 

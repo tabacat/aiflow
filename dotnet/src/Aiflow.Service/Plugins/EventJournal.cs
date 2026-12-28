@@ -390,6 +390,7 @@ public sealed partial class EventJournal : IDisposable
             At = Time.ParseIso(JsonRead.AsString(entry["at"])),
             Project = project.Id,
             Task = JsonRead.Str(task[TaskKeys.Id]),
+            Kind = PluginTasks.KindOf(task),
             QueuedBy = task[TaskKeys.QueuedBy] is JsonObject by
                 ? new EventOrigin { Plugin = JsonRead.AsString(by["plugin"]) ?? string.Empty, Key = JsonRead.AsString(by["key"]) ?? string.Empty }
                 : null,

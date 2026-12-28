@@ -56,6 +56,7 @@
     { key: "planner", name: T("Планировщик", "Planner"), color: "var(--role-planner)" },
     { key: "designer", name: T("Дизайнер", "Designer"), color: "var(--role-designer)" },
     { key: "worker", name: T("Исполнитель", "Worker"), color: "var(--role-worker)" },
+    { key: "agent", name: T("Агент плагина", "Plugin agent"), color: "var(--role-agent)" },
     { key: "reviewer", name: T("Ревьюер", "Reviewer"), color: "var(--role-reviewer)" },
     { key: "coordinator", name: T("Координатор", "Coordinator"), color: "var(--role-coordinator)" },
   ]);

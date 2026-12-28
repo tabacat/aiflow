@@ -134,6 +134,7 @@ export class Opencode2 implements Adapter {
       const info = obj(obj(await this.http.call("GET", path, undefined, this.timeouts.open)).data);
       this.session = threadId;
       await this.follow(path, info);
+      await this.waitForMcp();
       return threadId;
     }
     const body: Obj = { location: { directory: this.launch.cwd } };
@@ -149,7 +150,38 @@ export class Opencode2 implements Adapter {
     if (!this.session) {
       throw new Error("opencode did not return a session id");
     }
+    await this.waitForMcp();
     return this.session;
+  }
+
+  /**
+   * opencode 2 (2.2.0) sends the first request without waiting for the MCP servers, and a model that did not see its tools
+   * there can go on without them. A server that failed, or that is still not ready at the end of the time, stops nothing.
+   */
+  private async waitForMcp(): Promise<void> {
+    const name = this.launch.wait_mcp;
+    if (!name) {
+      return;
+    }
+    const end = Date.now() + this.timeouts.mcp;
+    while (Date.now() < end) {
+      let status = "";
+      try {
+        const list = obj(await this.http.call("GET", `/api/mcp?location[directory]=${encodeURIComponent(this.launch.cwd)}`)).data;
+        // the list is empty until opencode has read its config
+        status = str(obj((Array.isArray(list) ? list : []).map(obj).find((s) => s.name === name)?.status).status);
+      } catch {
+        return; // no such route: the turn itself shows what is wrong
+      }
+      if (status === "connected") {
+        await sleep(300); // the tools are registered a moment after the connection
+        return;
+      }
+      if (status && status !== "pending") {
+        return;
+      }
+      await sleep(100);
+    }
   }
 
   private model(): Obj | null {

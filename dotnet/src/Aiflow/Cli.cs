@@ -39,7 +39,7 @@ public static class Cli
         ["review-plan"] = c => PokeAfter(c, Aiflow.Queue.Review.PlanReview.Main(c.PrArgs(), c.Stdout, c.Stderr)),
         ["setup-worktree"] = c => WorktreeCommands.SetupWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout),
         ["after-merge"] = c => WorktreeCommands.AfterMerge(c.Args.Str("id")!, (int)(c.Args.Int("from_index") ?? 0), c.Root, c.Stdout),
-        ["drop-worktree"] = c => WorktreeCommands.DropWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout),
+        ["drop-worktree"] = c => WorktreeCommands.DropWorktree(c.Args.Str("id")!, c.Args.Str("dir")!, c.Root, c.Stdout, c.Args.Flag("discard")),
         ["pause"] = QueueControlCommands.Pause,
         ["resume"] = QueueControlCommands.Resume,
         ["fix-base"] = QueueControlCommands.FixBase,
@@ -244,6 +244,20 @@ public static class Cli
             // the MCP server of the Claude app: JSON-RPC lines on stdin and stdout until stdin ends; it has no parser and no
             // help. Only `mcp install` and `mcp -h` go to the parser (HarnessCommands.Mcp)
             return new McpServer(new McpProjects(seams.Service, seams.Links, seams.Time), seams.Time).Serve(stdin, stdout);
+        }
+
+        if (args is [Tools.Sessions.SessionRun.Command, ..])
+        {
+            // the same for the session of a plugin agent, which gives the run in the environment; no help: only aiflow starts it
+            try
+            {
+                return RunMcpServer.FromEnvironment(Environment.GetEnvironmentVariable).Serve(stdin, stdout);
+            }
+            catch (AiflowError e)
+            {
+                stderr.Write($"aiflow: {e.Message}\n");
+                return 1;
+            }
         }
 
         var argv = args.ToList();

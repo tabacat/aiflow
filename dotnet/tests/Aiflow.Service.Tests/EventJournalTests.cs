@@ -82,6 +82,25 @@ public sealed class EventJournalTests : PluginQueueCase
         }
     }
 
+    [Fact]
+    public void An_event_has_the_kind_of_its_task_and_one_of_an_older_aiflow_has_none()
+    {
+        Add("paint");
+        Add("read", new JsonObject { ["kind"] = TaskStates.AgentKind });
+        _journal.Scan();
+        Assert.Equal(["paint task", "read agent"], Read().Events.Select(e => $"{e.Task} {e.Kind}").Order());
+
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Database};Pooling=False"))
+        {
+            db.Open();
+            using var old = db.CreateCommand();
+            old.CommandText = "UPDATE event SET body = json_remove(body, '$.kind');";
+            Assert.Equal(2, old.ExecuteNonQuery());
+        }
+
+        Assert.All(Read().Events, e => Assert.Null(e.Kind));
+    }
+
     [Theory]
     [InlineData("""{"auto_approve": {"by": "panel"}}""")]
     [InlineData("""{"goal": "big"}""")]

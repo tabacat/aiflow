@@ -36,6 +36,41 @@ describe("opencode 2", () => {
     expect(rec.server_pid).toBe(4242);
   });
 
+  const servers = (r: Rig, status: () => string | null) =>
+    r.fake.on("GET", "/api/mcp", () => {
+      const now = status();
+      return { data: now === null ? [] : [{ name: "other", status: { status: "failed" } }, { name: "aiflow_run", status: { status: now } }] };
+    });
+
+  test.each([{}, { thread_id: S }])("the first prompt waits until the server of the launch is connected (%o)", async (record) => {
+    const r = make(2, { wait_mcp: "aiflow_run" }, record);
+    r.fake.on("GET", `/api/session/${S}`, () => ({ data: { id: S } }));
+    let status: string | null = null;
+    servers(r, () => status);
+    const start = started(r);
+    await until(() => r.fake.calls("GET", "/api/mcp").length > 1);
+    status = "pending";
+    const asked = r.fake.calls("GET", "/api/mcp").length;
+    await until(() => r.fake.calls("GET", "/api/mcp").length > asked + 1);
+    expect(r.record().holder ?? null).toBeNull();
+    status = "connected";
+    await start;
+    expect(r.record().status).toBe("idle");
+  });
+
+  test("a server that failed does not hold the session, and without the field nothing is asked", async () => {
+    const r = make(2, { wait_mcp: "aiflow_run" });
+    servers(r, () => "failed");
+    await started(r);
+    expect(r.fake.calls("GET", "/api/mcp")).toHaveLength(1);
+    await r.holder.end("next");
+    r.fake.stop();
+
+    const plain = make(2);
+    await started(plain);
+    expect(plain.fake.calls("GET", "/api/mcp")).toHaveLength(0);
+  });
+
   test("maps a turn into complete events and ends it on execution.succeeded", async () => {
     const r = make(2);
     await started(r);

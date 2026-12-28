@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Service;
 using Aiflow.Service.Plugins;
@@ -8,7 +9,12 @@ using Aiflow.Testing;
 
 namespace Aiflow.PluginHost.Tests;
 
+/// <summary>A test of this collection changes <c>AIFLOW_LANG</c> of the process: nothing else runs beside it.</summary>
+[CollectionDefinition(nameof(OwnLanguage), DisableParallelization = true)]
+public sealed class OwnLanguage;
+
 /// <summary>From a source to a running process: the plugins of the service with the real <c>aiflow plugin-host</c>.</summary>
+[Collection(nameof(OwnLanguage))]
 public sealed class AppPluginsTests : IDisposable
 {
     private const string Id = "acme-test";
@@ -19,6 +25,7 @@ public sealed class AppPluginsTests : IDisposable
     private readonly List<PluginProject> _projects = [];
     private readonly ToastQueue _toasts = new(new ServiceSeams { ShowToasts = _ => { } }, new Server.Modes.ChangeFeed());
     private readonly FakeGh _gh = new();
+    private readonly List<TimeSpan> _restarts = []; // after a failure of the plugin; a test can add some
     private int _changes;
 
     public AppPluginsTests() => _plugins = Service();
@@ -35,12 +42,13 @@ public sealed class AppPluginsTests : IDisposable
     private AppPlugins Service() => new(new ServiceSeams
     {
         PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
-        PluginTimes = new PluginTimes { Restarts = [] },
+        PluginTimes = new PluginTimes { Restarts = _restarts },
         Gh = _ => _gh,
         OwnVersion = "9.0.0",
         PluginRights = new PluginRights([.. Packages.Rights.Select(r => PluginRights.App.Find(r)!),
             new PluginRight("acme", "Aiflow.Plugin.Acme")]), // one more than the plugin asks for at first
-    }, _home, () => Interlocked.Increment(ref _changes), _ => { }, new PluginAccess(() => _projects, _ => { }, _toasts, () => new ToastPanel(string.Empty)));
+    }, _home, () => Interlocked.Increment(ref _changes), _ => { }, new PluginAccess(() => _projects, _ => { }, _toasts, () => new ToastPanel(string.Empty)),
+        _ => CliStates.Ok); // the real CLIs of this machine are not asked
 
     /// <summary>The service ends and starts again.</summary>
     private void Again()
@@ -260,6 +268,33 @@ public sealed class AppPluginsTests : IDisposable
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "events")));
     }
 
+    [Fact]
+    public async Task A_running_plugin_is_named_in_the_language_of_the_moment()
+    {
+        var old = Environment.GetEnvironmentVariable("AIFLOW_LANG");
+        try
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", "en");
+            var source = _packages.Copy("dev", m => m["name"] = new JsonObject { ["en"] = "Acme Test", ["ru"] = "Тест Acme" });
+            _plugins.AddSource(source);
+            Install(source);
+            UntilState("running");
+
+            foreach (var (language, name) in new[] { ("en", "Acme Test"), ("ru", "Тест Acme") })
+            {
+                Environment.SetEnvironmentVariable("AIFLOW_LANG", language); // the process of the plugin runs on
+                var answer = await CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "notify" });
+
+                Assert.False(answer.IsError, answer.Text);
+                Assert.Equal($"aiflow · {name}", _toasts.Items[^1].Title);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", old);
+        }
+    }
+
     private Task<ToolResult> CallAsync(string tool, string caller, bool readOnly = false, JsonNode? arguments = null, string plugin = Id) =>
         _plugins.Tools.CallAsync(plugin, tool, arguments, new ToolCaller(caller, "analyst", readOnly), new ToolContext { Project = "webshop", Task = "paint" });
 
@@ -302,12 +337,60 @@ public sealed class AppPluginsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_run_calls_the_tools_in_its_name_and_a_reading_one_changes_nothing()
+    {
+        _plugins.AddSource(_packages.Copy("dev"));
+        Install(Assert.Single(_plugins.List(TimeSpan.FromSeconds(30))["offered"]!.AsArray())!["source"]!.GetValue<string>());
+        UntilState("running");
+        using var project = new TempProject();
+        var secrets = new Dictionary<string, string>();
+        void Task(string id, string access)
+        {
+            project.Store.SaveTask(new JsonObject { ["id"] = id, ["state"] = TaskStates.AgentWorking });
+            var files = AgentRunFiles.Of(project.Store, id);
+            files.Create(new AgentRun
+            {
+                Plugin = Id,
+                Agent = "analyst",
+                Access = access,
+                Tools = [new AgentRunTool("find", Id, "idea", "Finds", null, 20), new AgentRunTool("publish", Id, "publish", "Publishes", null, 20)],
+                Format = AgentRun.PlainText,
+            }, "Work.", null);
+            secrets[id] = files.NewSession();
+        }
+
+        Task("look", AgentAccess.Read);
+        Task("paint", AgentAccess.Write);
+        var copy = Directory.CreateDirectory(Path.Combine(project.Root, ".claude", "worktrees", "paint")).FullName;
+        var calls = new AgentRunCalls(() => [project.Root], _plugins.Tools);
+        Task<ToolResult> RunAsync(string task, string tool) =>
+            calls.AnswerAsync(AgentRunCalls.Request(AgentRunCalls.Call, project.Root, task, secrets[task], tool, new JsonObject { ["title"] = "Fence" }));
+
+        // the project, its folder, the task and the working copy come from the run, not from the agent
+        var key = PluginProject.Of(project.Root).Id;
+        Assert.Equal(ToolResult.Ok($"idea {key} {project.Root} look {project.Root} {Id} analyst"), await RunAsync("look", "find"));
+        Assert.Equal(ToolResult.Ok($"idea {key} {project.Root} paint {copy} {Id} analyst"), await RunAsync("paint", "find"));
+
+        var refused = await RunAsync("look", "publish");
+        Assert.True(refused.IsError);
+        Assert.Contains("analyst", refused.Text, StringComparison.Ordinal);
+        var written = await RunAsync("paint", "publish");
+        Assert.False(written.IsError, written.Text);
+
+        // a tool that an update or the user took away: the agent hears it, the run goes on
+        _plugins.Enable(Id, false);
+        Assert.True((await RunAsync("look", "find")).IsError);
+    }
+
+    [Fact]
     public async Task A_plugin_without_the_right_has_no_tools()
     {
         var source = _packages.Copy("dev", m =>
         {
             m.Remove("tools");
-            m["rights"] = new JsonArray([.. Packages.Rights.Except(["agents.tools"]).Select(r => (JsonNode)r)]);
+            m.Remove("agents"); // its agent has a tool
+            m.Remove("checks");
+            m["rights"] = new JsonArray([.. Packages.Rights.Except(["agents.tools", "agents"]).Select(r => (JsonNode)r)]);
         });
         File.WriteAllText(Path.Combine(source, "Aiflow.TestPlugin.dll"), "not a library, and so without the contract");
         _plugins.AddSource(source);
@@ -316,6 +399,158 @@ public sealed class AppPluginsTests : IDisposable
 
         Assert.Null(Row()["tools"]);
         Assert.True((await CallAsync("idea", Id)).IsError);
+    }
+
+    [Fact]
+    public void A_plugin_starts_its_agent_as_a_task_of_the_queue()
+    {
+        using var project = new TempProject();
+        _projects.Add(PluginProject.Of(project.Root));
+        Directory.CreateDirectory(Path.Combine(Folder, "data"));
+        File.WriteAllText(Path.Combine(Folder, "data", "mode"), "run");
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+
+        Assert.Equal("look-at-the-ideas True queued reader run-1", UntilFile("run"));
+
+        var task = project.Store.Task("look-at-the-ideas")!;
+        Assert.True(TaskStates.IsAgent(task));
+        Assert.Equal(("All of them.", Id), ((string?)task["text"], (string?)task["queued_by"]!["plugin"]));
+        var files = AgentRunFiles.Of(project.Store, "look-at-the-ideas");
+        var run = files.Run()!;
+        Assert.Equal((Id, "reader", AgentAccess.Read, AgentRun.Json, "claude", "low"), (run.Plugin, run.Agent, run.Access, run.Format, run.Cli, run.Effort));
+        Assert.Equal(("fresh", "polite"), (Assert.Single(run.Before), Assert.Single(run.After)));
+        Assert.Equal(("idea", Id), (Assert.Single(run.Tools).Name, run.Tools[0].Plugin));
+        Assert.StartsWith("Read the ideas", File.ReadAllText(files.InstructionsPath), StringComparison.Ordinal);
+        Assert.NotNull(files.Schema());
+    }
+
+    /// <summary>The queue waits for a check of a run with this input: what the service writes for it.</summary>
+    private static AgentCheckOutcome Outcome(TempProject project, AgentChecks checks, string task, string input, string? result = null)
+    {
+        Ask(project, checks, task, input, result);
+        var files = AgentRunFiles.Of(project.Store, task);
+        Assert.True(SpinWait.SpinUntil(() => files.Check(1) is not null, TimeSpan.FromSeconds(60)), $"no outcome of {task}");
+        return files.Check(1)!;
+    }
+
+    private static void Ask(TempProject project, AgentChecks checks, string task, string input, string? result = null)
+    {
+        var files = AgentRunFiles.Of(project.Store, task);
+        files.Create(new AgentRun { Plugin = Id, Agent = "reader", Access = AgentAccess.Read, Format = AgentRun.Json, Before = ["fresh"], After = ["fresh", "polite"] }, "Work.", null);
+        if (result is not null)
+        {
+            files.Change(s => s["accepted"] = files.WriteResult(AgentRun.Json, System.Text.Encoding.UTF8.GetBytes(result), "t"));
+        }
+
+        project.Store.SaveTask(new JsonObject
+        {
+            ["id"] = task,
+            ["state"] = TaskStates.AgentChecking,
+            ["text"] = input,
+            [TaskKeys.AgentRun] = new JsonObject
+            {
+                ["check"] = new JsonObject { ["n"] = 1, ["phase"] = result is null ? AgentCheckOutcome.Before : AgentCheckOutcome.After, ["at"] = "t", ["id"] = task },
+            },
+        });
+        checks.Look(project.Store);
+    }
+
+    private AgentChecks QueueChecks() => new(_plugins.Checks, _ => { }, _ => { });
+
+    [Fact]
+    public async Task The_checks_of_a_run_give_their_outcome_to_the_queue()
+    {
+        using var project = new TempProject();
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+        using var checks = QueueChecks();
+        var passed = new AgentCheckOutcome(AgentCheckOutcome.Passed);
+        const string Good = """{"best":1,"why":"it is kind"}""";
+
+        Assert.Equal(passed, Outcome(project, checks, "at-once", "all")); // the plugin still starts
+        Assert.Equal(passed, Outcome(project, checks, "good", "all", Good));
+        Assert.Equal(new AgentCheckOutcome(AgentCheckOutcome.Refused, "before: nothing new in old"), Outcome(project, checks, "old", "refuse"));
+        Assert.Equal(new AgentCheckOutcome(AgentCheckOutcome.Refused, "the answer is rude"), Outcome(project, checks, "rude", "all", """{"best":1,"why":"rude"}"""));
+        var thrown = Outcome(project, checks, "thrown", "throw");
+        Assert.Equal(AgentCheckOutcome.Broken, thrown.Outcome);
+        Assert.Contains("the board is closed", thrown.Reason, StringComparison.Ordinal);
+
+        // the tools have places of their own: all of them are taken
+        var data = Path.Combine(Folder, "data");
+        var tools = Enumerable.Range(0, PluginTool.Parallel).Select(_ => CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "wait" })).ToList();
+        Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(data, "waiting")) && File.ReadAllText(Path.Combine(data, "waiting")).Count(c => c == '\n') == PluginTool.Parallel,
+            TimeSpan.FromSeconds(30)));
+        Assert.Equal(passed, Outcome(project, checks, "beside", "all", Good));
+        File.WriteAllText(Path.Combine(data, "go"), "yes");
+        Assert.All(await Task.WhenAll(tools), t => Assert.False(t.IsError, t.Text));
+
+        // a cancelled task does not wait for the check
+        Ask(project, checks, "cancelled", "wait");
+        UntilFile("checking");
+        var task = project.Store.Task("cancelled")!;
+        task["state"] = "cancelled";
+        project.Store.SaveTask(task);
+        checks.Look(project.Store);
+        Assert.Equal(passed, Outcome(project, checks, "next", "all"));
+        Assert.Null(AgentRunFiles.Of(project.Store, "cancelled").Check(1));
+
+        void Broken(string name, string says)
+        {
+            var outcome = Outcome(project, checks, name, "all", Good);
+            Assert.Equal(AgentCheckOutcome.Broken, outcome.Outcome);
+            Assert.Contains(says, outcome.Reason, StringComparison.Ordinal);
+        }
+
+        _plugins.Enable(Id, false);
+        Broken("off", Id);
+        _plugins.Enable(Id, true);
+        Assert.Equal(passed, Outcome(project, checks, "on-again", "all"));
+        _plugins.Remove(Id, data: true);
+        Broken("removed", Id);
+    }
+
+    [Fact]
+    public void A_check_whose_plugin_stops_is_made_once_more()
+    {
+        using var project = new TempProject();
+        _restarts.AddRange(Enumerable.Repeat(TimeSpan.FromMilliseconds(100), 5));
+        var source = _packages.Copy("dev");
+        _plugins.AddSource(source);
+        Install(source);
+        using var checks = QueueChecks();
+        int Exits() => File.ReadAllLines(Path.Combine(Folder, "data", "exited")).Length;
+
+        Assert.Equal(new AgentCheckOutcome(AgentCheckOutcome.Passed), Outcome(project, checks, "once", "exit once"));
+        Assert.Equal(1, Exits());
+
+        Assert.Equal(AgentCheckOutcome.Broken, Outcome(project, checks, "always", "exit").Outcome);
+        Assert.Equal(3, Exits());
+    }
+
+    [Fact]
+    public void A_check_that_an_update_took_away_is_broken()
+    {
+        using var project = new TempProject();
+        var source = _packages.Copy("dev", m => m["agents"]![0]!["checks"]!["before"] = new JsonArray());
+        _plugins.AddSource(source);
+        Install(source);
+        using var checks = QueueChecks();
+        Assert.Equal(AgentCheckOutcome.Passed, Outcome(project, checks, "first", "all", "{}").Outcome);
+
+        var file = Path.Combine(source, "plugin.json");
+        var manifest = (JsonObject)JsonNode.Parse(File.ReadAllText(file))!;
+        manifest["version"] = "1.1.0";
+        manifest["agents"]![0]!["checks"]!["after"] = new JsonArray();
+        manifest["checks"]!.AsArray().RemoveAt(1);
+        File.WriteAllText(file, manifest.ToJsonString());
+        Install(source);
+
+        var outcome = Outcome(project, checks, "second", "all", "{}");
+        Assert.Equal(AgentCheckOutcome.Broken, outcome.Outcome);
+        Assert.Contains("polite", outcome.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -20,9 +20,11 @@ export interface AppPlugin {
   /** Why it does not run: for `failed` and `incompatible`, and for `starting` after a failure. */
   error?: string;
   rights: string[];
-  /** How many unfinished tasks it can have at the same time. Only with the right `tasks.create`. */
+  /** How many unfinished tasks and runs of its agents it can have at the same time. Only with a right that queues them. */
   task_limit?: number;
   tools?: PluginTool[];
+  agents?: PluginAgent[];
+  checks?: PluginCheck[];
   /** A newer version in the source that this aiflow can run. */
   latest?: string;
 }
@@ -34,6 +36,24 @@ export interface PluginTool {
   access: "read" | "write";
   /** Agents of other plugins may use it too. */
   shared: boolean;
+}
+
+/** An agent that a plugin starts by itself. */
+export interface PluginAgent {
+  name: string;
+  title: string;
+  description: string;
+  access: "read" | "write";
+  /** `<plugin>/<tool>` of other plugins. */
+  foreign_tools: string[];
+  /** What the user has not accepted yet. Only for an update. */
+  added?: { access: boolean; foreign_tools: string[] };
+}
+
+/** A check of the work of an agent, before or after it. */
+export interface PluginCheck {
+  name: string;
+  description: string;
 }
 
 /** A plugin of a source that is not installed. */
@@ -58,8 +78,10 @@ export interface PluginSource {
   skipped?: string[];
 }
 
-/** A downloaded and checked package that waits for the consent of the user. */
+/** A downloaded and checked package. */
 export interface PluginPackage {
+  /** The user has to see it first: an install, a new right or more for an agent. */
+  ask: boolean;
   /** Names exactly this package in the install. */
   token: string;
   id: string;
@@ -72,6 +94,8 @@ export interface PluginPackage {
   /** The rights that the installed version does not have. Only for an update. */
   added?: string[];
   tools?: PluginTool[];
+  agents?: PluginAgent[];
+  checks?: PluginCheck[];
   /** What its code reaches by itself, without the API of aiflow. */
   touches: ("network" | "files" | "processes" | "native")[];
   /** The installed version. Only for an update. */

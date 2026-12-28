@@ -95,7 +95,14 @@
           run: () => void actions.act({ action: "auto_approve", ...target, value: false }),
         };
       case "cancel":
-        return { label: T("Снять", "Cancel"), title: T("Остановить сессии задачи и закрыть её PR", "Stop the task's sessions and close its PR"), danger: true, disabled: busy, run: ask("cancel") };
+        return {
+          label: T("Снять", "Cancel"),
+          title: task.kind === "agent" ? T("Остановить сессию агента и снять задачу", "Stop the agent's session and cancel the task")
+            : T("Остановить сессии задачи и закрыть её PR", "Stop the task's sessions and close its PR"),
+          danger: true,
+          disabled: busy,
+          run: ask("cancel"),
+        };
     }
   }
 

@@ -14,7 +14,7 @@ public sealed class AppPluginActionsTests : PanelCase
 {
     private static readonly PluginRights Rights = new(new PluginRight("secrets", "Aiflow.Plugin.Secrets"),
         new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true), new PluginRight("tasks.create", "Aiflow.Plugin.Tasks.Create"),
-        new PluginRight("events", "Aiflow.Plugin.Events"));
+        new PluginRight("events", "Aiflow.Plugin.Events"), new PluginRight("agents", "Aiflow.Plugin.Agents"));
 
     private readonly List<ServiceHost> _hosts = [];
     private readonly FakeWeb _web = new();
@@ -186,6 +186,41 @@ public sealed class AppPluginActionsTests : PanelCase
     }
 
     [Fact]
+    public void The_texts_follow_the_language_of_aiflow_without_an_install()
+    {
+        WriteSource("1.0.0", "secrets");
+        var file = Path.Combine(Source, "plugin.json");
+        var manifest = AiflowJson.Read(file)!;
+        manifest["name"] = new JsonObject { ["en"] = "Board", ["ru"] = "Доска" };
+        manifest["description"] = new JsonObject { ["en"] = "Ideas", ["ru"] = "Идеи" };
+        AiflowJson.Write(file, manifest);
+        var list = Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+
+        static void Speak(string language)
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", language); // the case puts the old one back
+            Lang.Forget();
+        }
+
+        static (string?, string?) Both(JsonNode one) => ((string?)one["name"], (string?)one["description"]);
+        JsonNode Offer(JsonObject answer) => Assert.Single((JsonArray)answer["offered"]!)!;
+
+        Assert.Equal(("Board", "Ideas"), Both(Offer(list)));
+        Speak("ru");
+        Assert.Equal(("Доска", "Идеи"), Both(Offer(Ok("get_app_plugins"))));
+        var package = Prepare();
+        Assert.Equal("Доска", (string?)package["name"]);
+        Ok("install_app_plugin", InstallOf(package));
+
+        foreach (var (language, name, description) in new[] { ("ru", "Доска", "Идеи"), ("en", "Board", "Ideas") })
+        {
+            Speak(language);
+            Assert.Equal((name, description), Both(Row(Ok("get_app_plugins"))));
+            Assert.Equal(name, (string?)Assert.Single(_hosts[0].Plugins.Plugins())!["name"]);
+        }
+    }
+
+    [Fact]
     public void A_critical_right_needs_its_own_consent_and_an_accepted_one_not_again()
     {
         WriteSource("1.0.0", "secrets", "rules");
@@ -221,6 +256,115 @@ public sealed class AppPluginActionsTests : PanelCase
         row = Row(Ok("install_app_plugin", InstallOf(package)));
         Assert.NotEqual("consent", (string?)row["state"]);
         Assert.Equal(["secrets"], Texts(row["rights"]));
+    }
+
+    /// <summary>A package with the right to agents; an agent is <c>name access tools…</c>.</summary>
+    private void WriteAgents(string version, params string[] agents)
+    {
+        WriteSource(version, "agents");
+        File.WriteAllText(Path.Combine(Source, "work.md"), "Work.");
+        var file = Path.Combine(Source, "plugin.json");
+        var manifest = AiflowJson.Read(file)!;
+        manifest["agents"] = new JsonArray([.. agents.Select(a => a.Split(' ')).Select(a => (JsonNode)new JsonObject
+        {
+            ["name"] = a[0],
+            ["title"] = $"The {a[0]}",
+            ["description"] = "Works",
+            ["instructions"] = "work.md",
+            ["access"] = a[1],
+            ["tools"] = new JsonArray([.. a[2..].Select(t => (JsonNode)t)]),
+            ["result"] = new JsonObject { ["format"] = "text" },
+            ["runs_on"] = new JsonArray(new JsonObject { ["cli"] = "claude" }),
+        })]);
+        manifest["checks"] = new JsonArray(new JsonObject { ["name"] = "polite", ["description"] = "Polite" });
+        AiflowJson.Write(file, manifest);
+    }
+
+    [Theory]
+    [InlineData("reader read other/look", null)]
+    [InlineData("reader read", null)]
+    [InlineData("reader read other/look|second read", null)]
+    [InlineData("", null)]
+    [InlineData("reader write other/look", """{"access":true,"foreign_tools":[]}""")]
+    [InlineData("reader read other/look other/find", """{"access":false,"foreign_tools":["other/find"]}""")]
+    [InlineData("reader read other/look|second write", """{"access":true,"foreign_tools":[]}""")]
+    [InlineData("renamed read other/look", """{"access":false,"foreign_tools":["other/look"]}""")]
+    public void An_update_asks_only_for_what_is_new_in_an_agent(string agents, string? added)
+    {
+        WriteAgents("1.0.0", "reader read other/look");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        var first = Prepare();
+        Assert.True((bool?)first["ask"]); // an install always asks
+        Ok("install_app_plugin", InstallOf(first));
+
+        WriteAgents("1.1.0", agents.Split('|', StringSplitOptions.RemoveEmptyEntries));
+        var package = Prepare();
+
+        Assert.Equal(added is not null, (bool?)package["ask"]);
+        Assert.Empty(package["added"]!.AsArray()); // no new right
+        Assert.Equal(added is null ? [] : [added], (package["agents"] as JsonArray ?? []).Select(a => a!["added"]?.ToJsonString()).OfType<string>());
+        var row = Row(Ok("get_app_plugins"));
+        Assert.Equal(added is not null, (string?)row["state"] == "consent");
+        Assert.Equal("1.0.0", (string?)row["version"]); // the old version runs until then
+        Assert.Equal("read", (string?)Assert.Single(row["agents"]!.AsArray())!["access"]);
+
+        row = Row(Ok("install_app_plugin", InstallOf(package)));
+        Assert.Equal("1.1.0", (string?)row["version"]);
+        Assert.NotEqual("consent", (string?)row["state"]);
+        Assert.False((bool?)Prepare()["ask"]);
+    }
+
+    [Fact]
+    public void An_agent_that_comes_back_is_a_new_one()
+    {
+        WriteAgents("1.0.0", "writer write");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        WriteAgents("1.1.0");
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        Assert.False(AiflowJson.Read(StoreFile)!["plugins"]!["acme"]!.AsObject().ContainsKey("agents"));
+
+        WriteAgents("1.2.0", "writer write");
+        Assert.True((bool?)Prepare()["ask"]);
+    }
+
+    [Fact]
+    public void The_window_and_the_row_show_the_agents_and_the_checks()
+    {
+        WriteAgents("1.0.0", "reader read other/look");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        var package = Prepare();
+        const string Agents = """[{"name":"reader","title":"The reader","description":"Works","access":"read","foreign_tools":["other/look"]}]""";
+        Assert.Equal((Agents, """[{"name":"polite","description":"Polite"}]"""), (package["agents"]!.ToJsonString(), package["checks"]!.ToJsonString()));
+
+        var row = Row(Ok("install_app_plugin", InstallOf(package)));
+        Assert.Equal((Agents, """[{"name":"polite","description":"Polite"}]"""), (row["agents"]!.ToJsonString(), row["checks"]!.ToJsonString()));
+        Assert.Equal("""{"reader":{"access":"read","tools":["other/look"]}}""", AiflowJson.Read(StoreFile)!["plugins"]!["acme"]!["agents"]!.ToJsonString());
+
+        // its runs are tasks of the queue: the limit is there without the right to tasks
+        Assert.Equal(10, (int?)row["task_limit"]);
+        Assert.Equal(3, (int?)Row(Ok("set_app_plugin_task_limit", new JsonObject { ["id"] = "acme", ["value"] = 3 }))["task_limit"]);
+    }
+
+    /// <summary>The file of an aiflow without agents, and one with a damaged entry.</summary>
+    [Fact]
+    public void An_old_file_has_no_accepted_agents()
+    {
+        WriteAgents("1.0.0", "reader read", "writer write");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        var json = AiflowJson.Read(StoreFile)!;
+        json["plugins"]!["acme"]!.AsObject().Remove("agents");
+        AiflowJson.Write(StoreFile, json);
+
+        var next = Service();
+        var package = Ok("prepare_app_plugin", new JsonObject { ["id"] = "acme", ["source"] = Source }, next)["package"]!;
+        Assert.True((bool?)package["ask"]);
+        Assert.Equal([false, true], package["agents"]!.AsArray().Select(a => a!["added"] is not null));
+
+        json["plugins"]!["acme"]!["agents"] = new JsonObject { ["reader"] = new JsonObject { ["access"] = "all", ["tools"] = new JsonArray() } };
+        AiflowJson.Write(StoreFile, json);
+        Assert.Equal(400, Run("get_app_plugins", actions: Service()).Status);
     }
 
     [Fact]

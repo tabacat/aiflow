@@ -44,6 +44,7 @@ export function roleName(role: string): string {
   if (role === "planner") return T("планировщик", "planner");
   if (role === DESIGNER) return T("дизайнер", "designer");
   if (role === "worker") return T("исполнитель", "worker");
+  if (role === "agent") return T("агент плагина", "plugin agent");
   return role === "reviewer" ? T("ревьюер opencode", "opencode reviewer") : role || "";
 }
 
@@ -139,6 +140,7 @@ function cycleRole(role: string): string {
   if (role === "planner") return T("планировщик", "planner");
   if (role === DESIGNER) return T("дизайнер", "designer");
   if (role === "worker") return T("исполнитель", "worker");
+  if (role === "agent") return T("агент плагина", "plugin agent");
   if (role === "reviewer") return T("ревьюер", "reviewer");
   return role === "subagents" ? T("сабагенты", "subagents") : role;
 }

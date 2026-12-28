@@ -68,18 +68,33 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
     /// <param name="name">The name of the plugin, for the event of the queue.</param>
     /// <param name="limit">The largest number of unfinished tasks at the moment of the call.</param>
     /// <exception cref="PluginCallException">A field is wrong, the limit is reached, or the queue refused the task.</exception>
-    public async Task<QueuedTask> EnqueueAsync(string plugin, string name, NewTask task, Func<int> limit, CancellationToken cancellation)
+    public Task<QueuedTask> EnqueueAsync(string plugin, string name, NewTask task, Func<int> limit, CancellationToken cancellation)
     {
-        var title = ActionReplies.OneLine(task.Title ?? string.Empty, MaxTitle);
+        var title = TitleOf(task.Title);
         var text = (task.Text ?? string.Empty).Trim();
-        if (task.Key is not { Length: > 0 and <= MaxKey })
-        {
-            throw PluginAccess.Failed(L($"ключ задачи — от 1 до {MaxKey} знаков", $"the key of a task has 1 to {MaxKey} characters"));
-        }
-
         if (title.Length == 0 || text.Length is 0 or > MaxText)
         {
             throw PluginAccess.Failed(L($"нужны название и текст задачи до {MaxText} знаков", $"a task needs a title and a text up to {MaxText} characters"));
+        }
+
+        return QueueAsync(plugin, name, task.Key, task.Project, limit, store => (() => TaskIntake.NormalizeTask(
+            new JsonObject { ["id"] = QueueIntake.TaskIdFor(store, title), ["title"] = title, ["text"] = text }, clock), null), cancellation);
+    }
+
+    /// <summary>
+    /// Queues a task or a run of an agent, or finds the unfinished one with its key: they share the keys and the limit.
+    /// </summary>
+    /// <param name="work">
+    /// After the key and the limit, outside the lock of the queue: the maker of the task, which runs under that lock, and the run
+    /// of an agent. An <see cref="AiflowError"/> refuses.
+    /// </param>
+    /// <exception cref="PluginCallException">The key is wrong, the limit is reached, or the task is refused.</exception>
+    public async Task<QueuedTask> QueueAsync(string plugin, string name, string? key, string? to, Func<int> limit,
+        Func<Store, (Func<JsonObject> Task, AgentIntake? Run)> work, CancellationToken cancellation)
+    {
+        if (key is not { Length: > 0 and <= MaxKey })
+        {
+            throw PluginAccess.Failed(L($"ключ задачи — от 1 до {MaxKey} знаков", $"the key of a task has 1 to {MaxKey} characters"));
         }
 
         var gate = _queuing.GetOrAdd(plugin, _ => new SemaphoreSlim(1));
@@ -92,7 +107,7 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
                         let info = Info(project, t)
                         where info.QueuedBy?.Plugin == plugin
                         select info).ToList();
-            if (open.FirstOrDefault(t => t.QueuedBy!.Key == task.Key) is { } first)
+            if (open.FirstOrDefault(t => t.QueuedBy!.Key == key) is { } first)
             {
                 return new QueuedTask { Project = first.Project, Id = first.Id };
             }
@@ -103,19 +118,19 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
                     $"the plugin has {open.Count} unfinished tasks already, at most {most} are allowed"));
             }
 
-            var at = access.Project(task.Project);
+            var at = access.Project(to);
             var store = new Store(at.Root, clock);
             if (!store.Initialized)
             {
                 throw PluginAccess.Failed(L($"в проекте {at.Name} нет aiflow", $"the project {at.Name} has no aiflow"));
             }
 
-            JsonObject Make() => TaskIntake.NormalizeTask(
-                new JsonObject { ["id"] = QueueIntake.TaskIdFor(store, title), ["title"] = title, ["text"] = text }, clock);
-            var queued = QueueIntake.Enqueue(new IntakeCall(store, () => [Make()])
+            var (make, run) = work(store);
+            var queued = QueueIntake.Enqueue(new IntakeCall(store, () => [make()])
             {
                 Source = L($"плагин {name}", $"plugin {name}"),
-                QueuedBy = new JsonObject { ["plugin"] = plugin, ["key"] = task.Key },
+                QueuedBy = new JsonObject { ["plugin"] = plugin, ["key"] = key },
+                Run = run,
             }, clock);
             access.Hurry(at.Root);
             return new QueuedTask { Project = at.Id, Id = queued.Ids[0], Created = true };
@@ -130,6 +145,16 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
         }
     }
 
+    /// <summary>The title of a new task or run: one line, cut.</summary>
+    public static string TitleOf(string? title) => ActionReplies.OneLine(title ?? string.Empty, MaxTitle);
+
+    public static string KindOf(JsonObject task) => JsonRead.AsString(task[TaskKeys.Kind]) ?? "task";
+
+    /// <summary>The plugin that queued the task, and its key; null: not a plugin.</summary>
+    public static TaskOrigin? OriginOf(JsonObject task) => task[TaskKeys.QueuedBy] is JsonObject by
+        ? new TaskOrigin { Plugin = JsonRead.AsString(by["plugin"]) ?? string.Empty, Key = JsonRead.AsString(by["key"]) ?? string.Empty }
+        : null;
+
     private List<JsonObject> Tasks(PluginProject project) => new Store(project.Root, clock).Tasks();
 
     private static bool Unfinished(JsonObject task) => !TaskStates.Terminal.Contains(JsonRead.AsString(task[TaskKeys.State]) ?? string.Empty);
@@ -143,12 +168,11 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
             Id = JsonRead.Str(task[TaskKeys.Id]),
             Title = JsonRead.AsString(task[TaskKeys.Title]) ?? string.Empty,
             State = PluginStates.Of(JsonRead.AsString(task[TaskKeys.State])),
+            Kind = KindOf(task),
             PullRequest = JsonRead.Int(task[TaskKeys.Pr]),
             CreatedAt = created,
             ChangedAt = Time.ParseIso(JsonRead.AsString(task[TaskKeys.StateAt])) ?? created,
-            QueuedBy = task[TaskKeys.QueuedBy] is JsonObject by
-                ? new TaskOrigin { Plugin = JsonRead.AsString(by["plugin"]) ?? string.Empty, Key = JsonRead.AsString(by["key"]) ?? string.Empty }
-                : null,
+            QueuedBy = OriginOf(task),
         };
     }
 }

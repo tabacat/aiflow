@@ -11,7 +11,7 @@ namespace Aiflow.PluginHost;
 /// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. With
 /// <c>--tool &lt;name&gt; [--input &lt;file&gt;]</c> it also calls one tool and prints the answer. For authors and for CI, which
 /// runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and events, and what the
-/// plugin queues or shows goes to the output.
+/// plugin queues or shows goes to the output. No agent and no check runs.
 /// </summary>
 public static class PluginCheck
 {
@@ -21,7 +21,7 @@ public static class PluginCheck
     /// <param name="input">The file with its arguments; null: <c>{}</c>.</param>
     public static int Run(string folder, TextWriter stdout, TextWriter stderr, string? tool = null, string? input = null)
     {
-        var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Environment.ProcessId}");
+        var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Guid.NewGuid():N}"); // its own: checks can run side by side in one process
         try
         {
             var manifest = PluginManifest.Read(folder);
@@ -35,9 +35,16 @@ public static class PluginCheck
                 throw new AiflowError(tooNew);
             }
 
-            if (manifest.Tools.SelectMany(t => t.FileProblems(folder)).FirstOrDefault() is { } missing)
+            if (manifest.FileProblems(folder).FirstOrDefault() is { } missing)
             {
                 throw new AiflowError(missing);
+            }
+
+            foreach (var agent in manifest.Agents.Where(a => a.RunsOn.All(c => AgentAccess.Refusal(c.Cli, a.Access) is not null)))
+            {
+                // no refusal: an entry can be for a newer aiflow
+                stdout.Write(Lang.L($"[check] агента {agent.Name} этот aiflow не запустит: ", $"[check] this aiflow cannot run the agent {agent.Name}: ")
+                    + string.Join("; ", agent.RunsOn.Select(c => $"{c.Cli}: {AgentAccess.Refusal(c.Cli, agent.Access)}")) + "\n");
             }
 
             var called = tool is null ? null : manifest.Tools.FirstOrDefault(t => t.Name == tool) ?? throw new AiflowError(AgentTools.NoTool(tool));
@@ -49,17 +56,19 @@ public static class PluginCheck
             using var stopping = new CancellationTokenSource();
             var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
             var tools = new AgentTools(manifest.Tools, folder, data, log, stopping.Token);
+            var checks = new PluginChecks(manifest.Checks, folder, data, log, stopping.Token);
             var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights, right => right switch
             {
                 PluginRights.Tab => tab!,
                 PluginRights.AgentsTools => tools,
-                _ => PluginApis.StandIn(right, stdout),
+                _ => PluginApis.StandIn(right, stdout, manifest, checks),
             });
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
             ToolResult? answer = null;
             try
             {
                 tools.Started();
+                checks.Started();
                 if (called is not null)
                 {
                     answer = Task.Run(() => tools.CallAsync(call, TimeSpan.FromSeconds(called.Timeout))).GetAwaiter().GetResult();

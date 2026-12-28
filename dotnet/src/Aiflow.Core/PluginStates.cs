@@ -23,6 +23,8 @@ public static class PluginStates
         ["approved"] = "approved",
         ["in_progress"] = "working",
         ["goal_waiting"] = "working",
+        [TaskStates.AgentWorking] = "working",
+        [TaskStates.AgentChecking] = "working",
         ["ready"] = "review",
         ["in_review"] = "review",
         ["needs_human"] = NeedsUser,

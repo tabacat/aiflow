@@ -24,6 +24,7 @@ public static partial class PlanApproval
     public static int ApprovePlan(Store store, string tid, IPlanGh gh, bool checkOnly = false)
     {
         var t = store.Task(tid);
+        TaskStates.NotForAgent(t);
         if (t is null || !JsonRead.Truthy(t["pr"]) || JsonRead.Int(t["pr"]) is not { } number)
         {
             throw new AiflowError(Lang.L($"у задачи {tid} нет PR с планом", $"task {tid} has no PR with a plan"));

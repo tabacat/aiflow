@@ -19,7 +19,7 @@ const buttons = (name?: string) => within(row(name)).getAllByRole("button").map(
 const board = pluginsAnswer().plugins[0]!;
 const withBoard = (changes: Partial<AppPlugin>) => () => ({ ...pluginsAnswer(), plugins: [{ ...board, ...changes }] });
 const update = (more: Partial<PluginPackage>) => () => ({
-  package: { token: "t2", id: board.id, name: board.name, version: "1.3.0", from: "1.2.0", source: board.source, rights: ["secrets"], critical: [], added: [], touches: [], ...more },
+  package: { ask: false, token: "t2", id: board.id, name: board.name, version: "1.3.0", from: "1.2.0", source: board.source, rights: ["secrets"], critical: [], added: [], touches: [], ...more },
 });
 
 describe("an installed plugin", () => {
@@ -27,7 +27,7 @@ describe("an installed plugin", () => {
     const states: [Partial<AppPlugin>, string, string[]][] = [
       [{ state: "running", latest: "1.3.0" }, "running", ["Update to 1.3.0", "Log", "Remove"]],
       [{ state: "failed", error: "the board is closed" }, "the board is closed", ["Start again", "Log", "Remove"]],
-      [{ state: "consent", latest: "1.3.0" }, "The old one runs until you agree", ["See the rights", "Log", "Remove"]],
+      [{ state: "consent", latest: "1.3.0" }, "The old one runs until then", ["See what is new", "Log", "Remove"]],
       [{ state: "incompatible", error: "Update aiflow." }, "Update aiflow.", ["Log", "Remove"]],
     ];
     let now: Partial<AppPlugin> = {};
@@ -102,6 +102,17 @@ describe("an installed plugin", () => {
     expect(actions("get_app_plugins")).toHaveLength(before + 1);
     expect(row().textContent).toContain("running");
   });
+
+  test("another language reads the list again: it has the names and descriptions in it", async () => {
+    let language: "en" | "ru" = "en";
+    const state = () => ({ ...fixture("board"), lang: language });
+    const panel = await open({}, { state });
+    const before = actions("get_app_plugins").length;
+    language = "ru";
+    await nextState(panel);
+    await settle();
+    expect(actions("get_app_plugins")).toHaveLength(before + 1);
+  });
 });
 
 describe("the consent", () => {
@@ -120,7 +131,7 @@ describe("the consent", () => {
     expect(row("Time Report").textContent).toContain("starting");
   });
 
-  test("an update without new rights asks nothing", async () => {
+  test("an update with nothing new asks nothing", async () => {
     await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({}), install_app_plugin: withBoard({ version: "1.3.0" }) });
     await press("Update to 1.3.0", row());
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -132,17 +143,17 @@ describe("the consent", () => {
     let state: AppPlugin["state"] = "running";
     await open({
       get_app_plugins: () => withBoard({ latest: "1.3.0", state })(),
-      prepare_app_plugin: () => ((state = "consent"), update({ rights: ["secrets", "events"], added: ["events"] })()),
+      prepare_app_plugin: () => ((state = "consent"), update({ ask: true, rights: ["secrets", "events"], added: ["events"] })()),
     });
     await press("Update to 1.3.0", row());
     expect(within(screen.getByRole("dialog")).getByText("new").parentElement!.textContent).toContain("get the events of the queue");
     await press("Cancel", screen.getByRole("dialog"));
     expect(actions("install_app_plugin")).toEqual([]);
-    expect(buttons()).toContain("See the rights");
+    expect(buttons()).toContain("See what is new");
   });
 
   test("a critical right needs its own tick, and it is sent; a refusal keeps the window", async () => {
-    await open({ prepare_app_plugin: update({ rights: ["secrets", "merge"], added: ["merge"], critical: ["merge"] }), get_app_plugins: withBoard({ latest: "1.3.0" }), install_app_plugin: () => json({ error: "the disk is full" }, 400) });
+    await open({ prepare_app_plugin: update({ ask: true, rights: ["secrets", "merge"], added: ["merge"], critical: ["merge"] }), get_app_plugins: withBoard({ latest: "1.3.0" }), install_app_plugin: () => json({ error: "the disk is full" }, 400) });
     await press("Update to 1.3.0", row());
     const dialog = screen.getByRole("dialog");
     expect(button("I agree, update", dialog).disabled).toBe(true);
@@ -167,11 +178,11 @@ describe("the tools for agents", () => {
   ];
 
   test("the row and the consent mark the one that changes data", async () => {
-    await open({ get_app_plugins: withBoard({ latest: "1.3.0", tools }), prepare_app_plugin: update({ rights: ["agents.tools"], added: ["agents.tools"], tools }) });
-    expect(row().textContent).toContain("Tools for agents: find_idea, publish (changes data)");
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0", tools }), prepare_app_plugin: update({ ask: true, rights: ["agents.tools"], added: ["agents.tools"], tools }) });
+    expect(row().textContent).toContain("Tools for plugin agents: find_idea, publish (changes data)");
     await press("Update to 1.3.0", row());
     const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("give tools to agents");
+    expect(dialog.textContent).toContain("give tools to plugin agents");
     const item = (text: string) => within(dialog).getByText(text).closest("li")!.textContent;
     expect(item("find_idea")).toContain("Finds an idea");
     expect(item("find_idea")).toContain("open to other plugins");
@@ -181,10 +192,52 @@ describe("the tools for agents", () => {
   });
 
   test("a plugin without tools says nothing about them", async () => {
-    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ added: ["secrets"] }) });
-    expect(row().textContent).not.toContain("Tools for agents");
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, added: ["secrets"] }) });
+    expect(row().textContent).not.toContain("Tools for plugin agents");
     await press("Update to 1.3.0", row());
-    expect(screen.getByRole("dialog").textContent).not.toContain("Tools for agents");
+    expect(screen.getByRole("dialog").textContent).not.toContain("Tools for plugin agents");
+  });
+});
+
+describe("the agents of a plugin", () => {
+  const agents: AppPlugin["agents"] = [
+    { name: "sorter", title: "Idea sorter", description: "Puts ideas in order", access: "read", foreign_tools: [] },
+    { name: "writer", title: "Idea writer", description: "Writes about an idea", access: "write", foreign_tools: ["search/find", "search/open"] },
+  ];
+  const checks: AppPlugin["checks"] = [{ name: "has_links", description: "The text has links" }];
+  const item = (inside: HTMLElement, text: string) => within(inside).getByText(text).closest("li")!.textContent;
+
+  test("the row tells what each may do, and the limit is there without the right to queue tasks", async () => {
+    await open({ get_app_plugins: withBoard({ rights: ["agents"], task_limit: 4, agents, checks }) });
+    expect(row().textContent).toContain("run its own agents");
+    expect(item(row(), "Idea sorter")).toContain("Puts ideas in order");
+    expect(item(row(), "Idea sorter")).toContain("only reads");
+    expect(item(row(), "Idea sorter")).not.toContain("tools of other plugins");
+    expect(item(row(), "Idea writer")).toContain("can write and run programs");
+    expect(item(row(), "Idea writer")).toContain("uses tools of other plugins: search/find, search/open");
+    expect(item(row(), "has_links")).toContain("The text has links");
+    expect(within(row()).queryByText("new")).toBeNull();
+    expect(field(/^Unfinished tasks at the same time/).value).toBe("4");
+  });
+
+  test("an update that lets an agent do more asks without a new right and marks only that", async () => {
+    const more = agents.map((agent) => (agent.name === "writer" ? { ...agent, added: { access: false, foreign_tools: ["search/open"] } } : agent));
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0", agents }), prepare_app_plugin: update({ ask: true, rights: ["agents"], agents: more, checks }) });
+    await press("Update to 1.3.0", row());
+    const dialog = screen.getByRole("dialog");
+    expect(actions("install_app_plugin")).toEqual([]);
+    expect(within(dialog).getAllByText("new")).toHaveLength(1);
+    expect(item(dialog, "Idea writer")).toContain("search/find, search/opennew");
+    expect(item(dialog, "has_links")).toContain("The text has links");
+    await press("I agree, update", dialog);
+    expect(actions("install_app_plugin")).toHaveLength(1);
+  });
+
+  test("an agent that may write now is marked at its access", async () => {
+    const writer = { ...agents[1]!, foreign_tools: [], added: { access: true, foreign_tools: [] } };
+    await open({ get_app_plugins: withBoard({ latest: "1.3.0" }), prepare_app_plugin: update({ ask: true, agents: [writer] }) });
+    await press("Update to 1.3.0", row());
+    expect(within(screen.getByRole("dialog")).getByText("new").parentElement!.textContent).toContain("can write and run programs");
   });
 });
 

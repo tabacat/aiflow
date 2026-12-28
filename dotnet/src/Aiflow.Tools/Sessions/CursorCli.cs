@@ -21,6 +21,9 @@ public sealed class CursorCli(string root, HostedSeams? seams = null) : HolderCl
     /// <summary>The config file of the working copy with the allow rules, relative to it.</summary>
     public const string ConfigFile = ".cursor/cli.json";
 
+    // the calls of the server of a run, which comes with the session (`launch.mcp_servers`)
+    private const string RunRule = $"Mcp({AgentRun.Server}:*)";
+
     // the record key: the session wrote its rules into the config of the working copy (a session always in the mode
     // bypassPermissions never did, and its removal leaves that file alone)
     private const string RulesWritten = "cursor_rules";
@@ -127,11 +130,11 @@ public sealed class CursorCli(string root, HostedSeams? seams = null) : HolderCl
 
     /// <summary>
     /// The allow rules of the session: any shell command; the writes in the working copy, the job folder and the
-    /// attached folders, none in the mode <c>plan</c>.
+    /// attached folders, none in the mode <c>plan</c>; the server of a run.
     /// </summary>
     public IReadOnlyList<string> Rules(JsonObject record)
     {
-        List<string> rules = ["Shell(*)"];
+        List<string> rules = SessionRun.Of(record) is null ? ["Shell(*)"] : ["Shell(*)", RunRule];
         if (JsonRead.AsString(record["mode"]) == "plan")
         {
             return rules;
@@ -185,7 +188,7 @@ public sealed class CursorCli(string root, HostedSeams? seams = null) : HolderCl
         }
 
         var empty = file.Count == 1 && permissions is { Count: <= 2 }
-            && (permissions["allow"] as JsonArray ?? []).All(a => JsonRead.AsString(a) is "Shell(*)" or "Write(**)")
+            && (permissions["allow"] as JsonArray ?? []).All(a => JsonRead.AsString(a) is "Shell(*)" or "Write(**)" or RunRule)
             && (permissions["deny"] as JsonArray ?? []).Count == 0;
         if (empty && !OtherSessions(record, cwd))
         {

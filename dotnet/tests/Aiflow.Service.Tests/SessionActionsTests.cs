@@ -812,6 +812,39 @@ public sealed class SessionActionsTests : PanelCase
     }
 
     [Fact]
+    public void The_chat_of_a_plugin_agent_stays_with_its_harness()
+    {
+        Session(HostedSessions.Idle);
+        HostedSessions.Update(Sid, r => (r["root"], r["cwd"], r["run"]) = (Root, Root, new JsonObject { ["access"] = "read", ["task"] = "a", ["secret"] = "s", ["tool_seconds"] = 20 }));
+        Add("a", new JsonObject { ["sessions"] = JsonNode.Parse($$"""{"worker": [{"id": "{{Sid}}"}]}""") });
+        Programs.UnionWith(["claude", "qwen"]);
+        Enable("qwen");
+
+        Assert.Equal(["opencode"], Tools(Sid));
+        var (status, body) = Go("claude");
+
+        Assert.Equal(400, status);
+        Assert.Contains("харнесс агента плагина не меняется", JsonRead.Str(body["error"]), StringComparison.Ordinal);
+        Assert.Equal([Sid], HostedSessions.All().Select(r => JsonRead.Str(r["sid"])));
+        Assert.Empty(_channel);
+    }
+
+    [Fact]
+    public void The_model_of_a_plugin_agent_stays_the_one_of_its_plugin()
+    {
+        Session(HostedSessions.Idle);
+        HostedSessions.Update(Sid, r => (r["root"], r["cwd"], r["run"]) = (Root, Root, new JsonObject { ["access"] = "read", ["task"] = "a", ["secret"] = "s", ["tool_seconds"] = 20 }));
+        var before = HostedSessions.Read(Sid)!.ToJsonString();
+
+        var (status, body) = Call("session_model", new JsonObject { ["sid"] = Sid, ["model"] = "openai/gpt-5", ["effort"] = "" });
+
+        Assert.Equal(400, status);
+        Assert.Contains("модель агента плагина задаёт плагин", JsonRead.Str(body["error"]), StringComparison.Ordinal);
+        Assert.Equal(before, HostedSessions.Read(Sid)!.ToJsonString());
+        Assert.Empty(_channel);
+    }
+
+    [Fact]
     public void The_aiflow_coordinator_moves_without_a_project()
     {
         Session(HostedSessions.Idle);

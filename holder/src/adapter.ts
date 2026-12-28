@@ -145,6 +145,8 @@ export interface RequestTimeouts {
   call: number;
   /** A whole compaction of opencode. */
   compact: number;
+  /** opencode 2: the wait for the MCP server of the launch (`wait_mcp`). */
+  mcp: number;
 }
 
 export const DefaultRequestTimeouts: RequestTimeouts = {
@@ -153,6 +155,7 @@ export const DefaultRequestTimeouts: RequestTimeouts = {
   accept: 60_000,
   call: 60_000,
   compact: 10 * 60_000,
+  mcp: 20_000,
 };
 
 /** A server that did not answer a request in time; it may still act on it. */

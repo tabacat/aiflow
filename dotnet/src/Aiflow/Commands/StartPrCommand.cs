@@ -46,10 +46,13 @@ public static partial class StartPrCommand
         // everything that can be refused is refused before the first change
         var body = file is null ? a.Str("body") ?? title : c.ReadText(file);
         var store = c.Store(c.Root);
-        if (!JsonRead.Truthy(store.Task(id)))
+        var task = store.Task(id);
+        if (!JsonRead.Truthy(task))
         {
             throw new AiflowError(L($"задача {id} не найдена в {store.Runs}", $"task {id} not found in {store.Runs}"));
         }
+
+        TaskStates.NotForAgent(task!);
 
         var cwd = c.Seams.CurrentDirectory();
         var dirs = Git(c, cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").Split('\n');

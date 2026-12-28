@@ -47,7 +47,10 @@ export type ClaudeOptions = Pick<
   | "additionalDirectories"
   | "model"
   | "effort"
+  | "tools"
   | "allowedTools"
+  | "disallowedTools"
+  | "mcpServers"
   | "settingSources"
   | "strictMcpConfig"
 > & {

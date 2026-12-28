@@ -11,13 +11,24 @@ namespace Aiflow.Service.Plugins;
 /// what the user agreed to; the process of the plugin gets these and not those of the package. <paramref name="TaskLimit"/>:
 /// the largest number of its unfinished tasks that the user set; null: <see cref="DefaultTaskLimit"/>.
 /// </summary>
-public sealed record InstalledPlugin(string Id, string Name, string Description, string Version, PluginApi Api, string Entry, string Folder,
+public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Description, string Version, PluginApi Api, string Entry, string Folder,
     string Source, string Sha256, bool Enabled, IReadOnlyList<string> Rights, int? TaskLimit = null)
 {
     public const int DefaultTaskLimit = 10;
 
     public const int MaxTaskLimit = 100;
+
+    /// <summary>What the user agreed to for each agent, by its name.</summary>
+    public IReadOnlyDictionary<string, AcceptedAgent> Agents { get; init; } = new Dictionary<string, AcceptedAgent>();
+
+    /// <summary>It can queue: tasks, runs of its agents or both. They share one limit.</summary>
+    public bool Queues => Rights.Contains(PluginRights.TasksCreate) || Rights.Contains(PluginRights.Agents);
 }
+
+/// <summary>What the user agreed to for one agent.</summary>
+/// <param name="Access"><see cref="AgentAccess"/>.</param>
+/// <param name="Tools">The tools of other plugins, as <c>&lt;plugin&gt;/&lt;tool&gt;</c>.</param>
+public sealed record AcceptedAgent(string Access, IReadOnlyList<string> Tools);
 
 /// <summary>The content of <c>plugins.json</c>.</summary>
 public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins)
@@ -99,8 +110,8 @@ public sealed class PluginStore(string home)
         {
             var plugin = new JsonObject
             {
-                ["name"] = p.Name,
-                ["description"] = p.Description,
+                ["name"] = p.Name.Json(),
+                ["description"] = p.Description.Json(),
                 ["version"] = p.Version,
                 ["api"] = p.Api.ToString(),
                 ["entry"] = p.Entry,
@@ -113,6 +124,12 @@ public sealed class PluginStore(string home)
             if (p.TaskLimit is { } limit)
             {
                 plugin["task_limit"] = limit;
+            }
+
+            if (p.Agents.Count > 0)
+            {
+                plugin["agents"] = new JsonObject(p.Agents.Select(a =>
+                    KeyValuePair.Create(a.Key, (JsonNode?)new JsonObject { ["access"] = a.Value.Access, ["tools"] = Texts(a.Value.Tools) })));
             }
 
             plugins[p.Id] = plugin;
@@ -168,14 +185,39 @@ public sealed class PluginStore(string home)
             || JsonRead.AsString(p["source"]) is not { } source || JsonRead.AsString(p["sha256"]) is not { } sha
             || p["enabled"]?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)
             || p["rights"] is not JsonArray rights || rights.Any(r => JsonRead.AsString(r) is null)
-            || (p["task_limit"] is { } limit && JsonRead.Int(limit) is not (>= 1 and <= InstalledPlugin.MaxTaskLimit)))
+            || (p["task_limit"] is { } limit && JsonRead.Int(limit) is not (>= 1 and <= InstalledPlugin.MaxTaskLimit))
+            || AgentsOf(p["agents"]) is not { } agents)
         {
             throw Damaged(L($"запись плагина {id}", $"the entry of the plugin {id}"));
         }
 
-        return new InstalledPlugin(id, PluginManifest.Text(p["name"], id), PluginManifest.Text(p["description"], string.Empty),
+        return new InstalledPlugin(id, PluginText.Read(p["name"], id), PluginText.Read(p["description"], string.Empty),
             JsonRead.AsString(p["version"])!, api, entry, folder, source, sha, JsonRead.Truthy(p["enabled"]),
-            [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]));
+            [.. rights.Select(r => JsonRead.AsString(r)!)], (int?)JsonRead.Int(p["task_limit"]))
+        { Agents = agents };
+    }
+
+    // null: damaged. An older aiflow wrote no agents
+    private static Dictionary<string, AcceptedAgent>? AgentsOf(JsonNode? node)
+    {
+        if (node is not (null or JsonObject))
+        {
+            return null;
+        }
+
+        var agents = new Dictionary<string, AcceptedAgent>(StringComparer.Ordinal);
+        foreach (var (name, entry) in node as JsonObject ?? [])
+        {
+            if (entry is not JsonObject agent || JsonRead.AsString(agent["access"]) is not (AgentAccess.Read or AgentAccess.Write)
+                || agent["tools"] is not JsonArray tools || tools.Any(t => JsonRead.AsString(t) is null))
+            {
+                return null;
+            }
+
+            agents[name] = new AcceptedAgent(JsonRead.AsString(agent["access"])!, [.. tools.Select(t => JsonRead.AsString(t)!)]);
+        }
+
+        return agents;
     }
 
     private AiflowError Damaged(string why) => new(L($"Файл {FilePath} повреждён: {why}. Плагины не запущены; исправьте или удалите файл.",

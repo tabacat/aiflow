@@ -29,6 +29,16 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
         ["OPENCODE_CONFIG_PROJECT_DISABLE"] = "1",
     };
 
+    /// <summary>The agent of opencode for a session of a run that only reads.</summary>
+    public const string ReadAgent = "aiflow-run-read";
+
+    // the tools of the server of a run: opencode names them <server>_<tool>
+    private const string RunTools = AgentRun.Server + "_*";
+
+    // those of the server `aiflow`, which the user's own opencode can have: an agent of a plugin has no use for the board of
+    // all projects
+    private const string BoardTools = "aiflow_aiflow_*";
+
     public override string Tool => CliCatalog.Opencode;
 
     // the settings planner_context and worker_context are for the windows of Claude Code
@@ -64,26 +74,43 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
     {
         var (exe, major) = Server();
         var effort = JsonRead.AsString(record["effort"]) is { Length: > 0 } e && (CliCatalog.Find(Tool)?.Efforts ?? []).Contains(e) ? e : null;
-        return new JsonObject
+        var launch = new JsonObject
         {
             ["serve_argv"] = ServeArgv(exe, major),
             ["cwd"] = record["cwd"]?.DeepClone(),
             ["env"] = TurnEnv(record),
             ["model"] = JsonRead.AsString(record["model"]) is { Length: > 0 } model ? model : null,
-            ["agent"] = JsonRead.AsString(record["mode"]) == "plan" ? "plan" : null,
+            ["agent"] = OnlyReads(record) ? ReadAgent : JsonRead.AsString(record["mode"]) == "plan" ? "plan" : null,
             ["variant"] = effort,
             ["effort"] = effort,
             ["major"] = major,
             ["version"] = Opencode.Version(exe, Seams.Run),
         };
+        if (major >= 2 && SessionRun.Of(record) is not null)
+        {
+            // the first request of opencode 2 can leave before the server is connected: the holder waits for it
+            launch["wait_mcp"] = AgentRun.Server;
+        }
+
+        return launch;
     }
 
     public override JsonObject TurnEnv(JsonObject record)
     {
         var env = base.TurnEnv(record);
         env[ConfigVariable] = ConfigPath(JsonRead.Str(record["sid"]));
+        if (OnlyReads(record))
+        {
+            foreach (var (k, v) in ReviewerVariables)
+            {
+                env[k] = v;
+            }
+        }
+
         return env;
     }
+
+    private static bool OnlyReads(JsonObject record) => SessionRun.Of(record) is { Access: AgentAccess.Read };
 
     protected override string Instructions(LaunchSpec spec, string sid) => AgentInstructions(spec);
 
@@ -101,7 +128,8 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
     /// the mode. opencode 1 reads <c>permission</c> with a pattern map for <c>external_directory</c> and
     /// <c>mcp.&lt;name&gt;</c> with <c>enabled</c>; opencode 2 reads <c>permissions</c>, a list of
     /// <c>{action, resource, effect}</c> rules (<c>bash</c> is <c>shell</c>), and <c>mcp.servers.&lt;name&gt;</c> with
-    /// <c>disabled</c> (its migration guide, <c>docs/migrate-v1</c>). In both the last matching rule wins.
+    /// <c>disabled</c> (its migration guide, <c>docs/migrate-v1</c>). In both the last matching rule wins. A session of a run
+    /// has the server of the run in place of the aiflow one; one that only reads runs as <see cref="ReadAgent"/>.
     /// </summary>
     public JsonObject Config(JsonObject record, string rules, IReadOnlyList<string>? aiflow)
     {
@@ -111,7 +139,30 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
             ["$schema"] = "https://opencode.ai/config.json",
             ["instructions"] = new JsonArray(Slash(rules)),
         };
-        if (aiflow is { Count: > 0 })
+        static JsonObject Rule(string action, string resource, string effect) =>
+            new() { ["action"] = action, ["resource"] = resource, ["effect"] = effect };
+        var run = ServerOf(record);
+        if (run is not null)
+        {
+            // an answer of a tool has up to 100,000 characters. opencode cuts at 2000 lines and 50 KB, and what it saves of the
+            // rest is in a folder that a session that only reads cannot open
+            config["tool_output"] = new JsonObject { ["max_lines"] = 100_000, ["max_bytes"] = 400_000 };
+            var server = new JsonObject
+            {
+                ["type"] = "local",
+                ["command"] = new JsonArray([.. run.Argv.Select(a => (JsonNode?)a)]),
+                ["environment"] = run.EnvObject(),
+                ["timeout"] = v2 ? new JsonObject { ["catalog"] = 30_000, ["execution"] = run.Milliseconds } : run.Milliseconds,
+            };
+            server[v2 ? "disabled" : "enabled"] = !v2;
+            if (v2)
+            {
+                server["codemode"] = false; // the tools themselves for the model, not a program that calls them
+            }
+
+            config["mcp"] = v2 ? new JsonObject { ["servers"] = new JsonObject { [AgentRun.Server] = server } } : new JsonObject { [AgentRun.Server] = server };
+        }
+        else if (aiflow is { Count: > 0 })
         {
             var server = new JsonObject
             {
@@ -120,6 +171,33 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
             };
             server[v2 ? "disabled" : "enabled"] = !v2;
             config["mcp"] = v2 ? new JsonObject { ["servers"] = new JsonObject { ["aiflow"] = server } } : new JsonObject { ["aiflow"] = server };
+        }
+
+        if (OnlyReads(record))
+        {
+            // the rules of an agent come after all others: whatever the config of the user allows, only these are left
+            string[] allowed = ["read", "grep", "glob", "list", RunTools];
+            var agent = new JsonObject { ["description"] = "aiflow", ["mode"] = "primary" };
+            if (v2)
+            {
+                agent["permissions"] = new JsonArray([Rule("*", "*", "deny"), .. allowed.Select(a => Rule(a, "*", "allow")), Rule("external_directory", "*", "deny")]);
+            }
+            else
+            {
+                var permission = new JsonObject { ["*"] = "deny" };
+                foreach (var name in allowed)
+                {
+                    permission[name] = "allow";
+                }
+
+                // opencode 1 asks for the resources of every MCP server of the user as `read` of mcp:<server>:<uri>
+                permission["read"] = new JsonObject { ["*"] = "allow", ["mcp:*"] = "deny" };
+                permission["external_directory"] = "deny";
+                agent["permission"] = permission;
+            }
+
+            config[v2 ? "agents" : "agent"] = new JsonObject { [ReadAgent] = agent };
+            return config;
         }
 
         // the folders outside the working copy: any in the mode bypassPermissions, else the job folder and the attached ones
@@ -140,12 +218,11 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
 
         if (v2)
         {
-            static JsonObject Rule(string action, string resource, string effect) =>
-                new() { ["action"] = action, ["resource"] = resource, ["effect"] = effect };
             config["permissions"] = new JsonArray([
                 Rule("edit", "*", "allow"),
                 Rule("shell", "*", "allow"),
                 Rule("webfetch", "*", "allow"),
+                .. run is null ? Array.Empty<JsonNode?>() : [Rule(RunTools, "*", "allow"), Rule(BoardTools, "*", "deny")],
                 .. outside.Select(o => Rule("external_directory", o.Resource, o.Effect)),
             ]);
             return config;
@@ -167,6 +244,12 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
             ["webfetch"] = "allow",
             ["external_directory"] = external,
         };
+        if (run is not null)
+        {
+            config["permission"]![RunTools] = "allow";
+            config["permission"]![BoardTools] = "deny";
+        }
+
         return config;
     }
 

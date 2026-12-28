@@ -9,7 +9,11 @@ public sealed class PluginActsTests : ProjectCase
     private static readonly Actor Acme = new("acme", "Acme Board");
 
     /// <summary>The stops from which only a person, or another right, leads on.</summary>
-    private static readonly string[] OnlyUser = ["asks", "paths", "denied", "label", "closed", "report", "deps", "goal_rounds", "other"];
+    private static readonly string[] OnlyUser =
+    [
+        "asks", "paths", "denied", "label", "closed", "report", "deps", "goal_rounds", "other",
+        "agent_before", "agent_check", "agent_result", "agent_server", "agent_timeout", "agent_files",
+    ];
 
     private void Command(string cmd, JsonObject? fields = null, bool plugin = true)
     {

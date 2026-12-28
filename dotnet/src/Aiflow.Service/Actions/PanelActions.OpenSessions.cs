@@ -65,9 +65,10 @@ public sealed partial class PanelActions
             if (t is not null && last is null && InPanel(body))
             {
                 // the tab waits for the session: the page calls again once the state shows one. The first session of a
-                // task is the planner's, or the designer's when the interface comes first: when its CLI runs in the
-                // holder the tab is an empty chat already
-                var first = DesignStage.Pending(t) && DesignStage.Available(store.Config()) ? DesignStage.Role : "planner";
+                // task is the planner's, or the designer's when the interface comes first, or that of the plugin agent: when
+                // its CLI runs in the holder the tab is an empty chat already
+                var first = TaskStates.IsAgent(t) ? TaskStates.AgentKind
+                    : DesignStage.Pending(t) && DesignStage.Available(store.Config()) ? DesignStage.Role : "planner";
                 return Ok(NextInHolder(store, t, first)
                     ? new JsonObject { ["kind"] = "chat", ["sid"] = null, ["task"] = tid, ["role"] = first }
                     : new JsonObject { ["terminal"] = null, ["kind"] = "none" });

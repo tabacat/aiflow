@@ -47,6 +47,11 @@ public static class AgentCommands
         string? complexity = null, string? model = null, string? effort = null, string? context = null,
         IReadOnlyList<string>? paths = null)
     {
+        if (c.Store(c.Root).Task(id) is { } t)
+        {
+            TaskStates.NotForAgent(t);
+        }
+
         var rep = Reports.WriteReport(c.Root, id, role, status, pr, summary, details, complexity, model, effort, c.Clock, context,
             paths);
         c.Print(L("Отчёт записан: ", "Report written: ") + $"{id} {JsonRead.Str(rep["role"])} {JsonRead.Str(rep["status"])}");

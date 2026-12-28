@@ -183,10 +183,11 @@ export class Acp implements Adapter {
     const methods = init.authMethods ?? [];
     const resume = !!this.dialect.resumes && !!init.agentCapabilities?.sessionCapabilities?.resume;
     let lost = "";
+    const mcpServers = this.launch.mcp_servers ?? [];
     if (threadId) {
       if (resume || init.agentCapabilities?.loadSession) {
         try {
-          const known = { sessionId: threadId, cwd: this.launch.cwd, mcpServers: [] };
+          const known = { sessionId: threadId, cwd: this.launch.cwd, mcpServers };
           const opened = await this.loggedIn<Opened>(methods, resume ? "session/resume" : "session/load", () =>
             resume ? this.connection.agent.request("session/resume", known) : this.connection.agent.request("session/load", known),
           );
@@ -206,7 +207,7 @@ export class Acp implements Adapter {
       }
     }
     const created = await this.loggedIn(methods, "session/new", () =>
-      this.connection.agent.request("session/new", { cwd: this.launch.cwd, mcpServers: [] }),
+      this.connection.agent.request("session/new", { cwd: this.launch.cwd, mcpServers }),
     );
     await this.setUp(created.sessionId, created);
     this.session = created.sessionId;

@@ -606,12 +606,13 @@ public static partial class ViewState
         if (curState == "blocked" && !reported && !(st is not null && TaskStates.Terminal.Contains(st)) && st != "new")
         {
             // "blocked" is a real question and also the end of a turn: the session waits for a person only when Claude
-            // Code named what it waits for, the queue recorded its question (waits), or the planner answers the plan review
+            // Code named what it waits for, the queue recorded its question (waits), or the planner answers the plan review.
+            // The queue answers the questions of a plugin agent itself: only what it recorded asks for the user
             var waits = t["waits"];
             var recorded = JsonNode.DeepEquals(Obj(waits)?["sid"], cur["id"]) ? waits : null;
             var said = Text(Obj(recorded)?["text"]) ?? string.Empty;
             var answering = st == "plan_check" && JsonRead.AsString(Obj(t["plan_check"])?["phase"]) == "answering";
-            if (recorded is not null || JsonRead.Truthy(cur["waiting"]) || answering)
+            if (recorded is not null || (!TaskStates.IsAgent(t) && (JsonRead.Truthy(cur["waiting"]) || answering)))
             {
                 if (said.Length > 0)
                 {
@@ -678,6 +679,11 @@ public static partial class ViewState
             return Lang.L("ждёт задачу: ", "waits for task: ") + string.Join(", ", waitsFor);
         }
 
+        if (st == TaskStates.AgentChecking)
+        {
+            return AgentCheckActivity(store, t, q);
+        }
+
         if (st == "plan_check")
         {
             return PlanCheckActivity(t, store, clock);
@@ -712,6 +718,35 @@ public static partial class ViewState
         }
 
         return ReviewActivity(store, t, curState, maxRounds, clock, reviews);
+    }
+
+    // what a task in agent_checking waits for; a passed check before the work and a paused queue stand in for "runs"
+    private static string AgentCheckActivity(Store store, JsonObject t, JsonObject q)
+    {
+        if (new FileLock(Path.Combine(store.Runs, "monitor.lock")).Owner() == 0)
+        {
+            return Lang.L("проверка плагина ждёт службу aiflow", "the plugin check waits for the aiflow service");
+        }
+
+        var run = Obj(t[TaskKeys.AgentRun]);
+        var check = Obj(run?["check"]);
+        var name = Text(run?["plugin"]) ?? string.Empty;
+        var before = JsonRead.AsString(check?["phase"]) == AgentCheckOutcome.Before;
+        if (before && AgentRunFiles.Of(store, JsonRead.Str(t["id"])).Check(JsonRead.Int(check?["n"]) ?? 0)?.Outcome
+            == AgentCheckOutcome.Passed)
+        {
+            return Lang.L($"проверка плагина {name} пройдена, агент ждёт запуска",
+                $"the check of the plugin {name} passed, the agent waits for its start");
+        }
+
+        if (TaskStates.QueuePauses(Obj(q["pauses"])).Count > 0)
+        {
+            return Lang.L($"проверка плагина {name}: очередь на паузе", $"the check of the plugin {name}: the queue is paused");
+        }
+
+        return before
+            ? Lang.L($"идёт проверка плагина {name}, до работы", $"the check of the plugin {name} runs, before the work")
+            : Lang.L($"идёт проверка плагина {name}, результата", $"the check of the plugin {name} runs, of the result");
     }
 
     private static string? Label(JsonObject t, string? st, bool doingSelf)

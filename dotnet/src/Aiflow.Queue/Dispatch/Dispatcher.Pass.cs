@@ -301,6 +301,12 @@ public partial class Dispatcher
             case "goal_waiting":
                 AdvGoalWaiting(t);
                 break;
+            case TaskStates.AgentWorking:
+                AdvAgentWorking(t);
+                break;
+            case TaskStates.AgentChecking:
+                AdvAgentChecking(t);
+                break;
             case "merged":
                 AdvMerged(t);
                 break;

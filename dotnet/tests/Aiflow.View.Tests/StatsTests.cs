@@ -72,6 +72,30 @@ public sealed class StatsTests : ViewCase
     }
 
     [Fact]
+    public void ARunOfAPluginAgentHasItsStagesAndItsCycles()
+    {
+        Add("a", new JsonObject
+        {
+            ["kind"] = "agent",
+            ["state"] = "done",
+            ["created_at"] = Ago(100),
+            ["history"] = History(
+                (90, "new", "agent_checking", null, null), (60, "agent_checking", "agent_working", null, null),
+                (0, "agent_working", "done", null, null)),
+            ["usage"] = new JsonObject { ["g"] = new JsonObject { ["role"] = "agent", ["input"] = 10, ["cycles"] = 4 } },
+        });
+        var s = Stats.Build(Store, 30, null, Clock);
+        Assert.Equal(
+            """[{"state":"agent_working","tasks":1,"median":1.0},{"state":"agent_checking","tasks":1,"median":0.5}]""",
+            Compact(new JsonArray([.. ((JsonArray)s["stages"]!).Select(r => new JsonObject
+            {
+                ["state"] = r!["state"]!.DeepClone(), ["tasks"] = r["tasks"]!.DeepClone(), ["median"] = r["median"]!.DeepClone(),
+            })])));
+        var cycles = Assert.Single((JsonArray)s["cycles"]!)!;
+        Assert.Equal(("agent", "агент плагина", 4L), ((string?)cycles["role"], (string?)cycles["label"], N(cycles["median"])));
+    }
+
+    [Fact]
     public void Summary()
     {
         Add("m1", new JsonObject

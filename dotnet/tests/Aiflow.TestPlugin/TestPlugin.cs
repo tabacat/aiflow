@@ -1,4 +1,5 @@
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Merge;
@@ -19,8 +20,8 @@ namespace Aiflow.TestPlugin;
 /// after the start), <c>fail</c> (an exception in the start), <c>hang</c> (every thread of the pool is taken after the start),
 /// <c>slow-stop</c> (the stop never ends), <c>queue</c> (queues a task in the first project, tells about it and writes the file
 /// <c>queued</c>), <c>listen</c> (writes each event as a line of the file <c>events</c>), <c>approve</c> (approves the first plan
-/// that waits and writes into the file <c>approved</c> what the critical rights told), <c>no-handler</c> (nobody answers the
-/// page), <c>throw</c> (every request of the page fails). <c>--check-plugin</c> has an empty data folder: there the file is in
+/// that waits and writes into the file <c>approved</c> what the critical rights told), <c>run</c> (starts its agent in the first
+/// project and writes the file <c>run</c>), <c>no-handler</c> (nobody answers the page), <c>throw</c> (every request of the page fails). <c>--check-plugin</c> has an empty data folder: there the file is in
 /// the package. The file <c>started</c> gets a line with the process id at each start.
 /// </summary>
 public sealed class TestPlugin : IAppPlugin
@@ -54,6 +55,7 @@ public sealed class TestPlugin : IAppPlugin
         }
 
         context.Api<IAgentTools>().OnCall("idea", IdeaAsync);
+        context.Api<IAgents>().OnCheck("fresh", FreshAsync);
 
         switch (_mode)
         {
@@ -65,6 +67,9 @@ public sealed class TestPlugin : IAppPlugin
                 break;
             case "approve":
                 await ApproveAsync(context, stopping);
+                break;
+            case "run":
+                await RunAsync(context, projects.Count > 0 ? projects[0].Id : "webshop", stopping);
                 break;
             case "fail":
                 throw new InvalidOperationException("the board is closed");
@@ -101,6 +106,43 @@ public sealed class TestPlugin : IAppPlugin
         await File.WriteAllTextAsync(Path.Combine(context.DataFolder, "queued"), $"{queued.Id} {queued.Created} {read!.State} {read.QueuedBy!.Key}", stopping);
     }
 
+    private static async Task RunAsync(IPluginContext context, string project, CancellationToken stopping)
+    {
+        var agents = context.Api<IAgents>();
+        var run = new NewRun { Project = project, Agent = "reader", Key = "run-1", Title = "Look at the ideas", Input = "All of them." };
+        var queued = await agents.RunAsync(run, stopping);
+        var read = await agents.GetAsync(queued.Project, queued.Id, stopping);
+        await File.WriteAllTextAsync(Path.Combine(context.DataFolder, "run"), $"{queued.Id} {queued.Created} {read?.State} {read?.Agent} {read?.Key}", stopping);
+    }
+
+    /// <summary>
+    /// The check <c>fresh</c> does what the input of the run says: <c>refuse</c>, <c>throw</c>, <c>exit</c> (the process ends),
+    /// <c>exit once</c> (only the first time), <c>wait</c> (writes the file <c>checking</c> and never answers); everything else
+    /// passes.
+    /// </summary>
+    private async Task<CheckResult> FreshAsync(CheckCall call, CancellationToken cancellation)
+    {
+        var exited = Path.Combine(_context!.DataFolder, "exited");
+        switch (call.Input)
+        {
+            case "refuse":
+                return CheckResult.Refuse($"{call.Phase}: nothing new in {call.Context.Task}");
+            case "throw":
+                throw new InvalidOperationException("the board is closed");
+            case "wait":
+                await File.WriteAllTextAsync(Path.Combine(_context.DataFolder, "checking"), "yes", cancellation);
+                await Task.Delay(Timeout.Infinite, cancellation);
+                break;
+            case "exit":
+            case "exit once" when !File.Exists(exited):
+                File.AppendAllText(exited, "one\n");
+                Environment.Exit(3);
+                break;
+        }
+
+        return CheckResult.Pass();
+    }
+
     private static async Task ApproveAsync(IPluginContext context, CancellationToken stopping)
     {
         var plans = context.Api<IPlanApproval>();
@@ -131,7 +173,7 @@ public sealed class TestPlugin : IAppPlugin
 
     /// <summary>
     /// The tool <c>idea</c> does what <c>do</c> of its input says: <c>fail</c>, <c>throw</c>, <c>exit</c> (the process ends),
-    /// <c>wait</c> (adds a line to the file <c>waiting</c> and does not end before there is a file <c>go</c>, whatever the token says).
+    /// <c>notify</c> (shows a notification), <c>wait</c> (adds a line to the file <c>waiting</c> and does not end before there is a file <c>go</c>, whatever the token says).
     /// </summary>
     private async Task<ToolResult> IdeaAsync(ToolCall call, CancellationToken cancellation)
     {
@@ -144,6 +186,9 @@ public sealed class TestPlugin : IAppPlugin
                 throw new InvalidOperationException("the board is closed");
             case "exit":
                 Environment.Exit(3);
+                break;
+            case "notify":
+                await _context.Api<INotifications>().ShowAsync(new Notification { Title = "Idea", Text = "found" }, cancellation);
                 break;
             case "wait":
                 lock (_waiting)

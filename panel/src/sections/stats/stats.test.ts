@@ -128,6 +128,11 @@ test("the interface design is a stage of its own", () => {
   expect(stageTimes([project]).slice(0, 2)).toEqual([{ id: "design", hours: 3 }, { id: "plan", hours: 1 }]);
 });
 
+test("the run of a plugin agent and its check are one stage", () => {
+  const project = { stats: { stages: [{ state: "agent_working", tasks: 1, median: 2 }, { state: "agent_checking", tasks: 1, median: 1 }] } } as unknown as Project;
+  expect(stageTimes([project])).toContainEqual({ id: "agent", hours: 3 });
+});
+
 describe("on the page", () => {
   const week = Array.from({ length: 7 }, (_, index) => row(`2026-12-1${index}`, { created: index, finished: 1, cost: { worker: 2 }, tokens: { worker: 5000 } }));
   const open = async (answer: (url: string) => object | Promise<object>) => {
@@ -267,7 +272,17 @@ describe("on the page", () => {
     expect(card().textContent).toContain("4K");
     expect(legend()).not.toContain("unknown model");
     expect(asked).toHaveLength(before);
-    expect(localStorage.getItem("aiflow.statsRoles")).toBe("designer,worker,reviewer,coordinator");
+    expect(localStorage.getItem("aiflow.statsRoles")).toBe("designer,worker,agent,reviewer,coordinator");
+  });
+
+  test("the plugin agent is a role of its own in the charts and in the choice", async () => {
+    const use = { [model]: { output: 10, tokens: 7000, all_tokens: 7000, cost: 1 } };
+    await open(() => ({ days: 7, rows: [row("2026-12-15", { tokens: { agent: 7000 }, cost: { agent: 1 } })], finished_tasks: [{ at: "2026-12-15", models: { agent: use } }] }));
+    expect(region("Tokens by role").textContent).toContain("Plugin agent");
+    const card = () => screen.getAllByRole("region", { name: "Tokens per task" }).at(-1)!;
+    expect(card().textContent).toContain("7K");
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Plugin agent" }));
+    expect(screen.queryAllByRole("region", { name: "Tokens per task" }).map((one) => one.textContent).join()).not.toContain("7K");
   });
 
   test("the stored roles are read; with none there is nothing to count", async () => {

@@ -42,6 +42,7 @@ const ROLES: Record<string, () => string> = {
   planner: () => T("планировщик", "planner"),
   designer: () => T("дизайнер", "designer"),
   worker: () => T("исполнитель", "worker"),
+  agent: () => T("агент плагина", "plugin agent"),
   reviewer: () => T("ревьюер opencode", "opencode reviewer"),
 };
 export const roleName = (role: string): string => ROLES[role]?.() ?? role;
@@ -51,6 +52,7 @@ const TASK_ROLES: Record<string, () => string> = {
   planner: () => T("планировщик", "planner"),
   designer: () => T("дизайнер", "designer"),
   worker: () => T("исполнитель", "worker"),
+  agent: () => T("агент плагина", "plugin agent"),
   reviewer: () => T("ревьюер", "reviewer"),
   coordinator: () => T("координатор", "coordinator"),
 };

@@ -34,6 +34,7 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `notifications` | `Aiflow.Plugin.Notifications` | notifications on the desktop |
 | `tab` | `Aiflow.Plugin.Tab` | a tab in the local panel with a page of the plugin |
 | `agents.tools` | `Aiflow.Plugin.Agents.Tools` | tools that agents can call |
+| `agents` | `Aiflow.Plugin.Agents` | agents of the plugin: it starts them and reads their results |
 | `plans.approve` (critical) | `Aiflow.Plugin.Plans.Approve` | approves plans |
 | `paths.allow` (critical) | `Aiflow.Plugin.Paths.Allow` | gives tasks the protected paths that they ask for |
 | `merge` (critical) | `Aiflow.Plugin.Merge` | sends on a pull request that stopped at the review or the merge |
@@ -42,8 +43,8 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 With a critical right the plugin decides in place of the user, so each needs a consent of its own in the install window; see
 [Decisions in place of the user](#decisions-in-place-of-the-user).
 
-`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, the others since 1.1: put at
-least that version in `api`, or the package is refused.
+`secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, `agents` since 1.4, the others
+since 1.1: put at least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -98,11 +99,28 @@ package: aiflow has them.
 | Field | Rule |
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
+| `name` | what the user sees: a text, or a text for each language of aiflow (see below); without it the `id` |
+| `description` | one or two sentences for the check before an install and the settings; the same forms; optional |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.3` |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.4` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
-| `tools` | only with the right `agents.tools`: see "Tools for agents" |
+| `tools` | only with the right `agents.tools`: see [Tools for agents](#tools-for-agents) |
+| `agents`, `checks` | only with the right `agents`: see [Agents](#agents) |
+
+**Two languages.** `name` and `description` are a string, shown in every language, or an object with the languages of
+aiflow, now `en` and `ru`:
+
+```json
+"name": { "en": "Ideas", "ru": "Идеи" }
+```
+
+The user sees the text in the language of aiflow, else the English one, else the one that there is, also after a change of
+the language, without a new install. Each field chooses by itself. Each text becomes one line of at most 300 characters. An
+empty text, a value that is not a string and another key count as absent. The `description` of a tool is not such a field:
+a model reads it.
+
+An aiflow that does not know the object shows the `id` and runs the plugin as usual.
 
 **4. The code.** The entry DLL has exactly one public class with `IAppPlugin` and a constructor without parameters:
 
@@ -201,8 +219,9 @@ context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there
 - `Key` (1 to 200 characters) is your name for the task. While the task with this key is not finished, the same key returns
   it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
 - A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
-  plugin; `PluginLimitException` says it.
-- The panel shows the name of the plugin at the task.
+  plugin; `PluginLimitException` says it. The runs of its [agents](#agents) count too, and the keys are common to both.
+- The panel shows the name of the plugin at the task, in the language of aiflow. The line about it in the history of the
+  task keeps the language of the moment when the task was queued.
 
 **`events`: what happened.** Read, handle, confirm. What is not confirmed comes again, also after a restart, so handle an
 event twice without harm.
@@ -233,7 +252,8 @@ while (true)
 | `task.needs_user` | the task waits for the user; `Reason`: `stopped`, or `plan` for a plan that the user must approve |
 | `task.finished` | merged, done or cancelled: `To` says which |
 
-One change can give several events. A plugin gets what happens after its install (or after the update that brought the
+`Kind` says what the task is: `task`, `agent` for a run of an [agent](#agents), and others; it is null in an event that an older
+aiflow stored. One change can give several events. A plugin gets what happens after its install (or after the update that brought the
 right), in order. aiflow keeps the events for 30 days; a plugin that was off longer gets `Missed`.
 
 **`notifications`: a notification on the desktop.**
@@ -245,7 +265,7 @@ await context.Api<INotifications>().ShowAsync(new Notification
 }, stopping);
 ```
 
-The title is `aiflow · <the name of the plugin>`, yours stands before the text. A click opens the task, without `Task` the
+The title is `aiflow · <the name of the plugin>` (the name in the language of aiflow), yours stands before the text. A click opens the task, without `Task` the
 panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitException`. When the user turned notifications
 off, nothing is shown and the call does not fail.
 
@@ -335,7 +355,8 @@ await settings.ChangeAsync(project.Id, state.Version, new SecurityChanges { MaxR
 
 ## A tab in the panel
 
-With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`.
+With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`
+in the language of aiflow.
 The page is yours: any HTML, scripts and styles from the folder `tab/` of the package. `tab/index.html` must be there.
 
 ```html
@@ -417,8 +438,7 @@ With the right `agents.tools` a plugin declares tools in `plugin.json`: what an 
 do something. A tool is a script of the package or a method of your DLL. The user sees the tools before the install and in
 the row of the plugin, with a mark on those that change data.
 
-**This aiflow has no agent that calls them yet**: the agents of plugins come in a later version. Until then you can declare
-the tools and try them with `aiflow --check-plugin`.
+The [agents](#agents) of plugins call them: your own, and with `"shared": true` those of other plugins.
 
 ```json
 {
@@ -522,6 +542,256 @@ aiflow --check-plugin bin/Debug/net10.0 --tool find_idea --input input.json
 
 `input.json` has the arguments; without `--input` they are `{}`. The answer is printed; an error of the tool gives the exit code 1.
 
+## Agents
+
+With the right `agents` (since the API 1.4) a plugin has agents of its own: instructions, tools and a form of the result, all
+in the package. The plugin starts an agent with an input, aiflow runs it in an agent CLI of the user, checks the result and
+gives it back. A run is a task of the queue: it waits for its turn, the user sees it on the board and can cancel or repeat it.
+It has no plan and no pull request.
+
+This is a whole example: an agent that reads the project and says how large an idea is. It has one tool and one check.
+
+**The manifest**, `plugin.json`:
+
+```json
+{
+  "id": "acme-ideas",
+  "name": "Acme Ideas",
+  "version": "1.0.0",
+  "api": "1.4",
+  "entry": "Acme.Ideas.dll",
+  "rights": ["projects", "events", "agents.tools", "agents"],
+  "tools": [
+    {
+      "name": "find_idea",
+      "description": "Finds an idea by its number. Answers with its title and text.",
+      "access": "read",
+      "input": { "type": "object", "properties": { "number": { "type": "integer" } }, "required": ["number"] }
+    }
+  ],
+  "agents": [
+    {
+      "name": "estimate",
+      "title": { "en": "Estimate", "ru": "Оценка" },
+      "description": { "en": "Reads the project and says how large an idea is", "ru": "Читает проект и говорит, насколько велика идея" },
+      "instructions": "agents/estimate.md",
+      "access": "read",
+      "tools": ["find_idea"],
+      "checks": { "after": ["files_exist"] },
+      "result": { "format": "json", "schema": "agents/estimate.schema.json" },
+      "runs_on": [{ "cli": "claude", "effort": "medium" }, { "cli": "opencode" }]
+    }
+  ],
+  "checks": [
+    {
+      "name": "files_exist",
+      "description": { "en": "The files of the estimate exist", "ru": "Файлы из оценки существуют" },
+      "script": ["node", "{package}/agents/files-exist.mjs"]
+    }
+  ]
+}
+```
+
+**The instructions**, `agents/estimate.md`:
+
+```markdown
+You estimate one idea for this project. The input is the number of the idea.
+
+1. Get the idea with the tool `find_idea`.
+2. Find the files that the idea would change.
+3. Answer with the size (`small`, `medium` or `large`), these files as paths from the root of the project, and the reason in
+   one or two sentences.
+```
+
+aiflow adds how to hand over the result, the schema and what is allowed, so the instructions do not repeat that.
+
+**The schema of the result**, `agents/estimate.schema.json`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "size": { "enum": ["small", "medium", "large"] },
+    "files": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50 },
+    "reason": { "type": "string", "maxLength": 500 }
+  },
+  "required": ["size", "files", "reason"],
+  "additionalProperties": false
+}
+```
+
+**The check**, `agents/files-exist.mjs`:
+
+```js
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const { result } = JSON.parse(readFileSync(0, "utf8"));
+const { files } = JSON.parse(readFileSync(result, "utf8"));
+const missing = files.filter((file) => !existsSync(join(process.env.AIFLOW_WORK_FOLDER, file)));
+if (missing.length > 0) {
+  console.error(`these files do not exist: ${missing.join(", ")}`);
+  process.exit(1);
+}
+```
+
+**The code** starts a run for the idea 17 and reads the result after `task.finished`:
+
+```csharp
+using Aiflow.Plugin;
+using Aiflow.Plugin.Agents;
+using Aiflow.Plugin.Agents.Tools;
+using Aiflow.Plugin.Events;
+using Aiflow.Plugin.Projects;
+
+public sealed class Ideas : IAppPlugin
+{
+    private Task _work = Task.CompletedTask;
+
+    public Task StartAsync(IPluginContext context, CancellationToken stopping)
+    {
+        context.Api<IAgentTools>().OnCall("find_idea", (call, _) =>
+            Task.FromResult(ToolResult.Ok("Export the report to CSV\n\nThe user wants the monthly report as a CSV file.")));
+        _work = RunAsync(context, stopping);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken) => await _work;
+
+    private static async Task RunAsync(IPluginContext context, CancellationToken stopping)
+    {
+        try
+        {
+            var agents = context.Api<IAgents>();
+            foreach (var project in (await context.Api<IProjects>().ListAsync(stopping)).Take(1))
+            {
+                try
+                {
+                    var run = await agents.RunAsync(new NewRun
+                    {
+                        Project = project.Id, Agent = "estimate", Key = "estimate-17", Title = "Estimate the idea 17", Input = "17",
+                    }, stopping);
+                    context.Log.Info($"started {run.Id}");
+                }
+                catch (PluginException e)
+                {
+                    context.Log.Info($"not started: {e.Message}"); // no CLI is ready, the limit is reached, …
+                }
+            }
+
+            var events = context.Api<IEvents>();
+            while (true)
+            {
+                var batch = await events.ReadAsync(cancellationToken: stopping);
+                foreach (var e in batch.Events.Where(e => e.Type == EventType.Finished && e.QueuedBy?.Plugin == context.Id))
+                {
+                    if (await agents.GetAsync(e.Project, e.Task, stopping) is { State: RunState.Done } run)
+                    {
+                        context.Log.Info($"{run.Key}: {run.Result}");
+                    }
+                }
+
+                await events.ConfirmAsync(batch.Last, stopping);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+}
+```
+
+Include the folder in the build: `<None Update="plugin.json;agents/**" CopyToOutputDirectory="PreserveNewest" />`.
+
+### The fields of an agent
+
+At most 20 agents.
+
+| Field | Rule |
+| --- | --- |
+| `name` | 1 to 32 lowercase Latin letters, digits and `_`, a letter first; once in the plugin |
+| `title` | what the user sees, in the forms of `name` of the plugin; without it the name |
+| `description` | what the agent does, for the user, in the same forms; necessary |
+| `instructions` | a `.md` file of the package, not empty, up to 64 KB |
+| `access` | `read`: it reads its copy of the project and calls its tools, nothing else; `write`: it can also change files there and run programs. The copy is removed after the run: what must stay goes into the result |
+| `tools` | the tools that it may call, at most 50: an own one by its name, one of another plugin as `<plugin>/<tool>`; without it none |
+| `checks` | `{ "before": […], "after": […] }`: names from `checks` of the plugin |
+| `result` | `format`: `json`, `markdown` or `text`; `schema`: a file with a JSON Schema up to 32 KB, only for `json`; without it any JSON |
+| `runs_on` | 1 to 10 of `{ "cli", "model", "effort" }` in the order of your choice; without `model` or `effort` the default of the CLI |
+| `attempts` | how often the agent may try, 1 to 5; without it 3 |
+| `timeout_minutes` | the time of one attempt, 1 to 240; without it 45 |
+
+- **`runs_on`.** The first entry that works on this computer is taken: the CLI is on, installed and signed in. A CLI that this
+  aiflow does not know is passed over. Only `claude` and `opencode` can run an agent with `read`: aiflow is not sure that the
+  others keep it from more.
+- **Tools.** An own `write` tool does not fit an agent with `read`. One of another plugin must have `"shared": true`. Your plugin
+  needs the right `agents.tools` only to declare tools of its own.
+- **The names of tools for the model.** An own tool has its name: `find_idea`. One of another plugin has the name
+  `<plugin>__<tool>`: `acme-board__publish`. Use these names in the instructions.
+- **The result** has at most 1 MB.
+
+**The schema** can have the keywords `type`, `properties`, `required`, `additionalProperties`, `items`, `minItems`, `maxItems`,
+`enum`, `const`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `anyOf`,
+`oneOf`, `allOf` and `$ref` to `#/$defs/…`. Notes such as `title`, `description` and `format` are allowed and not checked. A
+package with another keyword is refused.
+
+### A run
+
+- **`RunAsync`** refuses a run that could not work, with the reason, and queues nothing: the user has not agreed to the agent or
+  to a tool, another plugin is off or its tool is gone, no CLI of `runs_on` is ready. It can take some seconds.
+- **`Key`** works as for `tasks.create`, and tasks and runs have their keys in common: while a task or a run with this key is not
+  finished, the call returns it and starts nothing.
+- **The limit** of 10 unfinished tasks counts tasks and runs together. The user changes it in the row of the plugin.
+- **`Input`** has up to 100,000 characters and can be empty. **`Tools`** leaves out tools for this run: names as in the manifest;
+  without it the agent has all, with an empty list none.
+- **An update** of the plugin does not change a run that is queued: it keeps its instructions, schema and list of tools. Its
+  calls of tools and checks go to the version that is installed then.
+- **`GetAsync`** gives null for what is not a run of your plugin. `Result` is there only in the state `done`, because before that a
+  check can still refuse it. `Attempts` counts all attempts, `StopReason` says why the run waits for the user.
+- With `tasks.read` and `events` a run is a task with the `Kind` `agent`.
+
+### Checks
+
+A check says whether a run may start (`before`) or whether its result is good (`after`). It is a script or a method, at most 50
+in a plugin.
+
+| Field | Rule |
+| --- | --- |
+| `name` | as the name of an agent |
+| `description` | what it checks, for the user, in the forms of `name` of the plugin; necessary |
+| `timeout` | seconds, 1 to 600; without it 60 |
+| `script`, `script_windows` | as for a tool; without them the check is a method |
+
+| Outcome | When | What follows |
+| --- | --- | --- |
+| passed | exit code 0, `CheckResult.Pass()` | the run goes on |
+| refused | another exit code: the reason is the end of stderr, or of stdout when stderr is empty; `CheckResult.Refuse("…")` | before the work: the run stops and waits for the user. After it: the agent gets the reason and tries again, while it has attempts |
+| broken | the time is over, the program does not start, an exception, the installed version no longer has the check or the right `agents`, the plugin is off, stopped or removed | the run stops and waits for the user; the agent loses no attempt |
+
+**A script** gets JSON on stdin: `check`, `phase` (`before` or `after`), `input`, `format` and `result`, the path of the file with
+the result, null before the work. The environment is that of a script of a tool, with `AIFLOW_CHECK`, `AIFLOW_PHASE` and
+`AIFLOW_RESULT_FILE` in place of `AIFLOW_TOOL`. The agent reads the reason (up to 4000 characters): write what it has to correct.
+
+**A method** is registered in `StartAsync`, once for each check without a script:
+
+```csharp
+context.Api<IAgents>().OnCheck("is_new", async (call, cancellation) =>
+    await IsNewAsync(call.Input, cancellation) ? CheckResult.Pass() : CheckResult.Refuse("this idea has an estimate already"));
+```
+
+**A check can run twice** for the same result: when the plugin stops during it (an update, a failure), aiflow waits for the plugin
+and asks again. So a check changes nothing. aiflow waits up to 10 minutes for a plugin that starts; that is not in the `timeout`.
+8 checks of one plugin run at the same time, beside its tool calls.
+
+### What the user agrees to
+
+The install window shows each agent with its access and its tools of other plugins, and each check. An update asks again only for
+what is new: an agent with `write`, one that goes from `read` to `write`, a tool of another plugin. Until the user agrees the old
+version runs. An agent with a new name is a new one. A new agent with `read` and without such tools asks for nothing.
+
+`aiflow --check-plugin` checks the manifest, the files, the schemas and the registered checks, but starts no agent: `RunAsync`
+prints a line, `GetAsync` gives null.
+
 ## A catalog for others
 
 A source is a folder, an https address or a GitHub repository with `index.json`:
@@ -542,6 +812,7 @@ A source is a folder, an https address or a GitHub repository with `index.json`:
 }
 ```
 
+- `name` and `description` have the same forms as in `plugin.json`: copy them as they are.
 - The package is a zip of the build output with `plugin.json` in its root (not in a folder).
 - `sha256` is the hash of the zip: `sha256sum file.zip`, in PowerShell `Get-FileHash file.zip`. A package with another hash
   is not installed.
@@ -567,14 +838,14 @@ the button. It never installs or updates anything by itself.
   user presses "Start again". 30 minutes of work clear the count. A failure stops neither aiflow nor the queue.
 - **Stop.** 10 seconds for `StopAsync`, then the process and what it started are killed. When aiflow itself is gone, the
   process ends within seconds.
-- **Update.** An update without new rights is installed at once. With new rights it waits for the consent and the old
-  version runs until then. A new version that does not start stays stopped: aiflow does not go back, because the data may
+- **Update.** An update that needs nothing new is installed at once. With a new right, or an agent that may write or use a tool of
+  another plugin for the first time, it waits for the consent and the old version runs until then. A new version that does not start stays stopped: aiflow does not go back, because the data may
   be of the new version already.
 - **Log.** `context.Log` and everything that the plugin writes to the console; 5 MB, the older half goes first. Do not
   write secrets there.
 - **Language.** `context.Language` is the language of aiflow at the start of the plugin; it does not change while it runs.
 
-Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins and their accepted rights) and for
+Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins, their accepted rights and agents) and for
 each id `versions/`, `data/` (`context.DataFolder`), `secrets.json` and `log.txt`; `events.db` has the events of the
 queue while a plugin with that right is installed. "Remove" keeps the data and the secrets
 unless the user ticks the box.

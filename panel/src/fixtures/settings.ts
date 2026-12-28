@@ -36,7 +36,7 @@ export function settingsActions(): Handlers {
     remove_app_plugin_source: ({ value }) => (plugins = { ...plugins, sources: plugins.sources.filter(({ address }) => address !== value) }),
     prepare_app_plugin: ({ id, source }) => {
       const { name, version } = plugins.offered.find((one) => one.id === id)!;
-      return { package: { token: `token-${id}`, id, name, version, source, rights: ["secrets"], critical: [], touches: ["network", "files"] } };
+      return { package: { ask: true, token: `token-${id}`, id, name, version, source, rights: ["secrets"], critical: [], touches: ["network", "files"] } };
     },
     install_app_plugin: ({ token }) => {
       const installed = plugins.offered.find(({ id }) => token === `token-${id}`)!;

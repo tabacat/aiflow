@@ -16,6 +16,7 @@ public static partial class Prompts
         ["answered"] = "planner",
         ["in_progress"] = "worker",
         ["in_review"] = "worker",
+        [TaskStates.AgentWorking] = TaskStates.AgentKind,
     };
 
     /// <summary>How a resumed session finishes, by state; <c>{id}</c> and <c>{pr}</c> are filled in.</summary>
@@ -378,6 +379,11 @@ public static partial class Prompts
     /// </summary>
     public static string ResumePrompt(JsonObject t, string state, string why, string baseBranch)
     {
+        if (TaskStates.IsAgent(t))
+        {
+            return AgentResume(why);
+        }
+
         if (state == "in_progress" && TaskStates.IsInteractive(t))
         {
             state = "interactive";

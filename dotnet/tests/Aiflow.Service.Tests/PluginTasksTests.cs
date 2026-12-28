@@ -145,6 +145,17 @@ public sealed class PluginTasksTests : PluginQueueCase
     }
 
     [Fact]
+    public void Each_task_has_its_kind()
+    {
+        Add("paint");
+        Add("read", new JsonObject { ["kind"] = TaskStates.AgentKind });
+        Add("old", new JsonObject { ["kind"] = null });
+
+        Assert.Equal(["old task", "paint task", "read agent"], _tasks.List("acme", new TaskFilter()).Tasks.Select(t => $"{t.Id} {t.Kind}").Order());
+        Assert.Equal("agent", _tasks.Get(First.Id, "read")!.Kind);
+    }
+
+    [Fact]
     public void A_long_list_says_that_there_is_more()
     {
         for (var i = 0; i < 501; i++)

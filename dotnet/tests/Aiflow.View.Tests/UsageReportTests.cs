@@ -169,6 +169,18 @@ public sealed class UsageReportTests : ViewCase
         Assert.Equal(4.5, report["totals"]!["cost"]!.GetValue<double>());
     }
 
+    [Fact]
+    public void ThePluginAgentHasARowOfItsOwn()
+    {
+        Add("a", J("""{"sessions": {"agent": [{"session_id": "s-agent"}], "worker": [{"session_id": "s-work"}]}}"""));
+        Env.Transcript("s-agent.jsonl", Lines(Message("m1", At(0, 1), inp: 700, output: 70)));
+        Env.Transcript("s-work.jsonl", Lines(Message("m2", At(0, 1))));
+        var rows = Tasks(Build("week"));
+        var agent = Assert.Single(rows, r => (string)r["kind"]! == "agent");
+        Assert.Equal(("a · агент", 700L), ((string)agent["label"]!, N(agent["input"])));
+        Assert.Equal([700L, 1000L], rows.Select(r => N(r["input"])).Order());
+    }
+
     private JsonObject Build(string period) => UsageReport.Build(Store, period, null, Clock);
 
     private static List<JsonObject> Tasks(JsonObject built) => ((JsonArray)built["tasks"]!).OfType<JsonObject>().ToList();

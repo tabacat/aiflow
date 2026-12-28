@@ -84,7 +84,7 @@ public static class Deps
         }
 
         return (kind is not null && TaskStates.TalkKinds.Contains(kind))
-            || (kind is not ("goal" or "session") && !TaskStates.IsDirect(t));
+            || (kind is not ("goal" or "session" or TaskStates.AgentKind) && !TaskStates.IsDirect(t));
     }
 
     /// <summary>
