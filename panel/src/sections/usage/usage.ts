@@ -22,7 +22,7 @@ export interface UsageReport {
     cache_read: number;
     cache_write: number;
     cache_percent: number;
-    cost: number;
+    cost: number | null;
   };
   rows: UsageProject[];
 }
@@ -40,13 +40,21 @@ export interface UsageTask extends Usage {
   model: string;
 }
 
-type Sum = Required<Omit<Usage, "cache_write_1h" | "cost">> & { cost: number };
+type Sum = Required<Omit<Usage, "cache_write_1h" | "cost">> & { cost: number | null };
 
-/** The sum of rows; a row without a price adds nothing to the cost. */
+/** The sum of rows; a row without a price adds nothing to the cost, and all-unpriced rows have cost null. */
 export function sum(rows: Usage[]): Sum {
-  const total: Sum = { cycles: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 0 };
-  for (const row of rows) for (const key of Object.keys(total) as (keyof Sum)[]) total[key] += finite(row[key]);
-  return total;
+  const total = { cycles: 0, input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  let cost = 0;
+  let priced = false;
+  for (const row of rows) {
+    for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += finite(row[key]);
+    if (row.cost != null && Number.isFinite(row.cost)) {
+      cost += row.cost;
+      priced = true;
+    }
+  }
+  return { ...total, cost: rows.length === 0 || priced ? cost : null };
 }
 
 /** 1,2 млн, 340 тыс; less than a thousand as it is. */
@@ -58,7 +66,7 @@ export function longTokens(value: number | undefined): string {
 }
 
 export const cents = (value: number | null | undefined): string =>
-  "$" + finite(value).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  value == null ? "—" : "$" + finite(value).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The models of a project; which of them ran in opencode is in the rows of the reviewer. */
 export const projectModels = (tasks: UsageTask[]): string =>

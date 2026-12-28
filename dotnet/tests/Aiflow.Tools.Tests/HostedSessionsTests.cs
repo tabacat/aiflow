@@ -403,6 +403,25 @@ public sealed class HostedSessionsTests : IDisposable
     }
 
     [Fact]
+    public void Transcripts_session_messages_returns_hosted_turns_and_respects_since()
+    {
+        var (sid, _) = _codex.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Model = "gpt-5.2" });
+        _codex.Cli.Resume(sid!, "again", new LaunchSpec());
+
+        var messages = Transcripts.SessionMessages(sid);
+        Assert.Equal(2, messages.Count);
+        Assert.Equal([$"{sid}:turn1", $"{sid}:turn2"], messages.Keys.ToArray());
+        Assert.All(messages.Values, m =>
+        {
+            Assert.Equal("gpt-5.2", m.Model);
+            Assert.Equal((1000L, 300L, 200L, 0L), (m.Input, m.Output, m.CacheRead, m.CacheWrite));
+        });
+
+        var future = DateTimeOffset.UtcNow.AddHours(1);
+        Assert.Empty(Transcripts.SessionMessages(sid, since: future));
+    }
+
+    [Fact]
     public void The_conversation_has_the_prompts_the_answers_and_the_tools_in_one_line()
     {
         var (sid, _) = _codex.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "do it" });

@@ -50,7 +50,7 @@ public static class UsageReport
 
     /// <summary>
     /// The rows of one project for <paramref name="period"/>: <c>{tasks, unpriced}</c>. A task is there only with usage in
-    /// the period. A Claude row has the price by the API prices (an unknown model is in <c>unpriced</c> and costs 0); a
+    /// the period. A session row has the price by the API prices (an unknown model is in <c>unpriced</c> and has <c>cost: null</c>); a
     /// reviewer row keeps the positive cost its run reported and prices a run with cost 0 from its tokens by the table (<c>Prices.RunCost</c>); a run with no tokens costs 0.
     /// </summary>
     public static JsonObject Build(Store store, string period = "week", IReadOnlyList<JsonObject>? tasks = null,
@@ -89,7 +89,7 @@ public static class UsageReport
                     byModel[model] = acc = make(model);
                 }
 
-                acc.Add(u, cost ?? 0, 1);
+                acc.Add(u, cost, 1);
             }
         }
 
@@ -137,7 +137,7 @@ public static class UsageReport
                 }
 
                 // a reported cost is kept, a cost of 0 is priced from the tokens; its cycles are its steps
-                acc.Add(run, Prices.RunCost(run, model, prices) ?? 0, Formats.Count(run["steps"]));
+                acc.Add(run, Prices.RunCost(run, model, prices), Formats.Count(run["steps"]));
             }
 
             rows.AddRange(review.Values);
@@ -214,8 +214,11 @@ public static class UsageReport
         long claude = 0, opencode = 0, reviews = 0;
         var sums = new long[Kinds.Length];
         double cost = 0;
+        var count = 0;
+        var priced = false;
         foreach (var t in tasks)
         {
+            count++;
             var tokens = Formats.Count(t["input"]) + Formats.Count(t["output"]) + Formats.Count(t["cache_write"]);
             if (JsonRead.Str(t["kind"]) == "reviewer")
             {
@@ -232,7 +235,11 @@ public static class UsageReport
                 sums[k] += Formats.Count(t[Kinds[k]]);
             }
 
-            cost += JsonRead.Float(t["cost"]) ?? 0;
+            if (JsonRead.Float(t["cost"]) is { } c)
+            {
+                cost += c;
+                priced = true;
+            }
         }
 
         var denominator = sums[0] + sums[2] + sums[3];
@@ -246,7 +253,7 @@ public static class UsageReport
             ["cache_read"] = sums[2],
             ["cache_write"] = sums[3],
             ["cache_percent"] = denominator > 0 ? (long)Math.Round(sums[2] * 100.0 / denominator, MidpointRounding.AwayFromZero) : null,
-            ["cost"] = ExactNumbers.Round(cost, 4),
+            ["cost"] = count == 0 || priced ? ExactNumbers.Round(cost, 4) : null,
         };
     }
 
@@ -260,15 +267,21 @@ public static class UsageReport
         private readonly long[] _sums = new long[Kinds.Length];
         private long _cycles;
         private double _cost;
+        private bool _priced;
 
-        public void Add(JsonObject usage, double cost, long cycles)
+        public void Add(JsonObject usage, double? cost, long cycles)
         {
             for (var k = 0; k < Kinds.Length; k++)
             {
                 _sums[k] += Formats.Count(usage[Kinds[k]]);
             }
 
-            _cost += cost;
+            if (cost is { } c)
+            {
+                _cost += c;
+                _priced = true;
+            }
+
             _cycles += cycles;
         }
 
@@ -283,7 +296,7 @@ public static class UsageReport
             ["output"] = _sums[1],
             ["cache_read"] = _sums[2],
             ["cache_write"] = _sums[3],
-            ["cost"] = ExactNumbers.Round(_cost, 4),
+            ["cost"] = _priced ? ExactNumbers.Round(_cost, 4) : null,
         };
     }
 }

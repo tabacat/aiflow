@@ -49,6 +49,24 @@ public static partial class Transcripts
             return output;
         }
 
+        if (Sessions.HostedSessions.ToolOf(sessionId) is not null)
+        {
+            var log = Sessions.HostedSessions.EventLog(sessionId);
+            try
+            {
+                if (!File.Exists(log) || (since is { } s && MTime(log) < s.UtcDateTime))
+                {
+                    return output;
+                }
+
+                return Sessions.HostedSessions.TurnMessages(sessionId);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return output;
+            }
+        }
+
         foreach (var path in SessionFiles(sessionId, clock))
         {
             try

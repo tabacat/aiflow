@@ -18,8 +18,9 @@ export class Refusal extends Error {
   }
 }
 
-/** What a prompt of the fake does: updates and requests through `agent`, then the stop reason. */
-export type Turn = (agent: FakeAcp, prompt: string) => Promise<string> | string;
+/** What a prompt of the fake does: updates and requests through `agent`, then the stop reason or full PromptResponse fields. */
+export type TurnResult = string | { stopReason: string; usage?: Obj };
+export type Turn = (agent: FakeAcp, prompt: string) => Promise<TurnResult> | TurnResult;
 
 /**
  * A fake ACP agent on the other end of the holder's lines. It answers `initialize`, `authenticate`, `session/new`,
@@ -74,7 +75,8 @@ export class FakeAcp {
       const block = (p.prompt as { text: string }[])[0];
       this.playing += 1;
       try {
-        return { stopReason: await this.turn(this, block.text) };
+        const result = await this.turn(this, block.text);
+        return typeof result === "string" ? { stopReason: result } : result;
       } finally {
         this.playing -= 1;
       }

@@ -507,6 +507,33 @@ public static partial class HostedSessions
         return result;
     }
 
+    /// <summary>
+    /// The finished turns of the session with usage as <see cref="SessionMessage"/> entries, keyed by
+    /// <c>&lt;sid&gt;:turn&lt;n&gt;</c>. Empty without an event log.
+    /// </summary>
+    public static OrderedDictionary<string, SessionMessage> TurnMessages(string sid)
+    {
+        var output = new OrderedDictionary<string, SessionMessage>(StringComparer.Ordinal);
+        if (!File.Exists(EventLog(sid)))
+        {
+            return output;
+        }
+
+        foreach (var (n, model, at, u) in TurnUsages(sid))
+        {
+            output[$"{sid}:turn{n}"] = new SessionMessage(
+                model,
+                Usage.Int(u["input"]),
+                Usage.Int(u["output"]),
+                Usage.Int(u["cache_read"]),
+                Usage.Int(u["cache_write"]),
+                0L,
+                at);
+        }
+
+        return output;
+    }
+
     // the finished turns with usage: the number of the turn (its aiflow line), the model, the start of the turn and the
     // usage in our kinds (input without the cached part)
     private static IEnumerable<(int N, string Model, string? At, JsonObject Usage)> TurnUsages(string sid)

@@ -117,7 +117,7 @@
         {/if}
       {/each}
       {#if rows.length}
-        <tr class="total"><td>{T("Итого", "Total")}</td><td></td>{@render cells({ ...sum(rows.flatMap((row) => row.tasks)), cost: totals?.cost ?? 0 })}</tr>
+        <tr class="total"><td>{T("Итого", "Total")}</td><td></td>{@render cells({ ...sum(rows.flatMap((row) => row.tasks)), cost: totals?.cost ?? null })}</tr>
       {/if}
     </DataTable>
     <p class="note">

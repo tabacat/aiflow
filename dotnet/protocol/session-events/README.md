@@ -198,9 +198,13 @@ How the ACP adapter writes its events:
   `execute`, …), `title` the ACP title, `diff` comes from the diff content. The output of a running tool is written
   with its end.
 - `plan` and Cursor's `cursor/update_todos` are `plan`: the whole list of steps, with the fixed id `plan`.
-- `usage_update` is one `usage` line per turn (`<turn>:usage`, replaced as the turn goes): `context` is `used`, `cost`
-  the cost of this turn (the agent reports the cost of the session; the last value is in `adapter_state.cost`). ACP
-  has no token counts there: they are 0. An agent that sends no `usage_update` has no `usage` lines.
+- `usage_update` and `PromptResponse.usage` write one `usage` line per turn (`<turn>:usage`, replaced as the turn goes):
+  `context` is `used`, `window` is `size` (when positive), and `cost` is the cost of this turn (the agent reports the
+  cost of the session; the last value is in `adapter_state.cost`). Token counts come live from
+  `usage_update._meta.antigravity.turnUsage` (when present) and at turn end from `PromptResponse.usage` (before
+  `turn_end`, keeping the turn's `context`, `window` and `cost`), normalized so `input` includes `cache_read` and
+  `output` excludes `reasoning`. An agent that sends neither `usage_update` nor `PromptResponse.usage` has no `usage`
+  lines.
 - `session/request_permission` and `cursor/create_plan` are `ask` `permission`, `cursor/ask_question` is `ask`
   `question`. Several at once are asked one after another. ACP has no words for a refusal: a text reply to a permission
   rejects it and becomes the next prompt (with `antigravity`: a prompt into the same turn). An interrupt answers what

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Tools;
+using Aiflow.Tools.Sessions;
 
 namespace Aiflow.View.Tests;
 
@@ -124,13 +125,53 @@ public sealed class UsageReportTests : ViewCase
     }
 
     [Fact]
-    public void AnUnknownModelIsUnpricedAndCostsNothing()
+    public void AnUnknownModelIsUnpricedAndHasNullCost()
     {
         Worker("a", "s-a");
         Env.Transcript("s-a.jsonl", Lines(Message("m1", At(0, 2), model: "mystery-model")));
         var built = Build("week");
         Assert.Equal("""["mystery-model"]""", Compact(built["unpriced"]));
-        Assert.Equal(0.0, Single(built)["cost"]!.GetValue<double>());
+        Assert.Null(Single(built)["cost"]);
+        Assert.Null(UsageReport.Totals(Tasks(built))["cost"]);
+    }
+
+    [Fact]
+    public void HostedAntigravitySessionsAreIncludedWithPeriodFilterAndNullCostWhenUnpriced()
+    {
+        var sid = "antigravity-a1b2c3d4";
+        Worker("a", sid);
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = "antigravity",
+            ["format"] = HolderEvents.Format,
+            ["model"] = "gemini-4-neon",
+            ["status"] = HostedSessions.Idle,
+        });
+        JsonObject[] events =
+        [
+            new() { ["v"] = 1, ["seq"] = 1, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "turn_start", ["model"] = "gemini-4-neon" },
+            new() { ["v"] = 1, ["seq"] = 2, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "usage", ["id"] = "1:usage", ["input"] = 12026, ["output"] = 51, ["reasoning"] = 217, ["cache_read"] = 0, ["cache_write"] = 0 },
+            new() { ["v"] = 1, ["seq"] = 3, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "usage", ["id"] = "1:usage", ["input"] = 37276, ["output"] = 279, ["reasoning"] = 921, ["cache_read"] = 20286, ["cache_write"] = 0 },
+            new() { ["v"] = 1, ["seq"] = 4, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "turn_end", ["reason"] = "stop" },
+            new() { ["v"] = 1, ["seq"] = 5, ["at"] = At(10), ["turn"] = 2, ["kind"] = "turn_start", ["model"] = "gemini-4-neon" },
+            new() { ["v"] = 1, ["seq"] = 6, ["at"] = At(10), ["turn"] = 2, ["kind"] = "usage", ["id"] = "2:usage", ["input"] = 28207, ["output"] = 106, ["reasoning"] = 43, ["cache_read"] = 12003, ["cache_write"] = 0 },
+            new() { ["v"] = 1, ["seq"] = 7, ["at"] = At(10), ["turn"] = 2, ["kind"] = "turn_end", ["reason"] = "stop" },
+        ];
+        File.WriteAllText(HostedSessions.EventLog(sid), string.Concat(events.Select(e => AiflowJson.Line(e) + "\n")));
+
+        var week = Build("week");
+        var weekRow = Single(week);
+        Assert.Equal("""["gemini-4-neon"]""", Compact(week["unpriced"]));
+        Assert.Equal([1L, 16990L, 1200L, 20286L, 0L],
+            [N(weekRow["cycles"]), N(weekRow["input"]), N(weekRow["output"]), N(weekRow["cache_read"]), N(weekRow["cache_write"])]);
+        Assert.Null(weekRow["cost"]);
+        Assert.Null(UsageReport.Totals(Tasks(week))["cost"]);
+
+        var month = Build("month");
+        var monthRow = Single(month);
+        Assert.Equal([2L, 33194L, 1349L, 32289L, 0L],
+            [N(monthRow["cycles"]), N(monthRow["input"]), N(monthRow["output"]), N(monthRow["cache_read"]), N(monthRow["cache_write"])]);
     }
 
     [Fact]
@@ -147,6 +188,12 @@ public sealed class UsageReportTests : ViewCase
             Compact(totals));
         Assert.Null(UsageReport.Totals([J("""{"kind": "task", "input": 0, "output": 5, "cache_read": 0, "cache_write": 0, "cost": 0}""")])["cache_percent"]);
         Assert.Null(UsageReport.Totals([])["cache_percent"]);
+        Assert.Equal(0.0, UsageReport.Totals([])["cost"]!.GetValue<double>());
+        Assert.Null(UsageReport.Totals([J("""{"kind": "task", "input": 10, "output": 5, "cache_read": 0, "cache_write": 0, "cost": null}""")])["cost"]);
+        Assert.Equal(1.5, UsageReport.Totals([
+            J("""{"kind": "task", "input": 10, "output": 5, "cache_read": 0, "cache_write": 0, "cost": null}"""),
+            J("""{"kind": "task", "input": 10, "output": 5, "cache_read": 0, "cache_write": 0, "cost": 1.5}"""),
+        ])["cost"]!.GetValue<double>());
     }
 
     [Fact]

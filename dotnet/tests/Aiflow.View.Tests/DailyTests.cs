@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Tools.Sessions;
 
 namespace Aiflow.View.Tests;
 
@@ -243,6 +244,35 @@ public sealed class DailyTests : ViewCase
         var d = Daily.Build(Store, 3, null, Clock);
         Assert.Equal(0.753 + 0.25, Row(d, 1)["cost"]!["reviewer"]!.GetValue<double>(), 6);
         Assert.Equal("""["opencode-go/mystery"]""", Compact(d["unpriced"]));
+    }
+
+    [Fact]
+    public void HostedAntigravitySessionsCountInDailyTokensAndCache()
+    {
+        var sid = "antigravity-deadbeef";
+        Add("a", J($$$"""{"created_at": "{{{At(1)}}}", "sessions": {"worker": [{"id": "w", "session_id": "{{{sid}}}"}]}}"""));
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = "antigravity",
+            ["format"] = HolderEvents.Format,
+            ["model"] = "gemini-4-neon",
+            ["status"] = HostedSessions.Idle,
+        });
+        JsonObject[] events =
+        [
+            new() { ["v"] = 1, ["seq"] = 1, ["at"] = At(1), ["turn"] = 1, ["kind"] = "turn_start", ["model"] = "gemini-4-neon" },
+            new() { ["v"] = 1, ["seq"] = 2, ["at"] = At(1), ["turn"] = 1, ["kind"] = "usage", ["id"] = "1:usage", ["input"] = 37276, ["output"] = 279, ["reasoning"] = 921, ["cache_read"] = 20286, ["cache_write"] = 0 },
+            new() { ["v"] = 1, ["seq"] = 3, ["at"] = At(1), ["turn"] = 1, ["kind"] = "turn_end", ["reason"] = "stop" },
+        ];
+        File.WriteAllText(HostedSessions.EventLog(sid), string.Concat(events.Select(e => AiflowJson.Line(e) + "\n")));
+
+        var d = Daily.Build(Store, 3, null, Clock);
+        var row = Row(d, 1);
+        Assert.Equal(16990L + 1200L, N(row["tokens"]!["worker"]));
+        Assert.Equal(0.0, row["cost"]!["worker"]!.GetValue<double>());
+        Assert.Equal("""{"input":16990,"cache_read":20286,"cache_write":0}""", Compact(row["cache_claude"]));
+        Assert.Equal("""["gemini-4-neon"]""", Compact(d["unpriced"]));
     }
 
     [Fact]
