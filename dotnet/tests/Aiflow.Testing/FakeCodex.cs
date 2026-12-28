@@ -139,6 +139,7 @@ public sealed class FakeCodex
         {
             HolderStart.Clear(r); // the agent has accepted the messages, the start is done
             r["pid"] = pid;
+            r["thread_id"] ??= "thread-" + sid;
             r["holder"] = new JsonObject { ["pid"] = pid, ["channel"] = "fake-" + sid, ["protocol"] = 1, ["exe"] = cmd[0], ["token"] = "t" };
         }, Seams.Home);
         if (prompt is null || !RunTurns)

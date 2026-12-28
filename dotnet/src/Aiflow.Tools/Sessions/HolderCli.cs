@@ -110,6 +110,9 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
 
     protected override (string? Sid, string Output) Turn(string sid, string prompt) => Send(sid, prompt, "queue");
 
+    // the coordinators: the chat is ready without a turn of the model
+    protected override (string? Sid, string Output) OpenIdle(string sid) => Continue(sid, refuseRunning: false);
+
     public override (string? Sid, string Output) Resume(string sessionId, string? prompt, LaunchSpec spec)
     {
         if (HostedSessions.Read(sessionId, Home) is { } known && SessionRun.Mismatch(known, spec.Run) is { } mismatch)

@@ -210,7 +210,7 @@ public sealed class AgentCliSessionsTests : IDisposable
 
     [Theory]
     [InlineData("bypassPermissions", null)]
-    [InlineData("auto", "auto")]
+    [InlineData("auto", null)]
     [InlineData("acceptEdits", "accept-edits")]
     [InlineData("plan", "plan")]
     [InlineData("default", "default")]
@@ -226,12 +226,12 @@ public sealed class AgentCliSessionsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("auto", true)]
+    [InlineData("auto", false)]
     [InlineData("acceptEdits", true)]
     [InlineData("plan", false)]
     [InlineData("default", false)]
     [InlineData("bypassPermissions", false)]
-    public void Antigravity_sets_auto_approve_aiflow_only_for_auto_and_acceptEdits(string mode, bool expected)
+    public void Antigravity_sets_auto_approve_aiflow_only_for_acceptEdits(string mode, bool expected)
     {
         var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
         agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = mode });
@@ -249,7 +249,7 @@ public sealed class AgentCliSessionsTests : IDisposable
         {
             Name = "x",
             Prompt = "go",
-            Mode = "auto",
+            Mode = "acceptEdits",
             Run = new SessionRun(AgentAccess.Write, "task-1", "secret", 60),
         });
 
@@ -616,6 +616,31 @@ public sealed class AgentCliSessionsTests : IDisposable
         var signal = qwen.Signal(new JsonObject { ["type"] = "result", ["is_error"] = true, ["session_id"] = "s", ["result"] = "quota" });
         Assert.Equal(("s", false, "quota"), (signal.Thread, signal.Completed, signal.Failure));
         Assert.True(qwen.Signal(new JsonObject { ["type"] = "result", ["is_error"] = false }).Completed);
+    }
+
+    [Fact]
+    public void Launching_without_a_prompt_opens_holder_sessions_idle_while_custom_cli_sends_opening_prompt()
+    {
+        foreach (var tool in new[] { CliCatalog.Antigravity, CliCatalog.Qwen })
+        {
+            var fake = new FakeAgentCli(tool, _root);
+            var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
+
+            Assert.Equal(string.Empty, output);
+            var start = Assert.Single(fake.Turns);
+            Assert.Null(start["prompt"]);
+            var record = HostedSessions.Read(sid!)!;
+            Assert.Equal(HostedSessions.Idle, JsonRead.AsString(record["status"]));
+            Assert.Empty(HolderStart.Pending(record));
+            Assert.DoesNotContain(HostedSessions.Events(sid!), e => JsonRead.AsString(e["kind"]) is "user" or "turn_start");
+        }
+
+        var custom = new FakeAgentCli(FakeAgentCli.MyCli.Id, _root, custom: FakeAgentCli.MyCli);
+        var (customSid, customOutput) = custom.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
+        Assert.Equal(string.Empty, customOutput);
+        Assert.NotNull(customSid);
+        Assert.Single(custom.Turns);
+        Assert.Contains(HostedCli.OpeningPrompt, Assert.Single(custom.PromptTexts), StringComparison.Ordinal);
     }
 
     [Fact]

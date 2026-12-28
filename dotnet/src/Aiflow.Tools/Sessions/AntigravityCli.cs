@@ -83,18 +83,15 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
         return launch;
     }
 
-    // the coordinators: the chat is ready without a turn of the model
-    protected override (string? Sid, string Output) OpenIdle(string sid) => Continue(sid, refuseRunning: false);
-
     /// <summary>
-    /// The mode of agy for a mode of aiflow; null: nothing is asked (<c>--dangerously-skip-permissions</c>). In
-    /// <c>auto</c>, the holder asks agy for <c>auto</c> and falls back to <c>accept-edits</c> (then <c>default</c>) when
-    /// agy does not offer it on this machine or account. In a mode that aiflow does not know agy asks as by default.
+    /// The mode of agy for a mode of aiflow; null: nothing is asked (<c>--dangerously-skip-permissions</c>). Both
+    /// <c>bypassPermissions</c> and <c>auto</c> launch <c>agy acp</c> with <c>--dangerously-skip-permissions</c> so
+    /// commands do not hit the OS sandbox while aiflow's own <c>PreToolUse</c> hooks still guard writes and searches.
+    /// In a mode that aiflow does not know agy asks as by default.
     /// </summary>
     public static string? ModeOf(string? mode) => mode switch
     {
-        "bypassPermissions" => null,
-        "auto" => "auto",
+        "bypassPermissions" or "auto" => null,
         "acceptEdits" => "accept-edits",
         "plan" => "plan",
         _ => "default",

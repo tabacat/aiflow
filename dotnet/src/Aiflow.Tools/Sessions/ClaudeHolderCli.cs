@@ -90,9 +90,6 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
     // the plugin brings the agent with its rules: only the text of the launch is added
     protected override string Instructions(LaunchSpec spec, string sid) => spec.System?.Trim() ?? string.Empty;
 
-    // the coordinators: the chat is ready without a turn of the model
-    protected override (string? Sid, string Output) OpenIdle(string sid) => Continue(sid, refuseRunning: false);
-
     public override string? SessionId(string sid) =>
         HostedSessions.ToolOf(sid) is null ? null : JsonRead.AsString(HostedSessions.Read(sid, Home)?["thread_id"]);
 

@@ -202,7 +202,8 @@ public sealed class HomeCoordinatorTests : IDisposable
         codex.Cli.Stop(sid);
         var (resumed, again) = HomeCoordinator.Open(_home, clis);
         Assert.Equal((sid, true), (resumed, again)); // stopped: a new holder on its thread, without a message
-        Assert.Single(codex.Turns, t => t["prompt"] is not null);
+        Assert.Equal(2, codex.Turns.Count);
+        Assert.All(codex.Turns, t => Assert.Null(t["prompt"]));
         Assert.Equal("thread-" + sid, JsonRead.AsString(HostedSessions.Read(sid, _home)!["thread_id"]));
 
         AiflowJson.Write(Path.Combine(_home, "config.json"), new JsonObject { ["coordinator_tool"] = "claude" });

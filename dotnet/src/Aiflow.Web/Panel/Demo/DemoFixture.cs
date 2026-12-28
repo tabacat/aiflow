@@ -294,9 +294,10 @@ public static class DemoFixture
     /// <summary>
     /// The <c>limits</c> of <c>/api/state</c> in the shape of the service (<c>LimitModels.cs</c>). The board has every
     /// window state with data: Claude 5 h ok and week above the pace, opencode 5 h almost used up, week used up, month
-    /// not started; Codex has only a week. <c>limitsedge</c> has Claude without a snapshot, opencode with a network error
-    /// that keeps its last windows, the month without data, and Codex with an API key; the week of opencode reached the
-    /// threshold and waits for the permission of the user.
+    /// not started; Codex has only a week; Antigravity has both Gemini and Claude/GPT quota groups. <c>limitsedge</c>
+    /// has Claude without a snapshot, opencode with a network error that keeps its last windows, the month without data,
+    /// Codex with an API key, and Antigravity without subscription quotas; the week of opencode reached the threshold
+    /// and waits for the permission of the user.
     /// </summary>
     public static JsonObject Limits(string scenario, DateTimeOffset now)
     {
@@ -325,6 +326,9 @@ public static class DemoFixture
                         ]),
                     Provider("codex", "Codex", null, "codex_app_server", "no_data", "no_limits",
                         Lang.L("вход по ключу API: лимитов подписки нет", "login with an API key: there are no subscription limits"),
+                        Ago(now, 2), null, [NoWindow("five_hour", 5 * hour), NoWindow("week", week)]),
+                    Provider("antigravity", "Antigravity (Gemini)", null, "antigravity_cli", "no_data", "no_limits",
+                        Lang.L("у этого аккаунта Antigravity нет квот подписки", "this Antigravity account has no subscription quotas"),
                         Ago(now, 2), null, [NoWindow("five_hour", 5 * hour), NoWindow("week", week)])),
                 ["holds"] = new JsonArray(new JsonObject
                 {
@@ -359,7 +363,17 @@ public static class DemoFixture
                     IdleWindow("month", month),
                 ]),
                 Provider("codex", "Codex", "Plus", "codex_app_server", "ok", null, null, Ago(now, 2), "ok",
-                    [Window(now, "week", "ok", 28, 0.5, week)])),
+                    [Window(now, "week", "ok", 28, 0.5, week)]),
+                Provider("antigravity", "Antigravity (Gemini)", null, "antigravity_cli", "ok", null, null, Ago(now, 2), "ok",
+                [
+                    Window(now, "five_hour", "ok", 18, 0.35, 5 * hour),
+                    Window(now, "week", "ok", 42, 0.55, week),
+                ]),
+                Provider("antigravity_3p", "Antigravity (Claude/GPT)", null, "antigravity_cli", "ok", null, null, Ago(now, 2), "ok",
+                [
+                    IdleWindow("five_hour", 5 * hour),
+                    Window(now, "week", "ok", 15, 0.4, week),
+                ])),
             ["holds"] = new JsonArray(),
         };
     }

@@ -96,6 +96,34 @@ describe("machine settings", () => {
     expect(card("Limits").textContent).toContain("from Codex by its own login, every 5 minutes · an API key has no limits");
   });
 
+  test("Antigravity has thresholds for Gemini and Claude/GPT windows, also while disabled", async () => {
+    await open({}, { state: () => { const state = fixture("board"); state.limits!.providers = state.limits!.providers.filter(({ id }) => id !== "antigravity" && id !== "antigravity_3p"); return state; } });
+    const gemini = within(screen.getByRole("group", { name: "Permission threshold: Antigravity (Gemini)" }));
+    const thirdParty = within(screen.getByRole("group", { name: "Permission threshold: Antigravity (Claude/GPT)" }));
+    expect(gemini.getAllByRole("combobox")).toHaveLength(2);
+    expect(thirdParty.getAllByRole("combobox")).toHaveLength(2);
+    await fireEvent.change(gemini.getByLabelText("5 hours"), { target: { value: "75" } });
+    await fireEvent.change(thirdParty.getByLabelText("week"), { target: { value: "85" } });
+    await settle();
+    expect(actions("set_limits_approval")).toEqual([
+      { action: "set_limits_approval", provider: "antigravity", window: "five_hour", percent: 75 },
+      { action: "set_limits_approval", provider: "antigravity_3p", window: "week", percent: 85 },
+    ]);
+    expect(card("Limits").textContent).toContain("Antigravity CLI is disabled or not found; enable it in “Tools”");
+  });
+
+  test("the limits say where the usage of Antigravity comes from, or why there is none", async () => {
+    await open();
+    expect(card("Limits").textContent).toMatch(/from Antigravity CLI by its own login, every 5 minutes · fetched at/);
+    cleanup();
+    await open({}, { state: () => {
+      const state = fixture("board");
+      Object.assign(state.limits!.providers.find(({ id }) => id === "antigravity")!, { status: "no_data", reason: "no_limits", note: "this Antigravity account has no subscription quotas", plan: null, windows: [] });
+      return state;
+    } });
+    expect(card("Limits").textContent).toContain("from Antigravity CLI by its own login, every 5 minutes · this Antigravity account has no subscription quotas");
+  });
+
   test("two quick changes go one after another, and a refusal of the first does not undo the second", async () => {
     const first = later<Response>();
     let requests = 0;

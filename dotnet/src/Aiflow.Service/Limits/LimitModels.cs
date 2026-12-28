@@ -10,11 +10,12 @@ public sealed record LimitWindowData(string Id, double UsedPercent, DateTimeOffs
     bool NotStarted = false);
 
 /// <summary>What one provider's source gave at its last read or fetch.</summary>
-/// <param name="Id"><c>claude</c>, <c>opencode</c> or <c>codex</c>.</param>
+/// <param name="Id"><c>claude</c>, <c>opencode</c>, <c>codex</c>, <c>antigravity</c> or <c>antigravity_3p</c>.</param>
 /// <param name="Name">The name for a person.</param>
 /// <param name="Plan">The plan name, null when the source does not tell it.</param>
 /// <param name="Source"><c>claude_code</c> (the windows that the sessions saw), <c>claude_api</c> (the usage endpoint),
-/// <c>opencode_api</c> or <c>codex_app_server</c> (<see cref="CodexUsage"/>).</param>
+/// <c>opencode_api</c>, <c>codex_app_server</c> (<see cref="CodexUsage"/>) or <c>antigravity_cli</c>
+/// (<see cref="AntigravityUsage"/>).</param>
 /// <param name="Status"><c>ok</c>, <c>no_data</c> or <c>error</c>.</param>
 /// <param name="Reason">Why there are no fresh data (see <see cref="LimitReasons"/>), null with <c>ok</c>.</param>
 /// <param name="FetchedAt">When the data were taken.</param>
@@ -42,14 +43,15 @@ public static class LimitReasons
     public const string BadResponse = "bad_response";
 
     /// <summary>
-    /// No usable Claude Code login on this machine (no credentials file, an expired token, 401/403); Codex: no account.
+    /// No usable login on this machine: Claude Code (no credentials file, an expired token, 401/403), Codex (no
+    /// ChatGPT account) or Antigravity CLI (not signed in).
     /// </summary>
     public const string NoLogin = "no_login";
 
-    /// <summary>Codex works with an account that is not ChatGPT (an API key): there is no subscription to limit it.</summary>
+    /// <summary>Codex or Antigravity works with an account without subscription quotas (an API key / ADC / PAYG).</summary>
     public const string NoLimits = "no_limits";
 
-    /// <summary>The provider in the settings of Codex tells no usage.</summary>
+    /// <summary>The provider in Codex does not tell usage, or the installed Antigravity CLI has no <c>usage</c> command.</summary>
     public const string Unavailable = "unavailable";
 
     /// <summary>The source answered 429: the service waits before it asks again.</summary>
