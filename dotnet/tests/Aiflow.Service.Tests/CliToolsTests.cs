@@ -264,7 +264,7 @@ public sealed class CliToolsTests : PanelCase
     public void The_rows_of_the_other_clis_carry_their_plugin_and_the_version_of_this_app()
     {
         Programs.UnionWith(["codex", "qwen", "agy"]);
-        Answer("codex plugin list --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
+        Answer("codex plugin list --marketplace aiflow-local --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
         Answer("agy plugin list --json", """[{"name":"aiflow","enabled":true,"version":"1.2.1"}]""");
         var copy = Path.Combine(Project.Tmp, "user", ".qwen", "extensions", "aiflow");
         Directory.CreateDirectory(copy);
@@ -289,7 +289,7 @@ public sealed class CliToolsTests : PanelCase
         Answer("agy --version", "1.6.4\n");
         // a timeout of the real runner comes as an AiflowError
         _answers["claude plugin list --json"] = _ => throw new AiflowError("timeout 10 s: claude plugin list");
-        _answers["codex plugin list --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
+        _answers["codex plugin list --marketplace aiflow-local --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
         _answers["agy plugin list --json"] = _ => throw new AiflowError("timeout 10 s: agy plugin list");
 
         var (status, body) = Run("get_tools", actions: Actions(Seams));
