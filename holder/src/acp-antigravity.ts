@@ -124,7 +124,7 @@ function parseSegments(command: string): Token[][] | null {
       }
       continue;
     }
-    if (ch === "`" || ch === "|" || ch === "&" || ch === ">" || ch === "<") {
+    if (ch === "`" || ch === "|" || ch === "&" || ch === ">" || ch === "<" || ch === "(" || ch === ")" || ch === "{" || ch === "}") {
       return null;
     }
     if (ch === "$" && (command[i + 1] === "(" || command[i + 1] === "{")) {
@@ -188,6 +188,13 @@ function isAiflowExe(token: Token, aiflowExe: string | null | undefined): boolea
   return !!aiflowExe && token.value.toLowerCase() === aiflowExe.toLowerCase();
 }
 
+function isFlagPrefix(token: Token, longFlags: string[]): boolean {
+  const lower = token.value.toLowerCase();
+  const eq = lower.indexOf("=");
+  const name = eq >= 0 ? lower.slice(0, eq) : lower;
+  return name.startsWith("--") && name.length >= 3 && longFlags.some((f) => f.startsWith(name));
+}
+
 function isAllowedAiflowSegment(tokens: Token[], aiflowExe: string | null | undefined): boolean {
   if (tokens.length < 2) {
     return false;
@@ -201,13 +208,13 @@ function isAllowedAiflowSegment(tokens: Token[], aiflowExe: string | null | unde
     return false;
   }
   if (name === "ui") {
-    return rest.some((t) => !t.quoted && t.value.toLowerCase() === "--detach");
+    return (
+      rest.some((t) => !t.quoted && t.value.toLowerCase() === "--detach") &&
+      !rest.some((t) => isFlagPrefix(t, ["--demo", "--scenario", "--port"]))
+    );
   }
   if (name === "up") {
-    return !rest.some((t) => {
-      const lower = t.value.toLowerCase();
-      return lower === "--hub" || lower.startsWith("--hub=") || lower === "--foreground" || lower.startsWith("--foreground=");
-    });
+    return !rest.some((t) => isFlagPrefix(t, ["--hub", "--foreground"]));
   }
   return true;
 }
