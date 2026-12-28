@@ -70,11 +70,31 @@ internal sealed class UpdateActions(PanelContext context)
             var name = JsonRead.Truthy(body["harness"]) ? JsonRead.Str(body["harness"]) : string.Empty;
             var harness = new Harness.Harnesses(_c.Seams.PanelHarnessEnv).Resolve(name.Length > 0 ? [name] : [], operation)[0];
             var step = run(harness);
+            LogPlugin(operation, harness.Name, step);
             return step.Ok ? Ok(new JsonObject { ["output"] = step.Text() }) : Error(400, step.Text());
         }
         catch (AiflowError e)
         {
             return Error(400, e.Message);
+        }
+    }
+
+    private void LogPlugin(string operation, string harness, Harness.HarnessStep step)
+    {
+        var prefix = $"{operation} ({harness}): ";
+        var text = step.Text();
+        if (text.Length == 0)
+        {
+            _c.Seams.WriteLog(prefix + (step.Ok ? "ok" : "failed"));
+            return;
+        }
+
+        foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.Length > 0)
+            {
+                _c.Seams.WriteLog(prefix + line);
+            }
         }
     }
 

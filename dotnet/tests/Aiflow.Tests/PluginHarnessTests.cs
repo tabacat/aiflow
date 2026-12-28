@@ -138,7 +138,7 @@ public sealed class PluginHarnessTests : CliCase
         var entry = new Harnesses(HarnessEnv).Get("codex").InstalledPlugin();
 
         Assert.Equal(new PluginEntry(true, "1.2.0", Version), entry);
-        Assert.Equal(["plugin list --json"], Runner.Args.Select(Line));
+        Assert.Equal(["plugin list --marketplace aiflow-local --json"], Runner.Args.Select(Line));
     }
 
     [Theory]
@@ -221,6 +221,12 @@ public sealed class PluginHarnessTests : CliCase
         Assert.Equal(0, again.Code);
         Assert.Contains("уже настроен", again.Out);
         Assert.Equal(bytes, File.ReadAllBytes(OpencodeConfig));
+
+        // a trailing slash in skills.paths is still recognized as installed without duplicating it
+        var slashConfig = Json(OpencodeConfig);
+        slashConfig["skills"]!["paths"]!.AsArray()[1] = staged + "/skills/";
+        File.WriteAllText(OpencodeConfig, slashConfig.ToJsonString() + "\n");
+        Assert.Equal(new PluginEntry(true, Version, Version), new Harnesses(HarnessEnv).Get("opencode").InstalledPlugin());
     }
 
     [Fact]

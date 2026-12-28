@@ -144,7 +144,7 @@ public abstract class StagedHarness(HarnessEnv env) : IHarness
 /// Codex: the staged folder is a local marketplace <c>aiflow-local</c> with the plugin in <c>aiflow/</c>;
 /// <c>codex plugin marketplace add</c> registers it and <c>codex plugin add aiflow@aiflow-local</c> installs the plugin.
 /// An update writes the new version and installs it again the same way (<c>marketplace upgrade</c> serves Git
-/// marketplaces only). The installed version comes from <c>codex plugin list --json</c>.
+/// marketplaces only). The installed version comes from <c>codex plugin list --marketplace aiflow-local --json</c>.
 /// </summary>
 public sealed class CodexHarness(HarnessEnv env) : StagedHarness(env)
 {
@@ -163,10 +163,11 @@ public sealed class CodexHarness(HarnessEnv env) : StagedHarness(env)
             return null;
         }
 
-        // Codex is found: the row is always there. A list that fails (an older Codex without `plugin list`, a
+        // Codex is found: the row is always there. Limiting the list to the local marketplace avoids fetching remote
+        // marketplaces (which can hang past the timeout). A list that fails (an older Codex without `plugin list`, a
         // timeout) or has another shape reads as "not installed", so «Установить» stays reachable.
         var missing = new PluginEntry(false, null, Env.AppVersion);
-        var (ok, _) = Call(exe, ["plugin", "list", "--json"], quiet: true, out var stdout, ListTimeout);
+        var (ok, _) = Call(exe, ["plugin", "list", "--marketplace", Marketplace, "--json"], quiet: true, out var stdout, ListTimeout);
         if (!ok)
         {
             return missing;

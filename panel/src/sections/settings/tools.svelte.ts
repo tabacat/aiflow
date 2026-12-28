@@ -16,7 +16,7 @@ export interface NewTool {
 }
 
 /** What goes on, or has happened, with the aiflow plugin of a tool. */
-export type PluginNews = { kind: "busy" } | { kind: "installed" | "updated"; output: string } | { kind: "error"; message: string };
+export type PluginNews = { kind: "busy" } | { kind: "installed" | "updated" } | { kind: "error"; message: string };
 
 const message = (error: unknown): string => (error as Error).message;
 
@@ -59,22 +59,24 @@ export class Tools {
     }
   };
 
-  /** `id`: its row shows that a check goes on. */
-  async #run(request: AnyActionRequest, id?: string): Promise<void> {
+  /** `id`: its row shows that a check goes on. Returns whether the request succeeded. */
+  async #run(request: AnyActionRequest, id?: string): Promise<boolean> {
     if (id) this.checking.add(id);
     try {
       await this.#ask(request);
+      return true;
     } catch (error) {
       if (!isSilent(error)) toastError(message(error));
+      return false;
     } finally {
       if (id) this.checking.delete(id);
     }
   }
 
-  readonly check = (id: string): Promise<void> => this.#run({ action: "check_tool", id }, id);
-  readonly refreshModels = (id: string): Promise<void> => this.#run({ action: "refresh_tool_models", id }, id);
-  readonly enable = (id: string, enabled: boolean): Promise<void> => this.#run({ action: "set_tool", id, enabled });
-  readonly remove = (id: string): Promise<void> => this.#run({ action: "remove_tool", id });
+  readonly check = (id: string): Promise<boolean> => this.#run({ action: "check_tool", id }, id);
+  readonly refreshModels = (id: string): Promise<void> => this.#run({ action: "refresh_tool_models", id }, id).then(() => {});
+  readonly enable = (id: string, enabled: boolean): Promise<void> => this.#run({ action: "set_tool", id, enabled }).then(() => {});
+  readonly remove = (id: string): Promise<void> => this.#run({ action: "remove_tool", id }).then(() => {});
 
   async signIn({ id, name }: Tool): Promise<void> {
     try {
@@ -97,14 +99,22 @@ export class Tools {
     if (this.plugins.get(id)?.kind === "busy") return;
     this.plugins.set(id, { kind: "busy" });
     try {
-      const { output } = await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness: id === "claude" ? "claude-code" : id });
-      this.plugins.set(id, { kind: update ? "updated" : "installed", output: output ?? "" });
+      await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness: id === "claude" ? "claude-code" : id });
     } catch (error) {
       if (isSilent(error)) this.plugins.delete(id);
       else this.plugins.set(id, { kind: "error", message: message(error) });
       return;
     }
-    await this.check(id); // for its new version
+    const checked = await this.check(id); // for its new state and version
+    const plugin = this.list?.find((tool) => tool.id === id)?.plugin;
+    if (checked && plugin && !plugin.installed) {
+      this.plugins.set(id, {
+        kind: "error",
+        message: T("установка завершилась, но плагин не обнаружен — подробности в логах службы", "install finished, but the plugin was not detected — see the service log for details"),
+      });
+      return;
+    }
+    this.plugins.set(id, { kind: update ? "updated" : "installed" });
   }
 
   /** Null: the tool is in the list. */

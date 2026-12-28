@@ -69,7 +69,7 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
             return null;
         }
 
-        var installed = Read(ConfigFile()) is { } config && SkillPaths(config["skills"]).Contains(SkillsPath)
+        var installed = Read(ConfigFile()) is { } config && HasSkillPath(config["skills"], SkillsPath)
             && PluginStage.Version(StagedPlugin) is not null;
         return installed
             ? new PluginEntry(true, PluginStage.Version(StagedPlugin), Env.AppVersion)
@@ -171,7 +171,7 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
             }
         }
 
-        if (skills is not null && !SkillPaths(config["skills"]).Contains(skills))
+        if (skills is not null && !HasSkillPath(config["skills"], skills))
         {
             switch (config["skills"])
             {
@@ -224,6 +224,15 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
         JsonObject { } o when o["paths"] is JsonArray paths => paths,
         _ => [],
     }).Select(p => p is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToList();
+
+    private static bool HasSkillPath(JsonNode? skills, string target)
+    {
+        var norm = NormalizePath(target);
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return SkillPaths(skills).Any(p => string.Equals(NormalizePath(p), norm, cmp));
+    }
+
+    private static string NormalizePath(string path) => Slashes(path).TrimEnd('/');
 
     private string Manual(string key, JsonNode value) =>
         $"{ConfigFile()}: \"{key}\" = {value.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping })}";
