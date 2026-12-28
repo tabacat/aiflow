@@ -331,15 +331,15 @@ test("non-Antigravity ACP usage normalizes OpenAI-style cached input and separat
       outputTokens: 200,
       cachedReadTokens: 600,
       cachedWriteTokens: 100,
-      thoughtTokens: 100,
-      totalTokens: 1300,
+      thoughtTokens: 70,
+      totalTokens: 1270,
     },
   }));
   await ended(r);
   expect(r.of("usage")[0]).toMatchObject({
     input: 900, // fresh 300 + cache_read 600 (cache_write 100 subtracted from inputTokens)
-    output: 200, // outputTokens excluded thoughtTokens since 1000 + 200 + 100 == 1300
-    reasoning: 100,
+    output: 200, // outputTokens excluded thoughtTokens since 1000 + 200 + 70 == 1270
+    reasoning: 70,
     cache_read: 600,
     cache_write: 100,
   });
