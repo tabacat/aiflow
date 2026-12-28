@@ -25,7 +25,6 @@ public sealed class LspMcpTests : IDisposable
     [Fact]
     public void Monorepo_root_resolution_picks_highest_sln_for_csharp_and_nearest_tsconfig_for_ts_within_cwd()
     {
-        var outsideSln = Path.Combine(Path.GetDirectoryName(_root)!, "outside.sln");
         var dotnetDir = Directory.CreateDirectory(Path.Combine(_root, "dotnet")).FullName;
         var projDir = Directory.CreateDirectory(Path.Combine(dotnetDir, "src", "App")).FullName;
         File.WriteAllText(Path.Combine(dotnetDir, "App.slnx"), "");
@@ -53,7 +52,6 @@ public sealed class LspMcpTests : IDisposable
         // When queried with an absolute path outside --cwd (e.g. plugin-only mode), resolves from file's directory up to git root
         var pluginDir = Directory.CreateDirectory(Path.Combine(_root, "plugin-home")).FullName;
         Assert.Equal(dotnetDir, LspConfig.ResolveRoot(csFile, pluginDir, builtIn["csharp"]));
-        _ = outsideSln;
     }
 
     [Fact]
@@ -275,6 +273,101 @@ public sealed class LspMcpTests : IDisposable
 
         Assert.True(fake.PullDiagnosticsCalled);
         Assert.Contains("CS0168", JsonRead.Str(responses[0]["result"]!["content"]![0]!["text"]));
+    }
+
+    [Fact]
+    public async Task Plugin_mode_uses_mcp_roots_list_to_resolve_relative_paths_from_workspace()
+    {
+        var pluginDir = Directory.CreateDirectory(Path.Combine(_root, "plugin-dir")).FullName;
+        var workspaceDir = Directory.CreateDirectory(Path.Combine(_root, "user-workspace")).FullName;
+        var file = Path.Combine(workspaceDir, "demo.cs");
+        File.WriteAllText(file, "public class Greeter { public void Hello() {} }\n");
+        var fake = new FakeLspServer(file, supportsPullDiagnostics: false);
+
+        var cfg = FakeConfig();
+        using var pool = new LspPool(cfg, launcher: (_, root) => fake.Connect(root));
+        using var server = new LspMcpServer(pluginDir, plugin: true, env: _ => null, config: cfg, pool: pool, explicitCwd: false);
+
+        using var pipeServer = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var pipeClient = new AnonymousPipeClientStream(PipeDirection.In, pipeServer.ClientSafePipeHandle);
+        var received = new List<JsonObject>();
+        var gotDef = new ManualResetEventSlim(false);
+        var sw = new StreamWriter(pipeServer, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+        var writeLock = new Lock();
+
+        using var writer = new CallbackTextWriter(line =>
+        {
+            if (AiflowJson.Parse(line) is not JsonObject obj)
+            {
+                return;
+            }
+
+            // Answer server-initiated roots/list request with user-workspace URI
+            if (JsonRead.AsString(obj["method"]) == "roots/list" && obj["id"] is { } reqId)
+            {
+                var reply = new JsonObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = reqId.DeepClone(),
+                    ["result"] = new JsonObject
+                    {
+                        ["roots"] = new JsonArray(new JsonObject
+                        {
+                            ["uri"] = LspClient.PathToUri(workspaceDir),
+                            ["name"] = "user-workspace",
+                        }),
+                    },
+                };
+                lock (writeLock)
+                {
+                    sw.WriteLine(AiflowJson.Line(reply));
+                }
+
+                return;
+            }
+
+            lock (received)
+            {
+                received.Add(obj);
+                if (JsonRead.Int(obj["id"]) == 2)
+                {
+                    gotDef.Set();
+                }
+            }
+        });
+
+        var serveTask = Task.Run(() => server.Serve(pipeClient, writer));
+        lock (writeLock)
+        {
+            sw.WriteLine(AiflowJson.Line(new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 1,
+                ["method"] = "initialize",
+                ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
+            }));
+            sw.WriteLine(AiflowJson.Line(new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 2,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject
+                {
+                    ["name"] = LspMcp.Definition,
+                    ["arguments"] = new JsonObject { ["file"] = "demo.cs", ["line"] = 1, ["symbol"] = "Hello" },
+                },
+            }));
+        }
+
+        Assert.True(gotDef.Wait(TimeSpan.FromSeconds(10)));
+        sw.Dispose();
+        pipeServer.Dispose();
+        await serveTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var defResp = received.Single(r => JsonRead.Int(r["id"]) == 2);
+        var text = JsonRead.Str(defResp["result"]!["content"]![0]!["text"]);
+        Assert.StartsWith("demo.cs:2:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("..", text, StringComparison.Ordinal);
     }
 
     private static LspConfig FakeConfig() => new(

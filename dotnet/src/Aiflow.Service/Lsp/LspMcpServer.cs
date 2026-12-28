@@ -20,16 +20,24 @@ public sealed class LspMcpServer : IDisposable
     private static readonly TimeSpan PushDiagWait = TimeSpan.FromMilliseconds(800);
 
     private readonly string _cwd;
+    private readonly bool _explicitCwd;
     private readonly bool _stepAside;
     private readonly LspConfig _config;
     private readonly LspPool _pool;
     private readonly bool _ownsPool;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _calls = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonObject>> _clientRequests = new(StringComparer.Ordinal);
     private readonly Lock _writing = new();
+    private string _workspaceRoot;
+    private bool _clientSupportsRoots;
+    private long _nextServerReqId;
+    private Task? _rootsTask;
 
-    public LspMcpServer(string cwd, bool plugin, Func<string, string?>? env = null, LspConfig? config = null, LspPool? pool = null)
+    public LspMcpServer(string cwd, bool plugin, Func<string, string?>? env = null, LspConfig? config = null, LspPool? pool = null, bool explicitCwd = false)
     {
         _cwd = Path.GetFullPath(string.IsNullOrWhiteSpace(cwd) ? Directory.GetCurrentDirectory() : cwd);
+        _workspaceRoot = _cwd;
+        _explicitCwd = explicitCwd;
         var getEnv = env ?? Environment.GetEnvironmentVariable;
         _stepAside = plugin && !string.IsNullOrWhiteSpace(getEnv("AIFLOW_SESSION"));
         _config = config ?? LspConfig.Load(_cwd);
@@ -37,10 +45,13 @@ public sealed class LspMcpServer : IDisposable
         _ownsPool = pool is null;
     }
 
+    private string WorkspaceRoot => Volatile.Read(ref _workspaceRoot);
+
     /// <summary>Parses <c>lsp-mcp [--cwd &lt;dir&gt;] [--plugin]</c> arguments and runs the server over stdio.</summary>
     public static int Run(IReadOnlyList<string> args, Stream stdin, TextWriter stdout, TextWriter stderr, Func<string, string?>? env = null)
     {
         var cwd = Directory.GetCurrentDirectory();
+        var explicitCwd = false;
         var plugin = false;
         for (var i = 0; i < args.Count; i++)
         {
@@ -48,6 +59,7 @@ public sealed class LspMcpServer : IDisposable
             {
                 case "--cwd" when i + 1 < args.Count:
                     cwd = args[++i];
+                    explicitCwd = true;
                     break;
                 case "--plugin":
                     plugin = true;
@@ -58,7 +70,7 @@ public sealed class LspMcpServer : IDisposable
             }
         }
 
-        using var server = new LspMcpServer(cwd, plugin, env);
+        using var server = new LspMcpServer(cwd, plugin, env, explicitCwd: explicitCwd);
         return server.Serve(stdin, stdout);
     }
 
@@ -88,9 +100,9 @@ public sealed class LspMcpServer : IDisposable
                 stop.Cancel();
             }
 
-            foreach (var (_, cts) in _calls)
+            foreach (var (_, pending) in _clientRequests)
             {
-                cts.Cancel();
+                pending.TrySetCanceled();
             }
 
             if (_ownsPool)
@@ -187,7 +199,7 @@ public sealed class LspMcpServer : IDisposable
                 new JsonObject
                 {
                     ["file"] = Str("Path to the file (relative to workspace root or absolute)."),
-                    ["severity"] = Str("Optional minimum or exact severity filter: error, warning, info, hint."),
+                    ["severity"] = Str("Optional exact severity filter: error, warning, info, hint."),
                 },
                 "file"),
         ];
@@ -204,27 +216,51 @@ public sealed class LspMcpServer : IDisposable
     private void Handle(JsonObject message, Action<JsonObject> send, CancellationToken stop)
     {
         var args = message["params"] as JsonObject ?? [];
-        if (message["id"] is not { } id)
+        var method = JsonRead.AsString(message["method"]);
+
+        // Response to a server-to-client request (e.g. roots/list)
+        if (message["id"] is { } respId && method is null)
         {
-            if (JsonRead.AsString(message["method"]) == "notifications/cancelled"
-                && args["requestId"] is { } cancelled
-                && _calls.TryRemove(cancelled.ToJsonString(), out var call))
+            if (_clientRequests.TryRemove(respId.ToJsonString(), out var waiter))
             {
-                call.Cancel();
+                waiter.TrySetResult(message);
             }
 
             return;
         }
 
-        switch (JsonRead.AsString(message["method"]))
+        if (message["id"] is not { } id)
+        {
+            if (method == "notifications/cancelled"
+                && args["requestId"] is { } cancelled
+                && _calls.TryRemove(cancelled.ToJsonString(), out var call))
+            {
+                call.Cancel();
+            }
+            else if (method == "notifications/roots/list_changed"
+                && _clientSupportsRoots && !_explicitCwd && !_stepAside)
+            {
+                RequestRoots(send, stop);
+            }
+
+            return;
+        }
+
+        switch (method)
         {
             case "initialize":
+                _clientSupportsRoots = args["capabilities"]?["roots"] is not null;
                 send(McpLines.Result(id, new JsonObject
                 {
                     ["protocolVersion"] = McpLines.Protocol(args),
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = LspMcp.ManagedServer, ["version"] = BuildInfo.Current },
                 }));
+                if (_clientSupportsRoots && !_explicitCwd && !_stepAside)
+                {
+                    RequestRoots(send, stop);
+                }
+
                 break;
             case "ping":
                 send(McpLines.Result(id, []));
@@ -268,11 +304,70 @@ public sealed class LspMcpServer : IDisposable
         }
     }
 
+    private void RequestRoots(Action<JsonObject> send, CancellationToken stop)
+    {
+        var reqId = $"aiflow-roots-{Interlocked.Increment(ref _nextServerReqId)}";
+        var idNode = JsonValue.Create(reqId)!;
+        var key = idNode.ToJsonString();
+        var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _clientRequests[key] = tcs;
+
+        send(new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = idNode,
+            ["method"] = "roots/list",
+        });
+
+        _rootsTask = Task.Run(async () =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                var reply = await tcs.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
+                if (reply["result"]?["roots"] is JsonArray roots)
+                {
+                    foreach (var node in roots)
+                    {
+                        if (JsonRead.AsString(node?["uri"]) is { Length: > 0 } uri)
+                        {
+                            var path = LspClient.UriToPath(uri);
+                            if (Directory.Exists(path))
+                            {
+                                Volatile.Write(ref _workspaceRoot, Path.GetFullPath(path));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                _clientRequests.TryRemove(key, out _);
+            }
+        }, CancellationToken.None);
+    }
+
     private async Task<JsonObject> CallToolAsync(string name, JsonObject args, CancellationToken ct)
     {
         if (_stepAside)
         {
             return McpLines.Text("Plugin LSP server is inactive inside a managed aiflow session; use aiflow-lsp instead.", isError: true);
+        }
+
+        if (_rootsTask is { IsCompleted: false } rootsTask)
+        {
+            try
+            {
+                await rootsTask.WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+            }
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -297,7 +392,7 @@ public sealed class LspMcpServer : IDisposable
             return McpLines.Text(err, isError: true);
         }
 
-        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, _cwd, ct).ConfigureAwait(false);
+        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, WorkspaceRoot, ct).ConfigureAwait(false);
         if (client is null)
         {
             return McpLines.Text(fallback!);
@@ -326,7 +421,7 @@ public sealed class LspMcpServer : IDisposable
         var includeDecl = args["includeDeclaration"] is not JsonValue v || !v.TryGetValue<bool>(out var b) || b;
         var limit = Math.Clamp((int)(JsonRead.Int(args["limit"]) ?? DefaultLimit), 1, 200);
 
-        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, _cwd, ct).ConfigureAwait(false);
+        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, WorkspaceRoot, ct).ConfigureAwait(false);
         if (client is null)
         {
             return McpLines.Text(fallback!);
@@ -359,7 +454,7 @@ public sealed class LspMcpServer : IDisposable
                 return McpLines.Text($"File not found: {file}", isError: true);
             }
 
-            var (client, fallback) = await _pool.GetForFileAsync(fullPath, _cwd, ct).ConfigureAwait(false);
+            var (client, fallback) = await _pool.GetForFileAsync(fullPath, WorkspaceRoot, ct).ConfigureAwait(false);
             if (client is null)
             {
                 return McpLines.Text(fallback!);
@@ -438,7 +533,7 @@ public sealed class LspMcpServer : IDisposable
             return McpLines.Text(err, isError: true);
         }
 
-        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, _cwd, ct).ConfigureAwait(false);
+        var (client, fallback) = await _pool.GetForFileAsync(fullPath!, WorkspaceRoot, ct).ConfigureAwait(false);
         if (client is null)
         {
             return McpLines.Text(fallback!);
@@ -465,7 +560,7 @@ public sealed class LspMcpServer : IDisposable
             return McpLines.Text($"File not found: {file}", isError: true);
         }
 
-        var (client, fallback) = await _pool.GetForFileAsync(fullPath, _cwd, ct).ConfigureAwait(false);
+        var (client, fallback) = await _pool.GetForFileAsync(fullPath, WorkspaceRoot, ct).ConfigureAwait(false);
         if (client is null)
         {
             return McpLines.Text(fallback!);
@@ -644,13 +739,13 @@ public sealed class LspMcpServer : IDisposable
     }
 
     private string ResolveFilePath(string file) =>
-        Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(_cwd, file));
+        Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(WorkspaceRoot, file));
 
     private string RelativePath(string fullPath)
     {
         try
         {
-            var rel = Path.GetRelativePath(_cwd, fullPath);
+            var rel = Path.GetRelativePath(WorkspaceRoot, fullPath);
             return rel.Replace('\\', '/');
         }
         catch (ArgumentException)
