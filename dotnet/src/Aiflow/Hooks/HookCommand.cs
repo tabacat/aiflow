@@ -32,7 +32,8 @@ public static class HookCommand
         // payload gets no answer.
         var at = args.ToList().IndexOf("--cli");
         var cli = at > 0 && at + 1 < args.Count ? args[at + 1] : null;
-        var skip = (args.Contains("--plugin") && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(CodexHook.SessionVariable)))
+        var plugin = args.Contains("--plugin");
+        var skip = (plugin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(CodexHook.SessionVariable)))
             || (cli is not null && !Adapted.Contains(cli));
 
         // Fast exit: most calls of a hook have nothing to do. Claude Code still waits for the input to be read, so the
@@ -62,7 +63,7 @@ public static class HookCommand
 
         // a hook of another CLI (`--cli codex|qwen|antigravity`): its payload in the shape of Claude Code, the answer in
         // the shape of the CLI; the first refusal wins
-        var payloads = AgentCliHooks.Payloads(cli, data, Environment.GetEnvironmentVariable(CodexHook.SessionVariable));
+        var payloads = AgentCliHooks.Payloads(cli, data, Environment.GetEnvironmentVariable(CodexHook.SessionVariable), plugin);
         JsonObject? answer = null;
         try
         {

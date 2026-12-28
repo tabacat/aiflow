@@ -67,10 +67,11 @@
   `app-plugins`, источник `github:tabacat/claude-plugins@app-plugins`. `aiflow plugin` и `<home>/plugins/` — другое:
   плагин aiflow для агентских CLI.
 - `plugins/aiflow/cli/` — плагин aiflow для других агентских CLI (ручная работа в них): `codex/` (локальный
-  маркетплейс и плагин Codex), `gemini/`, `qwen/` (расширения), `opencode/` (агент), общий `AIFLOW.md`; навыки —
+  маркетплейс и плагин Codex), `gemini/`, `qwen/` (расширения), `opencode/` (агент), `antigravity/` (нативный
+  плагин: `plugin.json`, `mcp_config.json`, корневой `hooks.json`, правила `rules/AGENTS.md`), общий `AIFLOW.md`; навыки —
   общие `plugins/aiflow/skills/`. Приложение встраивает их с префиксом `plugin/` (`AppFiles.PluginFiles`) и пишет
   пакет CLI в `<home>/plugins/<cli>/` со штампом `aiflow-version` (`Aiflow.Service/Harness/PluginStage`). Харнессы
-  `codex`, `gemini`, `qwen`, `opencode` (`Harness/StagedHarness.cs`, `OpenCodeHarness.cs`) ставят пакет командой CLI
+  `codex`, `gemini`, `qwen`, `opencode`, `antigravity` (`Harness/StagedHarness.cs`, `OpenCodeHarness.cs`) ставят пакет командой CLI
   или правкой конфига opencode; `aiflow plugin install|update`, `aiflow mcp install` проверяют операцию харнесса в
   `Harnesses.Resolve`. Хуки плагина — `aiflow hook <имя> --cli <cli> --plugin`: в сессии aiflow (`AIFLOW_SESSION`)
   и для CLI без адаптера ничего не делают. Строка плагина в «Инструментах» — `CliDetector.PluginHarness`, действия
