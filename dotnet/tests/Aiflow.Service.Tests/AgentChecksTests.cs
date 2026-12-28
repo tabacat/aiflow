@@ -38,7 +38,7 @@ public sealed class AgentChecksTests : ServiceCase
         {
             ["id"] = Id,
             ["state"] = TaskStates.AgentChecking,
-            [TaskKeys.AgentRun] = new JsonObject { ["check"] = new JsonObject { ["n"] = n, ["phase"] = phase } },
+            [TaskKeys.AgentRun] = new JsonObject { ["check"] = new JsonObject { ["n"] = n, ["phase"] = phase, ["at"] = "2026-03-01T10:00:00+00:00", ["id"] = "one" } },
         };
         change?.Invoke(task);
         Store.SaveTask(task);
@@ -194,7 +194,7 @@ public sealed class AgentChecksTests : ServiceCase
         Until(() => !_plugin.Calls.IsEmpty);
 
         var next = Gate();
-        Ask(change: t => t[TaskKeys.AgentRun]!["check"]!["at"] = "2026-03-01T11:00:00Z");
+        Ask(change: t => t[TaskKeys.AgentRun]!["check"]!["id"] = "two"); // in the same second
         if (seen)
         {
             checks.Look(Store);

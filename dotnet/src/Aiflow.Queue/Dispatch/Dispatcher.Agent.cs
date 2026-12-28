@@ -107,11 +107,17 @@ public partial class Dispatcher
     private static (JsonNode? Model, JsonNode? Effort) AgentModel(JsonObject t) =>
         (JsonRead.Or(RunOf(t)["model"], null), JsonRead.Or(RunOf(t)["effort"], null));
 
-    // the service sees the request after this pass; a repeated check has a new number
+    // the service sees the request after this pass; a repeated check has a new number, and "id" is unique over all runs of this task id
     private void AskCheck(JsonObject t, string phase)
     {
         var run = RunOf(t);
-        run["check"] = new JsonObject { ["n"] = Count(run["check"] as JsonObject, "n") + 1, ["phase"] = phase, ["at"] = Iso() };
+        run["check"] = new JsonObject
+        {
+            ["n"] = Count(run["check"] as JsonObject, "n") + 1,
+            ["phase"] = phase,
+            ["at"] = Iso(),
+            ["id"] = Guid.NewGuid().ToString("N"),
+        };
         SetState(t, TaskStates.AgentChecking);
     }
 

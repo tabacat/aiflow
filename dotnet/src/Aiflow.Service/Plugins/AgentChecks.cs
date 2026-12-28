@@ -34,8 +34,8 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
     private readonly Dictionary<(string Project, string Task, Request Check), (CancellationTokenSource Stop, Task Work)> _running = [];
     private bool _disposed;
 
-    // The check that a task waits for. The time tells apart two runs: a new task with the id of an old one counts from 1 again.
-    private readonly record struct Request(long N, string Phase, string At);
+    // The check that a task waits for. The id tells apart two runs: a new task with the id of an old one counts from 1 again.
+    private readonly record struct Request(long N, string Phase, string Id);
 
     /// <summary>After a pass of the project: starts what is asked and does not run yet, cancels what is not asked any more.</summary>
     public void Look(Store store)
@@ -92,7 +92,7 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
 
     private static Request? Asked(JsonObject? t) => t is not null && JsonRead.AsString(t[TaskKeys.State]) == TaskStates.AgentChecking
         && (t[TaskKeys.AgentRun] as JsonObject)?["check"] is JsonObject check && JsonRead.Int(check["n"]) is { } n
-            ? new Request(n, JsonRead.AsString(check["phase"]) ?? string.Empty, JsonRead.AsString(check["at"]) ?? string.Empty) : null;
+            ? new Request(n, JsonRead.AsString(check["phase"]) ?? string.Empty, JsonRead.AsString(check["id"]) ?? string.Empty) : null;
 
     private async Task RunAsync(Store store, (string Project, string Task, Request Check) key, CancellationTokenSource stop)
     {

@@ -148,6 +148,23 @@ public sealed class AgentTaskPathTests : AgentCase
         Assert.Equal(["new", TaskStates.AgentChecking, TaskStates.AgentWorking, TaskStates.AgentChecking, "done"], States());
     }
 
+    [Fact]
+    public void The_first_check_of_a_new_run_is_not_the_one_of_the_old_run()
+    {
+        string First()
+        {
+            Queue(Run(["fresh"]));
+            Tick();
+            Assert.Equal(1, Asked.N);
+            return JsonRead.Str(RunKey["check"]!["id"]);
+        }
+
+        var old = First();
+        Patch("a", new JsonObject { ["state"] = "cancelled" });
+
+        Assert.NotEqual(old, First());
+    }
+
     private List<string> States() =>
         ["new", .. ((JsonArray)Task("a")["history"]!).Select(h => JsonRead.AsString(h!["to"])).OfType<string>().Where(s => s != "new")];
 
