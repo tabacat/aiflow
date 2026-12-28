@@ -67,13 +67,21 @@
   `app-plugins`, источник `github:tabacat/claude-plugins@app-plugins`. `aiflow plugin` и `<home>/plugins/` — другое:
   плагин aiflow для агентских CLI.
 - `plugins/aiflow/cli/` — плагин aiflow для других агентских CLI (ручная работа в них): `codex/` (локальный
-  маркетплейс и плагин Codex), `gemini/`, `qwen/` (расширения), `opencode/` (агент), общий `AIFLOW.md`; навыки —
+  маркетплейс и плагин Codex), `gemini/`, `qwen/` (расширения), `opencode/` (агент), `antigravity/` (нативный
+  плагин: `plugin.json`, `mcp_config.json` с серверами `aiflow` и `lsp`, корневой `hooks.json`, правила `rules/AGENTS.md`,
+  read-only `flash`-сабагенты `agents/explorer.md` и `agents/researcher.md`), общий `AIFLOW.md`; навыки —
   общие `plugins/aiflow/skills/`. Приложение встраивает их с префиксом `plugin/` (`AppFiles.PluginFiles`) и пишет
-  пакет CLI в `<home>/plugins/<cli>/` со штампом `aiflow-version` (`Aiflow.Service/Harness/PluginStage`). Харнессы
-  `codex`, `gemini`, `qwen`, `opencode` (`Harness/StagedHarness.cs`, `OpenCodeHarness.cs`) ставят пакет командой CLI
+  пакет CLI в `<home>/plugins/<cli>/` со штампом `aiflow-version` (`Aiflow.Service/Harness/PluginStage`, переписывая
+  путь к бинарнику в `mcpServers.aiflow` и `mcpServers.lsp`). Харнессы
+  `codex`, `gemini`, `qwen`, `opencode`, `antigravity` (`Harness/StagedHarness.cs`, `OpenCodeHarness.cs`) ставят пакет командой CLI
   или правкой конфига opencode; `aiflow plugin install|update`, `aiflow mcp install` проверяют операцию харнесса в
   `Harnesses.Resolve`. Хуки плагина — `aiflow hook <имя> --cli <cli> --plugin`: в сессии aiflow (`AIFLOW_SESSION`)
-  и для CLI без адаптера ничего не делают. Строка плагина в «Инструментах» — `CliDetector.PluginHarness`, действия
+  и для CLI без адаптера ничего не делают. Встроенный мультиязычный LSP MCP-сервер — `aiflow lsp-mcp [--cwd <dir>] [--plugin]`
+  (`Aiflow.Service/Lsp/`: `LspConfig`, `LspProcess`, `LspClient`, `LspPool`, `LspMcpServer`): ленивый LRU-пул языковых
+  серверов (TS/JS, C#, Python, Go, Rust + опциональный `lsp.json`) с резолвом подпроектов монорепо, Win32 Job Object для
+  очистки дерева процессов и шагом в сторону при `--plugin` в управляемой сессии (`AIFLOW_SESSION`); в управляемых
+  сессиях `AntigravityCli.Prepare` мержит `aiflow-lsp` в `.agents/mcp_config.json` и раскладывает неотслеживаемые
+  `.agents/agents/{explorer,researcher}.md` через `info/exclude`. Строка плагина в «Инструментах» — `CliDetector.PluginHarness`, действия
   `install_plugin`/`update_plugin`.
 - `desktop/` — окно aiflow для Windows: оболочка Electron над локальной панелью (TypeScript, `npm test`,
   `npm run package`). Окно без рамки, заголовок — шапка панели (`titleBarOverlay`), один экземпляр, страница

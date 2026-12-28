@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
@@ -118,13 +119,84 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     public virtual JsonObject TurnEnv(JsonObject record)
     {
         var sid = JsonRead.Str(record["sid"]);
-        return new JsonObject
+        var env = new JsonObject
         {
             ["AIFLOW_SESSION"] = sid,
             ["CLAUDE_JOB_DIR"] = HostedSessions.JobDir(sid, Home),
             [HeadlessBrowser] = "true",
         };
+        PrependGhShimPath(env, sid, JsonRead.AsString(record["cwd"]) ?? Root);
+        return env;
     }
+
+    private readonly ConcurrentDictionary<string, string?> _preparedGhShimBin = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Writes or cleans up the <c>gh</c> shim files in <c>&lt;jobDir&gt;/bin</c> for the session's <c>gh_account</c>.
+    /// Called only from non-virtual orchestration points outside the session record lock.
+    /// </summary>
+    protected string? PrepareGhShim(JsonObject record) =>
+        PrepareGhShim(JsonRead.Str(record["sid"]), JsonRead.AsString(record["cwd"]) ?? Root);
+
+    /// <summary>Writes or cleans up the <c>gh</c> shim files in <c>&lt;jobDir&gt;/bin</c> for <paramref name="sid"/>.</summary>
+    protected string? PrepareGhShim(string sid, string? cwd)
+    {
+        var binDir = GhShim.Prepare(HostedSessions.JobDir(sid, Home), cwd, GhShimAiflow());
+        _preparedGhShimBin[sid] = binDir;
+        return binDir;
+    }
+
+    /// <summary>
+    /// Prepends <c>&lt;jobDir&gt;/bin</c> to <c>PATH</c> in <paramref name="env"/> when <c>gh_account</c> is set and
+    /// an <c>aiflow</c> command is available. Uses the result cached by <see cref="PrepareGhShim(string, string?)"/> so
+    /// <see cref="TurnEnv"/> performs no filesystem or <c>PATH</c> lookups under the session record lock.
+    /// </summary>
+    protected void PrependGhShimPath(JsonObject env, string sid, string? cwd)
+    {
+        if (!_preparedGhShimBin.TryGetValue(sid, out var binDir))
+        {
+            if (GhAccount.For(cwd).Length == 0 || GhShimAiflow() is null)
+            {
+                return;
+            }
+
+            binDir = GhShim.BinDir(HostedSessions.JobDir(sid, Home));
+        }
+
+        if (binDir is not null)
+        {
+            PrependGhShimPath(env, binDir);
+        }
+    }
+
+    /// <summary>Prepends <paramref name="binDir"/> to <c>PATH</c> in <paramref name="env"/>.</summary>
+    protected static void PrependGhShimPath(JsonObject env, string binDir)
+    {
+        string? existingKey = null;
+        foreach (var kv in env)
+        {
+            if (string.Equals(kv.Key, "PATH", StringComparison.OrdinalIgnoreCase))
+            {
+                existingKey = kv.Key;
+                break;
+            }
+        }
+
+        var basePath = existingKey is not null && JsonRead.AsString(env[existingKey]) is { Length: > 0 } existing
+            ? existing
+            : Environment.GetEnvironmentVariable("PATH");
+        if (existingKey is not null && existingKey != "PATH")
+        {
+            env.Remove(existingKey);
+        }
+
+        env["PATH"] = GhShim.PrependPath(basePath, binDir);
+    }
+
+    private IReadOnlyList<string>? GhShimAiflow() =>
+        Seams.Aiflow() is { Count: > 0 } aiflow ? aiflow
+        : Seams.Which("aiflow") is { Length: > 0 } exe ? [exe]
+        : null;
 
     /// <summary>
     /// The variable of the Playwright MCP server for a browser without a window. Its default is a visible one, and nobody
@@ -502,6 +574,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             try
             {
                 Prepare(current);
+                PrepareGhShim(current);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -687,6 +760,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         try
         {
             Prepare(record);
+            PrepareGhShim(record);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

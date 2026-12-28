@@ -573,9 +573,10 @@ export class Acp implements Adapter {
     if (entries.length === 0 && !message) {
       return { action: "decline" };
     }
+    const required = new Set(list(schema.required).map(str));
     const fields: ElicitationField[] =
       entries.length > 0
-        ? entries.map(([key, raw]) => parseElicitationField(key, obj(raw), entries.length === 1 ? message : ""))
+        ? parseElicitationFields(entries, required, message)
         : [
             {
               key: "answer",
@@ -600,14 +601,7 @@ export class Acp implements Adapter {
         const per = perQuestion(questions, reply, text);
         const content: Obj = {};
         fields.forEach((field, i) => {
-          const values = per[i] ?? [];
-          if (!values.length) {
-            return;
-          }
-          const mapped = mapElicitationValue(field, values);
-          if (mapped !== undefined) {
-            content[field.key] = mapped;
-          }
+          assignElicitationValue(content, field, per[i] ?? []);
         });
         return { action: "accept", content };
       },
@@ -943,6 +937,8 @@ interface ElicitationField {
   multiple: boolean;
   choices: ElicitationChoice[];
   question: Question;
+  /** Companion free-form field (`<key>_other`) folded into this choice field; custom answers go here. */
+  otherKey?: string;
 }
 
 function parseChoices(schema: Obj): ElicitationChoice[] {
@@ -966,10 +962,39 @@ function parseChoices(schema: Obj): ElicitationChoice[] {
   return [];
 }
 
-function parseElicitationField(key: string, prop: Obj, fallbackMessage: string): ElicitationField {
+/**
+ * Parses form fields and folds optional free-form `<key>_other` string companions into their parent choice field.
+ * Agents like Antigravity CLI emit `<key>_other` because JSON Schema enums cannot carry a free-form "Other" value,
+ * while aiflow's question UI already has a custom answer input on each choice question.
+ */
+function parseElicitationFields(entries: [string, unknown][], required: Set<string>, fallbackMessage: string): ElicitationField[] {
+  const parsed = entries.map(([key, raw]) => parseElicitationField(key, obj(raw)));
+  const byKey = new Map(parsed.map((f) => [f.key, f]));
+  const folded = new Set<string>();
+  for (const field of parsed) {
+    if (!field.key.endsWith("_other") || field.type !== "string" || field.choices.length > 0 || required.has(field.key)) {
+      continue;
+    }
+    const primary = byKey.get(field.key.slice(0, -"_other".length));
+    if (!primary || primary.choices.length === 0 || primary.otherKey) {
+      continue;
+    }
+    primary.otherKey = field.key;
+    folded.add(field.key);
+  }
+  const fields = parsed.filter((f) => !folded.has(f.key));
+  for (const field of fields) {
+    if (!field.question.text) {
+      field.question.text = (fields.length === 1 ? fallbackMessage : "") || field.key;
+    }
+  }
+  return fields;
+}
+
+function parseElicitationField(key: string, prop: Obj): ElicitationField {
   const type = str(prop.type) || "string";
   const header = str(prop.title).trim();
-  const text = str(prop.description).trim() || header || fallbackMessage || key;
+  const text = str(prop.description).trim() || header;
   if (type === "boolean") {
     return {
       key,
@@ -1015,9 +1040,51 @@ function parseElicitationField(key: string, prop: Obj, fallbackMessage: string):
   };
 }
 
+function findChoice(choices: ElicitationChoice[], label: string): ElicitationChoice | undefined {
+  return choices.find((c) => c.label === label) ?? choices.find((c) => c.value === label);
+}
+
 function mapChoice(choices: ElicitationChoice[], label: string): string {
-  const match = choices.find((c) => c.label === label) ?? choices.find((c) => c.value === label);
-  return match ? match.value : label;
+  return findChoice(choices, label)?.value ?? label;
+}
+
+function assignElicitationValue(content: Obj, field: ElicitationField, values: string[]): void {
+  if (!values.length) {
+    return;
+  }
+  if (field.otherKey) {
+    if (field.multiple) {
+      const selected: string[] = [];
+      const custom: string[] = [];
+      for (const v of values) {
+        const match = findChoice(field.choices, v);
+        if (match) {
+          selected.push(match.value);
+        } else {
+          custom.push(v);
+        }
+      }
+      if (selected.length) {
+        content[field.key] = selected;
+      }
+      if (custom.length) {
+        content[field.otherKey] = custom.join(", ");
+      }
+      return;
+    }
+    const raw = values[0];
+    const match = findChoice(field.choices, raw);
+    if (match) {
+      content[field.key] = match.value;
+    } else {
+      content[field.otherKey] = raw;
+    }
+    return;
+  }
+  const mapped = mapElicitationValue(field, values);
+  if (mapped !== undefined) {
+    content[field.key] = mapped;
+  }
 }
 
 function mapElicitationValue(field: ElicitationField, values: string[]): unknown {

@@ -211,6 +211,12 @@ public static class Cli
             return Hooks.HookCommand.Run([.. args.Skip(1)], stdin, stdout, stderr, seams);
         }
 
+        if (args.Count > 0 && args[0] == GhShim.Command)
+        {
+            // hidden PATH shim proxy for gh_account in hosted/holder sessions; all gh flags pass through untouched
+            return GhShim.Run([.. args.Skip(1)], stderr);
+        }
+
         if (args.Count > 0 && args[0] == DesktopCommands.Verb)
         {
             // the entries of the desktop (autostart, aiflow://, the Start menu, the MCP entry) run this binary;
@@ -258,6 +264,12 @@ public static class Cli
                 stderr.Write($"aiflow: {e.Message}\n");
                 return 1;
             }
+        }
+
+        if (args is [LspMcp.Command, ..])
+        {
+            // built-in multi-language LSP MCP server over stdio; hidden dispatch alongside mcp / agent-mcp
+            return Service.Lsp.LspMcpServer.Run([.. args.Skip(1)], stdin, stdout, stderr);
         }
 
         var argv = args.ToList();

@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { Server } from "./adapter";
+import { mergeEnv } from "./env";
 
 /**
  * Starts the agent's private server (`serve_argv`) and reads where it listens from its output:
@@ -21,7 +22,7 @@ export async function startServer(
   const password = randomBytes(24).toString("base64url");
   const child = spawn(argv[0], argv.slice(1), {
     cwd,
-    env: { ...process.env, ...env, OPENCODE_SERVER_PASSWORD: password },
+    env: mergeEnv(process.env, { ...env, OPENCODE_SERVER_PASSWORD: password }),
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

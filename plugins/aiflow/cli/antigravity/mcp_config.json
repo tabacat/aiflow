@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "aiflow": { "command": "aiflow", "args": ["mcp"] },
+    "lsp": {
+      "command": "aiflow",
+      "args": ["lsp-mcp", "--plugin"],
+      "tools": {
+        "lsp_definition": { "eager": true },
+        "lsp_references": { "eager": true },
+        "lsp_symbols": { "eager": true },
+        "lsp_hover": { "eager": true },
+        "lsp_diagnostics": { "eager": true }
+      }
+    }
+  }
+}

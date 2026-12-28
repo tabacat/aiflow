@@ -204,7 +204,14 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
             // the server of the run comes with the session (`launch.mcp_servers`): its secret must not be in the working copy
             if (File.Exists(config))
             {
-                Merge(config, file => (file["mcpServers"] as JsonObject)?.Remove(Group));
+                Merge(config, file =>
+                {
+                    if (file["mcpServers"] is JsonObject servers)
+                    {
+                        servers.Remove(Group);
+                        servers.Remove(LspMcp.ManagedServer);
+                    }
+                });
             }
 
             Exclude(cwd, ".agents/hooks.json");
@@ -223,9 +230,41 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
                 ["command"] = aiflow[0],
                 ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
             };
+            servers[LspMcp.ManagedServer] = new JsonObject
+            {
+                ["command"] = aiflow[0],
+                ["args"] = new JsonArray([.. aiflow.Skip(1).Concat([LspMcp.Command, "--cwd", cwd]).Select(a => (JsonNode?)a)]),
+                ["cwd"] = cwd,
+                ["tools"] = LspMcp.EagerTools(),
+            };
         });
         Exclude(cwd, ".agents/hooks.json");
         Exclude(cwd, ".agents/mcp_config.json");
+        StageAgents(cwd, folder);
+    }
+
+    // stages built-in Antigravity subagents into .agents/agents/ without overwriting or excluding tracked project files
+    private void StageAgents(string cwd, string agentsRoot)
+    {
+        var dir = Path.Combine(agentsRoot, "agents");
+        foreach (var name in LspMcp.Agents)
+        {
+            var rel = $".agents/agents/{name}.md";
+            if (Tracked(cwd, rel))
+            {
+                continue;
+            }
+
+            var path = Path.Combine(dir, $"{name}.md");
+            var content = AppFiles.Text($"plugin/antigravity/agents/{name}.md");
+            if (!File.Exists(path) || File.ReadAllText(path) != content)
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
+            }
+
+            Exclude(cwd, rel);
+        }
     }
 
     /// <summary>

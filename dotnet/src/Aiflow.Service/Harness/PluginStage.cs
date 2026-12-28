@@ -75,7 +75,7 @@ public static class PluginStage
             Put(Path.Combine([root, .. relative.Split('/')]), AppFiles.Text(name));
         }
 
-        Put(Path.Combine(plugin, "AIFLOW.md"), AppFiles.Text(AppFiles.PluginContext));
+        Put(Path.Combine(plugin, ContextFile(tool)), AppFiles.Text(AppFiles.PluginContext));
         if (Manifest(tool) is { } manifest)
         {
             Edit(Path.Combine(plugin, manifest), json => json["version"] = version);
@@ -88,6 +88,11 @@ public static class PluginStage
                 if (json["mcpServers"] is JsonObject servers)
                 {
                     servers["aiflow"] = mcp.DeepClone();
+                    if (servers[LspMcp.PluginServer] is JsonObject lsp
+                        && JsonRead.AsString(mcp["command"]) is { Length: > 0 } binary)
+                    {
+                        lsp["command"] = binary;
+                    }
                 }
             });
         }
@@ -100,13 +105,23 @@ public static class PluginStage
     public static string? Manifest(string tool) => tool switch
     {
         CliCatalog.Codex => Path.Combine(".codex-plugin", "plugin.json"),
+        CliCatalog.Antigravity => "plugin.json",
         "gemini" => "gemini-extension.json",
         "qwen" => "qwen-extension.json",
         _ => null,
     };
 
+    // the context/rules file relative to the plugin folder: Antigravity discovers plugin rules under rules/
+    private static string ContextFile(string tool) =>
+        tool == CliCatalog.Antigravity ? Path.Combine("rules", "AGENTS.md") : "AIFLOW.md";
+
     // the file with mcpServers.aiflow, relative to the plugin folder
-    private static string? McpFile(string tool) => tool == CliCatalog.Codex ? "mcp.json" : Manifest(tool);
+    private static string? McpFile(string tool) => tool switch
+    {
+        CliCatalog.Codex => "mcp.json",
+        CliCatalog.Antigravity => "mcp_config.json",
+        _ => Manifest(tool),
+    };
 
     private static void Edit(string path, Action<JsonObject> change)
     {

@@ -134,6 +134,14 @@ export class EditHistory {
   /** The last step while it can still grow. */
   #open: { kind: EditKind; at: number } | null = null;
 
+  get canUndo(): boolean {
+    return this.#done.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.#undone.length > 0;
+  }
+
   /** `joins`: a part of the last edit, whatever its kind and time. */
   add(before: Draft, after: Draft, kind: EditKind, at: number, joins = false): void {
     if (before.text === after.text) return;

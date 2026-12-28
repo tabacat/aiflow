@@ -265,6 +265,7 @@ public sealed class CliToolsTests : PanelCase
     {
         Programs.UnionWith(["codex", "qwen", "agy"]);
         Answer("codex plugin list --marketplace aiflow-local --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
+        Answer("agy plugin list --json", """[{"name":"aiflow","enabled":true,"version":"1.2.1"}]""");
         var copy = Path.Combine(Project.Tmp, "user", ".qwen", "extensions", "aiflow");
         Directory.CreateDirectory(copy);
         File.WriteAllText(Path.Combine(copy, "qwen-extension.json"), """{"name":"aiflow","version":"1.2.3"}""");
@@ -276,18 +277,20 @@ public sealed class CliToolsTests : PanelCase
         Assert.Equal("True:1.2.0:1.2.3", Plugin("codex"));
         Assert.Equal("True:1.2.3:1.2.3", Plugin("qwen"));
         Assert.Equal("False::1.2.3", Plugin("opencode"));
-        Assert.Equal("none", Plugin("antigravity")); // no aiflow plugin for Antigravity CLI
+        Assert.Equal("True:1.2.1:1.2.3", Plugin("antigravity"));
     }
 
     [Fact]
     public void A_plugin_list_that_does_not_answer_leaves_the_rest_of_the_tools()
     {
-        Programs.UnionWith(["claude", "codex"]);
+        Programs.UnionWith(["claude", "codex", "agy"]);
         Answer("claude --version", "2.1.3 (Claude Code)\n");
         Answer("codex --version", "codex-cli 0.46.0\n");
+        Answer("agy --version", "1.6.4\n");
         // a timeout of the real runner comes as an AiflowError
         _answers["claude plugin list --json"] = _ => throw new AiflowError("timeout 10 s: claude plugin list");
         _answers["codex plugin list --marketplace aiflow-local --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
+        _answers["agy plugin list --json"] = _ => throw new AiflowError("timeout 10 s: agy plugin list");
 
         var (status, body) = Run("get_tools", actions: Actions(Seams));
 
@@ -296,6 +299,8 @@ public sealed class CliToolsTests : PanelCase
         Assert.Null(Row(body, "claude")["plugin"]);
         Assert.Equal("0.46.0", (string)Row(body, "codex")["version"]!);
         Assert.False((bool)Row(body, "codex")["plugin"]!["installed"]!); // «Установить» stays reachable
+        Assert.Equal("1.6.4", (string)Row(body, "antigravity")["version"]!);
+        Assert.False((bool)Row(body, "antigravity")["plugin"]!["installed"]!); // «Установить» stays reachable
     }
 
     [Theory]
