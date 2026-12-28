@@ -126,15 +126,25 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             ["CLAUDE_JOB_DIR"] = HostedSessions.JobDir(sid, Home),
             [HeadlessBrowser] = "true",
         };
-        GitCoAuthorHooks.ApplyEnv(env, Tool, JsonRead.AsString(record["model"]), Home, Seams.Aiflow());
+        var coAuthorAiflow = _preparedCoAuthorAiflow.TryGetValue(sid, out var cachedAiflow) ? cachedAiflow : Seams.Aiflow();
+        GitCoAuthorHooks.ApplyEnv(env, Tool, JsonRead.AsString(record["model"]), Home, coAuthorAiflow);
         PrependGhShimPath(env, sid, JsonRead.AsString(record["cwd"]) ?? Root);
         return env;
     }
 
-    /// <summary>Ensures the per-home git hook shims exist when this session injects a co-author trailer.</summary>
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>?> _preparedCoAuthorAiflow = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Ensures the per-home git hook shims exist when this session injects a co-author trailer and caches
+    /// <see cref="HostedSeams.Aiflow"/> for <see cref="TurnEnv"/> so it performs no filesystem lookup under the session
+    /// record lock.
+    /// </summary>
     protected void EnsureCoAuthorHooks(JsonObject record)
     {
-        if (CoAuthor.Format(Tool, JsonRead.AsString(record["model"])) is not null && Seams.Aiflow() is { Count: > 0 })
+        var sid = JsonRead.Str(record["sid"]);
+        var aiflow = Seams.Aiflow();
+        _preparedCoAuthorAiflow[sid] = aiflow;
+        if (CoAuthor.Format(Tool, JsonRead.AsString(record["model"])) is not null && aiflow is { Count: > 0 })
         {
             GitCoAuthorHooks.Ensure(Home);
         }
