@@ -112,13 +112,17 @@ public sealed class AgentChecksTests : ServiceCase
     }
 
     [Fact]
-    public void The_product_cannot_call_a_check_yet()
+    public void Without_its_plugin_a_check_of_the_service_is_broken()
     {
         Ask();
-        using var checks = new AgentChecks(new ServiceSeams().AgentChecks, _hurried.Enqueue, _ => { }, Clock);
-        checks.Look(Store);
+        var host = new ServiceHost(Seams);
+        host.TickProject(Root, forced: true, many: false);
 
         Assert.Equal(AgentCheckOutcome.Broken, Outcome().Outcome);
+        Assert.Contains("acme", Outcome().Reason, StringComparison.Ordinal);
+        Until(() => host.TakeUrgent().Count > 0);
+        host.ReleaseProjects();
+        host.Plugins.Dispose();
     }
 
     [Fact]

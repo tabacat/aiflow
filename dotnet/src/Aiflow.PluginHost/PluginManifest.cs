@@ -14,6 +14,12 @@ public sealed partial record PluginManifest(string Id, PluginText Name, PluginTe
     /// <summary>The tools for agents; only with the right <c>agents.tools</c>.</summary>
     public IReadOnlyList<PluginTool> Tools { get; init; } = [];
 
+    /// <summary>The agents of the plugin; only with the right <c>agents</c>.</summary>
+    public IReadOnlyList<PluginAgent> Agents { get; init; } = [];
+
+    /// <summary>The checks of the runs of <see cref="Agents"/>.</summary>
+    public IReadOnlyList<PluginAgentCheck> Checks { get; init; } = [];
+
     /// <summary>
     /// An id: lowercase letters, digits and hyphens. It is also a folder name, so the device names of Windows are no ids.
     /// </summary>
@@ -88,12 +94,20 @@ public sealed partial record PluginManifest(string Id, PluginText Name, PluginTe
             rights.AddRange(items.Select(r => JsonRead.AsString(r)!).Distinct(StringComparer.Ordinal));
         }
 
+        var (tools, checks) = (PluginTool.Parse(json["tools"], rights), PluginAgentCheck.Parse(json["checks"], rights));
         return new PluginManifest(id!, PluginText.Read(json["name"], id!), PluginText.Read(json["description"], string.Empty), version!, api,
             entry, rights)
         {
-            Tools = PluginTool.Parse(json["tools"], rights),
+            Tools = tools,
+            Checks = checks,
+            Agents = PluginAgent.Parse(json["agents"], id!, rights, tools, checks),
         };
     }
+
+    /// <summary>What is wrong with the files that the tools, the checks and the agents name.</summary>
+    internal IEnumerable<string> FileProblems(string folder) => Tools.SelectMany(t => t.FileProblems(folder))
+        .Concat(Checks.SelectMany(c => c.FileProblems(folder)))
+        .Concat(Agents.SelectMany(a => a.FileProblems(folder)));
 
     private static AiflowError Broken(string what) => new($"{FileName}: {what}");
 

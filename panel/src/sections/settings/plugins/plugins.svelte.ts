@@ -83,11 +83,11 @@ export class AppPlugins {
     }
   };
 
-  /** Downloads and checks a package. An update without new rights has nothing to ask: it goes on by itself. */
+  /** Downloads and checks a package. An update with nothing new to agree to goes on by itself. */
   readonly prepare = (id: string, source: string): Promise<void> =>
     this.#run(async () => {
       const { package: found } = await this.#api.action<{ package: PluginPackage }>({ action: "prepare_app_plugin", id, source });
-      if (!found.from || found.added?.length) this.consent = found;
+      if (found.ask) this.consent = found;
       else await this.#install(found);
     }, id);
 

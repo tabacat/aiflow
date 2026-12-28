@@ -33,7 +33,7 @@ public sealed class PluginCallException(string code, string message) : Exception
 public sealed class JsonLines(Stream stream) : IDisposable
 {
     /// <summary>A longer line ends the connection.</summary>
-    public const int MaxLine = 4 * 1024 * 1024;
+    public const int MaxLine = 8 * 1024 * 1024; // JSON writes one byte of a text as at most six: the largest result of a run fits
 
     private readonly PipeReader _reader = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
     private readonly SemaphoreSlim _write = new(1);

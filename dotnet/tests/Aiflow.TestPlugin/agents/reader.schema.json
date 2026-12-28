@@ -1,0 +1,1 @@
+{ "type": "object", "properties": { "best": { "type": "integer" }, "why": { "type": "string" } }, "required": ["best"] }

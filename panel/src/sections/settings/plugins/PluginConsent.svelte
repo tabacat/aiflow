@@ -2,12 +2,13 @@
   import Checkbox from "../../../kit/Checkbox.svelte";
   import Dialog from "../../../kit/Dialog.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
+  import PluginAgents from "./PluginAgents.svelte";
   import { rightText, touchText } from "./texts.ts";
   import type { PluginPackage } from "./types.ts";
 
-  /** What the user agrees to before a package is installed or an update gets new rights. */
+  /** What the user agrees to before a package is installed or an update gets new rights or more for its agents. */
   let { plugin, onclose, onagree }: { plugin: PluginPackage; onclose: () => void; onagree: () => Promise<void | string> | void } = $props();
-  const { name, version, from, source, rights, critical = [], added = [], tools = [], touches } = $derived(plugin);
+  const { name, version, from, source, rights, critical = [], added = [], tools = [], agents, checks, touches } = $derived(plugin);
   const usual = $derived(rights.filter((right) => !critical.includes(right)));
   let understood = $state(false);
 </script>
@@ -29,7 +30,7 @@
   </div>
   {#if tools.length}
     <div>
-      <h3>{T("Инструменты для агентов", "Tools for agents")}</h3>
+      <h3>{T("Инструменты для агентов плагинов", "Tools for plugin agents")}</h3>
       <ul>
         {#each tools as tool (tool.name)}
           <li><b class="tool">{tool.name}</b>: {tool.description}{#if tool.access === "write"}<span class="mark new">{T("меняет данные", "changes data")}</span>{/if}{#if tool.shared}<span class="mark">{T("доступен другим плагинам", "open to other plugins")}</span>{/if}</li>
@@ -37,6 +38,7 @@
       </ul>
     </div>
   {/if}
+  <PluginAgents {agents} {checks} />
   {#if critical.length}
     <div class="critical">
       <b>{T("Плагин сможет решать за вас", "The plugin will be able to decide for you")}</b>

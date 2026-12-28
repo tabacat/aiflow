@@ -54,6 +54,12 @@ public sealed record QueueEvent
     /// <summary>The id of the task.</summary>
     public string Task { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The kind of the task: <c>task</c> for a usual one, <c>agent</c> for a run of an agent of a plugin, or another one of the
+    /// queue: ignore what you do not know. Null: an aiflow with the API 1.3 or older stored the event.
+    /// </summary>
+    public string? Kind { get; init; }
+
     /// <summary>The plugin that queued the task; null: not a plugin.</summary>
     public EventOrigin? QueuedBy { get; init; }
 

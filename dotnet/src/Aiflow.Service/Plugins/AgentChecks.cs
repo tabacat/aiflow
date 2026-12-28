@@ -16,13 +16,6 @@ public interface IAgentChecks
     Task<AgentCheckOutcome> CheckAsync(AgentCheckCall call, CancellationToken cancellation);
 }
 
-/// <summary>This aiflow does not call the checks of plugins yet.</summary>
-public sealed class NoAgentChecks : IAgentChecks
-{
-    public Task<AgentCheckOutcome> CheckAsync(AgentCheckCall call, CancellationToken cancellation) => Task.FromResult(new AgentCheckOutcome(
-        AgentCheckOutcome.Broken, L($"эта версия aiflow не умеет вызывать проверку {call.Name}", $"this version of aiflow cannot call the check {call.Name}")));
-}
-
 /// <summary>
 /// The checks that the queue asks for (<c>agent_run.check</c> of a task in <see cref="TaskStates.AgentChecking"/>), run
 /// outside its pass and its lock. What runs now is only in memory: after a restart a check without an outcome runs again.

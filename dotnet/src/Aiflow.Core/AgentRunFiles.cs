@@ -256,6 +256,15 @@ public sealed class AgentRunFiles(string folder)
     /// </summary>
     public JsonObject State() => AiflowJson.Read(StatePath) as JsonObject ?? Empty();
 
+    /// <summary>How often the agent has tried: every failure, also those before a new start of the attempts, and the accepted result.</summary>
+    public int Attempts() => !Directory.Exists(Folder) ? 0
+        : Directory.GetFiles(Folder, "state-*.json").Append(StatePath)
+            .Sum(f => ((AiflowJson.Read(f) as JsonObject)?["failed"] as JsonArray)?.Count ?? 0) + (State()["accepted"] is JsonObject ? 1 : 0);
+
+    /// <summary>The text of the result; null: there is none.</summary>
+    public string? Result(string format) =>
+        Path.Combine(folder, ResultName(format)) is var path && State()["accepted"] is JsonObject && File.Exists(path) ? File.ReadAllText(path) : null;
+
     /// <summary>
     /// A new session of the run: it gets its own secret, and the one before it can no longer call. The hash is on disk
     /// before the session starts; the secret itself is only in the answer.
