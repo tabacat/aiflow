@@ -169,10 +169,52 @@ public static class ProcessRunner
 
     /// <summary>
     /// The program in the first <c>PATH</c> folder that has it, or null. On Windows a name without an extension of
-    /// <c>PATHEXT</c> is tried with each of them; elsewhere the file must be executable. A name with a folder is
-    /// checked as it is.
+    /// <c>PATHEXT</c> is tried with each of them, and the live User/Machine <c>PATH</c> is checked too (a CLI installed
+    /// after the service started is found without a restart); elsewhere the file must be executable. For <c>agy</c>, the
+    /// official installer folder is also checked as a fallback. A name with a folder is checked as it is.
     /// </summary>
-    public static string? Which(string name) => Which(name, Environment.GetEnvironmentVariable("PATH"));
+    public static string? Which(string name)
+    {
+        if (IsRefused(name))
+        {
+            return null;
+        }
+
+        if (Which(name, Environment.GetEnvironmentVariable("PATH")) is { } found)
+        {
+            return found;
+        }
+
+        if (Path.GetDirectoryName(name) is { Length: > 0 })
+        {
+            return null;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var target in new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
+            {
+                var raw = Environment.GetEnvironmentVariable("PATH", target);
+                if (raw is { Length: > 0 } && Which(name, Environment.ExpandEnvironmentVariables(raw)) is { } fromRegistry)
+                {
+                    return fromRegistry;
+                }
+            }
+        }
+
+        if (string.Equals(name, "agy", StringComparison.OrdinalIgnoreCase))
+        {
+            var installDir = OperatingSystem.IsWindows()
+                ? Environment.GetEnvironmentVariable("LOCALAPPDATA") is { Length: > 0 } local ? Path.Combine(local, "agy", "bin") : null
+                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, ".local", "bin") : null;
+            if (installDir is not null && Which(name, installDir) is { } fromInstall)
+            {
+                return fromInstall;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary><see cref="Which(string)"/> with the folders of <paramref name="path"/> in place of the <c>PATH</c> of the process.</summary>
     public static string? Which(string name, string? path)

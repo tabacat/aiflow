@@ -90,6 +90,30 @@ public sealed class CliToolsTests : PanelCase
     }
 
     [Fact]
+    public void Antigravity_models_parses_tab_separated_variants_into_unique_base_ids()
+    {
+        Programs.Add("agy");
+        Answer("agy --version", "1.6.4\n");
+        Answer("agy login --status", "Signed in.\n");
+        Answer("agy models", string.Join('\n',
+            "Fetching available models...",
+            "gemini-4-neon-high\tGemini Neon (High)",
+            "gemini-4-neon-xhigh\tGemini Neon (XHigh)",
+            "gemini-4-neon-medium\tGemini Neon (Medium)",
+            "gemini-4-neon-low\tGemini Neon (Low)",
+            "gemini-helium-high   Gemini Helium (High)",
+            "gemini-pro-orchestrator-neon\tOrchestrator (Neon)"));
+        Enable("antigravity", true);
+
+        var row = Row(new CliDetector(Seams).Tools(), "antigravity");
+
+        Assert.Equal(CliStates.Ok, (string)row["state"]!);
+        Assert.Equal(
+            ["gemini-4-neon", "gemini-helium", "gemini-pro-orchestrator-neon"],
+            row["models"]!.AsArray().Select(m => (string)m!));
+    }
+
+    [Fact]
     public void Opencode_has_effort_levels_only_when_its_run_takes_variant()
     {
         Answer("opencode run --help", "Options:\n  --model     the model\n");

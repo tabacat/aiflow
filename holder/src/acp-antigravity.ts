@@ -12,7 +12,14 @@ export function antigravity(): AcpDialect {
     authMethod: () => null,
     steers: true,
     resumes: true,
-    settings: ({ mode, model, effort }) => ({ mode, model, effort, names: { xhigh: ["extra", "extra high"] } }),
+    settings: ({ mode, model, effort }) => ({
+      mode,
+      modeFallbacks: { auto: ["accept-edits", "default"] },
+      model,
+      effort,
+      names: { xhigh: ["extra", "extra high"] },
+      splitEffortSuffix: true,
+    }),
     advice: (error) =>
       /trust/i.test(error) ? "open this folder once in `agy` in a terminal and confirm that you trust it" : null,
   };

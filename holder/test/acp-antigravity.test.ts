@@ -322,8 +322,59 @@ test("the effort xhigh is found under the name Extra", async () => {
   expect(r.fake.params("session/set_config_option")).toEqual([{ sessionId: "acp_1", configId: "thought_level", value: "e3" }]);
 });
 
+test("auto mode is selected when the agent offers it, and falls back to accept-edits otherwise", async () => {
+  const withAuto = rig({ mode: "auto" }, { pending_prompt: "do it" });
+  withAuto.fake.opened = {
+    modes: {
+      currentModeId: "default",
+      availableModes: ["default", "accept-edits", "auto", "plan"].map((id) => ({ id, name: id })),
+    },
+  };
+  await withAuto.holder.start();
+  await ended(withAuto);
+  expect(withAuto.fake.params("session/set_mode")).toEqual([{ sessionId: "acp_1", modeId: "auto" }]);
+
+  const withoutAuto = rig({ mode: "auto" }, { pending_prompt: "do it" });
+  await withoutAuto.holder.start();
+  await ended(withoutAuto);
+  expect(withoutAuto.fake.params("session/set_mode")).toEqual([{ sessionId: "acp_1", modeId: "accept-edits" }]);
+});
+
+test("a model slug with an effort suffix selects the base model and its effort, while explicit effort wins", async () => {
+  const r = rig({ model: "gemini-4-neon-xhigh" }, { pending_prompt: "do it" });
+  const model = select("model", "gemini-helium", values("gemini-helium", "gemini-4-neon"));
+  const effort = select("thought_level", "high", values("low", "medium", "high", "xhigh"));
+  r.fake.opened = { ...r.fake.opened, configOptions: [model, effort] };
+  r.fake.routes.set("session/set_config_option", () => ({ configOptions: [model, effort] }));
+  await r.holder.start();
+  await ended(r);
+  expect(r.fake.params("session/set_config_option")).toEqual([
+    { sessionId: "acp_1", configId: "model", value: "gemini-4-neon" },
+    { sessionId: "acp_1", configId: "thought_level", value: "xhigh" },
+  ]);
+
+  const override = rig({ model: "gemini-4-neon-xhigh", effort: "low" }, { pending_prompt: "do it" });
+  override.fake.opened = { ...override.fake.opened, configOptions: [model, effort] };
+  override.fake.routes.set("session/set_config_option", () => ({ configOptions: [model, effort] }));
+  await override.holder.start();
+  await ended(override);
+  expect(override.fake.params("session/set_config_option")).toEqual([
+    { sessionId: "acp_1", configId: "model", value: "gemini-4-neon" },
+    { sessionId: "acp_1", configId: "thought_level", value: "low" },
+  ]);
+
+  const noEffort = rig({ model: "gemini-4-neon-high" }, { pending_prompt: "do it" });
+  noEffort.fake.opened = { ...noEffort.fake.opened, configOptions: [model] };
+  noEffort.fake.routes.set("session/set_config_option", () => ({ configOptions: [model] }));
+  await noEffort.holder.start();
+  await ended(noEffort);
+  expect(noEffort.fake.params("session/set_config_option")).toEqual([
+    { sessionId: "acp_1", configId: "model", value: "gemini-4-neon" },
+  ]);
+});
+
 test.each([
-  [{ mode: "auto" }, 'no mode "auto"'],
+  [{ mode: "bogus" }, 'no mode "bogus"'],
   [{ model: "other" }, 'does not offer the model "other" (offered: flash)'],
   [{ effort: "high" }, "offers no choice of the effort"],
 ] as [Partial<Launch>, string][])("a setting that the agent does not offer fails the launch: %j", async (launch, error) => {

@@ -47,10 +47,14 @@ export interface AcpHost {
 /** The mode, the model and the effort that a session gets when it opens; an empty one stays as the agent has it. */
 export interface AcpSettings {
   mode?: string | null;
+  /** Fallback modes to try in order when the agent does not offer `mode` (e.g. `auto` without OS terminal sandbox). */
+  modeFallbacks?: Record<string, string[]>;
   model?: string | null;
   effort?: string | null;
   /** Other names that the agent can have for a value: `{ xhigh: ["extra"] }`. */
   names?: Record<string, string[]>;
+  /** Allow `<base>-<effort>` model slugs (from `agy models`) to select `<base>` and fall back to `<effort>`. */
+  splitEffortSuffix?: boolean;
 }
 
 /** What differs between the CLIs that speak ACP. */
@@ -603,35 +607,62 @@ export class Acp implements Adapter {
 
   /** Puts the mode, the model and the effort of the launch into the open session; one that the agent lacks is an error. */
   private async setUp(sessionId: string, opened: Opened): Promise<void> {
-    const { mode, model, effort, names } = this.dialect.settings?.(this.launch) ?? {};
-    if (mode && opened.modes?.currentModeId !== mode) {
+    const { mode, modeFallbacks, model, effort, names, splitEffortSuffix } = this.dialect.settings?.(this.launch) ?? {};
+    if (mode) {
       const offered = opened.modes?.availableModes.map((m) => m.id);
-      if (offered && !offered.includes(mode)) {
-        throw new Error(`${this.name} has no mode "${mode}" (offered: ${offered.join(", ")})`);
+      let targetMode = mode;
+      if (offered && !offered.includes(targetMode)) {
+        const fallback = modeFallbacks?.[mode]?.find((m) => offered.includes(m));
+        if (!fallback) {
+          throw new Error(`${this.name} has no mode "${mode}" (offered: ${offered.join(", ")})`);
+        }
+        targetMode = fallback;
       }
-      await this.call("session/set_mode", this.timeouts.session, () =>
-        this.connection.agent.request("session/set_mode", { sessionId, modeId: mode }),
-      );
+      if (opened.modes?.currentModeId !== targetMode) {
+        await this.call("session/set_mode", this.timeouts.session, () =>
+          this.connection.agent.request("session/set_mode", { sessionId, modeId: targetMode }),
+        );
+      }
     }
     let options = opened.configOptions ?? [];
+    const desiredModel = model;
+    let desiredEffort = effort;
+    const explicitEffort = !!effort;
     // the model first: it decides which efforts there are
-    for (const [id, wanted] of [
-      ["model", model],
-      ["thought_level", effort],
-    ] as const) {
+    for (const id of ["model", "thought_level"] as const) {
+      const wanted = id === "model" ? desiredModel : desiredEffort;
       if (!wanted) {
         continue;
       }
+      const inferredEffort = id === "thought_level" && !explicitEffort;
       const option = options.find((o) => o.id === id) ?? options.find((o) => o.category === id);
       const what = id === "model" ? "model" : "effort";
       if (option?.type !== "select") {
+        if (inferredEffort) {
+          continue;
+        }
         throw new Error(`${this.name} offers no choice of the ${what}, but the session asks for "${wanted}"`);
       }
       const offered = choices(option);
-      const wants = [wanted, ...(names?.[wanted] ?? [])].map((name) => name.toLowerCase());
-      const same = (text: string) => wants.includes(text.toLowerCase());
-      const choice = offered.find((o) => same(o.value)) ?? offered.find((o) => same(o.name));
+      const findChoice = (target: string) => {
+        const wants = [target, ...(names?.[target] ?? [])].map((name) => name.toLowerCase());
+        const same = (text: string) => wants.includes(text.toLowerCase());
+        return offered.find((o) => same(o.value)) ?? offered.find((o) => same(o.name));
+      };
+      let choice = findChoice(wanted);
+      if (!choice && id === "model" && splitEffortSuffix) {
+        const match = /^(.+)-(low|medium|high|xhigh|max)$/i.exec(wanted);
+        if (match) {
+          choice = findChoice(match[1]);
+          if (choice && !desiredEffort) {
+            desiredEffort = match[2].toLowerCase();
+          }
+        }
+      }
       if (!choice) {
+        if (inferredEffort) {
+          continue;
+        }
         throw new Error(`${this.name} does not offer the ${what} "${wanted}" (offered: ${offered.map((o) => o.value).join(", ")})`);
       }
       if (choice.value !== option.currentValue) {

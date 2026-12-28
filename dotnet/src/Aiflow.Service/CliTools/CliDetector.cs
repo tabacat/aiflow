@@ -178,7 +178,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
     private bool Unlisted(CliToolSpec spec) =>
         spec.ModelsArgs is not null && !_models.ContainsKey(spec.Id) && _probes[spec.Id].Probe is { Path: not null, Error: null };
 
-    private void ReadModels(CliToolSpec spec) => StoreModels(spec.Id, Models([_probes[spec.Id].Probe.Path!, .. spec.ModelsArgs!]));
+    private void ReadModels(CliToolSpec spec) => StoreModels(spec.Id, Models([_probes[spec.Id].Probe.Path!, .. spec.ModelsArgs!], spec.Id));
 
     /// <summary>
     /// The CLIs as the last detection left them, without a probe: the rows of <see cref="Tools"/> cut to what a role row
@@ -378,7 +378,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
         }
     }
 
-    private ModelList Models(IReadOnlyList<string> cmd)
+    private ModelList Models(IReadOnlyList<string> cmd, string? toolId = null)
     {
         var (output, error) = Call(cmd, string.Join(' ', cmd.Skip(1).Prepend(Path.GetFileNameWithoutExtension(cmd[0]))));
         var at = Time.Iso(seams.Clock);
@@ -387,10 +387,47 @@ public sealed partial class CliDetector(ServiceSeams seams)
             return new ModelList([], at, error);
         }
 
-        var models = output.Split('\n').Select(l => l.Trim())
+        return new ModelList(ParseModels(output, toolId), at, null);
+    }
+
+    /// <summary>
+    /// Parses the stdout of a CLI's models command into deduplicated model ids. For Antigravity CLI, <c>agy models</c>
+    /// prints <c>&lt;slug&gt;\t&lt;Display Name&gt;</c> with one line per effort variant (<c>gemini-4-neon-high</c>),
+    /// whereas <c>agy acp</c> selects the base model id (<c>gemini-4-neon</c>) and sets <c>thought_level</c> separately.
+    /// </summary>
+    public static List<string> ParseModels(string output, string? toolId = null)
+    {
+        IEnumerable<string> lines = output.Split('\n').Select(l => l.Trim());
+        if (toolId == CliCatalog.Antigravity)
+        {
+            lines = lines.Select(ParseAntigravityModel).Where(m => m.Length > 0);
+        }
+
+        return lines
             .Where(l => l.Length is > 0 and <= 200 && !l.Any(char.IsWhiteSpace))
             .Distinct(StringComparer.Ordinal).Take(MaxModels).ToList();
-        return new ModelList(models, at, null);
+    }
+
+    private static string ParseAntigravityModel(string line)
+    {
+        if (line.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var sep = line.IndexOf('\t');
+        if (sep < 0)
+        {
+            sep = line.IndexOf("  ", StringComparison.Ordinal);
+        }
+
+        var slug = (sep >= 0 ? line[..sep] : line).Trim();
+        if (slug.Length == 0 || slug.Any(char.IsWhiteSpace))
+        {
+            return string.Empty;
+        }
+
+        return AntigravityEffortSuffix().Replace(slug, string.Empty);
     }
 
     private JsonObject Item(CliToolSpec spec, JsonObject config)
@@ -524,6 +561,9 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
     [GeneratedRegex(@"\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?")]
     private static partial Regex VersionRegex();
+
+    [GeneratedRegex(@"-(?:low|medium|high|xhigh|max)$", RegexOptions.IgnoreCase)]
+    private static partial Regex AntigravityEffortSuffix();
 }
 
 /// <summary>The models of a CLI: the list, when it was read (null: a fixed list) and why there is none.</summary>
