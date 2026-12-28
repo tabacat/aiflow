@@ -22,8 +22,8 @@ public static class Usage
     /// </summary>
     public static IReadOnlyList<string> TokenKinds { get; } = ["input", "output", "cache_read", "cache_write", "cache_write_1h"];
 
-    /// <summary>The roles that work on a task.</summary>
-    private static readonly string[] TaskRoles = ["planner", "designer", "worker", "reviewer"];
+    /// <summary>The roles that work on a task; <c>agent</c> is the agent of an app plugin.</summary>
+    public static IReadOnlyList<string> TaskRoles { get; } = ["planner", "designer", "worker", TaskStates.AgentKind, "reviewer"];
 
     /// <summary>The roles that model cycles are counted by, with their names.</summary>
     public static LDict<string> CycleRoles { get; } = MakeCycleRoles();
@@ -363,7 +363,7 @@ public static class Usage
     public static long TaskTokens(JsonObject t) => Tokens(TaskUsage(t));
 
     /// <summary>
-    /// The task's tokens (input + output + cache write) by the roles planner, designer, worker and reviewer; the sum equals
+    /// The task's tokens (input + output + cache write) by <see cref="TaskRoles"/>; the sum equals
     /// <see cref="TaskTokens"/>. Another role (a session) counts as the worker.
     /// </summary>
     public static JsonObject TaskTokensByRole(JsonObject t)
@@ -391,7 +391,7 @@ public static class Usage
     }
 
     /// <summary>
-    /// The usage of a task by role (planner, designer, worker, reviewer; another one counts as the worker) and model
+    /// The usage of a task by role (<see cref="TaskRoles"/>; another one counts as the worker) and model
     /// (<see cref="ModelName"/>). The output counts only for the model that led a session: the record's <c>model</c>, or
     /// the one with the most output; the tokens and the cost count for every model. The cost is null without
     /// <paramref name="prices"/> or a price.
@@ -559,6 +559,7 @@ public static class Usage
         roles.Add("planner", "планировщик", "planner");
         roles.Add("designer", "дизайнер", "designer");
         roles.Add("worker", "исполнитель", "worker");
+        roles.Add(TaskStates.AgentKind, "агент плагина", "plugin agent");
         roles.Add("reviewer", "ревьюер", "reviewer");
         roles.Add("subagents", "сабагенты", "subagents");
         return roles;

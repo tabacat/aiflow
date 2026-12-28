@@ -10,7 +10,7 @@ import { Deps, refOf } from "./deps.ts";
 import { currentRound, goalCard, goalNeedsYou, isGoal, isGoalChild, roundCount, roundResult, roundRows, type GoalTask } from "./goals.ts";
 import { describe as describeTask, lookOf } from "./look.ts";
 import { countTasks, currentSteps, depsOf, groupSummary, liveTasks, projectSummary } from "./live.ts";
-import { headSession, opensOtherStep, stepCard, stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
+import { headSession, opensOtherStep, roleName, stepCard,stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
 import { afterChanges, afterOptions, menuActions, shortOrigin, waitActions, wantedPaths } from "./tasks.ts";
 import { workflowRows } from "./workflows.ts";
 
@@ -67,6 +67,18 @@ describe("what a task is now", () => {
     expect(text({ state: "needs_human", needs: "tests fail", ...held })).toBe("Tests fail\nWaits for your permission: the limit of Claude");
     expect(text({ state: "in_review", rounds: 2, max_rounds: 5 })).toContain("round 2 of 5");
     expect(text({ state: "teleporting" })).toBe("");
+  });
+
+  test("a run of a plugin agent works in its own session and says what a check waits for", () => {
+    const text = (fields: Partial<Task>) => {
+      const task = makeTask("a", { kind: "agent", ...fields });
+      return [alone(task).kind, describeTask(task, alone(task))];
+    };
+    expect(text({ state: "agent_working" })).toEqual(["run", "The plugin agent is at work."]);
+    const activity = "the plugin check waits for the aiflow service";
+    expect(text({ state: "agent_checking", activity })).toEqual(["run", "The plugin check waits for the aiflow service"]);
+    const lost = makeTask("a", { kind: "agent", state: "agent_working", session_error: { text: "fetch failed", at: "2026-01-01T10:00:00Z" } });
+    expect(alone(lost).word).toBe("no connection");
   });
 
   test.each<[string, Task["state"], string]>([
@@ -257,6 +269,11 @@ describe("steps and sessions", () => {
     expect(opensOtherStep(reviewed, "code", local)).toBe(true);
     expect(opensOtherStep(reviewed, "r1", local)).toBe(false);
     expect(opensOtherStep(reviewed, "", local)).toBe(false);
+  });
+
+  test("the plugin agent is named among the roles", () => {
+    const task = makeTask("a", { steps: [{ step: 3, minutes: 5, human_minutes: 0, cycles: { agent: 2 } }] });
+    expect([roleName("agent"), stepSpent(task, 3)]).toEqual(["plugin agent", "Coding: 5 min · model cycles: plugin agent 2"]);
   });
 
   test("the time of a step tells how much of it waited for the user", () => {
@@ -464,6 +481,21 @@ describe("what the user can do", () => {
     expect(menuActions(task, server, "sid")).toEqual([["amend", "pause"], ["cancel"]]);
     expect(menuActions({ ...task, state: "new", hold: { at: "", reason: "" } }, server, "")).toEqual([["after", "amend", "resume"], ["cancel"]]);
     expect(menuActions({ ...task, state: "merged" }, server, "sid")).toEqual([]);
+  });
+
+  test.each<[Task["state"], string[][]]>([
+    ["new", [["terminal"], ["pause"], ["cancel"]]],
+    ["agent_working", [["terminal"], ["pause"], ["cancel"]]],
+    ["needs_human", [["terminal"], ["pause"], ["cancel"]]],
+    ["done", [["terminal"]]],
+  ])("the menu of a plugin agent in %s has only its terminal, the pause and the cancel", (state, groups) => {
+    const task = makeTask("a", { kind: "agent", state, asks_paths: true, auto_approve: false });
+    expect(menuActions(task, local, "sid")).toEqual(groups);
+  });
+
+  test("a paused run of a plugin agent is resumed", () => {
+    const task = makeTask("a", { kind: "agent", state: "agent_working", hold: { at: "", reason: "" } });
+    expect(menuActions(task, server, "sid")).toEqual([["resume"], ["cancel"]]);
   });
 
   test("automatic approval is in the menu only when the service says that the task can have it", () => {

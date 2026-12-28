@@ -135,6 +135,11 @@ public sealed partial class PanelActions
                 return Error(400, refused);
             }
 
+            if (cli.BoundError(sid) is not null)
+            {
+                return Error(400, L("модель агента плагина задаёт плагин", "the plugin sets the model of its agent"));
+            }
+
             if (SessionModelError(target, spec, v, out var model, out var effort) is { } wrong)
             {
                 return Error(400, wrong);

@@ -98,11 +98,16 @@ public static class UsageReport
             var id = JsonRead.Str(t["id"]);
             var own = new Dictionary<string, Acc>(StringComparer.Ordinal);
             var design = new Dictionary<string, Acc>(StringComparer.Ordinal);
+            var agent = new Dictionary<string, Acc>(StringComparer.Ordinal);
             foreach (var (role, list) in JsonRead.Or(t["sessions"], null) as JsonObject ?? [])
             {
                 foreach (var e in (list as JsonArray ?? []).OfType<JsonObject>())
                 {
-                    if (role == DesignStage.Role)
+                    if (role == TaskStates.AgentKind)
+                    {
+                        Session(agent, JsonRead.AsString(e["session_id"]), m => new Acc(id, Lang.L($"{id} · агент", $"{id} · agent"), role, m));
+                    }
+                    else if (role == DesignStage.Role)
                     {
                         Session(design, JsonRead.AsString(e["session_id"]), m => new Acc(id, Lang.L($"{id} · дизайн", $"{id} · design"), role, m));
                     }
@@ -115,6 +120,7 @@ public static class UsageReport
 
             rows.AddRange(own.Values);
             rows.AddRange(design.Values);
+            rows.AddRange(agent.Values);
 
             var review = new Dictionary<string, Acc>(StringComparer.Ordinal);
             foreach (var run in Usage.ReviewerRuns(store, id))

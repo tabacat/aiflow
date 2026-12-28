@@ -658,6 +658,16 @@ describe("the chat", () => {
     expect(service.actions).toMatchObject([{}, { action: "session_interrupt" }]);
   });
 
+  test("the chat of a plugin agent shows the model as a text, and its stopped turn can still be edited", async () => {
+    const turn = [event({ kind: "turn_start" }), event({ kind: "user", text: "look", source: "panel" }), event({ kind: "turn_end", reason: "interrupted" })];
+    await open(history(turn, { status: "idle", model: "opus", effort: "high", edit: { turn: 1, rewind: true } }));
+    chat.fixedModel = true;
+    await tick();
+    expect(screen.getByText("opus · high")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /opus/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
   describe("a message whose answer was stopped", () => {
     const said = (words: string) => event({ kind: "user", text: words, source: "panel" });
     const stopped = () => [event({ kind: "turn_start" }), said("look"), said("and there"), event({ kind: "text", text: "half" }), event({ kind: "turn_end", reason: "interrupted" })];

@@ -11,7 +11,7 @@ namespace Aiflow.View;
 /// </summary>
 public static class Daily
 {
-    public static IReadOnlyList<string> Roles { get; } = ["planner", "designer", "worker", "reviewer", "coordinator"];
+    public static IReadOnlyList<string> Roles { get; } = [.. Usage.TaskRoles, "coordinator"];
 
     /// <summary>The token sums for the cache hit share: all, the Claude sessions, the reviewer.</summary>
     public static IReadOnlyList<string> Cache { get; } = ["cache", "cache_claude", "cache_reviewer"];
@@ -32,7 +32,7 @@ public static class Daily
 
     /// <summary>
     /// The statistics by day for the last <paramref name="days"/> days: tasks (created, finished, cancelled), the price
-    /// and the tokens by role (planner, designer, worker, reviewer, coordinator). The price is by the API prices as in the token
+    /// and the tokens by role (<see cref="Roles"/>). The price is by the API prices as in the token
     /// usage; the tokens are input + output + cache write, as on the board. <c>models</c> of a day has both by role and
     /// model, <c>finished_tasks</c> what each model used in each task finished in the period. <c>compactions</c> and
     /// <c>work_minutes</c> are the stored activity of the sessions by role (<see cref="SessionActivity"/>): a compaction on
@@ -190,7 +190,7 @@ public static class Daily
             {
                 foreach (var e in (list as JsonArray ?? []).OfType<JsonObject>())
                 {
-                    SpendSession(role is "planner" or DesignStage.Role ? role : "worker", JsonRead.AsString(e["session_id"]));
+                    SpendSession(role is "planner" or DesignStage.Role or TaskStates.AgentKind ? role : "worker", JsonRead.AsString(e["session_id"]));
                 }
             }
 
@@ -295,7 +295,7 @@ public static class Daily
 
         public long HumanCalls { get; set; }
 
-        public Dictionary<string, long> FinishedTokens { get; } = new() { ["planner"] = 0, ["designer"] = 0, ["worker"] = 0, ["reviewer"] = 0 };
+        public Dictionary<string, long> FinishedTokens { get; } = Usage.TaskRoles.ToDictionary(r => r, _ => 0L);
 
         /// <summary>By the index of the role and the model.</summary>
         public Dictionary<(int Role, string Model), (long Tokens, double Cost)> Models { get; } = [];

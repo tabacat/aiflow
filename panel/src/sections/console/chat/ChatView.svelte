@@ -46,7 +46,7 @@
   <Input {chat} />
   <Footer {chat} bind:modelButton bind:contextButton />
   {#if shown && chat.contextOpen && chat.context}<ContextWindow {chat} info={chat.context} button={contextButton} />{/if}
-  {#if shown && chat.modelOpen && chat.ownsModel}
+  {#if shown && chat.modelOpen && chat.switchesModel}
     <ModelWindow tools={chat.harnesses?.map(({ id, name }) => ({ value: id, label: name })) ?? null} tool={chat.harness} picked={chat.pickedHarness ?? chat.harness}
       onpick={(tool) => chat.pickHarness(tool)} model={chat.status?.model ?? ""} effort={chat.status?.effort ?? ""}
       models={chat.models?.models ?? null} efforts={chat.models?.efforts ?? null} error={chat.modelsError} tokens={chat.context?.used ?? null}

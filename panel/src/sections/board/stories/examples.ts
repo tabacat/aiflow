@@ -34,7 +34,20 @@ export function brickTasks(): Task[] {
     makeTask("working", { ...at, title: T("Идёт: код, с сессией", "Running: the code, with a session"), activity: T("пишет тесты корзины", "writes the tests of the cart"), session,
       session_steps: { items: [{ key: "s1", kind: "claude", sid: "s1", role: "worker", step: 3, round: null, half: null, label: "", started_at: at.state_at, state: "working", tool: "claude", model: "claude-sonnet-5-5", effort: "medium" }], rounds: [] } }),
     makeTask("reviewing", { ...at, title: T("Идёт: ревью с проверками", "Running: the review, with checks"), state: "in_review", stage: 5, rounds: 1, ...PR, ci_checks: checks(job("build", "success"), job("tests", "in_progress")) }),
-    makeTask("approve", { ...at, title: T("Ждёт вас: план", "Waits for you: the plan"), state: "plan_review", stage: 2, needs: T("одобрите план", "approve the plan"), ...PR }),
+    makeTask("agent", { ...at, title: T("Агент плагина работает", "A plugin agent at work"), kind: "agent", state: "agent_working", skipped: [1, 2, 4, 5, 6], session: { ...session, role: "agent" } }),
+    makeTask("agent-check", {
+      ...at, title: T("Идёт проверка плагина", "A check of the plugin runs"), kind: "agent", state: "agent_checking", skipped: [1, 2, 4, 5, 6],
+      activity: T("идёт проверка плагина acme-board, результата", "the check of the plugin acme-board runs, of the result"),
+    }),
+    makeTask("agent-service", {
+      ...at, title: T("Проверка ждёт службу", "A check waits for the service"), kind: "agent", state: "agent_checking", skipped: [1, 2, 4, 5, 6],
+      activity: T("проверка плагина ждёт службу aiflow", "the plugin check waits for the aiflow service"),
+    }),
+    makeTask("agent-stopped", {
+      ...at, title: T("Агент остановлен", "A stopped agent"), kind: "agent", state: "needs_human", skipped: [1, 2, 4, 5, 6],
+      needs: T("агент не дал результата", "the agent gave no result"),
+    }),
+    makeTask("approve",{ ...at, title: T("Ждёт вас: план", "Waits for you: the plan"), state: "plan_review", stage: 2, needs: T("одобрите план", "approve the plan"), ...PR }),
     makeTask("question", { ...at, title: T("Ждёт вас: вопрос", "Waits for you: a question"), state: "plan_review", stage: 2, needs: T("ответьте на вопрос", "answer the question"), questions: [T("Хранить ли удалённые заказы?", "Keep the deleted orders?")], session: { ...session, role: "planner", state: "idle" } }),
     makeTask("stuck", { ...at, title: T("Застряла", "Stuck"), state: "needs_human", stage: 3, needs: T("нужен ключ платёжной системы", "the key of the payment provider is missing"), action: T("добавьте ключ и нажмите «Повторить»", "add the key and press “Retry”") }),
     makeTask("paths", { ...at, title: T("Застряла: защищённый путь", "Stuck: a protected path"), state: "needs_human", stage: 3, needs: T("защищённый путь .github/**", "protected path .github/**"), asks_paths: true, wants_paths: [".github/**"] }),
