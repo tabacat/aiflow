@@ -153,8 +153,10 @@ internal sealed class ReviewerStep(RoundState state, CiStep ci)
         read.UnionWith(now.ThreadComments.Select(c => JsonRead.Int(c["id"]) ?? 0));
         var seen = new InputSeen(brief.Amendments, answers.Where(a => a.Accepted).Select(a => a.CommentId).ToHashSet(), read);
 
+        var model = JsonRead.Truthy(cfg["reviewer_model"]) ? JsonRead.Str(cfg["reviewer_model"]) : string.Empty;
+        var reviewer = ReviewPublish.FormatReviewer(_setup.Context.Tool, model);
         var posted = ReviewPublish.Publish(r, pr, state.Head, final, state.Number, state.MaxRounds, summary, comments,
-            state.Changes.Lines, _setup.Tmp, _setup.Identity);
+            state.Changes.Lines, _setup.Tmp, _setup.Identity, reviewer);
         var result = new JsonObject
         {
             ["round"] = state.Number,

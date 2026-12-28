@@ -833,6 +833,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         {
             try
             {
+                EnsureCoAuthorHooks(current);
                 Prepare(current);
                 launch = LaunchOf(current);
                 if (JsonRead.AsString(launch["harness"]) == "acp" && ServerOf(current) is { } server)

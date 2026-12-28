@@ -73,7 +73,7 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
     // what a Claude Code session gives its commands (a review that a worker starts): it names another session
     private static readonly string[] SessionVariables =
     [
-        "AIFLOW_SESSION", "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET",
+        "AIFLOW_SESSION", CoAuthor.EnvVariable, "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET",
         "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID",
     ];
 

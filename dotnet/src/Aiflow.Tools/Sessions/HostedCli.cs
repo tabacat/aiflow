@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Tools.Sessions;
 
@@ -118,12 +119,23 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     public virtual JsonObject TurnEnv(JsonObject record)
     {
         var sid = JsonRead.Str(record["sid"]);
-        return new JsonObject
+        var env = new JsonObject
         {
             ["AIFLOW_SESSION"] = sid,
             ["CLAUDE_JOB_DIR"] = HostedSessions.JobDir(sid, Home),
             [HeadlessBrowser] = "true",
         };
+        GitCoAuthorHooks.ApplyEnv(env, Tool, JsonRead.AsString(record["model"]), Home, Seams.Aiflow());
+        return env;
+    }
+
+    /// <summary>Ensures the per-home git hook shims exist when this session injects a co-author trailer.</summary>
+    protected void EnsureCoAuthorHooks(JsonObject record)
+    {
+        if (CoAuthor.Format(Tool, JsonRead.AsString(record["model"])) is not null && Seams.Aiflow() is { Count: > 0 })
+        {
+            GitCoAuthorHooks.Ensure(Home);
+        }
     }
 
     /// <summary>
@@ -501,6 +513,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
             try
             {
+                EnsureCoAuthorHooks(current);
                 Prepare(current);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -686,6 +699,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
         try
         {
+            EnsureCoAuthorHooks(record);
             Prepare(record);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
