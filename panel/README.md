@@ -99,7 +99,7 @@ Good to know:
   expands with it on top, and in a narrow window the drawer opens. A tab that opens by itself (after a reload, after a restart of the service) changes none of these.
 - With the setting `console_close_finished` a tab closes when its task becomes `merged`, `done` or `cancelled`. A tab opened after that, a pinned
   one and one with an unsent message stay.
-- `openedSession(panel, project, task)` is reactive: the `key` of the session that the tab of the task shows, or "".
+- `openedSession(panel, project, task)` is reactive: the `key` of the session that a shown tab of the task displays, or "".
 - `ui.console` is read-only: the tabs are on top of their stack, also while this is collapsed or the drawer is closed. `ui.expanded` is the panel, `tabs`
   or a session with a place of its own, that stands in the centre in place of the board; it is not a part of the layout.
 - Local mode: the page has one WebSocket to the service, `panel.live` (`src/lib/live.ts`). It brings the state, first whole and then as patches, and the

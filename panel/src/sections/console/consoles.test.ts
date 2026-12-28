@@ -76,9 +76,26 @@ describe("opening from other sections", () => {
     expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("work");
     expect(service.actions).toEqual([{ action: "open_session", project: "shop-api", id: "cache-cart-totals", sid: "c-cache-cart-totals-work", target: "panel" }]);
     ui.showPanel("steps");
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("");
     openSession(service.panel, "shop-api", "cache-cart-totals", "work");
     expect(ui.console).toBe(true);
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("work");
     expect(service.actions).toHaveLength(1); // it is open already
+  });
+
+  test("openedSession clears when another task opens in Tabs and stays for tabs shown side by side", async () => {
+    await start();
+    await open("cache-cart-totals");
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("work");
+    await open("csv-export");
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("");
+    expect(openedSession(service.panel, "shop-api", "csv-export")).toBe("work");
+    consoles.select(tabOf("cache-cart-totals"));
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("work");
+    expect(openedSession(service.panel, "shop-api", "csv-export")).toBe("");
+    place("csv-export");
+    expect(openedSession(service.panel, "shop-api", "cache-cart-totals")).toBe("work");
+    expect(openedSession(service.panel, "shop-api", "csv-export")).toBe("work");
   });
 
   test("the answer to a planner that asks during the discussion opens the planner, not the later reviewer of the plan", async () => {

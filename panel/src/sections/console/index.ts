@@ -75,8 +75,9 @@ export function openCoordinator(panel: Panel): void {
   if (!panel.server) void getConsoles(panel).open("open_orchestrator", HOME, null);
 }
 
-/** The `key` of the session that the tab of the task shows, or "". Reactive. */
+/** The `key` of the session that a shown tab of the task displays, or "". Reactive. */
 export function openedSession(panel: Panel, project: string, task: string): string {
-  const tab = getConsoles(panel).get(tabKey(project, task));
-  return tab ? (itemOf(sessionItems(tab.taskData), tab.kind, tab.sid)?.key ?? "") : "";
+  const consoles = getConsoles(panel);
+  const tab = consoles.get(tabKey(project, task));
+  return tab && consoles.isShown(tab) ? (itemOf(sessionItems(tab.taskData), tab.kind, tab.sid)?.key ?? "") : "";
 }
