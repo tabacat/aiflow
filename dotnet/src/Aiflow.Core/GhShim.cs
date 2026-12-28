@@ -233,7 +233,7 @@ public static class GhShim
 
         if (!GhAccount.LoginRegex().IsMatch(login))
         {
-            stderr.Write($"aiflow: invalid gh_account '{login}'\n");
+            stderr.Write(Lang.L($"aiflow: некорректный gh_account «{login}»", $"aiflow: invalid gh_account '{login}'") + "\n");
             return 1;
         }
 

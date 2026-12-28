@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
@@ -128,6 +129,8 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         return env;
     }
 
+    private readonly ConcurrentDictionary<string, string?> _preparedGhShimBin = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Writes or cleans up the <c>gh</c> shim files in <c>&lt;jobDir&gt;/bin</c> for the session's <c>gh_account</c>.
     /// Called only from non-virtual orchestration points outside the session record lock.
@@ -136,21 +139,34 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         PrepareGhShim(JsonRead.Str(record["sid"]), JsonRead.AsString(record["cwd"]) ?? Root);
 
     /// <summary>Writes or cleans up the <c>gh</c> shim files in <c>&lt;jobDir&gt;/bin</c> for <paramref name="sid"/>.</summary>
-    protected string? PrepareGhShim(string sid, string? cwd) =>
-        GhShim.Prepare(HostedSessions.JobDir(sid, Home), cwd, GhShimAiflow());
+    protected string? PrepareGhShim(string sid, string? cwd)
+    {
+        var binDir = GhShim.Prepare(HostedSessions.JobDir(sid, Home), cwd, GhShimAiflow());
+        _preparedGhShimBin[sid] = binDir;
+        return binDir;
+    }
 
     /// <summary>
     /// Prepends <c>&lt;jobDir&gt;/bin</c> to <c>PATH</c> in <paramref name="env"/> when <c>gh_account</c> is set and
-    /// an <c>aiflow</c> command is available. Performs no shim file I/O.
+    /// an <c>aiflow</c> command is available. Uses the result cached by <see cref="PrepareGhShim(string, string?)"/> so
+    /// <see cref="TurnEnv"/> performs no filesystem or <c>PATH</c> lookups under the session record lock.
     /// </summary>
     protected void PrependGhShimPath(JsonObject env, string sid, string? cwd)
     {
-        if (GhAccount.For(cwd).Length == 0 || GhShimAiflow() is null)
+        if (!_preparedGhShimBin.TryGetValue(sid, out var binDir))
         {
-            return;
+            if (GhAccount.For(cwd).Length == 0 || GhShimAiflow() is null)
+            {
+                return;
+            }
+
+            binDir = GhShim.BinDir(HostedSessions.JobDir(sid, Home));
         }
 
-        PrependGhShimPath(env, GhShim.BinDir(HostedSessions.JobDir(sid, Home)));
+        if (binDir is not null)
+        {
+            PrependGhShimPath(env, binDir);
+        }
     }
 
     /// <summary>Prepends <paramref name="binDir"/> to <c>PATH</c> in <paramref name="env"/>.</summary>
