@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
 using Aiflow.Plugin.Agents;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Tasks.Create;
 using Aiflow.PluginHost;
 using Aiflow.Service.Plugins;
@@ -317,5 +318,89 @@ public sealed class PluginAgentRunsTests : PluginQueueCase
 
         File.Delete(AgentRunFiles.Of(Store, run.Id).InstructionsPath); // a damaged run is still the plugin's own
         Assert.Equal((string.Empty, "1"), (Get(run.Id).Agent, Get(run.Id).Key));
+    }
+
+    private static readonly string SharedReader = Reader.Replace("\"access\"", "\"shared\":true,\"access\"", StringComparison.Ordinal);
+
+    /// <summary>The plugin <c>other</c> starts an agent of <c>acme</c>.</summary>
+    private Task<QueuedSharedRun> StartShared(string key = "1", string agent = "reader", string plugin = "acme", string input = "All.") =>
+        _runs.RunAsync("other", "Other", new NewSharedRun { Project = First.Id, Plugin = plugin, Agent = agent, Key = key, Title = $"Shared {key}", Input = input },
+            () => _limit, default);
+
+    [Fact]
+    public void The_list_has_the_own_agents_and_the_shared_ones_with_their_problems()
+    {
+        Install("acme", $"[{SharedReader},{Writer}]");
+        IEnumerable<string> Names(string starter) => _runs.List(starter).Select(a => $"{a.Plugin}/{a.Name}");
+        SharedAgent Shared() => Assert.Single(_runs.List("other"));
+
+        Assert.Equal(["acme/reader", "acme/writer"], Names("acme"));
+        Assert.Equal(new SharedAgent { Plugin = "acme", PluginName = "acme", Name = "reader", Title = "reader", Description = "Reads", Access = "read" }, Shared());
+
+        _clis["claude"] = _clis["opencode"] = CliStates.Missing;
+        Assert.Contains("not installed", Shared().Problem, StringComparison.Ordinal);
+        _clis.Clear();
+        Change("acme", p => p with { Enabled = false });
+        Assert.Contains("off", Shared().Problem, StringComparison.Ordinal);
+        Change("acme", p => p with { Enabled = true, Rights = ["agents.tools"] });
+        Assert.Empty(_runs.List("other"));
+    }
+
+    [Fact]
+    public async Task A_run_of_a_shared_agent_is_of_the_owner_and_belongs_to_the_starter()
+    {
+        Install("acme", $"[{SharedReader}]");
+        _limit = 2;
+        var queued = await StartShared(input: string.Empty);
+
+        var task = Store.Task(queued.Id)!;
+        Assert.Equal(("""{"plugin":"other","key":"1"}""", string.Empty), (task["queued_by"]!.ToJsonString(), (string?)task["text"]));
+        var run = AgentRunFiles.Of(Store, queued.Id).Run()!;
+        Assert.Equal(("acme", AgentAccess.Read, "fresh"), (run.Plugin, run.Access, Assert.Single(run.Before)));
+        Assert.Equal([("acme", "find"), ("other", "look")], run.Tools.Select(t => (t.Plugin, t.Tool)));
+
+        // the key and the limit are of the starter, with its tasks
+        Assert.Equal((queued.Id, false), ((await StartShared()).Id, (await StartShared()).Created));
+        Assert.True((await Start()).Created);
+        await _tasks.EnqueueAsync("other", "Other", new NewTask { Project = SecondId, Key = "t", Title = "Paint", Text = "White." }, () => _limit, default);
+        Assert.Equal(PluginCallException.Limit, (await Assert.ThrowsAsync<PluginCallException>(() => StartShared("2"))).Code);
+
+        // only the starter reads it
+        Assert.Equal(new SharedRunInfo { Plugin = "acme", Agent = "reader", Key = "1", Title = "Shared 1", State = SharedRunState.Queued, Format = "json" },
+            _runs.GetShared("other", First.Id, queued.Id));
+        Assert.Null(_runs.GetShared("acme", First.Id, queued.Id));
+        Assert.Null(_runs.Get("acme", First.Id, queued.Id));
+    }
+
+    /// <summary>The reason is there without a start, and a start is refused with the same words.</summary>
+    [Fact]
+    public async Task An_agent_that_cannot_start_says_why_before_and_at_the_start()
+    {
+        async Task Same(string says, string agent = "reader", string plugin = "acme")
+        {
+            var problem = _runs.Problem("other", plugin, agent)!;
+            Assert.Contains(says, problem, StringComparison.Ordinal);
+            Assert.Equal(problem, (await Assert.ThrowsAsync<PluginCallException>(() => StartShared("p", agent, plugin))).Message);
+            Assert.Empty(Store.Tasks());
+        }
+
+        Install("acme", $"[{SharedReader},{Writer}]");
+        Assert.Null(_runs.Problem("other", "acme", "reader"));
+        Assert.Null(_runs.Problem("acme", "acme", "writer")); // an own one needs no permission
+
+        await Same("not installed", plugin: "lost");
+        await Same("no agent lost", "lost");
+        await Same("not open to other plugins", "writer");
+        _clis["claude"] = _clis["opencode"] = CliStates.Login;
+        await Same("sign-in needed");
+        _clis.Clear();
+        Change("acme", p => p with { Enabled = false });
+        await Same("is off");
+        Change("acme", p => p with { Enabled = true, Rights = ["agents.tools"] });
+        await Same("no agent reader");
+
+        // the start of a plugin opens no closed tool of it for the agent
+        Install("acme", $"[{SharedReader.Replace("other/look", "other/own", StringComparison.Ordinal)}]");
+        await Same("own");
     }
 }

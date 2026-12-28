@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Tab;
 using Aiflow.Plugin.Tasks;
@@ -45,8 +46,8 @@ internal sealed class Bench : TimeProvider, IDisposable
         Runner?.Dispose();
         Aiflow.Clock = this;
         Records = new RecordStore(Folder);
-        Runner = new Runner(Records, Aiflow, Aiflow, Aiflow, Aiflow, this);
-        Requests = new Requests(Records, Runner, Aiflow, this);
+        Runner = new Runner(Records, Aiflow, Aiflow, Aiflow, Aiflow, Aiflow, this);
+        Requests = new Requests(Records, Runner, Aiflow, Aiflow, this);
     }
 
     public void Dispose()
@@ -76,9 +77,21 @@ internal sealed class Bench : TimeProvider, IDisposable
         ["schedule"] = new JsonObject { ["kind"] = "cron", ["cron"] = cron },
     };
 
-    public async Task<string> AddAsync(string cron = "0 9 * * *")
+    /// <summary>The same for the agent of <see cref="FakeAiflow.Agents"/>, or for another one of its plugin.</summary>
+    public static JsonObject AgentForm(string text = "", string agent = "reader")
     {
-        var (status, json) = await AskAsync("POST", "records", Form(cron));
+        var form = Form();
+        form["run"] = "agent";
+        form["agent"] = new JsonObject { ["plugin"] = "acme", ["name"] = agent };
+        form["text"] = text;
+        return form;
+    }
+
+    public Task<string> AddAsync(string cron = "0 9 * * *") => AddAsync(Form(cron));
+
+    public async Task<string> AddAsync(JsonObject form)
+    {
+        var (status, json) = await AskAsync("POST", "records", form);
         Assert.Equal(201, status);
         return (string)json!["record"]!["id"]!;
     }
@@ -94,7 +107,7 @@ internal sealed class Bench : TimeProvider, IDisposable
 }
 
 /// <summary>What aiflow does with the calls, as the contracts promise it.</summary>
-internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, IPluginLog
+internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, ISharedAgents, IPluginLog
 {
     public Bench Clock { get; set; } = null!;
 
@@ -103,6 +116,13 @@ internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, IPluginLog
     public List<TaskInfo> Tasks { get; } = [];
 
     public List<NewTask> Asked { get; } = [];
+
+    public List<SharedAgent> Agents { get; } = [new SharedAgent { Plugin = "acme", PluginName = "Acme", Name = "reader", Title = "Reader", Access = "read" }];
+
+    public List<NewSharedRun> Runs { get; } = [];
+
+    /// <summary>What a read of a result gives.</summary>
+    public Func<string?> Result { get; set; } = () => null;
 
     public List<string> Log { get; } = [];
 
@@ -137,25 +157,47 @@ internal sealed class FakeAiflow : IProjects, ITasks, ITaskQueue, IPluginLog
     public Task<QueuedTask> EnqueueAsync(NewTask task, CancellationToken cancellationToken = default)
     {
         Asked.Add(task);
+        var (id, created) = Queue(task.Project, task.Key, task.Title, null); // no kind: as an aiflow that has none
+        return Task.FromResult(new QueuedTask { Project = task.Project, Id = id, Created = created });
+    }
+
+    Task<IReadOnlyList<SharedAgent>> ISharedAgents.ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SharedAgent>>([.. Agents]);
+
+    public Task<string?> ProblemAsync(string plugin, string agent, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Agents.FirstOrDefault(a => (a.Plugin, a.Name) == (plugin, agent)) is { } there ? there.Problem : $"{plugin} has no agent {agent}");
+
+    public Task<QueuedSharedRun> RunAsync(NewSharedRun run, CancellationToken cancellationToken = default)
+    {
+        Runs.Add(run);
+        var (id, created) = Queue(run.Project, run.Key, run.Title, "agent");
+        return Task.FromResult(new QueuedSharedRun { Project = run.Project, Id = id, Created = created });
+    }
+
+    Task<SharedRunInfo?> ISharedAgents.GetAsync(string project, string id, CancellationToken cancellationToken) =>
+        Task.FromResult<SharedRunInfo?>(new SharedRunInfo { State = SharedRunState.Done, Result = Result() });
+
+    private (string Id, bool Created) Queue(string project, string key, string title, string? kind)
+    {
         Before?.Invoke();
-        if (Tasks.FirstOrDefault(t => Unfinished(t) && t.QueuedBy!.Key == task.Key) is { } there)
+        if (Tasks.FirstOrDefault(t => Unfinished(t) && t.QueuedBy!.Key == key) is { } there)
         {
-            return Task.FromResult(new QueuedTask { Project = there.Project, Id = there.Id });
+            return (there.Id, false);
         }
 
         var id = $"task-{Tasks.Count + 1}";
         Tasks.Add(new TaskInfo
         {
-            Project = task.Project,
+            Project = project,
             Id = id,
-            Title = task.Title,
+            Title = title,
+            Kind = kind,
             State = TaskState.Queued,
             CreatedAt = Clock.Now,
             ChangedAt = Clock.Now,
-            QueuedBy = new TaskOrigin { Plugin = "recurring-tasks", Key = task.Key },
+            QueuedBy = new TaskOrigin { Plugin = "recurring-tasks", Key = key },
         });
         After?.Invoke();
-        return Task.FromResult(new QueuedTask { Project = task.Project, Id = id, Created = true });
+        return (id, true);
     }
 
     public void Info(string message) => Log.Add(message);

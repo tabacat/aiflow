@@ -45,6 +45,8 @@ public sealed class RequestsTests : IDisposable
     [InlineData("name", "name", null)]
     [InlineData("text", "text", "\"\"")]
     [InlineData("project", "project", "\"lost\"")]
+    [InlineData("agent", "run", "\"agent\"")]
+    [InlineData("agent", "run", "\"robot\"")]
     [InlineData("kind", "schedule", null)]
     [InlineData("cron", "schedule", """{"kind":"cron","cron":"daily"}""")]
     [InlineData("never", "schedule", """{"kind":"cron","cron":"0 0 30 2 *"}""")]
@@ -142,6 +144,47 @@ public sealed class RequestsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_record_of_an_agent_has_the_agent_and_why_it_cannot_start()
+    {
+        var id = await _bench.AddAsync(Bench.AgentForm());
+        var state = (await _bench.AskAsync("GET", "state")).Json!;
+        Assert.Equal(("acme", "Acme", "Reader", "read"), ((string?)state["agents"]![0]!["plugin"], (string?)state["agents"]![0]!["pluginName"], (string?)state["agents"]![0]!["title"], (string?)state["agents"]![0]!["access"]));
+        var row = state["records"]![0]!;
+        Assert.Equal(("agent", "acme", "reader", null), ((string?)row["run"], (string?)row["agent"]!["plugin"], (string?)row["agent"]!["name"], (string?)row["problem"]));
+        Assert.NotNull(row["next"]);
+
+        foreach (var (change, reason) in new (Action, string)[]
+        {
+            (() => _bench.Aiflow.Agents[0] = _bench.Aiflow.Agents[0] with { Problem = "the plugin Acme is off" }, "the plugin Acme is off"),
+            (_bench.Aiflow.Agents.Clear, "acme has no agent reader"),
+        })
+        {
+            change();
+            Assert.Equal(reason, (string?)(await _bench.AskAsync("GET", "state")).Json!["records"]![0]!["problem"]);
+            var refused = await _bench.AskAsync("POST", $"records/{id}/run");
+            Assert.Equal((409, "no_agent", reason), (refused.Status, (string?)refused.Json!["code"], (string?)refused.Json["reason"]));
+        }
+
+        Assert.Empty(_bench.Records.Find(id)!.Runs);
+
+        // the agent that is gone can stay, and another one that is not there cannot come in its place
+        Assert.Equal(200, (await _bench.AskAsync("PUT", $"records/{id}", Bench.AgentForm("the news"))).Status);
+        await RefusedAsync(400, "agent", "PUT", $"records/{id}", Bench.AgentForm(agent: "writer"));
+        await RefusedAsync(400, "agent", "POST", "records", Bench.AgentForm());
+    }
+
+    [Fact]
+    public async Task The_input_of_an_agent_has_only_the_limit()
+    {
+        await RefusedAsync(400, "text", "POST", "records", Bench.AgentForm(new string('x', TaskRecord.MaxText + 1)));
+        var id = await _bench.AddAsync(Bench.AgentForm("  "));
+        Assert.Equal(string.Empty, _bench.Records.Find(id)!.Text);
+
+        await _bench.AskAsync("PUT", $"records/{id}", Bench.Form());
+        Assert.Equal((TaskRecord.Task, null), (_bench.Records.Find(id)!.What, _bench.Records.Find(id)!.Agent));
+    }
+
+    [Fact]
     public async Task A_record_of_a_newer_version_is_shown_and_never_started()
     {
         var id = await _bench.AddAsync();
@@ -151,5 +194,10 @@ public sealed class RequestsTests : IDisposable
         await RefusedAsync(409, "unknown", "POST", $"records/{id}/run");
         Assert.Equal("robot", (string?)(await _bench.AskAsync("GET", $"records/{id}")).Json!["record"]!["run"]);
         Assert.Empty(_bench.Aiflow.Tasks);
+
+        var form = Bench.Form(name: "Another");
+        form["run"] = "robot";
+        await _bench.AskAsync("PUT", $"records/{id}", form);
+        Assert.Equal(("robot", "Another"), (_bench.Records.Find(id)!.What, _bench.Records.Find(id)!.Name)); // a change of the rest keeps it
     }
 }

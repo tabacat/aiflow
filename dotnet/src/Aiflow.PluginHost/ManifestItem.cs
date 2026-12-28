@@ -66,6 +66,14 @@ internal sealed partial class ManifestItem(string list, string name, JsonObject 
             : throw Wrong(field, $"целое число от 1 до {most}", $"a whole number from 1 to {most}");
     }
 
+    /// <summary>A switch; without the field it is off.</summary>
+    public bool Flag(string field) => json[field]?.GetValueKind() switch
+    {
+        null or JsonValueKind.False => false,
+        JsonValueKind.True => true,
+        _ => throw Wrong(field, "true или false", "true or false"),
+    };
+
     /// <summary>A list of different texts; without the field none.</summary>
     /// <param name="shown">The field in an error.</param>
     public IReadOnlyList<string> Names(JsonNode? node, string shown)

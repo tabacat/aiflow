@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Tab;
 
@@ -8,7 +9,7 @@ namespace RecurringTasks;
 /// <summary>
 /// What the page asks for below <c>api/</c>. An error is a status with a <see cref="Problem"/>: the page has the words for its code.
 /// </summary>
-internal sealed class Requests(RecordStore records, Runner runner, IProjects projects, TimeProvider clock)
+internal sealed class Requests(RecordStore records, Runner runner, IProjects projects, ISharedAgents agents, TimeProvider clock)
 {
     private const int Shown = 5;
 
@@ -22,11 +23,11 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
                 ("POST", ["schedule"]) => Preview(request.Json<Schedule>()),
                 ("POST", ["records"]) => await AddAsync(request.Json<Form>(), cancellation).ConfigureAwait(false),
                 (_, ["records", var id, ..]) when records.Find(id) is null => Refuse(404, "gone"),
-                ("GET", ["records", var id]) => Detail(id),
+                ("GET", ["records", var id]) => await DetailAsync(id, cancellation).ConfigureAwait(false),
                 ("PUT", ["records", var id]) => await ChangeAsync(id, request.Json<Form>(), cancellation).ConfigureAwait(false),
                 ("DELETE", ["records", var id]) => records.Remove(id) ? new TabResponse { Status = 204 } : Refuse(404, "gone"),
-                ("POST", ["records", var id, "pause"]) => Pause(id),
-                ("POST", ["records", var id, "resume"]) => Resume(id),
+                ("POST", ["records", var id, "pause"]) => await PauseAsync(id, cancellation).ConfigureAwait(false),
+                ("POST", ["records", var id, "resume"]) => await ResumeAsync(id, cancellation).ConfigureAwait(false),
                 ("POST", ["records", var id, "run"]) => await RunAsync(id, cancellation).ConfigureAwait(false),
                 _ => TabResponse.NotFound(),
             };
@@ -42,11 +43,22 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
     private async Task<object> StateAsync(CancellationToken cancellation)
     {
         var known = await projects.ListAsync(cancellation).ConfigureAwait(false);
-        return new { Projects = known.Select(p => new { p.Id, p.Name }), Records = records.All.Select(Row) };
+        var offered = await agents.ListAsync(cancellation).ConfigureAwait(false);
+        var rows = new List<object>();
+        foreach (var record in records.All)
+        {
+            // the list has the reasons already; only what is not in it is asked for by its name
+            var agent = record.What == TaskRecord.AgentRun ? offered.FirstOrDefault(a => Name(a) == record.Agent) : null;
+            rows.Add(Row(record, agent is null ? await runner.ProblemAsync(record, cancellation).ConfigureAwait(false) : agent.Problem));
+        }
+
+        return new { Projects = known.Select(p => new { p.Id, p.Name }), Agents = offered, Records = rows };
     }
 
+    private static AgentName Name(SharedAgent agent) => new(agent.Plugin, agent.Name);
+
     /// <summary>A record without its text: all texts together can be more than an answer may have.</summary>
-    private object Row(TaskRecord record)
+    private object Row(TaskRecord record, string? problem)
     {
         var (now, zone) = (clock.GetUtcNow(), clock.LocalTimeZone);
         return new
@@ -57,15 +69,24 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
             record.Schedule,
             record.Paused,
             Run = record.What,
-            Next = record.Paused || record.What != TaskRecord.Task ? null : record.Schedule.Next(now, zone),
+            record.Agent,
+            Problem = problem,
+            Next = record.Paused || !record.Startable ? null : record.Schedule.Next(now, zone),
             Waits = record.Pending is not null || record.Due(now, zone) is not null,
             Last = record.Runs.LastOrDefault(),
         };
     }
 
-    private TabResponse Detail(string id, int status = 200) => records.Find(id) is { } record
-        ? TabResponse.Json(new { Record = Row(record), record.Text, Runs = record.Runs.Reverse() }, status)
-        : Refuse(404, "gone");
+    private async Task<TabResponse> DetailAsync(string id, CancellationToken cancellation, int status = 200)
+    {
+        if (records.Find(id) is not { } record)
+        {
+            return Refuse(404, "gone");
+        }
+
+        var problem = await runner.ProblemAsync(record, cancellation).ConfigureAwait(false);
+        return TabResponse.Json(new { Record = Row(record, problem), record.Text, Runs = record.Runs.Reverse() }, status);
+    }
 
     /// <summary>The next runs of a schedule that is not saved.</summary>
     private TabResponse Preview(Schedule? asked)
@@ -103,7 +124,7 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
             Text = string.Empty,
             Schedule = new Schedule(),
         }, now);
-        return records.Add(record) ? Detail(record.Id, 201) : Refuse(409, "too_many");
+        return records.Add(record) ? await DetailAsync(record.Id, cancellation, 201).ConfigureAwait(false) : Refuse(409, "too_many");
     }
 
     private async Task<TabResponse> ChangeAsync(string id, Form? form, CancellationToken cancellation)
@@ -114,15 +135,26 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
         }
 
         records.Update(id, r => form!.On(r, clock.GetUtcNow()));
-        return Detail(id);
+        return await DetailAsync(id, cancellation).ConfigureAwait(false);
     }
 
-    /// <summary>The first field that is wrong, or null. A record can keep a project that aiflow does not have any more.</summary>
+    /// <summary>The first field that is wrong, or null. A record can keep a project and an agent that are gone.</summary>
     private async Task<string?> WrongAsync(Form? form, TaskRecord? old, CancellationToken cancellation)
     {
         if (form is null)
         {
             return "json";
+        }
+
+        if (form.What is not (TaskRecord.Task or TaskRecord.AgentRun) && form.What != old?.What)
+        {
+            return "agent";
+        }
+
+        if (form.What == TaskRecord.AgentRun && (form.Agent is null || (form.Agent != old?.Agent
+            && (await agents.ListAsync(cancellation).ConfigureAwait(false)).All(a => Name(a) != form.Agent))))
+        {
+            return "agent";
         }
 
         if (form.Project is null || (form.Project != old?.Project
@@ -132,21 +164,21 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
         }
 
         return form.CleanName().Length is 0 or > TaskRecord.MaxName ? "name"
-            : form.CleanText().Length is 0 or > TaskRecord.MaxText ? "text"
+            : form.CleanText().Length > TaskRecord.MaxText || (form.CleanText().Length == 0 && form.What != TaskRecord.AgentRun) ? "text"
             : form.CleanSchedule().Problem(clock.GetUtcNow(), clock.LocalTimeZone);
     }
 
     /// <summary>A run without a task is dropped; the task in the queue goes on.</summary>
-    private TabResponse Pause(string id)
+    private Task<TabResponse> PauseAsync(string id, CancellationToken cancellation)
     {
         records.Update(id, r => r.Paused ? r : r with { Paused = true, Runs = [.. r.Runs.Where(run => !run.Waits)] });
-        return Detail(id);
+        return DetailAsync(id, cancellation);
     }
 
-    private TabResponse Resume(string id)
+    private Task<TabResponse> ResumeAsync(string id, CancellationToken cancellation)
     {
         records.Update(id, r => r.Paused ? r with { Paused = false, Since = clock.GetUtcNow() } : r);
-        return Detail(id);
+        return DetailAsync(id, cancellation);
     }
 
     private async Task<TabResponse> RunAsync(string id, CancellationToken cancellation)
@@ -154,20 +186,23 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
         var started = await runner.RunNowAsync(id, cancellation).ConfigureAwait(false);
         return started.Result switch
         {
-            StartResult.Queued or StartResult.Refused => Detail(id), // the row says that it waits and why
+            StartResult.Queued or StartResult.Refused => await DetailAsync(id, cancellation).ConfigureAwait(false), // the row says that it waits and why
             StartResult.Unfinished => TabResponse.Json(new Problem("unfinished", started.Task!.Project, started.Task.Id), 409),
             StartResult.NoProject => Refuse(409, "no_project"),
+            StartResult.NoAgent => TabResponse.Json(new Problem("no_agent", Reason: started.Reason), 409),
             StartResult.Unknown => Refuse(409, "unknown"),
             _ => Refuse(409, "changed"),
         };
     }
 
-    /// <summary>An error for the page: a field of the form or what is in the way, and the unfinished task.</summary>
-    private sealed record Problem(string Code, string? Project = null, string? Task = null);
+    /// <summary>An error for the page: a field of the form or what is in the way, with the unfinished task or the reason of the agent.</summary>
+    private sealed record Problem(string Code, string? Project = null, string? Task = null, string? Reason = null);
 
     /// <summary>What the user fills in.</summary>
-    private sealed record Form(string? Name, string? Project, string? Text, Schedule? Schedule)
+    private sealed record Form(string? Name, string? Project, string? Text, Schedule? Schedule, string? Run, AgentName? Agent)
     {
+        public string What => Run ?? TaskRecord.Task;
+
         public string CleanName() => string.Join(' ', (Name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         public string CleanText() => (Text ?? string.Empty).Trim();
@@ -181,6 +216,8 @@ internal sealed class Requests(RecordStore records, Runner runner, IProjects pro
             return record with
             {
                 Name = CleanName(),
+                What = What,
+                Agent = What == TaskRecord.Task ? null : Agent,
                 Project = Project!,
                 Text = CleanText(),
                 Schedule = schedule,

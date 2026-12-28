@@ -21,8 +21,8 @@ public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Desc
     /// <summary>What the user agreed to for each agent, by its name.</summary>
     public IReadOnlyDictionary<string, AcceptedAgent> Agents { get; init; } = new Dictionary<string, AcceptedAgent>();
 
-    /// <summary>It can queue: tasks, runs of its agents or both. They share one limit.</summary>
-    public bool Queues => Rights.Contains(PluginRights.TasksCreate) || Rights.Contains(PluginRights.Agents);
+    /// <summary>It can queue: tasks, runs of agents or both. They share one limit.</summary>
+    public bool Queues => Rights.Any(r => r is PluginRights.TasksCreate or PluginRights.Agents or PluginRights.AgentsShared);
 }
 
 /// <summary>What the user agreed to for one agent.</summary>

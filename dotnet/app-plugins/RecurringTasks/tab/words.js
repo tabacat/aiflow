@@ -33,7 +33,12 @@ export function reasonWord(reason) {
 }
 
 /** What became of a run: the words and the class of their colour. */
-export function result({ task, state, pullRequest, error }) {
+export function result({ kind, task, state, pullRequest, error }) {
+  if (kind === "agent") {
+    if (!task) return [error ? T("не запущен, будет повтор", "not started, will be tried again") : T("запускается", "starts"), "wait"];
+    if (state === "done") return [T("готово", "done"), "ok"];
+    if (state === "cancelled") return [T("отменён", "cancelled"), "muted"];
+  }
   if (!task) return [error ? T("не поставлена, будет повтор", "not queued, will be tried again") : T("ставится в очередь", "goes into the queue"), "wait"];
   const pr = pullRequest ? ` (PR ${pullRequest})` : "";
   switch (state) {
@@ -48,10 +53,13 @@ export function result({ task, state, pullRequest, error }) {
 }
 
 /** The texts of the codes that the plugin answers with. */
-export function problem(code) {
+export function problem(code, reason) {
   switch (code) {
     case "name": return T("Нужно название до 200 знаков", "A name of up to 200 characters is needed");
     case "text": return T("Нужен текст задачи до 20 000 знаков", "A text of up to 20,000 characters is needed");
+    case "input": return T("Не больше 20 000 знаков", "Up to 20,000 characters");
+    case "agent": return T("Выберите, что запускать", "Select what to start");
+    case "no_agent": return `${T("Агент сейчас не запускается:", "The agent cannot start now:")} ${reason}`;
     case "project": return T("Выберите проект", "Select a project");
     case "every": return T("Целое число часов от 1 до 720", "A whole number of hours from 1 to 720");
     case "start": return T("Нужны дата и время", "A date and a time are needed");

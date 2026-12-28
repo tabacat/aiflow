@@ -14,7 +14,8 @@ public sealed class AppPluginActionsTests : PanelCase
 {
     private static readonly PluginRights Rights = new(new PluginRight("secrets", "Aiflow.Plugin.Secrets"),
         new PluginRight("rules", "Aiflow.Plugin.Rules", Critical: true), new PluginRight("tasks.create", "Aiflow.Plugin.Tasks.Create"),
-        new PluginRight("events", "Aiflow.Plugin.Events"), new PluginRight("agents", "Aiflow.Plugin.Agents"));
+        new PluginRight("events", "Aiflow.Plugin.Events"), new PluginRight("agents", "Aiflow.Plugin.Agents"),
+        new PluginRight("agents.shared", "Aiflow.Plugin.Agents.Shared"));
 
     private readonly List<ServiceHost> _hosts = [];
     private readonly FakeWeb _web = new();
@@ -334,7 +335,7 @@ public sealed class AppPluginActionsTests : PanelCase
         WriteAgents("1.0.0", "reader read other/look");
         Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
         var package = Prepare();
-        const string Agents = """[{"name":"reader","title":"The reader","description":"Works","access":"read","foreign_tools":["other/look"]}]""";
+        const string Agents = """[{"name":"reader","title":"The reader","description":"Works","access":"read","foreign_tools":["other/look"],"shared":false}]""";
         Assert.Equal((Agents, """[{"name":"polite","description":"Polite"}]"""), (package["agents"]!.ToJsonString(), package["checks"]!.ToJsonString()));
 
         var row = Row(Ok("install_app_plugin", InstallOf(package)));
@@ -344,6 +345,24 @@ public sealed class AppPluginActionsTests : PanelCase
         // its runs are tasks of the queue: the limit is there without the right to tasks
         Assert.Equal(10, (int?)row["task_limit"]);
         Assert.Equal(3, (int?)Row(Ok("set_app_plugin_task_limit", new JsonObject { ["id"] = "acme", ["value"] = 3 }))["task_limit"]);
+    }
+
+    [Fact]
+    public void An_agent_that_others_may_start_from_now_on_needs_no_new_consent()
+    {
+        WriteAgents("1.0.0", "writer write");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+
+        WriteAgents("1.1.0", "writer write");
+        var file = Path.Combine(Source, "plugin.json");
+        var manifest = AiflowJson.Read(file)!;
+        manifest["agents"]![0]!["shared"] = true;
+        AiflowJson.Write(file, manifest);
+        var package = Prepare();
+
+        Assert.False((bool?)package["ask"]);
+        Assert.True((bool?)Assert.Single(package["agents"]!.AsArray())!["shared"]);
     }
 
     /// <summary>The file of an aiflow without agents, and one with a damaged entry.</summary>
@@ -386,10 +405,12 @@ public sealed class AppPluginActionsTests : PanelCase
         Assert.Contains("acme", Refused("restart_app_plugin", new JsonObject { ["id"] = "acme" }), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void The_user_changes_the_task_limit_and_an_update_keeps_it()
+    [Theory]
+    [InlineData("tasks.create")]
+    [InlineData("agents.shared")]
+    public void The_user_changes_the_task_limit_and_an_update_keeps_it(string right)
     {
-        WriteSource("1.0.0", "tasks.create");
+        WriteSource("1.0.0", right);
         Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
         Assert.Equal(10, (int?)Row(Ok("install_app_plugin", InstallOf(Prepare())))["task_limit"]);
         JsonObject Limit(JsonNode? value) => new() { ["id"] = "acme", ["value"] = value };
@@ -400,7 +421,7 @@ public sealed class AppPluginActionsTests : PanelCase
             Refused("set_app_plugin_task_limit", Limit(wrong));
         }
 
-        WriteSource("1.1.0", "tasks.create");
+        WriteSource("1.1.0", right);
         var row = Row(Ok("install_app_plugin", InstallOf(Prepare())));
         Assert.Equal(("1.1.0", 3), ((string?)row["version"], (int?)row["task_limit"]));
 

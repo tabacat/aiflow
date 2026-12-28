@@ -63,6 +63,9 @@ public sealed record PluginAgent
 
     public int TimeoutMinutes { get; init; } = DefaultTimeoutMinutes;
 
+    /// <summary>Other plugins may start it.</summary>
+    public bool Shared { get; init; }
+
     /// <summary>The tools of other plugins.</summary>
     public IReadOnlyList<string> ForeignTools => [.. Tools.Where(IsForeign)];
 
@@ -167,6 +170,7 @@ public sealed record PluginAgent
             RunsOn = RunsOnOf(item),
             Attempts = item.Whole("attempts", MaxAttempts, DefaultAttempts),
             TimeoutMinutes = item.Whole("timeout_minutes", MaxTimeoutMinutes, DefaultTimeoutMinutes),
+            Shared = item.Flag("shared"),
         };
     }
 

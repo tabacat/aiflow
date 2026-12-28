@@ -132,7 +132,7 @@ internal sealed class RecordStore
         foreach (var record in records)
         {
             if (record is not { Id.Length: > 0, Name: not null, Project: not null, Text: not null, What: not null, Schedule: not null, Runs: not null }
-                || record.Runs.Any(r => r is null) || record.Schedule.Problem(DateTimeOffset.UtcNow, TimeZoneInfo.Utc) is not (null or "never"))
+                || record.Agent is { Plugin: null } or { Name: null } || record.Runs.Any(r => r is null) || record.Schedule.Problem(DateTimeOffset.UtcNow, TimeZoneInfo.Utc) is not (null or "never"))
             {
                 throw Damaged($"id {record?.Id}");
             }

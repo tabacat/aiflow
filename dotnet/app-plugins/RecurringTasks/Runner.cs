@@ -1,4 +1,5 @@
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Projects;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
@@ -6,8 +7,9 @@ using static RecurringTasks.Words;
 
 namespace RecurringTasks;
 
-/// <summary>What came of a start. <paramref name="Task"/>: the unfinished task that stands in the way.</summary>
-internal sealed record Started(StartResult Result, TaskInfo? Task = null);
+/// <summary>What came of a start. <paramref name="Task"/>: the unfinished task that stands in the way.
+/// <paramref name="Reason"/>: why the agent cannot start.</summary>
+internal sealed record Started(StartResult Result, TaskInfo? Task = null, string? Reason = null);
 
 internal enum StartResult
 {
@@ -26,22 +28,26 @@ internal enum StartResult
     /// <summary>aiflow does not have the project.</summary>
     NoProject,
 
+    /// <summary>The agent cannot start now.</summary>
+    NoAgent,
+
     /// <summary>A newer version of the plugin made the record.</summary>
     Unknown,
 }
 
 /// <summary>
-/// Puts the tasks of the records into the queue. A run is saved before the call and gets its task after it, so after a crash
+/// Puts the tasks and the agents of the records into the queue. A run is saved before the call and gets its task after it, so after a crash
 /// between the two its task is found by the key and is not queued again.
 /// </summary>
-internal sealed class Runner(RecordStore records, IProjects projects, ITasks tasks, ITaskQueue queue, IPluginLog log, TimeProvider clock) : IDisposable
+internal sealed class Runner(RecordStore records, IProjects projects, ITasks tasks, ITaskQueue queue, ISharedAgents agents, IPluginLog log, TimeProvider clock)
+    : IDisposable
 {
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan Late = TimeSpan.FromMinutes(5);
 
     // one start at a time: the page and the clock can want the same record. It can take minutes; no change of a record waits for it.
     private readonly SemaphoreSlim _starting = new(1);
-    private readonly Dictionary<string, string> _failures = []; // the last one of each record that still fails
+    private readonly Dictionary<string, string> _failures = []; // the last one of each thing that still fails
 
     public void Dispose() => _starting.Dispose();
 
@@ -52,7 +58,7 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
         {
             while (true)
             {
-                await TryAsync(string.Empty, () => LookAsync(stopping), stopping).ConfigureAwait(false);
+                await TryAsync(string.Empty, null, () => LookAsync(stopping), stopping).ConfigureAwait(false);
                 await Task.Delay(Pause, clock, stopping).ConfigureAwait(false);
             }
         }
@@ -61,7 +67,7 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
         }
     }
 
-    /// <summary>Reads the states of the unfinished tasks and starts what is due.</summary>
+    /// <summary>Reads the states of the unfinished tasks, starts what is due and reads what the agents gave.</summary>
     public async Task LookAsync(CancellationToken cancellation)
     {
         TimeZoneInfo.ClearCachedData(); // the user can move to another zone
@@ -83,8 +89,10 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
             await ReadStatesAsync(known, cancellation).ConfigureAwait(false);
             foreach (var record in records.All)
             {
-                await TryAsync(record.Id, () => StartAsync(record.Id, manual: false, known, cancellation), cancellation).ConfigureAwait(false);
+                await TryAsync(record.Id, record.Name, () => StartAsync(record.Id, manual: false, known, cancellation), cancellation).ConfigureAwait(false);
             }
+
+            await ReadResultsAsync(known, cancellation).ConfigureAwait(false);
         }
         finally
         {
@@ -105,6 +113,17 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
             _starting.Release();
         }
     }
+
+    /// <summary>Why the agent of a record cannot start now; null: it can, or the record has none to start.</summary>
+    public async Task<string?> ProblemAsync(TaskRecord record, CancellationToken cancellation) => record switch
+    {
+        { What: not TaskRecord.AgentRun } => null,
+        { Agent: { } agent } => await agents.ProblemAsync(agent.Plugin, agent.Name, cancellation).ConfigureAwait(false),
+        _ => NoAgent,
+    };
+
+    /// <summary>The reason of a record that has no agent.</summary>
+    public static string NoAgent => L("агент не выбран", "no agent is selected");
 
     private async Task<HashSet<string>> ProjectsAsync(CancellationToken cancellation) =>
         [.. (await projects.ListAsync(cancellation).ConfigureAwait(false)).Select(p => p.Id)];
@@ -148,6 +167,22 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
         }
     }
 
+    /// <summary>The results of the agents that are done. One that cannot be read holds nothing up: the next look tries again.</summary>
+    private async Task ReadResultsAsync(HashSet<string> known, CancellationToken cancellation)
+    {
+        foreach (var record in records.All)
+        {
+            foreach (var run in record.Runs.Where(r => r.WantsResult && known.Contains(r.Project!)))
+            {
+                await TryAsync(record.KeyOf(run), record.Name, async () =>
+                {
+                    var info = await agents.GetAsync(run.Project!, run.Task!, cancellation).ConfigureAwait(false);
+                    records.Update(record.Id, r => r.Runs.Contains(run) ? r.With(run.WithResult(info?.Result)) : r);
+                }, cancellation).ConfigureAwait(false);
+            }
+        }
+    }
+
     /// <summary>Writes down the task of a run. The run can be gone: the user paused the record during the call.</summary>
     private void Note(string id, TaskRun run, TaskInfo task) =>
         records.Update(id, r => r.With((r.Runs.FirstOrDefault(one => one.Number == run.Number) ?? run).Of(task, clock.GetUtcNow())));
@@ -159,7 +194,7 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
             return new Started(StartResult.Nothing);
         }
 
-        if (record.What != TaskRecord.Task)
+        if (!record.Startable)
         {
             return new Started(StartResult.Unknown);
         }
@@ -199,26 +234,32 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
             return new Started(StartResult.Queued, found);
         }
 
+        if (await ProblemAsync(record, cancellation).ConfigureAwait(false) is { } reason)
+        {
+            return new Started(StartResult.NoAgent, Reason: reason);
+        }
+
         // The user can have changed, paused or deleted the record meanwhile. A run that waited for long takes over what came due since.
         var current = records.Update(id, r =>
-            (saved && !r.Runs.Contains(run)) || r.Due(now, clock.LocalTimeZone) != due ? r
+            !SameStart(r) || (saved && !r.Runs.Contains(run)) || r.Due(now, clock.LocalTimeZone) != due ? r
             : due is null ? r.With(run)
             : r.With(run) with { Since = now });
-        return current?.Runs.Contains(run) == true
+        return current?.Runs.Contains(run) == true && SameStart(current)
             ? await EnqueueAsync(current, run, cancellation).ConfigureAwait(false)
             : new Started(StartResult.Nothing);
+
+        bool SameStart(TaskRecord r) => (r.What, r.Agent) == (record.What, record.Agent);
     }
 
     private async Task<Started> EnqueueAsync(TaskRecord record, TaskRun run, CancellationToken cancellation)
     {
         try
         {
-            var queued = await queue.EnqueueAsync(
-                new NewTask { Project = record.Project, Key = record.KeyOf(run), Title = record.Name, Text = record.Text }, cancellation).ConfigureAwait(false);
+            var (project, taskId) = await QueueAsync(record, record.KeyOf(run), cancellation).ConfigureAwait(false);
             var now = clock.GetUtcNow();
-            var task = new TaskInfo { Project = queued.Project, Id = queued.Id, State = TaskState.Queued, CreatedAt = now, ChangedAt = now };
+            var task = new TaskInfo { Project = project, Id = taskId, Kind = record.What, State = TaskState.Queued, CreatedAt = now, ChangedAt = now };
             Note(record.Id, run, task);
-            log.Info(L($"{record.Name}: в очереди задача {queued.Id}", $"{record.Name}: the task {queued.Id} is in the queue"));
+            log.Info(L($"{record.Name}: в очереди задача {taskId}", $"{record.Name}: the task {taskId} is in the queue"));
             return new Started(StartResult.Queued, task);
         }
         catch (PluginException e)
@@ -232,6 +273,22 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
         }
     }
 
+    /// <summary>The project and the id of the task, or of the run of the agent.</summary>
+    private async Task<(string Project, string Id)> QueueAsync(TaskRecord record, string key, CancellationToken cancellation)
+    {
+        if (record.What == TaskRecord.AgentRun)
+        {
+            var (plugin, agent) = record.Agent!; // without one it does not come here
+            var run = await agents.RunAsync(
+                new NewSharedRun { Project = record.Project, Plugin = plugin, Agent = agent, Key = key, Title = record.Name, Input = record.Text }, cancellation).ConfigureAwait(false);
+            return (run.Project, run.Id);
+        }
+
+        var task = await queue.EnqueueAsync(
+            new NewTask { Project = record.Project, Key = key, Title = record.Name, Text = record.Text }, cancellation).ConfigureAwait(false);
+        return (task.Project, task.Id);
+    }
+
     /// <summary>The own task with this key, also a finished one: aiflow gives only an unfinished one for a repeated key.</summary>
     private async Task<TaskInfo?> FindAsync(string key, DateTimeOffset at, CancellationToken cancellation)
     {
@@ -240,22 +297,23 @@ internal sealed class Runner(RecordStore records, IProjects projects, ITasks tas
     }
 
     /// <summary>A failure goes to the log, and the next look tries again. The same one is written once.</summary>
-    /// <param name="id">The record, or empty for the look itself.</param>
-    private async Task TryAsync(string id, Func<Task> work, CancellationToken cancellation)
+    /// <param name="key">What fails: a record, one of its runs, or empty for the look itself.</param>
+    /// <param name="name">The name of the record for the log.</param>
+    private async Task TryAsync(string key, string? name, Func<Task> work, CancellationToken cancellation)
     {
         try
         {
             await work().ConfigureAwait(false);
-            _failures.Remove(id);
+            _failures.Remove(key);
         }
 #pragma warning disable CA1031 // whatever fails, the clock goes on
         catch (Exception e) when (!cancellation.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            if (_failures.GetValueOrDefault(id) != e.Message)
+            if (_failures.GetValueOrDefault(key) != e.Message)
             {
-                _failures[id] = e.Message;
-                log.Error(id.Length == 0 ? e.Message : $"{records.Find(id)?.Name}: {e.Message}", e is PluginException ? null : e);
+                _failures[key] = e.Message;
+                log.Error(name is null ? e.Message : $"{name}: {e.Message}", e is PluginException ? null : e);
             }
         }
     }

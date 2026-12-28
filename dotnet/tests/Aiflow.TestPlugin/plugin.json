@@ -3,7 +3,7 @@
   "name": "Acme Test",
   "description": "A plugin for the tests",
   "version": "1.0.0",
-  "api": "1.4",
+  "api": "1.5",
   "entry": "Aiflow.TestPlugin.dll",
   "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools", "agents", "plans.approve", "paths.allow", "merge", "settings.security"],
   "tools": [
@@ -30,6 +30,7 @@
       "description": "Reads the ideas and tells which one is the best",
       "instructions": "agents/reader.md",
       "access": "read",
+      "shared": true,
       "tools": ["idea"],
       "checks": { "before": ["fresh"], "after": ["polite"] },
       "result": { "format": "json", "schema": "agents/reader.schema.json" },

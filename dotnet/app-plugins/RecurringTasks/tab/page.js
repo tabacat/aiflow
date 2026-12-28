@@ -6,7 +6,7 @@ const page = document.getElementById("page");
 const form = document.getElementById("form");
 const ask = document.getElementById("ask");
 
-let state = null; // {projects, records} of the plugin
+let state = null; // {projects, agents, records} of the plugin
 let silent = false; // the last question got no answer
 let opened = null; // the id of the open row
 let detail = null; // its text and runs
@@ -36,6 +36,10 @@ async function call(method, path, body) {
 }
 
 const projectName = (id) => state.projects.find((one) => one.id === id)?.name;
+
+const agentOf = ({ agent }) => state.agents.find((one) => one.plugin === agent?.plugin && one.name === agent?.name);
+
+const agentId = ({ plugin, name }) => `${plugin}/${name}`;
 
 const taskLink = ({ project, task }, key) => el("button", { type: "button", className: "link", "data-key": key, onclick: () => aiflow.openTask(project, task) }, task);
 
@@ -69,7 +73,7 @@ async function act(id, method, path) {
   try {
     await call(method, path);
   } catch (error) {
-    notice = { text: problem(error.code), ...(error.task && { task: { project: error.project, task: error.task } }) };
+    notice = { text: problem(error.code, error.reason), ...(error.task && { task: { project: error.project, task: error.task } }) };
   }
   busy.delete(id);
   await refresh();
@@ -98,7 +102,7 @@ function content() {
   if (state.records.length > 0) parts.push(el("ul", { className: "records" }, state.records.map(row)));
   else if (canAdd) {
     parts.push(el("div", { className: "empty" },
-      el("p", {}, T("Запись ставит обычную задачу в очередь проекта по расписанию, например каждый понедельник в 9:00.", "A record puts a usual task into the queue of a project by a schedule, for example each Monday at 9:00.")), add("add")));
+      el("p", {}, T("Запись ставит в очередь обычную задачу или запускает агента плагина по расписанию, например каждый понедельник в 9:00.", "A record queues a usual task or starts an agent of a plugin by a schedule, for example each Monday at 9:00.")), add("add")));
   }
   return parts;
 }
@@ -106,7 +110,8 @@ function content() {
 function row(record) {
   const { id, name, paused, last } = record;
   const project = projectName(record.project);
-  const known = record.run === "task";
+  const known = record.run === "task" || record.run === "agent";
+  const agent = agentOf(record);
   const off = busy.has(id); // not `disabled`: that takes the focus away
   const button = (action, text, onclick, disabled) => el("button", { type: "button", "data-key": `${action} ${id}`, onclick, disabled, "aria-disabled": off && "true", "aria-label": `${text}: ${name}` }, text);
   return el("li", { className: paused ? "record paused" : "record" },
@@ -115,9 +120,11 @@ function row(record) {
         el("button", { type: "button", className: "name", "aria-expanded": String(opened === id), "data-key": `name ${id}`, onclick: () => toggle(id) }, el("span", {}, name)),
         el("div", { className: "facts" },
           el("span", { className: project ? "" : "bad" }, project ?? T(`${record.project}: нет в aiflow`, `${record.project}: not in aiflow`)),
+          record.agent && el("span", {}, agent ? `${agent.title} (${agent.pluginName})` : agentId(record.agent)),
+          record.problem && el("span", { className: "bad" }, record.problem),
           el("span", {}, scheduleWords(record.schedule)),
           el("span", { className: "muted" }, known ? nextWords(record, project) : problem("unknown")),
-          last && el("span", {}, T("последняя: ", "last: "), outcome(last)))),
+          last && el("span", {}, T("последняя: ", "last: "), outcome(last, record)))),
       el("div", { className: "actions" },
         button("run", T("Запустить сейчас", "Run now"), () => act(id, "POST", `records/${id}/run`), !known),
         paused
@@ -129,25 +136,29 @@ function row(record) {
     opened === id && detail?.record.id === id && more());
 }
 
-function nextWords({ paused, waits, next, last }, project) {
+function nextWords({ paused, waits, next, last, problem: reason }, project) {
   if (waits && !project) return T("запуск ждёт проекта", "the run waits for the project");
   if (waits && last?.task && !last.ended) return T("запуск ждёт конца предыдущей задачи", "the run waits for the end of the previous task");
+  if (waits && reason) return T("запуск ждёт агента", "the run waits for the agent");
   if (waits) return T("запуск ждёт", "the run waits");
   if (paused) return T("приостановлена", "paused");
   return next ? `${T("следующий запуск:", "next run:")} ${moment(next)}` : T("запусков больше не будет", "there are no more runs");
 }
 
-function outcome(run) {
-  const [text, color] = result(run);
+/** A run without a task has no kind yet: it is what the record starts. */
+function outcome(run, record) {
+  const [text, color] = result({ ...run, kind: run.kind ?? record.run });
   return el("span", { className: color }, text);
 }
 
 /** The text and the history of the open row. */
 function more() {
-  const { text, runs } = detail;
+  const { record, text, runs } = detail;
+  const input = record.run === "agent";
   const head = [T("Когда", "When"), T("Почему", "Why"), T("Задача", "Task"), T("Результат", "Result")];
   return el("div", {},
-    el("h3", {}, T("Текст задачи", "Text of the task")), el("pre", { className: "text", tabIndex: 0, "data-key": "text" }, text),
+    el("h3", {}, input ? T("Вход агента", "Input of the agent") : T("Текст задачи", "Text of the task")),
+    input && !text ? el("p", { className: "muted" }, T("пусто", "empty")) : el("pre", { className: "text", tabIndex: 0, "data-key": "text" }, text),
     el("h3", {}, T("История", "History")),
     runs.length === 0
       ? el("p", { className: "muted" }, T("Запусков ещё не было.", "There were no runs yet."))
@@ -157,7 +168,7 @@ function more() {
           el("td", {}, moment(run.queuedAt ?? run.planned)),
           el("td", {}, reasonWord(run.reason), run.reason === "missed" && el("span", { className: "muted" }, ` (${T("план", "planned")} ${moment(run.planned)})`)),
           el("td", {}, run.task ? taskLink(run, `task ${run.number}`) : "—"),
-          el("td", {}, outcome(run)))))));
+          el("td", {}, outcome(run, record), run.result && el("div", { className: "given" }, run.result)))))));
 }
 
 async function toggle(id) {
@@ -206,6 +217,23 @@ function openForm(old) {
     return el("div", { className: "field", "data-field": code }, el("label", { htmlFor: input.id }, label), input, hint && el("span", { className: "muted" }, hint), error(code));
   };
   const error = (code) => el("span", { className: "bad", id: `e-${code}`, "data-error": code, role: "alert" });
+
+  const task = { id: "task", run: "task", title: T("Обычная задача", "Usual task") };
+  const offered = state.agents.map((agent) => ({ ...agent, id: agentId(agent), run: "agent", agent: { plugin: agent.plugin, name: agent.name } }));
+  // what the record has and nobody offers: an agent that is gone, one that was never chosen, or a kind of a newer version
+  let kept;
+  if (record?.run === "agent" && !agentOf(record)) {
+    kept = { id: "kept", run: "agent", agent: record.agent, title: record.agent ? agentId(record.agent) : T("Выберите агента", "Select an agent"), problem: record.problem };
+  } else if (record && record.run !== "agent" && record.run !== "task") {
+    kept = { id: "kept", run: record.run, agent: record.agent, title: record.run, problem: problem("unknown") };
+  }
+  const plugins = [...new Map(state.agents.map((one) => [one.plugin, one.pluginName]))];
+  const option = ({ id, title }) => el("option", { value: id }, title);
+  const what = el("select", {}, kept && option(kept), option(task), plugins.map(([id, label]) =>
+    el("optgroup", { label: plugins.some(([other, same]) => other !== id && same === label) ? `${label} (${id})` : label }, offered.filter((one) => one.plugin === id).map(option))));
+  what.value = kept?.id ?? (record?.run === "agent" ? agentId(record.agent) : "task");
+  const chosen = () => [task, kept, ...offered].find((one) => one?.id === what.value);
+  const about = el("div", { className: "about", "aria-live": "polite" });
 
   const gone = record && !projectName(record.project);
   const project = el("select", {},
@@ -261,7 +289,7 @@ function openForm(old) {
       failed.textContent = problem(code);
       return;
     }
-    place.textContent = problem(code);
+    place.textContent = problem(code === "text" && chosen().run === "agent" ? "input" : code);
     const input = place.closest("[data-field]").querySelector("input, select, textarea");
     input.setAttribute("aria-invalid", "true");
     if (focus) input.focus();
@@ -292,6 +320,19 @@ function openForm(old) {
     changed();
   }
 
+  const textField = field("text", "", text);
+  function describe() {
+    const { run, description, access, problem: reason } = chosen();
+    about.replaceChildren(...[
+      description && el("span", {}, description),
+      access && el("span", { className: "muted" }, access === "read" ? T("только читает", "only reads") : T("может писать и запускать программы", "can write and run programs")),
+      reason && el("span", { className: "bad" }, reason),
+      state.agents.length === 0 && el("span", { className: "muted" }, T("Установленные плагины не дают агентов для запуска", "The installed plugins offer no agents to start")),
+    ].filter(Boolean));
+    textField.querySelector("label").textContent = run === "agent" ? T("Что передать агенту (необязательно)", "Input for the agent (optional)") : T("Что сделать", "What to do");
+  }
+  what.onchange = describe;
+
   const times = el("fieldset", {}, field("kind", T("Расписание", "Schedule"), kind), Object.values(parts),
     el("div", {}, el("span", { className: "muted" }, T("Ближайшие запуски по времени этого компьютера:", "The next runs, in the time of this computer:")), next));
   times.addEventListener("input", (event) => (event.target === kind ? show() : changed()));
@@ -305,7 +346,9 @@ function openForm(old) {
       asked++;
       save.disabled = true;
       try {
-        await call(record ? "PUT" : "POST", record ? `records/${record.id}` : "records", { project: project.value, name: name.value, text: text.value, schedule: schedule() });
+        await call(record ? "PUT" : "POST", record ? `records/${record.id}` : "records", {
+          run: chosen().run, agent: chosen().agent, project: project.value, name: name.value, text: text.value, schedule: schedule(),
+        });
         form.close();
         notice = null;
         await refresh();
@@ -317,15 +360,16 @@ function openForm(old) {
     },
   },
   el("h2", { id: "form-title" }, record ? T("Изменить запись", "Change the record") : T("Новая запись", "New record")),
+  el("div", { className: "field" }, field("agent", T("Что запускать", "What to start"), what), about),
   field("project", T("Проект", "Project"), project),
   field("name", T("Название задачи", "Title of the task"), name),
-  field("text", T("Что сделать", "What to do"), text),
+  textField,
   times, failed,
   el("div", { className: "buttons" }, el("button", { type: "button", onclick: () => form.close() }, T("Отмена", "Cancel")), save)));
+  describe();
   show();
   form.onclose = () => { asked++; clearTimeout(timer); };
   form.showModal();
-  if (!record) name.focus();
 }
 
 addEventListener("aiflow:look", render);

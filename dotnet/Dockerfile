@@ -34,6 +34,7 @@ COPY dotnet/src/Aiflow.Plugin.Merge/Aiflow.Plugin.Merge.csproj src/Aiflow.Plugin
 COPY dotnet/src/Aiflow.Plugin.Settings.Security/Aiflow.Plugin.Settings.Security.csproj src/Aiflow.Plugin.Settings.Security/
 COPY dotnet/src/Aiflow.Plugin.Agents.Tools/Aiflow.Plugin.Agents.Tools.csproj src/Aiflow.Plugin.Agents.Tools/
 COPY dotnet/src/Aiflow.Plugin.Agents/Aiflow.Plugin.Agents.csproj src/Aiflow.Plugin.Agents/
+COPY dotnet/src/Aiflow.Plugin.Agents.Shared/Aiflow.Plugin.Agents.Shared.csproj src/Aiflow.Plugin.Agents.Shared/
 COPY dotnet/src/Aiflow.PluginHost/Aiflow.PluginHost.csproj src/Aiflow.PluginHost/
 RUN dotnet restore src/Aiflow/Aiflow.csproj
 
