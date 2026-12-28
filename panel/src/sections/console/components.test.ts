@@ -1123,6 +1123,28 @@ describe("the chat", () => {
       expect(chat.text).toBe("hello");
     });
 
+    test("dismissing the menu by clicking inside the field preserves the clicked caret position", async () => {
+      await open(history([], { status: "running" }));
+      const area = field();
+      await setText(area, "a **word** b", 4, 4);
+      expect(area.value).toBe("a **word** b");
+      expect(area.selectionStart).toBe(6);
+
+      await openMenu(area);
+      expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
+
+      await fireEvent.pointerDown(area, { button: 0 });
+      area.focus();
+      area.setSelectionRange(12, 12);
+      await fireEvent(document, new Event("selectionchange"));
+      await fireEvent.pointerUp(document);
+      await tick();
+
+      expect(screen.queryByRole("toolbar", { name: "Clipboard and formatting" })).toBeNull();
+      expect(area.value).toBe("a word b");
+      expect(area.selectionStart).toBe(8);
+    });
+
     test("formatting buttons show aria-pressed and shortcuts work across layouts", async () => {
       stubClipboard({ readText: vi.fn().mockResolvedValue(""), writeText: vi.fn().mockResolvedValue(undefined) });
       await open(history([], { status: "running" }));

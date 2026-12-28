@@ -159,7 +159,10 @@
       const [start, end] = viewRange(draft);
       area.setSelectionRange(start, end, draft.back ? "backward" : "forward");
     } else {
-      follow();
+      // Defer settling past pointerdown so a click inside `area` sets `pressed = true` first and keeps its caret position.
+      queueMicrotask(() => {
+        if (!menu && !held()) follow();
+      });
     }
   }
 
