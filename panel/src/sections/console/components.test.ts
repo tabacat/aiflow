@@ -53,6 +53,19 @@ describe("the console on the page", () => {
     expect(terminals.map((term) => term.host.offsetParent !== null)).toEqual([false, true, false]);
   });
 
+  test("clicking another task's brick clears the highlight on the previous brick", async () => {
+    await open();
+    const brickOf = (task: string) => document.querySelector<HTMLElement>(`[data-row="shop-api|${task}"] [data-brick]`)!;
+    await fireEvent.click(brickOf("cache-cart-totals"));
+    await settle(20);
+    expect(brickOf("cache-cart-totals").classList.contains("opened")).toBe(true);
+    expect(brickOf("csv-export").classList.contains("opened")).toBe(false);
+    await fireEvent.click(brickOf("csv-export"));
+    await settle(20);
+    expect(brickOf("cache-cart-totals").classList.contains("opened")).toBe(false);
+    expect(brickOf("csv-export").classList.contains("opened")).toBe(true);
+  });
+
   describe("the message field of a chat that the user opens", () => {
     const field = () => screen.getByRole("textbox", { name: "Message to the session" });
     async function openChat(status = {}) {
