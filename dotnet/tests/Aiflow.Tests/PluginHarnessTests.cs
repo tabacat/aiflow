@@ -210,8 +210,13 @@ public sealed class PluginHarnessTests : CliCase
         Assert.Equal(Version, PluginStage.Version(staged));
         var manifest = Json(Path.Combine(staged, "plugin.json"));
         Assert.Equal(("aiflow", Version), (JsonRead.Str(manifest["name"]), JsonRead.Str(manifest["version"])));
-        Assert.Equal(Binary, JsonRead.Str(Json(Path.Combine(staged, "mcp_config.json"))["mcpServers"]!["aiflow"]!["command"]));
+        var mcpServers = Json(Path.Combine(staged, "mcp_config.json"))["mcpServers"]!.AsObject();
+        Assert.Equal(Binary, JsonRead.Str(mcpServers["aiflow"]!["command"]));
+        Assert.Equal(Binary, JsonRead.Str(mcpServers[LspMcp.PluginServer]!["command"]));
+        Assert.Equal([LspMcp.Command, "--plugin"], mcpServers[LspMcp.PluginServer]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));
         Assert.True(File.Exists(Path.Combine(staged, "hooks.json")));
+        Assert.True(File.Exists(Path.Combine(staged, "agents", "explorer.md")));
+        Assert.True(File.Exists(Path.Combine(staged, "agents", "researcher.md")));
         Assert.True(File.Exists(Path.Combine(staged, "skills", "intake", "SKILL.md")));
         Assert.True(File.Exists(Path.Combine(staged, "rules", "AGENTS.md")));
         Assert.False(File.Exists(Path.Combine(staged, "AIFLOW.md")));
