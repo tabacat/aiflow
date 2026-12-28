@@ -1,6 +1,8 @@
 <script lang="ts">
   import Button from "../../../kit/Button.svelte";
   import { pl, plRu, T } from "../../../lib/lang.svelte.ts";
+  import type { Tool } from "../types.ts";
+  import type { CliChoice } from "./agentCli.ts";
   import PluginConsent from "./PluginConsent.svelte";
   import PluginRow from "./PluginRow.svelte";
   import type { AppPlugin, OfferedPlugin, PluginPackage, PluginSource } from "./types.ts";
@@ -23,6 +25,12 @@
     onremove: (id: string, data: boolean) => void;
     /** The new largest number of unfinished tasks; a text is a refusal. */
     onlimit: (id: string, value: number | null) => Promise<void | string> | void;
+    /** The CLIs for the agents of the plugins; null until they are checked. */
+    tools: Tool[] | null;
+    /** Why there is no list of CLIs. */
+    toolsError?: string;
+    /** What an agent runs on; null: the plugin decides. A text is a refusal. */
+    onagentcli: (id: string, agent: string, value: CliChoice | null) => Promise<void | string> | void;
     /** Downloads and checks the package of an install or an update; the answer comes back as `consent`. */
     onprepare: (id: string, source: string) => void;
     onagree: () => Promise<void | string> | void;
@@ -31,8 +39,8 @@
     onaddsource: (address: string) => Promise<void | string> | void;
     onremovesource: (address: string) => void;
   }
-  let { plugins, offered = [], sources = [], error = "", busy = [], consent = null, onenable, onrestart, onlog, onremove, onlimit, onprepare, onagree, ondecline, onrefresh, onaddsource,
-    onremovesource }: Props = $props();
+  let { plugins, offered = [], sources = [], error = "", busy = [], consent = null, onenable, onrestart, onlog, onremove, onlimit, tools, toolsError = "", onagentcli, onprepare, onagree, ondecline,
+    onrefresh, onaddsource, onremovesource }: Props = $props();
 
   let address = $state("");
   let adding = $state(false);
@@ -57,7 +65,7 @@
   {#each plugins as plugin (plugin.id)}
     <PluginRow {plugin} busy={busy.includes(plugin.id)} onenable={(enabled) => onenable(plugin.id, enabled)} onupdate={() => onprepare(plugin.id, plugin.source)}
       onrestart={() => onrestart(plugin.id)} onlog={() => onlog(plugin.id)} onremove={(data) => onremove(plugin.id, data)}
-      onlimit={(value) => onlimit(plugin.id, value)} />
+      onlimit={(value) => onlimit(plugin.id, value)} clis={{ tools, error: toolsError, onchange: (agent, value) => onagentcli(plugin.id, agent, value) }} />
   {:else}
     <span class="hint">{sources.length ? T("Ни один плагин не установлен.", "No plugin is installed.") : T("Плагинов пока нет. Добавьте источник: репозиторий или папку с файлом index.json.", "There are no plugins yet. Add a source: a repository or a folder with an index.json file.")}</span>
   {/each}

@@ -5,6 +5,7 @@ import { isSilent, type Api } from "../../../lib/api.ts";
 import { T } from "../../../lib/lang.svelte.ts";
 import { perPanel } from "../../../lib/panel.svelte.ts";
 import type { AnyActionRequest } from "../../../lib/types.ts";
+import type { CliChoice } from "./agentCli.ts";
 import type { PluginPackage, PluginsAnswer } from "./types.ts";
 
 const message = (error: unknown): string => (error as Error).message;
@@ -69,6 +70,15 @@ export class AppPlugins {
   readonly setTaskLimit = async (id: string, value: number | null): Promise<string | void> => {
     try {
       await this.#ask({ action: "set_app_plugin_task_limit", id, value });
+    } catch (error) {
+      return message(error);
+    }
+  };
+
+  /** Null gives the decision back to the plugin. A text: why the choice is not saved. */
+  readonly setAgentCli = async (id: string, agent: string, value: CliChoice | null): Promise<string | void> => {
+    try {
+      await this.#ask({ action: "set_app_plugin_agent", id, agent, value });
     } catch (error) {
       return message(error);
     }

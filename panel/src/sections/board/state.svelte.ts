@@ -27,7 +27,7 @@ export type BoardDialog =
   | { kind: "legend" | "add-project" }
   | { kind: "forget"; project: string }
   | { kind: "enqueue"; project: string }
-  | { kind: "paths" | "after" | "amend" | "cancel" | "rounds"; project: string; task: string }
+  | { kind: "paths" | "after" | "amend" | "cancel" | "rounds" | "result"; project: string; task: string }
   | { kind: "files"; project: string; task: string; files: File[] }
   | { kind: "script"; project: string; task: string; index: number };
 

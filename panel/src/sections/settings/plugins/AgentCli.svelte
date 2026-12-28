@@ -3,7 +3,8 @@
   import Choices from "../../../kit/Choices.svelte";
   import ListBox from "../../../kit/ListBox.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
-  import { cliOptions, cliText, decided, modelOptions, refusal, startOf, type AgentLevel, type AgentTool, type CliChoice } from "./agentCli.ts";
+  import { cliOptions, cliText, decided, modelOptions, refusal, startOf, type AgentLevel, type CliChoice } from "./agentCli.ts";
+  import type { Tool } from "../types.ts";
 
   /** What an agent of a plugin runs on, and the choice of the user in place of that of the plugin. */
   interface Props {
@@ -14,7 +15,7 @@
     runsOn: CliChoice[];
     chosen?: CliChoice | null;
     /** Null until the CLIs are checked. */
-    tools: AgentTool[] | null;
+    tools: Tool[] | null;
     /** Why there is no list of CLIs. */
     toolsError?: string;
     /** The fields are open. */

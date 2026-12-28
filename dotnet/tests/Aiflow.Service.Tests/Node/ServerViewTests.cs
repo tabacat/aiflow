@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Tests.Nodes;
 using Aiflow.Service.Actions;
@@ -83,6 +84,25 @@ public sealed class ServerViewTests : PanelCase
         Assert.Empty(snap["project_groups"]!.AsArray());
         Assert.False(snap.ContainsKey("limits"));
         ProtocolSchemas.AssertValid("state.request", snap.ToJsonString());
+    }
+
+    [Fact]
+    public void The_result_of_a_run_of_a_plugin_agent_stays_on_this_computer()
+    {
+        Add("sort-ideas", new JsonObject { ["kind"] = TaskStates.AgentKind, ["state"] = "done" });
+        var files = AgentRunFiles.Of(Store, "sort-ideas");
+        files.Create(new AgentRun { Plugin = "acme-board", Agent = "sorter", Access = AgentAccess.Read, Format = AgentRun.PlainText }, "Sort.", null);
+        files.Change(s =>
+        {
+            ((JsonArray)s["failed"]!).Add(new JsonObject { ["kind"] = "check", ["reason"] = "the refusal of the board" });
+            return s["accepted"] = files.WriteResult(AgentRun.PlainText, "the order of the ideas"u8.ToArray(), "t");
+        });
+
+        var text = AiflowJson.Line(Snapshot());
+
+        Assert.Contains("sort-ideas", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("the order of the ideas", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("the refusal of the board", text, StringComparison.Ordinal);
     }
 
     [Fact]

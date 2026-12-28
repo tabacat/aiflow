@@ -1,4 +1,5 @@
 import type { ActionResult } from "../../../lib/types.ts";
+import type { CliChoice } from "./agentCli.ts";
 
 /** `get_app_plugins` and every action that changes the list. */
 export interface PluginsAnswer extends ActionResult {
@@ -48,6 +49,10 @@ export interface PluginAgent {
   foreign_tools: string[];
   /** What the user has not accepted yet. Only for an update. */
   added?: { access: boolean; foreign_tools: string[] };
+  /** What the plugin lets it run on, in the order of its choice. Only of an installed plugin. */
+  runs_on?: CliChoice[];
+  /** The choice of the user in its place. */
+  chosen?: CliChoice;
 }
 
 /** A check of the work of an agent, before or after it. */

@@ -12,6 +12,7 @@
   import AgentsRow from "./AgentsRow.svelte";
   import Chart from "./Chart.svelte";
   import ModelsRow from "./ModelsRow.svelte";
+  import PluginAgentsRow from "./PluginAgentsRow.svelte";
   import ProjectsTable from "./ProjectsTable.svelte";
   import StagesCard from "./StagesCard.svelte";
   import { allTokens, compact, dayLong, duration, EVERY_ROLE, PERIODS, total, totals, unsplit, usd, type DailyReport, type DailyRow, type LineKind, type Period, type Role, type Series } from "./stats.ts";
@@ -169,6 +170,7 @@
         values={rows.map((row) => taskRoles.map(({ key }) => (row.finished > 0 ? finite(row.finished_tokens?.[key]) / row.finished : 0)))} stacked
         axis={tokenAxis} format={(value) => compact(value ?? 0)} short={compact} extra={(day) => ({ value: String(finite(rows[day]?.finished)), name: T("задач закончено", "tasks finished") })} />
     </div>
+    <PluginAgentsRow days={dates} spend={rows.map((row) => row.agents ?? {})} pluginName={(id) => store.state?.app_plugins?.find((plugin) => plugin.id === id)?.name ?? id} />
     <ModelsRow days={dates} {spend} tasks={report.data?.finished_tasks ?? []} roles={ROLES} {chosen} onchange={chooseRoles} />
     <AgentsRow days={dates} activity={rows} roles={ROLES} />
     <div class="row three">

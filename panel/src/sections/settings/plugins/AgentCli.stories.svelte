@@ -2,15 +2,16 @@
   import { defineMeta } from "@storybook/svelte-vite";
   import { T } from "../../../lib/lang.svelte.ts";
   import AgentCli from "./AgentCli.svelte";
-  import type { AgentTool, CliChoice } from "./agentCli.ts";
+  import type { Tool } from "../types.ts";
+  import type { CliChoice } from "./agentCli.ts";
 
   const onlyWrites = (name: string) => T(`${name} не подходит агенту, который только читает`, `${name} does not fit an agent that only reads`);
-  const tool = (id: string, name: string, more: Partial<AgentTool> = {}): AgentTool => ({
+  const tool = (id: string, name: string, more: Partial<Tool> = {}): Tool => ({
     id, name, abbr: name.slice(0, 2), custom: false, enabled: true, state: "ok", why: "", models: [], session: true, used_by: [], agents: { read: onlyWrites(name), write: null }, ...more,
   });
   const both = { read: null, write: null };
   const own = T("свой CLI не запускает агентов плагинов", "a CLI of your own does not run agents of plugins");
-  const tools: AgentTool[] = [
+  const tools: Tool[] = [
     tool("claude", "Claude Code", { models: ["opus", "sonnet", "haiku", "fable"], efforts: ["low", "medium", "high", "xhigh", "max"], agents: both }),
     tool("opencode", "opencode", { models: ["acme/large", "acme/small", "example/fast-1", "example/fast-2"], efforts: ["low", "medium", "high"], agents: both }),
     tool("codex", "Codex", { efforts: ["minimal", "low", "medium", "high", "xhigh"] }),

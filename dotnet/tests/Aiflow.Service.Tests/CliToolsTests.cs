@@ -300,6 +300,22 @@ public sealed class CliToolsTests : PanelCase
     }
 
     [Fact]
+    public void Each_cli_says_why_it_cannot_run_the_agents_of_plugins()
+    {
+        Programs.Add("aider");
+        var (_, body) = Run("add_tool", new JsonObject { ["name"] = "Aider", ["run"] = "aider --message-file {prompt}" }, actions: Actions(Seams));
+
+        (string? Read, string? Write) Agents(string id) => ((string?)Row(body, id)["agents"]!["read"], (string?)Row(body, id)["agents"]!["write"]);
+
+        Assert.Equal((null, null), Agents("claude"));
+        Assert.Equal((null, null), Agents("opencode"));
+        Assert.Contains("Codex", Agents("codex").Read, StringComparison.Ordinal);
+        Assert.Null(Agents("codex").Write);
+        Assert.NotNull(Agents("custom-aider").Read);
+        Assert.NotNull(Agents("custom-aider").Write);
+    }
+
+    [Fact]
     public void A_cli_that_roles_run_cannot_be_disabled_and_another_one_can()
     {
         Programs.UnionWith(["claude", "codex"]);

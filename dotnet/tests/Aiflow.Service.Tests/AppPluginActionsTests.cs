@@ -338,7 +338,8 @@ public sealed class AppPluginActionsTests : PanelCase
         Assert.Equal((Agents, """[{"name":"polite","description":"Polite"}]"""), (package["agents"]!.ToJsonString(), package["checks"]!.ToJsonString()));
 
         var row = Row(Ok("install_app_plugin", InstallOf(package)));
-        Assert.Equal((Agents, """[{"name":"polite","description":"Polite"}]"""), (row["agents"]!.ToJsonString(), row["checks"]!.ToJsonString()));
+        const string RunsOn = ""","runs_on":[{"cli":"claude","model":"","effort":""}]}]"""; // only of an installed plugin
+        Assert.Equal((Agents[..^2] + RunsOn, """[{"name":"polite","description":"Polite"}]"""), (row["agents"]!.ToJsonString(), row["checks"]!.ToJsonString()));
         Assert.Equal("""{"reader":{"access":"read","tools":["other/look"]}}""", AiflowJson.Read(StoreFile)!["plugins"]!["acme"]!["agents"]!.ToJsonString());
 
         // its runs are tasks of the queue: the limit is there without the right to tasks
@@ -364,6 +365,85 @@ public sealed class AppPluginActionsTests : PanelCase
 
         json["plugins"]!["acme"]!["agents"] = new JsonObject { ["reader"] = new JsonObject { ["access"] = "all", ["tools"] = new JsonArray() } };
         AiflowJson.Write(StoreFile, json);
+        Assert.Equal(400, Run("get_app_plugins", actions: Service()).Status);
+    }
+
+    private static JsonObject Choice(string? value, string agent = "reader", string id = "acme") =>
+        new() { ["id"] = id, ["agent"] = agent, ["value"] = value is null ? null : JsonNode.Parse(value) };
+
+    private static string? Chosen(JsonObject list, string agent = "reader") =>
+        Row(list)["agents"]!.AsArray().Single(a => (string?)a!["name"] == agent)!["chosen"]?.ToJsonString();
+
+    [Fact]
+    public void The_choice_of_a_cli_stays_over_a_restart_and_an_update_and_goes_with_its_agent()
+    {
+        WriteAgents("1.0.0", "reader read", "writer write");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Assert.Null(Chosen(Ok("install_app_plugin", InstallOf(Prepare()))));
+
+        const string Reader = """{"cli":"opencode","model":"acme/large","effort":"high"}""";
+        const string Writer = """{"cli":"codex","model":"","effort":""}"""; // it is not on this computer: that can change
+        Assert.Equal(Reader, Chosen(Ok("set_app_plugin_agent", Choice(Reader))));
+        Assert.Equal(Writer, Chosen(Ok("set_app_plugin_agent", Choice("""{"cli":"codex"}""", "writer")), "writer"));
+        Assert.Equal($$"""{"reader":{{Reader}},"writer":{{Writer}}}""", AiflowJson.Read(StoreFile)!["plugins"]!["acme"]!["runs_on"]!.ToJsonString());
+
+        WriteAgents("1.1.0", "reader read");
+        Assert.Equal(Reader, Chosen(Ok("install_app_plugin", InstallOf(Prepare()))));
+        Assert.Equal(Reader, Chosen(Ok("get_app_plugins", actions: Service())));
+
+        WriteAgents("1.2.0", "reader read", "writer write");
+        var list = Ok("install_app_plugin", InstallOf(Prepare()));
+        Assert.Equal((Reader, null), (Chosen(list), Chosen(list, "writer"))); // an agent that comes back is a new one
+
+        Assert.Null(Chosen(Ok("set_app_plugin_agent", Choice(null))));
+        Assert.Null(AiflowJson.Read(StoreFile)!["plugins"]!["acme"]!["runs_on"]);
+    }
+
+    [Fact]
+    public void A_choice_that_no_run_could_use_is_refused_and_the_old_one_stays()
+    {
+        WriteAgents("1.0.0", "reader read");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        const string Old = """{"cli":"claude","model":"haiku","effort":"low"}""";
+        Ok("set_app_plugin_agent", Choice(Old));
+
+        foreach (var (value, says) in new[]
+        {
+            ("""{"cli":"codex"}""", "Codex"), // it cannot only read
+            ("""{"cli":"custom-mine"}""", "custom-mine"),
+            ("""{"cli":"newer-cli"}""", "newer-cli"),
+            ("""{"model":"opus"}""", "no cli"),
+            ("""{"cli":"claude","effort":"endless"}""", "effort"),
+            ("""{"cli":"opencode","model":"--yes"}""", "model"),
+            ("""{"cli":"opencode","model":7}""", "model"),
+            ("\"claude\"", "value"),
+        })
+        {
+            Assert.Contains(says, Refused("set_app_plugin_agent", Choice(value)), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("lost", Refused("set_app_plugin_agent", Choice(Old, "lost")), StringComparison.Ordinal);
+        Assert.Contains("nobody", Refused("set_app_plugin_agent", Choice(Old, id: "nobody")), StringComparison.Ordinal);
+        Assert.Contains("value", Refused("set_app_plugin_agent", new JsonObject { ["id"] = "acme", ["agent"] = "reader" }), StringComparison.Ordinal);
+        Assert.Equal(403, Run("set_app_plugin_agent", Choice(null), "remote:bob", _actions).Status);
+        Assert.Equal(Old, Chosen(Ok("get_app_plugins")));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{"reader":"claude"}""")]
+    [InlineData("""{"reader":{"cli":"claude","model":"opus"}}""")]
+    [InlineData("""{"reader":{"cli":"","model":"","effort":""}}""")]
+    public void A_choice_with_a_wrong_shape_is_a_damaged_file(string runsOn)
+    {
+        WriteAgents("1.0.0", "reader read");
+        Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
+        Ok("install_app_plugin", InstallOf(Prepare()));
+        var json = AiflowJson.Read(StoreFile)!;
+        json["plugins"]!["acme"]!["runs_on"] = JsonNode.Parse(runsOn);
+        AiflowJson.Write(StoreFile, json);
+
         Assert.Equal(400, Run("get_app_plugins", actions: Service()).Status);
     }
 

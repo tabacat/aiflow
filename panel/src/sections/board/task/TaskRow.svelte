@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "../../../kit/Button.svelte";
   import Chip from "../../../kit/Chip.svelte";
   import { tip } from "../../../kit/tip.ts";
   import { number, rowMoney, tokens } from "../../../lib/format.ts";
@@ -52,7 +53,11 @@
     </div>
     <div class="right">
       <ServeChips {task} />
-      <PrChip {task} />
+      {#if task.kind === "agent" && board.accessOf(project).results}
+        <Button size="s" aria-label={T(`Результат: ${task.title}`, `Result: ${task.title}`)} onclick={() => (board.dialog = { kind: "result", project: project.key, task: task.id })}>{T("Результат", "Result")}</Button>
+      {:else}
+        <PrChip {task} />
+      {/if}
       <TaskMenu {project} {task} />
     </div>
   </div>

@@ -8,8 +8,8 @@ namespace Aiflow.Server.Modes;
 
 /// <summary>
 /// The GET routes of the local panel only: the tray summary, the daily charts of every project, the usage report, the log
-/// of an <c>after_merge</c> command (with the panel token: it holds command output), the version, and the preview of the
-/// chat interface.
+/// of an <c>after_merge</c> command and the result of a run of a plugin's agent (both with the panel token: command output
+/// and the text of a model), the version, and the preview of the chat interface.
 /// </summary>
 public static class LocalRoutes
 {
@@ -57,6 +57,7 @@ public static class LocalRoutes
         api.MapGet("/usage", (HttpContext c) => Json(200, UsageOf(Projects(c), Q(c, "period"), Q(c, "project"))));
         api.MapGet("/script_log", (HttpContext c) => Guarded(c, tokenOk, () => ScriptLog(Projects(c), Q(c, "project"),
             Q(c, "id"), Q(c, "hook"), Q(c, "index"))));
+        api.MapGet("/agent_result", (HttpContext c) => Guarded(c, tokenOk, () => AgentResult(Projects(c), Q(c, "project"), Q(c, "id"))));
         api.MapGet("/version", (HttpContext c, IActionTarget target) =>
             target.RunAsync(c, JsonSerializer.SerializeToElement(new { action = "get_version" }), c.RequestAborted));
         app.MapGet("/app-preview", (HttpContext c) => AppRoute(c, preview: true));
@@ -251,6 +252,45 @@ public static class LocalRoutes
         });
     }
 
+    /// <summary>
+    /// <c>/api/agent_result</c>: how far a run of a plugin's agent is, and its result when the task is <c>done</c>: before that
+    /// a check of the plugin can still refuse it. 404 for an unknown project or task, or one that is not a run.
+    /// </summary>
+    public static (int Status, JsonObject Body) AgentResult(LocalProjects projects, string project, string id)
+    {
+        if (!projects.TryGetStore(project, out var store) || store.Task(id) is not { } task || !TaskStates.IsAgent(task))
+        {
+            return (404, new JsonObject { ["error"] = Lang.L("такого запуска агента нет", "there is no such run of an agent") });
+        }
+
+        var files = AgentRunFiles.Of(store, JsonRead.Str(task["id"]));
+        if (files.Run() is not { } run)
+        {
+            return (500, new JsonObject { ["error"] = Lang.L("файлы запуска агента повреждены", "the files of the agent run are damaged") });
+        }
+
+        var state = JsonRead.AsString(task["state"]) ?? string.Empty;
+        return (200, new JsonObject
+        {
+            ["state"] = state,
+            ["format"] = run.Format,
+            ["result"] = state == "done" ? files.Result(run.Format) : null,
+            ["attempt"] = AttemptOf(task, state, files.State(), run.Attempts),
+            ["attempts"] = run.Attempts,
+            ["refusal"] = files.LastRefusal(),
+        });
+    }
+
+    // the attempt that goes on or was the last one; 0: none has begun
+    private static int AttemptOf(JsonObject task, string state, JsonObject files, int most)
+    {
+        var failed = (files["failed"] as JsonArray)?.Count ?? 0;
+        // a stop in the middle of an attempt: the session is there and has heard of every failure before
+        var stopped = state is "needs_human" or "cancelled" && JsonRead.Truthy(files["secret_sha256"])
+            && (JsonRead.Int((task[TaskKeys.AgentRun] as JsonObject)?["failed_seen"]) ?? 0) >= failed;
+        return Math.Min(most, failed + (state == TaskStates.AgentWorking || files["accepted"] is JsonObject || stopped ? 1 : 0));
+    }
+
     /// <summary>The preview page: <see cref="AppPreview"/> with the language, the texts, the interface and its arguments.</summary>
     public static string PreviewPage(string appPage, string view, JsonObject args) => AppPreview
         .Replace("__LANG__", Lang.Current, StringComparison.Ordinal)
@@ -332,31 +372,32 @@ public static class LocalRoutes
                 AddParts(row, a, k, round: true);
             }
 
-            AddModels(row, a);
+            AddGroups(row, a, "models");
+            AddGroups(row, a, "agents");
         }
     }
 
-    // role → model → numbers: a project can have a role or a model that the sum does not have yet
-    private static void AddModels(JsonObject row, JsonObject add)
+    // role → model → numbers, plugin → agent → numbers: a project can have names that the sum does not have yet
+    private static void AddGroups(JsonObject row, JsonObject add, string field)
     {
-        if (row["models"] is not JsonObject into)
+        if (row[field] is not JsonObject into)
         {
             return;
         }
 
-        foreach (var (role, models) in add["models"] as JsonObject ?? [])
+        foreach (var (group, names) in add[field] as JsonObject ?? [])
         {
-            if (into[role] is not JsonObject sums)
+            if (into[group] is not JsonObject sums)
             {
-                into[role] = models?.DeepClone();
+                into[group] = names?.DeepClone();
                 continue;
             }
 
-            foreach (var (model, use) in models as JsonObject ?? [])
+            foreach (var (name, use) in names as JsonObject ?? [])
             {
-                if (sums[model] is not JsonObject sum)
+                if (sums[name] is not JsonObject sum)
                 {
-                    sums[model] = use?.DeepClone();
+                    sums[name] = use?.DeepClone();
                     continue;
                 }
 

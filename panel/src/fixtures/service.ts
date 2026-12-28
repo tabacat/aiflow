@@ -98,6 +98,7 @@ export class StoryService {
       "GET /api/usage": () => (this.#state().projects.length ? answer("usage") : { ...answer("usage"), rows: [], unpriced: [], totals: {} }),
       "GET /api/daily": ({ url }) => (this.#state().projects.length ? daily(url) : { ...daily(url), rows: [] }),
       "GET /api/script_log": () => ({ text: "> build\n> vite build\n\nbuilt in 1.2 s\n", truncated: false }),
+      "GET /api/agent_result": () => ({ state: "done", format: "markdown", result: "# The order of ideas\n\n1. Fast search\n2. Export to CSV\n", attempt: 1, attempts: 3, refusal: null }),
       "GET /api/nodes": nodes,
       ...pairings(),
       "POST /api/nodes/*": () => ({}),

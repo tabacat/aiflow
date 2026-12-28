@@ -2,11 +2,14 @@
   import { defineMeta } from "@storybook/svelte-vite";
   import { T } from "../../../lib/lang.svelte.ts";
   import SettingCard from "../SettingCard.svelte";
+  import type { Tool } from "../types.ts";
   import PluginLog from "./PluginLog.svelte";
   import PluginsSettings from "./PluginsSettings.svelte";
   import type { AppPlugin, OfferedPlugin, PluginSource } from "./types.ts";
 
   const nothing = () => undefined;
+  const tool = (id: string, name: string, more: Partial<Tool>): Tool =>
+    ({ id, name, abbr: name.slice(0, 2), custom: false, enabled: true, state: "ok", why: "", models: [], session: true, used_by: [], ...more });
   /** Types a limit that the service refuses. */
   const typeWrongLimit = async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
     const input = canvasElement.querySelector<HTMLInputElement>("#limit-acme-board")!;
@@ -19,8 +22,11 @@
     component: PluginsSettings,
     render: template,
     args: {
-      plugins: [], onenable: nothing, onrestart: nothing, onlog: nothing, onremove: nothing, onlimit: nothing, onprepare: nothing, onagree: nothing, ondecline: nothing, onrefresh: nothing,
-      onaddsource: nothing, onremovesource: nothing,
+      plugins: [], onenable: nothing, onrestart: nothing, onlog: nothing, onremove: nothing, onlimit: nothing, onagentcli: nothing, onprepare: nothing, onagree: nothing, ondecline: nothing,
+      onrefresh: nothing, onaddsource: nothing, onremovesource: nothing, tools: [
+        tool("claude", "Claude Code", { models: ["opus", "sonnet", "haiku"], efforts: ["low", "medium", "high"], agents: { read: null, write: null } }),
+        tool("codex", "Codex", { agents: { read: "Codex не умеет только читать", write: null } }),
+      ],
     },
   });
   const github = "github:acme/aiflow-plugins";
@@ -39,8 +45,11 @@
   const withAgents: AppPlugin = {
     ...withTools, rights: [...withTools.rights, "agents"],
     agents: [
-      { name: "sorter", title: "Сортировщик идей", description: "Читает новые идеи и предлагает порядок", access: "read", foreign_tools: [] },
-      { name: "writer", title: "Автор описаний", description: "Пишет описание идеи в файл проекта", access: "write", foreign_tools: ["acme-search/find", "acme-search/open_page"] },
+      { name: "sorter", title: "Сортировщик идей", description: "Читает новые идеи и предлагает порядок", access: "read", foreign_tools: [], runs_on: [{ cli: "claude", model: "sonnet", effort: "medium" }] },
+      {
+        name: "writer", title: "Автор описаний", description: "Пишет описание идеи в файл проекта", access: "write", foreign_tools: ["acme-search/find", "acme-search/open_page"],
+        runs_on: [{ cli: "claude", model: "", effort: "" }], chosen: { cli: "codex", model: "", effort: "" },
+      },
     ],
     checks: [{ name: "has_links", description: "В описании есть ссылки на источники" }],
   };

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Tests.Nodes;
 using Aiflow.Testing;
@@ -344,6 +345,120 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         {
             LocalAssert.Error(await GetWithToken(host, bad), HttpStatusCode.NotFound, "the task has no such script");
         }
+    }
+
+    [Fact]
+    public async Task The_panel_sums_the_agents_of_the_plugins_over_the_projects()
+    {
+        void Run(TempProject p, string id, string plugin, string agent) => Save(p.Store, NewTask(id, "done", new JsonObject
+        {
+            ["kind"] = "agent",
+            ["agent_run"] = new JsonObject { ["plugin"] = plugin, ["agent"] = agent },
+            ["sessions"] = new JsonObject { ["agent"] = new JsonArray(Chat("s-" + id, "claude-sonnet-5-5")) },
+        }));
+        Run(_one, "one", "acme-board", "sorter");
+        Run(_two, "two", "acme-board", "sorter");
+        Run(_two, "three", "acme-board", "writer");
+        Run(_two, "four", "release-notes", "writer");
+        await using var host = await StartAsync(roots: [_one.Root, _two.Root]);
+
+        var row = (await host.GetAsync("/api/daily?days=3")).Json.GetProperty("rows")[2];
+
+        int Tokens(string plugin, string agent) => row.GetProperty("agents").GetProperty(plugin).GetProperty(agent).GetProperty("tokens").GetInt32();
+        Assert.Equal((2200, 1100, 1100), (Tokens("acme-board", "sorter"), Tokens("acme-board", "writer"), Tokens("release-notes", "writer")));
+        Assert.Equal(4400, row.GetProperty("tokens").GetProperty("agent").GetInt32());
+    }
+
+    private AgentRunFiles NewRun(string id, string state, string format = AgentRun.PlainText)
+    {
+        Save(_one.Store, NewTask(id, state, new JsonObject { ["kind"] = "agent" }));
+        var files = AgentRunFiles.Of(_one.Store, id);
+        files.Create(new AgentRun { Plugin = "acme-board", Agent = "sorter", Access = AgentAccess.Read, Format = format, Attempts = 3 }, "Sort.", null);
+        return files;
+    }
+
+    private static void Fail(AgentRunFiles files, string reason) => files.Change(s =>
+    {
+        ((JsonArray)s["failed"]!).Add(new JsonObject { ["at"] = "t", ["kind"] = "check", ["reason"] = reason });
+        return true;
+    });
+
+    private void Move(string id, string state, int? seen = null)
+    {
+        var task = _one.Store.Task(id)!;
+        task["state"] = state;
+        if (seen is not null)
+        {
+            task["agent_run"] = new JsonObject { ["failed_seen"] = seen };
+        }
+
+        _one.Store.SaveTask(task);
+    }
+
+    [Fact]
+    public async Task Agent_result_follows_a_run_through_its_attempts()
+    {
+        var files = NewRun("a", "new", AgentRun.Json);
+        await using var host = await StartAsync();
+        async Task<string> Now()
+        {
+            var reply = await GetWithToken(host, $"/api/agent_result?project={Key(_one)}&id=a");
+            Assert.Equal(HttpStatusCode.OK, reply.Status);
+            var run = reply.Json;
+            Assert.Equal(("json", 3), (run.GetProperty("format").GetString(), run.GetProperty("attempts").GetInt32()));
+            var refusal = run.GetProperty("refusal");
+            return $"{run.GetProperty("attempt").GetInt32()} {(refusal.ValueKind == System.Text.Json.JsonValueKind.Null ? "-" : refusal.GetProperty("reason").GetString())} {run.GetProperty("result").GetString() ?? "-"}";
+        }
+
+        Assert.Equal("0 - -", await Now());
+
+        files.NewSession();
+        Move("a", "agent_working");
+        Assert.Equal("1 - -", await Now());
+        Fail(files, "first");
+        Assert.Equal("2 first -", await Now());
+
+        Move("a", "needs_human", seen: 1); // stopped in the middle of the second attempt
+        Assert.Equal("2 first -", await Now());
+
+        Fail(files, "second");
+        Fail(files, "third");
+        Move("a", "needs_human", seen: 2);
+        Assert.Equal("3 third -", await Now());
+
+        files.StartOver(); // the user tries again
+        Move("a", "agent_working", seen: 0);
+        Assert.Equal("1 third -", await Now());
+
+        files.Change(s => s["accepted"] = files.WriteResult(AgentRun.Json, """{"id": 12345678901234567890}"""u8.ToArray(), "t"));
+        Move("a", "agent_checking"); // the plugin can still refuse it
+        Assert.Equal("1 third -", await Now());
+
+        Move("a", "done");
+        Assert.Equal("""1 third {"id": 12345678901234567890}""", await Now());
+    }
+
+    [Fact]
+    public async Task Agent_result_needs_the_panel_token_and_a_run()
+    {
+        var files = NewRun("a", "done");
+        files.Change(s => s["accepted"] = files.WriteResult(AgentRun.PlainText, "<b>text</b>"u8.ToArray(), "t"));
+        Save(_one.Store, NewTask("b", "merged"));
+        await using var host = await StartAsync();
+        var path = $"/api/agent_result?project={Key(_one)}&id=";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetWithToken(host, path + "a", token: null)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetWithToken(host, path + "a", token: "wrong")).Status);
+        Assert.Equal("<b>text</b>", (await GetWithToken(host, path + "a")).Json.GetProperty("result").GetString());
+        foreach (var bad in new[] { path + "b", path + "zzz", path + "../a", path, "/api/agent_result?project=0123456789&id=a" })
+        {
+            LocalAssert.Error(await GetWithToken(host, bad), HttpStatusCode.NotFound, "there is no such run of an agent");
+        }
+
+        File.Delete(Path.Combine(_one.Store.Runs, "a", "result.txt"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await GetWithToken(host, path + "a")).Json.GetProperty("result").ValueKind);
+        File.Delete(files.InstructionsPath);
+        LocalAssert.Error(await GetWithToken(host, path + "a"), HttpStatusCode.InternalServerError, "the files of the agent run are damaged");
     }
 
     [Fact]

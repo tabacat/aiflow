@@ -5,11 +5,64 @@ using static Aiflow.Core.Lang;
 
 namespace Aiflow.PluginHost;
 
-/// <summary>One entry of <c>runs_on</c> of an agent.</summary>
+/// <summary>What an agent runs on: one entry of its <c>runs_on</c>, or the choice of the user.</summary>
 /// <param name="Cli">An id of <see cref="CliCatalog"/>, or one that this aiflow does not know.</param>
 /// <param name="Model">Empty: the default of the CLI.</param>
 /// <param name="Effort">Empty: the default of the CLI.</param>
-public sealed record PluginAgentCli(string Cli, string Model, string Effort);
+public sealed record PluginAgentCli(string Cli, string Model, string Effort)
+{
+    private const int MaxCli = 80;
+    private const int MaxModel = 200;
+
+    /// <summary>The checked entry. An unknown CLI is no error: one entry for a newer aiflow must not shut out this one.</summary>
+    /// <exception cref="AiflowError">A field is wrong: the text names it.</exception>
+    public static PluginAgentCli Of(JsonObject entry) =>
+        Of(entry, (field, ru, en) => new AiflowError(field.Length == 0 ? L(ru, en) : $"{field}: {L(ru, en)}"));
+
+    /// <param name="entry">The object of the entry.</param>
+    /// <param name="wrong">The error for a field (empty: the whole entry) with its text in Russian and in English.</param>
+    internal static PluginAgentCli Of(JsonObject entry, Func<string, string, string, AiflowError> wrong)
+    {
+        string Line(string field, int most) => entry[field] is null ? string.Empty
+            : JsonRead.AsString(entry[field])?.Trim() is { } text && text.Length <= most && !text.Any(char.IsControl) && !text.StartsWith('-')
+                ? text
+                : throw wrong(field, $"одна строка до {most} знаков", $"one line up to {most} characters");
+
+        var (cli, model, effort) = (Line("cli", MaxCli), Line("model", MaxModel), Line("effort", MaxCli).ToLowerInvariant());
+        if (cli.Length == 0)
+        {
+            throw wrong(string.Empty, "у записи нет cli", "an entry has no cli");
+        }
+
+        if (CliCatalog.Find(cli) is not { } spec)
+        {
+            return new PluginAgentCli(cli, model, effort);
+        }
+
+        if (effort.Length > 0 && spec.Efforts?.Contains(effort) != true)
+        {
+            throw spec.Efforts is { } efforts
+                ? wrong(string.Empty, $"effort у {spec.Name} — одно из {string.Join(", ", efforts)}", $"the effort of {spec.Name} is one of {string.Join(", ", efforts)}")
+                : wrong(string.Empty, $"effort у {spec.Name} не настраивается", $"{spec.Name} has no effort setting");
+        }
+
+        if (cli == CliCatalog.Claude)
+        {
+            try
+            {
+                model = Models.CheckModelField("model", model) ?? string.Empty;
+            }
+            catch (AiflowError e)
+            {
+                throw wrong(string.Empty, e.Message, e.Message);
+            }
+        }
+
+        return new PluginAgentCli(cli, model, effort);
+    }
+
+    public JsonObject Json() => new() { ["cli"] = Cli, ["model"] = Model, ["effort"] = Effort };
+}
 
 /// <summary>An agent of a plugin, one entry of <c>agents</c> in <c>plugin.json</c>.</summary>
 public sealed record PluginAgent
@@ -20,8 +73,6 @@ public sealed record PluginAgent
     private const int MaxInstructions = 64 * 1024;
     private const int MaxSchema = 32 * 1024;
     private const int MaxRunsOn = 10;
-    private const int MaxCli = 80;
-    private const int MaxModel = 200;
     private const int MaxAttempts = 5;
     private const int DefaultAttempts = 3;
     private const int MaxTimeoutMinutes = 240;
@@ -213,50 +264,8 @@ public sealed record PluginAgent
 
     private static List<PluginAgentCli> RunsOnOf(ManifestItem item) =>
         item["runs_on"] is JsonArray { Count: >= 1 and <= MaxRunsOn } entries && entries.All(e => e is JsonObject)
-            ? [.. entries.Select(e => CliOf(item, (JsonObject)e!))]
+            ? [.. entries.Select(e => PluginAgentCli.Of((JsonObject)e!, (field, ru, en) => item.Wrong(field.Length == 0 ? "runs_on" : $"runs_on: {field}", ru, en)))]
             : throw item.Wrong("runs_on", $"список от 1 до {MaxRunsOn} объектов с cli", $"a list of 1 to {MaxRunsOn} objects with a cli");
-
-    // an unknown CLI is no error: one entry for a newer aiflow must not shut out this one
-    private static PluginAgentCli CliOf(ManifestItem item, JsonObject entry)
-    {
-        const string Field = "runs_on";
-        string Line(string field, int most) => entry[field] is null ? string.Empty
-            : JsonRead.AsString(entry[field])?.Trim() is { } text && text.Length <= most && !text.Any(char.IsControl) && !text.StartsWith('-')
-                ? text
-                : throw item.Wrong($"{Field}: {field}", $"одна строка до {most} знаков", $"one line up to {most} characters");
-
-        var (cli, model, effort) = (Line("cli", MaxCli), Line("model", MaxModel), Line("effort", MaxCli).ToLowerInvariant());
-        if (cli.Length == 0)
-        {
-            throw item.Wrong(Field, "у записи нет cli", "an entry has no cli");
-        }
-
-        if (CliCatalog.Find(cli) is not { } spec)
-        {
-            return new PluginAgentCli(cli, model, effort);
-        }
-
-        if (effort.Length > 0 && spec.Efforts?.Contains(effort) != true)
-        {
-            throw spec.Efforts is { } efforts
-                ? item.Wrong(Field, $"effort у {spec.Name} — одно из {string.Join(", ", efforts)}", $"the effort of {spec.Name} is one of {string.Join(", ", efforts)}")
-                : item.Wrong(Field, $"effort у {spec.Name} не настраивается", $"{spec.Name} has no effort setting");
-        }
-
-        if (cli == CliCatalog.Claude)
-        {
-            try
-            {
-                model = Models.CheckModelField("model", model) ?? string.Empty;
-            }
-            catch (AiflowError e)
-            {
-                throw item.Wrong(Field, e.Message, e.Message);
-            }
-        }
-
-        return new PluginAgentCli(cli, model, effort);
-    }
 
     private static bool IsForeign(string tool) => tool.Contains('/', StringComparison.Ordinal);
 

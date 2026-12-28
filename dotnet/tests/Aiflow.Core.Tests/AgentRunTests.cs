@@ -218,6 +218,26 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [Fact]
+    public void The_last_refusal_stays_over_new_starts_and_says_only_why()
+    {
+        Files.Create(Run(), "Work.", null);
+        Assert.Null(Files.LastRefusal());
+
+        // the tenth state is put aside after the ninth, whatever the order of the names is
+        for (var i = 1; i <= 11; i++)
+        {
+            Files.Change(s =>
+            {
+                ((JsonArray)s["failed"]!).Add(new JsonObject { ["at"] = $"t{i}", ["kind"] = "check", ["reason"] = $"r{i}", ["secret"] = "x" });
+                return true;
+            });
+            Assert.Equal($$"""{"at":"t{{i}}","kind":"check","reason":"r{{i}}"}""", Files.LastRefusal()!.ToJsonString());
+            Files.StartOver();
+            Assert.Equal($"r{i}", JsonRead.Str(Files.LastRefusal()!["reason"]));
+        }
+    }
+
+    [Fact]
     public void The_model_sees_short_names_that_do_not_repeat()
     {
         var names = AgentRun.Names("acme", [

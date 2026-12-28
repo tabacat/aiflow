@@ -299,7 +299,7 @@ public sealed partial class PanelSignInTests() : LocalCase("en")
     // these ask for the token of the page itself, the cookie is not enough
     private static readonly HashSet<string> TokenRoutes = new(StringComparer.Ordinal)
     {
-        "/api/terminals", "/api/terminal/{id}/ws", "/api/live", "/api/session/{sid}/history", "/api/script_log",
+        "/api/terminals", "/api/terminal/{id}/ws", "/api/live", "/api/session/{sid}/history", "/api/script_log", "/api/agent_result",
     };
 
     [Fact]

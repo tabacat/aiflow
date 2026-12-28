@@ -100,6 +100,8 @@ export interface Tool {
   session: boolean;
   /** It can be the reviewer; an older service does not say. */
   reviews?: boolean;
+  /** Why it cannot run an agent of a plugin with this access; null: it can. An older service does not say. */
+  agents?: Record<"read" | "write", string | null>;
   used_by: { project: string | null; role: string }[];
   /** Only for a CLI that the user added. */
   run?: string;

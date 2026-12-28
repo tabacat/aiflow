@@ -432,9 +432,17 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["efforts"] = spec.Efforts is { } efforts && !probe.NoEffort ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
             ["session"] = spec.Session,
             ["reviews"] = spec.Reviews,
+            ["agents"] = AgentRefusals(spec.Id),
             ["used_by"] = new JsonArray(), // the panel fills it from the configs of the projects (ToolUsage)
         };
     }
+
+    // why the CLI cannot run an agent of a plugin with this access; null: it can
+    private static JsonObject AgentRefusals(string cli) => new()
+    {
+        [AgentAccess.Read] = AgentAccess.Refusal(cli, AgentAccess.Read),
+        [AgentAccess.Write] = AgentAccess.Refusal(cli, AgentAccess.Write),
+    };
 
     private JsonObject Item(CustomCli cli)
     {
@@ -466,6 +474,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["session"] = cli.Session,
             ["resume"] = cli.Resume,
             ["reviews"] = true,
+            ["agents"] = AgentRefusals(cli.Id),
             ["used_by"] = new JsonArray(),
         };
     }

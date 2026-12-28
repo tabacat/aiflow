@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ComponentProps } from "svelte";
   import Button from "../../../kit/Button.svelte";
   import Checkbox from "../../../kit/Checkbox.svelte";
   import Dialog from "../../../kit/Dialog.svelte";
@@ -20,8 +21,10 @@
     onremove: (data: boolean) => void;
     /** The new largest number of unfinished tasks (null: the field is empty); a text is a refusal. */
     onlimit: (value: number | null) => Promise<string | void> | void;
+    /** What the agents run on, and the change of it. */
+    clis: ComponentProps<typeof PluginAgents>["clis"];
   }
-  let { plugin, busy = false, onenable, onupdate, onrestart, onlog, onremove, onlimit }: Props = $props();
+  let { plugin, busy = false, onenable, onupdate, onrestart, onlog, onremove, onlimit, clis }: Props = $props();
   let removing = $state(false);
   let data = $state(false);
   /** What is typed stays after a refusal. */
@@ -48,7 +51,7 @@
   {#if plugin.tools?.length}
     <div class="detail"><b>{T("Инструменты для агентов плагинов: ", "Tools for plugin agents: ")}</b>{plugin.tools.map(({ name, access }) => (access === "write" ? T(`${name} (меняет данные)`, `${name} (changes data)`) : name)).join(", ")}</div>
   {/if}
-  <PluginAgents agents={plugin.agents} checks={plugin.checks} small />
+  <PluginAgents agents={plugin.agents} checks={plugin.checks} small {clis} />
   {#if plugin.task_limit !== undefined}
     <div class="limit">
       <label class="detail" for="limit-{plugin.id}">{T("Незаконченных задач одновременно, не больше", "Unfinished tasks at the same time, at most")}</label>

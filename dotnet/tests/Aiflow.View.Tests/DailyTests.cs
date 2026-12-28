@@ -88,6 +88,36 @@ public sealed class DailyTests : ViewCase
     }
 
     [Fact]
+    public void TheRunsOfPluginAgentsAreSplitByPluginAndAgent()
+    {
+        void Run(string id, string? agentRun, long input)
+        {
+            Add(id, J($$$"""
+                {"kind": "agent", "state": "done", "created_at": "{{{At(1)}}}", "sessions": {"agent": [{"id": "g", "session_id": "s-{{{id}}}"}]}}
+                """));
+            if (agentRun is not null)
+            {
+                Patch(id, J($$$"""{"agent_run": {{{agentRun}}}}"""));
+            }
+
+            Env.Transcript($"s-{id}.jsonl", Message("m-" + id, At(1), inp: input, output: 0) + "\n");
+        }
+
+        Run("a", """{"plugin": "acme-board", "agent": "sorter"}""", 1000);
+        Run("b", """{"plugin": "acme-board", "agent": "sorter"}""", 200);
+        Run("c", """{"plugin": "acme-board", "agent": "writer"}""", 30);
+        Run("d", """{"plugin": "release-notes", "agent": "writer"}""", 4);
+        Run("old", null, 5);  // a task that does not name its agent is only in the role
+        var d = Daily.Build(Store, 3, null, Clock);
+        var row = Row(d, 1);
+        var uses = ((JsonObject)row["agents"]!).SelectMany(p => ((JsonObject)p.Value!).Select(a => (Name: p.Key + "/" + a.Key, Use: a.Value!))).ToList();
+        Assert.Equal([("acme-board/sorter", 1200L), ("acme-board/writer", 30L), ("release-notes/writer", 4L)], uses.Select(u => (u.Name, N(u.Use["tokens"]))).Order());
+        Assert.Equal(N(row["tokens"]!["agent"]), uses.Sum(u => N(u.Use["tokens"])) + 5);
+        Assert.Equal(row["cost"]!["agent"]!.GetValue<double>(), uses.Sum(u => u.Use["cost"]!.GetValue<double>()), 3);
+        Assert.Empty((JsonObject)Row(d, 0)["agents"]!);
+    }
+
+    [Fact]
     public void FinishedTokensByRole()
     {
         FinishedTask("a", 1, """
@@ -232,7 +262,7 @@ public sealed class DailyTests : ViewCase
         Assert.Equal("""{"days":2,"rows":[""", Compact(d).Split("{\"date\"")[0]);
         var row = Row(d, 0);
         Assert.Equal(
-            ["date", "created", "finished", "cancelled", "cost", "tokens", "finished_tokens", "models", "cache", "cache_claude", "cache_reviewer", "lines", "compactions", "work_minutes", "human_calls"],
+            ["date", "created", "finished", "cancelled", "cost", "tokens", "finished_tokens", "models", "agents", "cache", "cache_claude", "cache_reviewer", "lines", "compactions", "work_minutes", "human_calls"],
             row.Select(p => p.Key).ToArray());
         Assert.Equal("2026-12-14", (string)row["date"]!);
         Assert.Equal("""{"planner":0.0,"designer":0.0,"worker":0.0,"agent":0.0,"reviewer":0.0,"coordinator":0.0}""", Compact(row["cost"]));
