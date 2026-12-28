@@ -22,24 +22,39 @@ public sealed class OpenLinkTests : CliCase
     }
 
     [Fact]
-    public void EnqueuePrintsALinkLinePerTaskAndKeepsTheSummary()
+    public void EnqueuePrintsALinkLinePerTaskImmediatelyWithoutWaiting()
     {
-        OnPoke = () =>
-        {
-            StartSession("a");
-            StartSession("b");
-        };
         var output = Enqueue(["a", "b"]);
         Assert.Contains("В очереди: 2 — a, b", output);
         foreach (var i in new[] { "a", "b" })
         {
             // only the id is visible, the link is behind it
             var url = PanelLinks.TaskOpenUrl(_key, i, Base, app: false);
+            Assert.Contains($"  \u001b]8;;{url}\u001b\\{i}\u001b]8;;\u001b\\ (сессия запустится позже)\n", output);
+        }
+
+        Assert.Empty(Sleeps);
+        Assert.Equal([_key], Pokes); // one wake, through the service pipe
+        Assert.Empty(Panel.Actions); // no panel request: the panel is optional
+    }
+
+    [Fact]
+    public void EnqueueWithWaitWaitsForPlannerSessions()
+    {
+        OnPoke = () =>
+        {
+            StartSession("a");
+            StartSession("b");
+        };
+        var output = Enqueue(["a", "b"], "--wait");
+        Assert.Contains("В очереди: 2 — a, b", output);
+        foreach (var i in new[] { "a", "b" })
+        {
+            var url = PanelLinks.TaskOpenUrl(_key, i, Base, app: false);
             Assert.Contains($"  \u001b]8;;{url}\u001b\\{i}\u001b]8;;\u001b\\ (сессия запущена)\n", output);
         }
 
-        Assert.Equal([_key], Pokes); // one wake, through the service pipe
-        Assert.Empty(Panel.Actions); // no panel request: the panel is optional
+        Assert.Equal([_key], Pokes);
     }
 
     [Fact]
@@ -88,7 +103,7 @@ public sealed class OpenLinkTests : CliCase
     [Fact]
     public void SessionThatNeverStartsGivesUpAfterTheLimit()
     {
-        var output = Enqueue(["a"]);
+        var output = Enqueue(["a"], "--wait");
         Assert.Contains("(сессия запустится позже)", output);
         Assert.Equal([_key], Pokes);
     }
@@ -100,7 +115,7 @@ public sealed class OpenLinkTests : CliCase
         // waiting a real minute
         EnqueueWait = 60;
         SeamsTime = new SteppingClock();
-        var output = Enqueue(["a"]);
+        var output = Enqueue(["a"], "--wait");
         Assert.Contains("(сессия запустится позже)", output);
         Assert.InRange(Sleeps.Count, 1, 60);
     }
@@ -172,6 +187,10 @@ public sealed class OpenLinkTests : CliCase
         var output = Enqueue(["a"], "--no-wait");
         Assert.Empty(Sleeps);
         Assert.Contains("(сессия запустится позже)", output);
+
+        var both = Enqueue(["b"], "--wait", "--no-wait");
+        Assert.Empty(Sleeps);
+        Assert.Contains("(сессия запустится позже)", both);
     }
 
     [Fact]
