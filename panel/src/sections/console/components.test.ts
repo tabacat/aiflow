@@ -943,6 +943,295 @@ describe("the chat", () => {
       expect(await paste([picture()], "hello")).toBe(true);
       expect(chat.files).toEqual([]);
     });
+
+    test("long text attaches as pasted.txt with an undo toast that inserts it at the caret", async () => {
+      await open(history([], { status: "running" }));
+      const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+      field.focus();
+      await tick();
+      field.setRangeText("ab", 0, 0, "end");
+      await fireEvent(field, new InputEvent("input", { inputType: "insertText", bubbles: true }));
+      field.setSelectionRange(1, 1);
+      await fireEvent(document, new Event("selectionchange"));
+
+      const longText = "x".repeat(1500);
+      expect(await paste([], longText)).toBe(false);
+      expect(chat.files.map((file) => file.name)).toEqual(["pasted.txt"]);
+      expect(toasts.text).toContain("pasted.txt");
+      expect(toasts.undo?.label).toBe("Paste as text");
+
+      toasts.undo!.run();
+      await tick();
+      expect(chat.files).toEqual([]);
+      expect(chat.text).toBe(`a${longText}b`);
+    });
+
+    test("late toast undo does nothing after the file is removed or the session switches", async () => {
+      await open(history([], { status: "running" }));
+      const longText = Array(20).fill("line").join("\n");
+      expect(await paste([], longText)).toBe(false);
+      const undoRemoved = toasts.undo!;
+      chat.files = [];
+      undoRemoved.run();
+      await tick();
+      expect(chat.text).toBe("");
+
+      expect(await paste([], longText)).toBe(false);
+      const undoSwitched = toasts.undo!;
+      chat.bind("s2");
+      undoSwitched.run();
+      await tick();
+      expect(chat.text).toBe("");
+    });
+
+    test("image alongside long text attaches the text as pasted.txt, not the image", async () => {
+      await open(history([], { status: "running" }));
+      const longText = "z".repeat(1500);
+      expect(await paste([picture()], longText)).toBe(false);
+      expect(chat.files.map((file) => file.name)).toEqual(["pasted.txt"]);
+    });
+
+    test("Ctrl+Shift+V bypasses long-text auto-attachment", async () => {
+      await open(history([], { status: "running" }));
+      const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+      await fireEvent.keyDown(field, { key: "V", code: "KeyV", ctrlKey: true, shiftKey: true });
+      expect(await paste([], "y".repeat(1500))).toBe(true);
+      expect(chat.files).toEqual([]);
+    });
+  });
+
+  describe("context menu and formatting in the field", () => {
+    beforeEach(() => toasts.hide());
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+    const openMenu = async (target: Element = field(), init: MouseEventInit = { clientX: 40, clientY: 60 }) => {
+      await fireEvent.contextMenu(target, init);
+      await tick();
+    };
+    const stubClipboard = (clipboard: Partial<Clipboard> | undefined) => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+    };
+    const setText = async (target: HTMLTextAreaElement, text: string, start = text.length, end = start) => {
+      target.focus();
+      await tick();
+      target.setRangeText(text, 0, target.value.length, "end");
+      await fireEvent(target, new InputEvent("input", { inputType: "insertText", bubbles: true }));
+      target.setSelectionRange(start, end);
+      await fireEvent(document, new Event("selectionchange"));
+    };
+
+    test("toolbar Paste auto-attaches long text while Paste as text inserts it inline", async () => {
+      const longText = "a".repeat(1500);
+      stubClipboard({ readText: vi.fn().mockResolvedValue(longText), writeText: vi.fn().mockResolvedValue(undefined) });
+      await open(history([], { status: "running" }));
+
+      await openMenu();
+      await fireEvent.click(screen.getByRole("button", { name: "Paste" }));
+      await settle();
+      expect(chat.files.map((file) => file.name)).toEqual(["pasted.txt"]);
+      expect(chat.text).toBe("");
+
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Paste as text/ }));
+      await settle();
+      expect(chat.text).toBe(longText);
+    });
+
+    test("Paste as file attaches short text, notifies on empty clipboard, and reports readText errors", async () => {
+      const readText = vi.fn<() => Promise<string>>();
+      stubClipboard({ readText, writeText: vi.fn().mockResolvedValue(undefined) });
+      await open(history([], { status: "running" }));
+
+      readText.mockResolvedValueOnce("short snippet");
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Paste as file/ }));
+      await settle();
+      expect(chat.files.map((file) => file.name)).toEqual(["pasted.txt"]);
+      expect(toasts.undo).toBeNull();
+
+      readText.mockResolvedValueOnce("");
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Paste as file/ }));
+      await settle();
+      expect(toasts.text).toContain("no text");
+
+      readText.mockRejectedValueOnce(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Paste as file/ }));
+      await settle();
+      expect(toasts.error).toBe(true);
+      expect(toasts.text).toContain("clipboard");
+    });
+
+    test("Cut and Copy preserve bold asterisks, guard against writeText rejection, and disable when unavailable", async () => {
+      const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+      stubClipboard({ readText: vi.fn().mockResolvedValue(""), writeText });
+      await open(history([], { status: "running" }));
+      await setText(field(), "a **word** b", 2, 6);
+
+      await openMenu();
+      await fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      await settle();
+      expect(writeText).toHaveBeenCalledWith("**word**");
+      expect(chat.text).toBe("a **word** b");
+
+      writeText.mockRejectedValueOnce(new Error("blocked"));
+      await openMenu();
+      await fireEvent.click(screen.getByRole("button", { name: "Cut" }));
+      await settle();
+      expect(toasts.error).toBe(true);
+      expect(toasts.text).toBe("Could not copy");
+      expect(chat.text).toBe("a **word** b");
+
+      writeText.mockResolvedValueOnce(undefined);
+      await openMenu();
+      await fireEvent.click(screen.getByRole("button", { name: "Cut" }));
+      await settle();
+      expect(chat.text).toBe("a  b");
+
+      stubClipboard(undefined);
+      await setText(field(), "hello", 0, 5);
+      await openMenu();
+      expect((screen.getByRole("button", { name: "Cut" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "Copy" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "Paste" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("keyboard contextmenu uses menuPoint, and Undo, Redo, Select all work from the menu", async () => {
+      stubClipboard({ readText: vi.fn().mockResolvedValue(""), writeText: vi.fn().mockResolvedValue(undefined) });
+      await open(history([], { status: "running" }));
+      const area = field();
+      vi.spyOn(area, "getBoundingClientRect").mockReturnValue({ left: 25, bottom: 80, top: 40, right: 200, width: 175, height: 40, x: 25, y: 40, toJSON: () => ({}) });
+      await setText(area, "hello");
+
+      await openMenu(area, { clientX: 0, clientY: 0 });
+      const flyout = screen.getByRole("toolbar", { name: "Clipboard and formatting" }).parentElement!;
+      expect(flyout.style.left).toBe("25px");
+      expect(flyout.style.top).toBe("80px");
+
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Select all/ }));
+      await tick();
+      expect([area.selectionStart, area.selectionEnd]).toEqual([0, 5]);
+
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Undo/ }));
+      await tick();
+      expect(chat.text).toBe("");
+
+      await openMenu();
+      await fireEvent.click(screen.getByRole("menuitem", { name: /Redo/ }));
+      await tick();
+      expect(chat.text).toBe("hello");
+    });
+
+    test("dismissing the menu by clicking inside the field preserves the clicked caret position", async () => {
+      await open(history([], { status: "running" }));
+      const area = field();
+      await setText(area, "a **word** b", 4, 4);
+      expect(area.value).toBe("a **word** b");
+      expect(area.selectionStart).toBe(6);
+
+      await openMenu(area);
+      expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
+
+      await fireEvent.pointerDown(area, { button: 0 });
+      await settle(10);
+      expect(area.value).toBe("a **word** b");
+      area.focus();
+      area.setSelectionRange(12, 12);
+      await fireEvent(document, new Event("selectionchange"));
+      await fireEvent.pointerUp(document);
+      await tick();
+
+      expect(screen.queryByRole("toolbar", { name: "Clipboard and formatting" })).toBeNull();
+      expect(area.value).toBe("a word b");
+      expect(area.selectionStart).toBe(8);
+    });
+
+    test("formatting buttons show aria-pressed and shortcuts work across layouts", async () => {
+      stubClipboard({ readText: vi.fn().mockResolvedValue(""), writeText: vi.fn().mockResolvedValue(undefined) });
+      await open(history([], { status: "running" }));
+      const area = field();
+      await setText(area, "word", 0, 4);
+
+      await fireEvent.keyDown(area, { key: "и", code: "KeyB", ctrlKey: true });
+      await tick();
+      expect(chat.text).toBe("**word**");
+
+      await openMenu();
+      const bold = screen.getByRole("button", { name: "Bold" });
+      expect(bold.getAttribute("aria-pressed")).toBe("true");
+      await fireEvent.click(bold);
+      await tick();
+      expect(chat.text).toBe("word");
+
+      await fireEvent.keyDown(area, { key: "e", code: "KeyE", ctrlKey: true });
+      await tick();
+      expect(chat.text).toBe("`word`");
+      await fireEvent.keyDown(area, { key: "e", code: "KeyE", ctrlKey: true });
+      await tick();
+      expect(chat.text).toBe("word");
+
+      await fireEvent.keyDown(area, { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true });
+      await tick();
+      expect(chat.text).toBe("```\nword\n```");
+      await fireEvent.keyDown(area, { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true });
+      await tick();
+      expect(chat.text).toBe("word");
+
+      await fireEvent.keyDown(area, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
+      await tick();
+      expect(chat.text).toBe("> word");
+    });
+
+    test("OwnMessage and AskCard omit attachment items in the context menu", async () => {
+      stubClipboard({ readText: vi.fn().mockResolvedValue("hi"), writeText: vi.fn().mockResolvedValue(undefined) });
+      const turn = [event({ kind: "turn_start" }), event({ kind: "user", text: "mine", source: "panel" }), event({ kind: "turn_end", reason: "interrupted" })];
+      await open(history(turn, { status: "idle", edit: { turn: 1, rewind: true } }));
+
+      await fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const editField = screen.getByRole("textbox", { name: "Text of the message" });
+      await openMenu(editField);
+      expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: /Paste as file/ })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: /Paste as text/ })).toBeNull();
+
+      cleanup();
+      const part = { key: "mode", text: "Pick one?", options: ["A", "B"], multiple: false, custom: true };
+      await open(history([event({ kind: "ask", id: "q1", ask_kind: "question", text: "Pick one?", questions: [part] })], { status: "waiting" }));
+      const askField = screen.getByRole("textbox", { name: "Your own answer" });
+      await openMenu(askField);
+      expect(screen.getByRole("toolbar", { name: "Clipboard and formatting" })).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: /Paste as file/ })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: /Paste as text/ })).toBeNull();
+    });
+
+    test("disabled fields and coarse-pointer / phone mode do not open FieldMenu", async () => {
+      service = new Service();
+      chat = new Chat(service.panel, "shop-api", "search-suggest");
+      render(ChatView, { chat, role: "worker" });
+      await settle();
+      expect(field().disabled).toBe(true);
+      await openMenu();
+      expect(screen.queryByRole("toolbar", { name: "Clipboard and formatting" })).toBeNull();
+
+      cleanup();
+      const origMatchMedia = window.matchMedia;
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(pointer: coarse)",
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      await open(history([], { status: "running" }));
+      await openMenu();
+      expect(screen.queryByRole("toolbar", { name: "Clipboard and formatting" })).toBeNull();
+      vi.stubGlobal("matchMedia", origMatchMedia);
+
+      document.documentElement.dataset.phone = "";
+      await openMenu();
+      expect(screen.queryByRole("toolbar", { name: "Clipboard and formatting" })).toBeNull();
+      delete document.documentElement.dataset.phone;
+    });
   });
 
   test("a message that waits is taken back into the input field", async () => {
