@@ -52,6 +52,49 @@ public sealed class GhEnvTests : CliCase
     }
 
     [Fact]
+    public void WithoutHookFlagDoesNotReadStdinAndUsesCurrentDirectory()
+    {
+        SetConfig(new() { ["gh_account"] = "anon-cat" });
+        StdinIsTerminal = false;
+        using var stdin = new ThrowingStream();
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var code = Cli.Run(["gh-env"], stdin, stdout, stderr, Seams with { CurrentDirectory = () => Root });
+        Assert.Equal((0, string.Empty, string.Empty), (code, stdout.ToString(), stderr.ToString()));
+        Assert.Equal("export A=1\n" + GhEnvCommand.Line("anon-cat"), File.ReadAllText(_envFile, Encoding.UTF8));
+    }
+
+    private sealed class ThrowingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new InvalidOperationException("stdin should not be read without --hook");
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void WithoutTheEnvFileNothingIsWritten()
     {
         SetConfig(new() { ["gh_account"] = "anon-cat" });

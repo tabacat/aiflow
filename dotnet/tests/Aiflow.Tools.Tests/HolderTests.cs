@@ -117,6 +117,58 @@ public sealed class HolderTests : IDisposable
     }
 
     [Fact]
+    public void Antigravity_multi_turn_usage_round_trips_with_exact_counts_and_unpriced_cost()
+    {
+        var sid = "antigravity-0000c0de";
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = "antigravity",
+            ["format"] = HolderEvents.Format,
+            ["model"] = "gemini-4-neon",
+            ["status"] = HostedSessions.Idle,
+        });
+        var rows = new[]
+        {
+            Row(1, 1, "turn_start", new JsonObject { ["model"] = "gemini-4-neon" }),
+            Row(2, 1, "usage", new JsonObject { ["id"] = "1:usage", ["input"] = 12026, ["output"] = 51, ["reasoning"] = 217, ["cache_read"] = 0, ["cache_write"] = 0, ["context"] = 12294, ["window"] = 1048576 }),
+            Row(3, 1, "usage", new JsonObject { ["id"] = "1:usage", ["input"] = 37276, ["output"] = 279, ["reasoning"] = 921, ["cache_read"] = 20286, ["cache_write"] = 0, ["context"] = 13583, ["window"] = 1048576 }),
+            Row(4, 1, "turn_end", new JsonObject { ["reason"] = "stop" }),
+            Row(5, 2, "turn_start", new JsonObject { ["model"] = "gemini-4-neon" }),
+            Row(6, 2, "usage", new JsonObject { ["id"] = "2:usage", ["input"] = 28207, ["output"] = 106, ["reasoning"] = 43, ["cache_read"] = 12003, ["cache_write"] = 0, ["context"] = 14236, ["window"] = 1048576 }),
+            Row(7, 2, "turn_end", new JsonObject { ["reason"] = "stop" }),
+        };
+        File.WriteAllText(HostedSessions.EventLog(sid), string.Concat(rows.Select(r => AiflowJson.Line(r) + "\n")));
+
+        var turnUsage = HostedSessions.TurnUsage(sid)!;
+        Assert.Equal((33194L, 1349L, 32289L, 0L, 2L),
+            (N(turnUsage["input"]), N(turnUsage["output"]), N(turnUsage["cache_read"]), N(turnUsage["cache_write"]), N(turnUsage["cycles"])));
+        Assert.Equal("gemini-4-neon", JsonRead.AsString(turnUsage["model"]));
+
+        var task = new JsonObject { ["usage"] = new JsonObject { [sid] = turnUsage } };
+        var byModel = Usage.TaskUsage(task);
+        var modelRow = (JsonObject)byModel["gemini-4-neon"]!;
+        Assert.Equal((33194L, 1349L, 32289L, 0L),
+            (N(modelRow["input"]), N(modelRow["output"]), N(modelRow["cache_read"]), N(modelRow["cache_write"])));
+        Assert.Equal(32289.0 / (33194 + 32289) * 100.0, Usage.CacheHitRate(modelRow)!.Value, 6);
+
+        var (unpricedUsage, unpricedTotal, unknown) = Prices.Priced(byModel, Prices.Table());
+        Assert.Null(unpricedUsage["gemini-4-neon"]!["cost"]);
+        Assert.Equal(0.0, unpricedTotal);
+        Assert.Equal(["gemini-4-neon"], unknown);
+
+        var customPrices = new Dictionary<string, Price>(Prices.Table(), StringComparer.Ordinal)
+        {
+            ["gemini-4-neon"] = new(2.0, 10.0, 0.2),
+        };
+        var (pricedUsage, pricedTotal, known) = Prices.Priced(byModel, customPrices);
+        var expected = (33194 * 2.0 + 1349 * 10.0 + 32289 * 0.2) / 1_000_000;
+        Assert.Equal(expected, pricedUsage["gemini-4-neon"]!["cost"]!.GetValue<double>(), 9);
+        Assert.Equal(expected, pricedTotal, 9);
+        Assert.Empty(known);
+    }
+
+    [Fact]
     public void An_old_opencode_log_without_a_format_is_still_read_as_opencode_run_output()
     {
         var sid = "opencode-0000beef";

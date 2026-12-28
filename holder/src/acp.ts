@@ -144,6 +144,10 @@ export class Acp implements Adapter {
   /** The cost of the session so far, and what it was when the current turn started. */
   private cost: number;
   private costBefore: number;
+  private turnContext = 0;
+  private turnWindow = 0;
+  private turnUsage: AcpUsage | null = null;
+  private responseUsage: AcpUsage | null = null;
 
   constructor(
     readonly launch: Launch,
@@ -310,6 +314,10 @@ export class Acp implements Adapter {
     this.cancelling = false;
     this.failure = null;
     this.costBefore = this.cost;
+    this.turnContext = 0;
+    this.turnWindow = 0;
+    this.turnUsage = null;
+    this.responseUsage = null;
     this.tools.clear();
     this.buffer = null;
     this.prompt(text, false);
@@ -344,6 +352,10 @@ export class Acp implements Adapter {
   }
 
   private responded(response: PromptResponse | null): void {
+    const finalUsage = acpUsageOf((response as Obj | null)?.usage);
+    if (finalUsage) {
+      this.responseUsage = finalUsage;
+    }
     this.openPrompts -= 1;
     if (this.openPrompts === 0) {
       this.finish(response, this.failure?.error ?? null);
@@ -364,6 +376,9 @@ export class Acp implements Adapter {
         tool.status = error || stopped ? "failed" : "completed";
         this.write(tool);
       }
+    }
+    if (this.responseUsage) {
+      this.emitUsage(this.responseUsage);
     }
     if (error) {
       sink?.turnEnded("error", `${this.name}: ${this.explained(error)}`);
@@ -395,7 +410,9 @@ export class Acp implements Adapter {
     }
     const update = params.update;
     if (update.sessionUpdate === "usage_update") {
-      this.usage(update.used, num(update.size), update.cost?.amount);
+      const meta = obj((update as Obj)._meta);
+      const turnUsage = acpUsageOf(obj(meta.antigravity).turnUsage);
+      this.usage(update.used, num(update.size), update.cost?.amount, turnUsage);
       return;
     }
     if (!this.prompting) {
@@ -501,8 +518,8 @@ export class Acp implements Adapter {
     this.sink?.part({ kind: "plan", id: "plan", entries, ...(text ? { text } : {}) });
   }
 
-  // the agent reports the context and the cost of the whole session, no tokens; one line per turn, replaced as it grows
-  private usage(used: number, window: number, amount: number | undefined): void {
+  // the agent reports the context, the cost of the whole session and optionally turn tokens; one line per turn, replaced as it grows
+  private usage(used: number, window: number, amount: number | undefined, tokens?: AcpUsage | null): void {
     if (amount !== undefined && amount !== this.cost) {
       if (amount < this.cost) {
         this.costBefore = 0; // the agent counts from zero again (it was restarted)
@@ -510,17 +527,27 @@ export class Acp implements Adapter {
       this.cost = amount;
       this.sink?.state({ cost: amount });
     }
+    this.turnContext = num(used);
+    if (window > 0) {
+      this.turnWindow = window;
+    }
+    if (tokens) {
+      this.turnUsage = tokens;
+    }
+    this.emitUsage(this.turnUsage);
+  }
+
+  private emitUsage(tokens: AcpUsage | null): void {
+    const counts = tokens
+      ? normalizeAcpUsage(tokens)
+      : { input: 0, output: 0, reasoning: 0, cache_read: 0, cache_write: 0 };
     this.sink?.part({
       kind: "usage",
       id: `${this.sink.turn}:usage`,
-      input: 0,
-      output: 0,
-      reasoning: 0,
-      cache_read: 0,
-      cache_write: 0,
+      ...counts,
       cost: Math.max(0, this.cost - this.costBefore),
-      context: num(used),
-      ...(window > 0 ? { window } : {}),
+      context: this.turnContext,
+      ...(this.turnWindow > 0 ? { window: this.turnWindow } : {}),
     });
   }
 
@@ -804,6 +831,90 @@ export class Acp implements Adapter {
 interface Opened {
   modes?: SessionModeState | null;
   configOptions?: SessionConfigOption[] | null;
+}
+
+interface AcpUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  thoughtTokens: number;
+  totalTokens: number;
+}
+
+function acpUsageOf(raw: unknown): AcpUsage | null {
+  const o = obj(raw);
+  if (
+    typeof o.inputTokens !== "number" &&
+    typeof o.outputTokens !== "number" &&
+    typeof o.cachedReadTokens !== "number" &&
+    typeof o.cachedWriteTokens !== "number" &&
+    typeof o.thoughtTokens !== "number" &&
+    typeof o.totalTokens !== "number"
+  ) {
+    return null;
+  }
+  return {
+    inputTokens: num(o.inputTokens),
+    outputTokens: num(o.outputTokens),
+    cachedReadTokens: num(o.cachedReadTokens),
+    cachedWriteTokens: num(o.cachedWriteTokens),
+    thoughtTokens: num(o.thoughtTokens),
+    totalTokens: num(o.totalTokens),
+  };
+}
+
+/**
+ * Normalizes ACP token counts to `aiflow-events/1` (`input` includes `cache_read`, `output` excludes `reasoning`).
+ * Antigravity reports fresh `inputTokens` and `outputTokens` inclusive of `thoughtTokens`; `totalTokens` disambiguates
+ * other ACP agents whose `inputTokens` includes cached tokens or whose `outputTokens` excludes `thoughtTokens`.
+ */
+function normalizeAcpUsage(u: AcpUsage): {
+  input: number;
+  output: number;
+  reasoning: number;
+  cache_read: number;
+  cache_write: number;
+} {
+  const rawInput = Math.max(0, u.inputTokens);
+  const rawOutput = Math.max(0, u.outputTokens);
+  const cacheRead = Math.max(0, u.cachedReadTokens);
+  const cacheWrite = Math.max(0, u.cachedWriteTokens);
+  const thought = Math.max(0, u.thoughtTokens);
+  const total = Math.max(0, u.totalTokens);
+
+  const sumFresh = rawInput + cacheRead + cacheWrite;
+  const sumInclRead = rawInput >= cacheRead ? rawInput + cacheWrite : -1;
+  const sumInclBoth = rawInput >= cacheRead + cacheWrite ? rawInput : -1;
+
+  let outputExcludesThought = thought > rawOutput;
+  if (!outputExcludesThought && thought > 0 && total > 0) {
+    const matches = (out: number) =>
+      sumFresh + out === total ||
+      (sumInclRead >= 0 && sumInclRead + out === total) ||
+      (sumInclBoth >= 0 && sumInclBoth + out === total);
+    outputExcludesThought = matches(rawOutput + thought) && !matches(rawOutput);
+  }
+
+  const output = outputExcludesThought ? rawOutput : Math.max(0, rawOutput - thought);
+  const effectiveOutput = outputExcludesThought ? rawOutput + thought : rawOutput;
+
+  let input = rawInput + cacheRead;
+  if (total > 0 && sumFresh + effectiveOutput > total) {
+    if (cacheWrite > 0 && sumInclBoth >= 0 && sumInclBoth + effectiveOutput === total) {
+      input = rawInput - cacheWrite;
+    } else if (sumInclRead >= 0 && (sumInclRead + effectiveOutput === total || rawInput + effectiveOutput === total)) {
+      input = rawInput;
+    }
+  }
+
+  return {
+    input,
+    output,
+    reasoning: thought,
+    cache_read: cacheRead,
+    cache_write: cacheWrite,
+  };
 }
 
 type ToolFields = Omit<Extract<SessionUpdate, { sessionUpdate: "tool_call_update" }>, "sessionUpdate">;

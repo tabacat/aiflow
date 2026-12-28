@@ -6,14 +6,20 @@ import { button, nextState, openSection, press, settle, testPage } from "../../f
 import type { PanelState, Usage } from "../../lib/types.ts";
 import { UsagePage } from "./index.ts";
 import { modelName } from "../../lib/format.ts";
-import { longTokens, projectModels, serverUsage, sum, unpricedText, type UsageReport, type UsageTask } from "./usage.ts";
+import { cents, longTokens, projectModels, serverUsage, sum, unpricedText, type UsageReport, type UsageTask } from "./usage.ts";
 
 testPage();
 const used = (output: number, cost: number | null = 1, more: Partial<Usage> = {}): Usage => ({ cycles: 1, input: 10, output, cache_read: 80, cache_write: 10, cost, ...more });
 const task = (id: string, model: string, more: Partial<UsageTask> = {}): UsageTask => ({ id, label: id, kind: "task", model, ...used(1000), ...more });
 
-test("a row without a price adds its tokens but no cost", () => {
+test("a row without a price adds its tokens but no cost; all-unpriced rows sum to cost null", () => {
   expect(sum([used(100, 2), used(50, null)])).toEqual({ cycles: 2, input: 20, output: 150, cache_read: 160, cache_write: 20, cost: 2 });
+  expect(sum([used(100, null), used(50, null)])).toEqual({ cycles: 2, input: 20, output: 150, cache_read: 160, cache_write: 20, cost: null });
+  expect(sum([])).toEqual({ cycles: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost: 0 });
+  expect(cents(null)).toBe("—");
+  expect(cents(undefined)).toBe("—");
+  expect(cents(0)).toBe("$0.00");
+  expect(cents(2.5)).toBe("$2.50");
 });
 
 test("names of models: short, with a dot in the version, without a repeat", () => {
@@ -98,6 +104,22 @@ describe("the page of the local panel", () => {
     expect(cells[2]).toBe("4");
     expect(cells[4]).toBe("4 k");
     expect(cells.at(-1)).toBe("$3.00");
+  });
+
+  test("unpriced tasks render a dash for task, project, total rows and cost tile", async () => {
+    await open(() => report({
+      unpriced: ["gemini-4-neon"],
+      rows: [
+        { project: "shop-api", name: "shop-api", tasks: [task("acp-1", "gemini-4-neon", { cost: null })] },
+      ],
+      totals: { claude_tokens: 1020, opencode_tokens: 0, opencode_tasks: 0, input: 10, output: 1000, cache_read: 80, cache_write: 10, cache_percent: 80, cost: null },
+    }));
+    expect(within(row("shop-api")).getAllByRole("cell").at(-1)?.textContent).toBe("—");
+    expect(within(row("^acp-1")).getAllByRole("cell").at(-1)?.textContent).toBe("—");
+    expect(within(row("^Total")).getAllByRole("cell").at(-1)?.textContent).toBe("—");
+    const costTile = screen.getByText("Cost at API prices").closest("div")!;
+    expect(costTile.textContent).toContain("—");
+    expect(costTile.textContent).not.toContain("$0.00");
   });
 });
 

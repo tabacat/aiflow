@@ -15,7 +15,7 @@ public static class GhEnvCommand
 {
     public static int Run(CliContext c)
     {
-        var data = c.Seams.StdinIsTerminal() ? null : Input(c.ReadStdin());
+        var data = c.Args.Flag("hook") && !c.Seams.StdinIsTerminal() ? Input(c.ReadStdin()) : null;
         var cwd = data?["cwd"] is { } given && JsonRead.Truthy(given) ? JsonRead.Str(given) : c.Seams.CurrentDirectory();
         var login = GhAccount.For(cwd);
         var target = c.Seams.Environment("CLAUDE_ENV_FILE");

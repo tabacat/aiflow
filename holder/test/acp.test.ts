@@ -266,6 +266,126 @@ test("an agent that reports no usage writes none", async () => {
   expect(r.of("usage")).toEqual([]);
 });
 
+test("PromptResponse.usage emits final usage before turn_end even without usage_update", async () => {
+  const r = await play(() => ({
+    stopReason: "end_turn",
+    usage: {
+      inputTokens: 16990,
+      outputTokens: 1200,
+      cachedReadTokens: 20286,
+      cachedWriteTokens: 0,
+      thoughtTokens: 921,
+      totalTokens: 38476,
+    },
+  }));
+  await ended(r);
+  expect(r.lines().map((l) => l.kind)).toEqual(["turn_start", "user", "usage", "turn_end"]);
+  expect(r.of("usage")[0]).toMatchObject({
+    id: "1:usage",
+    input: 37276,
+    output: 279,
+    reasoning: 921,
+    cache_read: 20286,
+    cache_write: 0,
+    cost: 0,
+    context: 0,
+  });
+  expect(r.of("usage")[0].window).toBeUndefined();
+});
+
+test("PromptResponse.usage preserves context, window and cost from usage_update", async () => {
+  const r = await play((agent) => {
+    agent.update({ sessionUpdate: "usage_update", used: 13583, size: 1048576, cost: { amount: 0.42, currency: "USD" } });
+    return {
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: 16990,
+        outputTokens: 1200,
+        cachedReadTokens: 20286,
+        cachedWriteTokens: 0,
+        thoughtTokens: 921,
+        totalTokens: 38476,
+      },
+    };
+  });
+  await ended(r);
+  const usage = r.of("usage");
+  expect(usage.at(-1)).toMatchObject({
+    id: "1:usage",
+    input: 37276,
+    output: 279,
+    reasoning: 921,
+    cache_read: 20286,
+    cache_write: 0,
+    cost: 0.42,
+    context: 13583,
+    window: 1048576,
+  });
+});
+
+test("non-Antigravity ACP usage normalizes OpenAI-style cached input and separate thought tokens via totalTokens", async () => {
+  const r = await play(() => ({
+    stopReason: "end_turn",
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 200,
+      cachedReadTokens: 600,
+      cachedWriteTokens: 100,
+      thoughtTokens: 70,
+      totalTokens: 1270,
+    },
+  }));
+  await ended(r);
+  expect(r.of("usage")[0]).toMatchObject({
+    input: 900, // fresh 300 + cache_read 600 (cache_write 100 subtracted from inputTokens)
+    output: 200, // outputTokens excluded thoughtTokens since 1000 + 200 + 70 == 1270
+    reasoning: 70,
+    cache_read: 600,
+    cache_write: 100,
+  });
+
+  const r2 = await play(() => ({
+    stopReason: "end_turn",
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 200,
+      cachedReadTokens: 600,
+      cachedWriteTokens: 0,
+      thoughtTokens: 50,
+      totalTokens: 1200,
+    },
+  }));
+  await ended(r2);
+  expect(r2.of("usage")[0]).toMatchObject({
+    input: 1000, // fresh 400 + cache_read 600
+    output: 150, // outputTokens included thoughtTokens since 1000 + 200 == 1200
+    reasoning: 50,
+    cache_read: 600,
+    cache_write: 0,
+  });
+
+  // totalTokens omits cachedWriteTokens while inputTokens is fresh and >= cachedReadTokens: keep fresh + cache_read
+  const r3 = await play(() => ({
+    stopReason: "end_turn",
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 200,
+      cachedReadTokens: 600,
+      cachedWriteTokens: 150,
+      thoughtTokens: 50,
+      totalTokens: 1800,
+    },
+  }));
+  await ended(r3);
+  expect(r3.of("usage")[0]).toMatchObject({
+    input: 1600, // fresh 1000 + cache_read 600
+    output: 150,
+    reasoning: 50,
+    cache_read: 600,
+    cache_write: 150,
+  });
+});
+
 test.each([
   ["refusal", "stop", ["stop_refusal"]],
   ["max_tokens", "stop", ["stop_max_tokens"]],

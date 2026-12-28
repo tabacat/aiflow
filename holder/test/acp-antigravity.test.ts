@@ -1120,3 +1120,135 @@ test("elicitation/create folds *_other for multi-select arrays and keeps unrelat
     { action: "accept", content: { q1: "A", q1_other: "because", note: "hi", note_other: "more", orphan_other: "solo" } },
   ]);
 });
+
+// --- token usage ---
+
+test("live turnUsage updates and final PromptResponse.usage normalize tokens without double-counting across steps or turns", async () => {
+  let turn = 0;
+  const r = await play((agent) => {
+    turn += 1;
+    if (turn === 1) {
+      agent.update({ sessionUpdate: "usage_update", used: 0, size: 1048576 });
+      agent.update({
+        sessionUpdate: "usage_update",
+        used: 12294,
+        size: 1048576,
+        _meta: {
+          antigravity: {
+            turnUsage: {
+              inputTokens: 12026,
+              outputTokens: 268,
+              cachedReadTokens: 0,
+              cachedWriteTokens: 0,
+              thoughtTokens: 217,
+              totalTokens: 12294,
+            },
+          },
+        },
+      });
+      agent.update({
+        sessionUpdate: "usage_update",
+        used: 13583,
+        size: 1048576,
+        _meta: {
+          antigravity: {
+            turnUsage: {
+              inputTokens: 16990,
+              outputTokens: 1200,
+              cachedReadTokens: 20286,
+              cachedWriteTokens: 0,
+              thoughtTokens: 921,
+              totalTokens: 38476,
+            },
+          },
+        },
+      });
+      return {
+        stopReason: "end_turn",
+        usage: {
+          inputTokens: 16990,
+          outputTokens: 1200,
+          cachedReadTokens: 20286,
+          cachedWriteTokens: 0,
+          thoughtTokens: 921,
+          totalTokens: 38476,
+        },
+      };
+    }
+    agent.update({
+      sessionUpdate: "usage_update",
+      used: 14236,
+      size: 1048576,
+      _meta: {
+        antigravity: {
+          turnUsage: {
+            inputTokens: 16204,
+            outputTokens: 149,
+            cachedReadTokens: 12003,
+            cachedWriteTokens: 0,
+            thoughtTokens: 43,
+            totalTokens: 28356,
+          },
+        },
+      },
+    });
+    return {
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: 16204,
+        outputTokens: 149,
+        cachedReadTokens: 12003,
+        cachedWriteTokens: 0,
+        thoughtTokens: 43,
+        totalTokens: 28356,
+      },
+    };
+  });
+  await ended(r);
+  await r.holder.send("turn two", "panel");
+  await ended(r, 2);
+
+  const turn1 = r.of("usage").filter((l) => l.id === "1:usage");
+  expect(turn1.length).toBe(3); // initial 0, step 1, step 2 (final PromptResponse.usage deduplicated)
+  expect(turn1[0]).toMatchObject({ input: 0, output: 0, reasoning: 0, cache_read: 0, cache_write: 0, context: 0, window: 1048576 });
+  expect(turn1[1]).toMatchObject({ input: 12026, output: 51, reasoning: 217, cache_read: 0, cache_write: 0, context: 12294, window: 1048576 });
+  expect(turn1[2]).toMatchObject({ input: 37276, output: 279, reasoning: 921, cache_read: 20286, cache_write: 0, context: 13583, window: 1048576 });
+
+  const turn2 = r.of("usage").filter((l) => l.id === "2:usage");
+  expect(turn2.length).toBe(1);
+  expect(turn2[0]).toMatchObject({ input: 28207, output: 106, reasoning: 43, cache_read: 12003, cache_write: 0, context: 14236, window: 1048576 });
+});
+
+test("a steered turn keeps the latest non-empty PromptResponse.usage", async () => {
+  const first = gate();
+  const second = gate();
+  const r = await play(async (agent, prompt) => {
+    if (prompt === "do it") {
+      agent.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "sleep", kind: "execute", status: "in_progress" });
+      await first.wait;
+      return {
+        stopReason: "end_turn",
+        usage: {
+          inputTokens: 500,
+          outputTokens: 80,
+          cachedReadTokens: 200,
+          cachedWriteTokens: 0,
+          thoughtTokens: 30,
+          totalTokens: 780,
+        },
+      };
+    }
+    await second.wait;
+    return "end_turn";
+  });
+  await until(() => r.of("tool").length === 1);
+  await r.holder.send("and this", "queue");
+  await until(() => r.fake.prompts().length === 2);
+  first.open();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  second.open();
+  await ended(r);
+  expect(r.of("usage")).toMatchObject([
+    { id: "1:usage", input: 700, output: 50, reasoning: 30, cache_read: 200, cache_write: 0 },
+  ]);
+});

@@ -37,7 +37,8 @@ public static partial class Transcripts
     }
 
     /// <summary>
-    /// Every message with usage of a Claude session and its subagents: id → message.
+    /// Every message with usage of a Claude session and its subagents, or the finished turns of a hosted session
+    /// (<see cref="Sessions.HostedSessions.TurnMessages"/>): id → message.
     /// <paramref name="since"/>: logs not changed since then are skipped, they hold no later messages.
     /// </summary>
     public static OrderedDictionary<string, SessionMessage> SessionMessages(string? sessionId, DateTimeOffset? since = null,
@@ -47,6 +48,24 @@ public static partial class Transcripts
         if (string.IsNullOrEmpty(sessionId))
         {
             return output;
+        }
+
+        if (Sessions.HostedSessions.ToolOf(sessionId) is not null)
+        {
+            var log = Sessions.HostedSessions.EventLog(sessionId);
+            try
+            {
+                if (!File.Exists(log) || (since is { } s && MTime(log) < s.UtcDateTime))
+                {
+                    return output;
+                }
+
+                return Sessions.HostedSessions.TurnMessages(sessionId);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return output;
+            }
         }
 
         foreach (var path in SessionFiles(sessionId, clock))
