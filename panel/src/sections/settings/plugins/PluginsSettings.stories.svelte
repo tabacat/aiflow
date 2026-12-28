@@ -36,6 +36,14 @@
       { name: "publish", description: "Публикует идею и отвечает её адресом", access: "write", shared: false },
     ],
   };
+  const withAgents: AppPlugin = {
+    ...withTools, rights: [...withTools.rights, "agents"],
+    agents: [
+      { name: "sorter", title: "Сортировщик идей", description: "Читает новые идеи и предлагает порядок", access: "read", foreign_tools: [] },
+      { name: "writer", title: "Автор описаний", description: "Пишет описание идеи в файл проекта", access: "write", foreign_tools: ["acme-search/find", "acme-search/open_page"] },
+    ],
+    checks: [{ name: "has_links", description: "В описании есть ссылки на источники" }],
+  };
   const releases: AppPlugin = { id: "release-notes", name: "Release Notes", description: "Собирает заметки к выпуску", version: "0.4.1", source: folder, enabled: true, state: "running", rights: ["tasks.read"] };
   const offered: OfferedPlugin[] = [
     { id: "time-report", name: "Time Report", description: "Отчёт по времени задач за неделю", version: "2.0.1", source: github },
@@ -49,6 +57,7 @@
 {/snippet}
 
 <Story name="Installed" args={{ plugins: [withTools, releases], offered, sources }} />
+<Story name="Agents" args={{ plugins: [withAgents, releases], offered, sources }} />
 <Story name="Empty" args={{ plugins: [] }} />
 <Story name="Loading" args={{ plugins: null }} />
 <Story name="Error" args={{ plugins: null, error: "Не удалось прочитать список плагинов: файл занят другой программой." }} />
@@ -64,9 +73,11 @@
     { ...board, id: "e", name: "Acme Mail", state: "consent", latest: "1.3.0" },
   ],
 }} />
-<Story name="Consent to an install" args={{ plugins: [releases], offered, sources, consent: { ...withTools, token: "1", touches: ["network", "files"] } }} />
-<Story name="Consent to new rights" args={{ plugins: [board, releases], sources, consent: { ...board, token: "1", version: "1.3.0", from: "1.2.0", rights: [...board.rights, "secrets"], added: ["secrets"], touches: ["network", "files", "processes"] } }} />
-<Story name="Consent to critical rights" args={{ plugins: [releases], offered, sources, consent: { ...board, token: "1", rights: ["tasks.read", "tasks.create", "plans.approve", "merge"], critical: ["plans.approve", "merge"], touches: ["network"] } }} />
+<Story name="Consent to an install" args={{ plugins: [releases], offered, sources, consent: { ask: true, ...withTools, token: "1", touches: ["network", "files"] } }} />
+<Story name="Consent to new rights" args={{ plugins: [board, releases], sources, consent: { ask: true, ...board, token: "1", version: "1.3.0", from: "1.2.0", rights: [...board.rights, "secrets"], added: ["secrets"], touches: ["network", "files", "processes"] } }} />
+<Story name="Consent to an install with agents" args={{ plugins: [releases], offered, sources, consent: { ask: true, ...withAgents, token: "1", touches: ["network"] } }} />
+<Story name="Consent to more for an agent" args={{ plugins: [{ ...withAgents, state: "consent", latest: "1.3.0" }, releases], sources, consent: { ask: true, ...withAgents, token: "1", version: "1.3.0", from: "1.2.0", added: [], touches: ["network"], agents: withAgents.agents!.map((agent) => (agent.name === "writer" ? { ...agent, added: { access: true, foreign_tools: ["acme-search/open_page"] } } : agent)) } }} />
+<Story name="Consent to critical rights" args={{ plugins: [releases], offered, sources, consent: { ask: true, ...board, token: "1", rights: ["tasks.read", "tasks.create", "plans.approve", "merge"], critical: ["plans.approve", "merge"], touches: ["network"] } }} />
 <Story name="Download in progress" args={{ plugins: [releases], offered, sources, busy: ["time-report"] }} />
 <Story name="Log">
   {#snippet template()}

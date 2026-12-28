@@ -374,6 +374,8 @@ public sealed class RunnerTests : IDisposable
     [InlineData("events", "events.read")]
     [InlineData("events", "events.confirm")]
     [InlineData("notifications", "notifications.show")]
+    [InlineData("agents", "agents.run")]
+    [InlineData("agents", "agents.get")]
     [InlineData("plans.approve", "plans.approve.list")]
     [InlineData("plans.approve", "plans.approve.approve")]
     [InlineData("paths.allow", "paths.allow.list")]

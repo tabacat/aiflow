@@ -15,7 +15,7 @@
 - Ручной запуск CI/CD: `GH.Workflows.cs` (`ManualWorkflows`, `Runs`, `RunWorkflow`) и `ManualTrigger` (входы `workflow_dispatch` из текста файла, YamlDotNet) в `Aiflow.Tools`. Список держит проход очереди (`Dispatcher.Base.cs`, запись `manual_workflows` в `queue.json` с веткой и коммитом, раз в 10 минут и при новом коммите ветки), `ViewState` отдаёт его проекту. На `base_ci`, паузу и починку список не влияет. Действие `run_workflow` (`PanelActions.Workflows.cs`) запускает только то, что есть в списке, и только на базовой ветке; команда очереди `workflow_started` на 3 минуты включает чтение запусков на каждом проходе. `NodeClient` до запуска пишет в `seen.json` ответ «неизвестно, проверьте на GitHub»: команда, доставленная повторно после падения, второй раз не запускает.
 
 - Плагины приложения (`app plugin`; не плагин aiflow для агентских CLI): руководство — `docs/plugins.md`. Контракты —
-  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`, `.Projects`, `.Tasks`, `.Tasks.Create`, `.Events`, `.Notifications`, `.Tab`, `.Agents.Tools`, критические — `.Plans.Approve`, `.Paths.Allow`, `.Merge`, `.Settings.Security`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
+  `src/Aiflow.Plugin/` и по сборке на право (`Aiflow.Plugin.Secrets`, `.Projects`, `.Tasks`, `.Tasks.Create`, `.Events`, `.Notifications`, `.Tab`, `.Agents.Tools`, `.Agents`, критические — `.Plans.Approve`, `.Paths.Allow`, `.Merge`, `.Settings.Security`), пакет для авторов — `src/Aiflow.Plugin.Sdk/`,
   процесс плагина и проверка пакета — `src/Aiflow.PluginHost/`. Служба — `src/Aiflow.Service/Plugins/`: `AppPlugins`
   (всё состояние и действия), `PluginSource` (GitHub через `gh`, https, папка), `PluginCatalog`, `PluginPackages`
   (скачать, распаковать, проверить), `PluginStore` (`<home>/app-plugins/`), `PluginRunner` (надзор за процессом),
@@ -34,7 +34,13 @@
   исключение) и канал процесса, метод `tool` (`ToolChannel`: не больше 8 вызовов плагина сразу, остальные ждут в службе). В
   процессе плагина `AgentTools` зовёт метод `IAgentTools` или скрипт (`ToolScripts`: без оболочки, аргументы на stdin,
   дерево процессов убивается по времени).
-  Запуск агента плагина — задача вида `agent` (пока её ставят только тесты, через `QueueIntake` с `IntakeCall.Run`): без PR,
+  Агенты и их проверки (право `agents`, списки `agents` и `checks` манифеста — `PluginAgent`, `PluginAgentCheck`; общие правила
+  записей — `ManifestItem`): запуск, чтение результата и «может ли агент работать сейчас» — `PluginAgentRuns` (`Ready` не ставит
+  задачу и не знает, кто запускает), ключ и лимит общие с задачами — `PluginTasks.QueueAsync`. Что пользователь разрешил агенту,
+  лежит в `plugins.json` (`agents`), новое в пакете находит `AgentNews`. Проверку служба просит через `PluginCheckCalls`: ждёт
+  плагин, который запускается, и повторяет один раз, если он остановился во время проверки; в процессе плагина — `PluginChecks`,
+  общий код с инструментами — `PluginCalls` (8 мест у проверок свои).
+  Запуск агента плагина — задача вида `agent` (ставит её `PluginAgentRuns` через `QueueIntake` с `IntakeCall.Run`): без PR,
   плана и отчётов, `new` → `agent_checking` → `agent_working` → `agent_checking` → `done`. Двигает её только очередь
   (`Dispatch/Dispatcher.Agent.cs`: конец хода, попытки, остановки `agent_*`, «Повторить»), тексты — `Prompts/Prompts.Agent.cs`,
   отказ командам, которые ей не подходят, — `TaskStates.NotForAgent`. Проверки плагина очередь просит в `agent_run.check`, служба

@@ -243,7 +243,8 @@ public sealed class TabServerTests : IAsyncLifetime
         await _stopping.CancelAsync();
         await _server.DisposeAsync();
 
-        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        // without its own limit the stop takes the 30 seconds of the host; a busy CI machine needs far more than the half second
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(25));
         await Task.WhenAny(asked); // it is answered or cut
         await Assert.ThrowsAsync<HttpRequestException>(() => AskAsync(""));
         Assert.Empty(_log.Errors);

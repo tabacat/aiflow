@@ -5,6 +5,7 @@
   import Field from "../../../kit/Field.svelte";
   import Switch from "../../../kit/Switch.svelte";
   import { T } from "../../../lib/lang.svelte.ts";
+  import PluginAgents from "./PluginAgents.svelte";
   import { rightText } from "./texts.ts";
   import type { AppPlugin } from "./types.ts";
 
@@ -45,8 +46,9 @@
   </div>
   <div class="detail"><b>{T("Права: ", "Rights: ")}</b>{plugin.rights.map(rightText).join(", ") || T("не просит", "asks for none")}</div>
   {#if plugin.tools?.length}
-    <div class="detail"><b>{T("Инструменты для агентов: ", "Tools for agents: ")}</b>{plugin.tools.map(({ name, access }) => (access === "write" ? T(`${name} (меняет данные)`, `${name} (changes data)`) : name)).join(", ")}</div>
+    <div class="detail"><b>{T("Инструменты для агентов плагинов: ", "Tools for plugin agents: ")}</b>{plugin.tools.map(({ name, access }) => (access === "write" ? T(`${name} (меняет данные)`, `${name} (changes data)`) : name)).join(", ")}</div>
   {/if}
+  <PluginAgents agents={plugin.agents} checks={plugin.checks} small />
   {#if plugin.task_limit !== undefined}
     <div class="limit">
       <label class="detail" for="limit-{plugin.id}">{T("Незаконченных задач одновременно, не больше", "Unfinished tasks at the same time, at most")}</label>
@@ -55,13 +57,13 @@
     {#if refused}<span class="error" role="alert">{refused}</span>{/if}
   {/if}
   {#if plugin.state === "consent"}
-    <div class="note">{T("Новая версия просит новые права. До вашего согласия работает прежняя.", "The new version asks for new rights. The old one runs until you agree.")}</div>
+    <div class="note">{T("Новой версии нужно ваше согласие. До него работает прежняя.", "The new version needs your consent. The old one runs until then.")}</div>
   {:else if plugin.error}
     <div class="failure">{plugin.error}</div>
   {/if}
   <div class="actions">
     {#if plugin.latest}
-      <Button size="s" variant="primary" disabled={busy} onclick={onupdate}>{plugin.state === "consent" ? T("Посмотреть права", "See the rights") : T(`Обновить до ${plugin.latest}`, `Update to ${plugin.latest}`)}</Button>
+      <Button size="s" variant="primary" disabled={busy} onclick={onupdate}>{plugin.state === "consent" ? T("Посмотреть, что нового", "See what is new") : T(`Обновить до ${plugin.latest}`, `Update to ${plugin.latest}`)}</Button>
     {/if}
     {#if plugin.state === "failed"}<Button size="s" disabled={busy} onclick={onrestart}>{T("Запустить снова", "Start again")}</Button>{/if}
     <Button size="s" onclick={onlog}>{T("Журнал", "Log")}</Button>

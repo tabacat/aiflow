@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aiflow.Plugin;
+using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Merge;
@@ -14,6 +15,7 @@ using Aiflow.Plugin.Settings.Security;
 using Aiflow.Plugin.Tab;
 using Aiflow.Plugin.Tasks;
 using Aiflow.Plugin.Tasks.Create;
+using static Aiflow.Core.Lang;
 
 namespace Aiflow.PluginHost;
 
@@ -49,7 +51,8 @@ internal delegate Task<JsonNode?> PluginCall(string method, JsonObject args, Can
 /// <summary>
 /// The interface of each right, and what implements it in the plugin process and in <c>--check-plugin</c>. The tab and
 /// the tools are not here: their handlers (<see cref="TabHandler"/>, <see cref="AgentTools"/>) stay in the process and make no
-/// call to the service.
+/// call to the service. The agents are both: the runs go to the service, the methods of the checks stay
+/// (<see cref="PluginChecks"/>).
 /// </summary>
 internal static class PluginApis
 {
@@ -67,13 +70,15 @@ internal static class PluginApis
         [typeof(IMerge)] = PluginRights.Merge,
         [typeof(ISecuritySettings)] = PluginRights.SettingsSecurity,
         [typeof(IAgentTools)] = PluginRights.AgentsTools,
+        [typeof(IAgents)] = PluginRights.Agents,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>
     public static string? RightOf(Type api) => Rights.GetValueOrDefault(api);
 
     /// <summary>The API of a right through the channel. The service checks the right again on each call.</summary>
-    public static object Client(string right, PluginCall channel)
+    /// <param name="checks">Takes the methods of the checks; only for <see cref="PluginRights.Agents"/>.</param>
+    public static object Client(string right, PluginCall channel, PluginChecks? checks = null)
     {
         async Task<JsonNode?> Call(string method, JsonObject args, CancellationToken cancellation)
         {
@@ -104,12 +109,13 @@ internal static class PluginApis
             PluginRights.PathsAllow => new PathsClient(Call),
             PluginRights.Merge => new MergeClient(Call),
             PluginRights.SettingsSecurity => new SecurityClient(Call),
+            PluginRights.Agents => new AgentsClient(Call, checks!),
             _ => throw new ArgumentOutOfRangeException(nameof(right), right, null),
         };
     }
 
     /// <summary>The API of a right for the check of a plugin: aiflow has nothing, and nothing is changed.</summary>
-    public static object StandIn(string right, TextWriter output)
+    public static object StandIn(string right, TextWriter output, PluginManifest manifest, PluginChecks checks)
     {
         if (right == PluginRights.Secrets)
         {
@@ -159,11 +165,27 @@ internal static class PluginApis
                 case "settings.security.auto_approval":
                     output.WriteLine($"[check] automatic approval of {args["project"]}/{args["task"]}: {((bool?)args["on"] == true ? "on" : "off")}");
                     return null;
+                case "agents.run":
+                    var run = PluginJson.To<NewRun>(args);
+                    if (NotInManifest(run, manifest) is { } wrong)
+                    {
+                        throw new PluginCallException(PluginCallException.Failed, wrong);
+                    }
+
+                    output.WriteLine($"[check] a run of the agent {run.Agent} for {run.Project}: {run.Title} ({run.Key})");
+                    return PluginJson.Of(new QueuedRun { Project = run.Project, Id = "check", Created = true });
                 default:
-                    return null; // tasks.read.get, events.confirm
+                    return null; // tasks.read.get, events.confirm, agents.get
             }
-        });
+        }, checks);
     }
+
+    /// <summary>The refusal of a run whose agent or tools the manifest does not have, or null.</summary>
+    public static string? NotInManifest(NewRun run, PluginManifest manifest) => manifest.Agents.FirstOrDefault(a => a.Name == run.Agent) is not { } agent
+        ? L($"в {PluginManifest.FileName} нет агента {run.Agent}", $"{PluginManifest.FileName} has no agent {run.Agent}")
+        : run.Tools?.FirstOrDefault(t => !agent.Tools.Contains(t)) is { } tool
+            ? L($"у агента {agent.Name} нет инструмента {tool}", $"the agent {agent.Name} has no tool {tool}")
+            : null;
 
     // the settings of a project that sets nothing itself
     private static SecurityState BuiltInSecurity()
@@ -266,5 +288,18 @@ internal static class PluginApis
     {
         public Task ShowAsync(Notification notification, CancellationToken cancellationToken = default) =>
             call("notifications.show", PluginJson.Of(notification), cancellationToken);
+    }
+
+    private sealed class AgentsClient(PluginCall call, PluginChecks checks) : IAgents
+    {
+        public async Task<QueuedRun> RunAsync(NewRun run, CancellationToken cancellationToken = default) =>
+            PluginJson.To<QueuedRun>(await call("agents.run", PluginJson.Of(run), cancellationToken).ConfigureAwait(false));
+
+        public async Task<RunInfo?> GetAsync(string project, string id, CancellationToken cancellationToken = default) =>
+            await call("agents.get", new JsonObject { ["project"] = project, ["id"] = id }, cancellationToken).ConfigureAwait(false) is { } run
+                ? PluginJson.To<RunInfo>(run)
+                : null;
+
+        public void OnCheck(string name, Func<CheckCall, CancellationToken, Task<CheckResult>> handler) => checks.OnCheck(name, handler);
     }
 }

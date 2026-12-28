@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Agents.Tools;
 using Aiflow.PluginHost;
 using static Aiflow.Core.Lang;
@@ -64,32 +65,17 @@ public sealed class PluginToolCalls(Func<PluginsFile> plugins, Func<InstalledPlu
     }
 }
 
-/// <summary>
-/// The way to the tools of one running process. Not more than <see cref="PluginTool.Parallel"/> calls are in the channel: the
-/// others wait here, so a ping never waits behind them.
-/// </summary>
+/// <summary>The way to the tools of one running process.</summary>
 public sealed class ToolChannel(PluginConnection connection)
 {
-    /// <summary>The process keeps the time limit itself; so much later the caller does not wait for it any more.</summary>
-    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(5);
-
-    private readonly SemaphoreSlim _places = new(PluginTool.Parallel);
+    private readonly LimitedCalls _calls = new(connection, "tool", PluginTool.Parallel);
 
     /// <summary>Calls a tool without a look at who may; every failure is an error in the answer.</summary>
     public async Task<ToolResult> CallAsync(PluginTool tool, ToolCall call, CancellationToken cancellation)
     {
-        var limit = TimeSpan.FromSeconds(tool.Timeout);
-        var watch = Stopwatch.StartNew();
-        if (!await _places.WaitAsync(limit, cancellation).ConfigureAwait(false))
-        {
-            return ToolResult.Fail(tool.TimedOut);
-        }
-
-        var left = limit - watch.Elapsed;
-        var answer = AskAsync(new JsonObject { ["call"] = PluginJson.Of(call), ["limit_ms"] = (long)Math.Max(0, left.TotalMilliseconds) });
         try
         {
-            return PluginJson.To<ToolResult>(await answer.WaitAsync(left + Grace, cancellation).ConfigureAwait(false));
+            return PluginJson.To<ToolResult>(await _calls.CallAsync(PluginJson.Of(call), TimeSpan.FromSeconds(tool.Timeout), cancellation).ConfigureAwait(false));
         }
         catch (TimeoutException)
         {
@@ -100,6 +86,56 @@ public sealed class ToolChannel(PluginConnection connection)
             return ToolResult.Fail(e.Code == PluginCallException.Closed
                 ? L("плагин остановился во время вызова; вызов не повторён", "the plugin stopped during the call; the call was not repeated")
                 : e.Message);
+        }
+    }
+}
+
+/// <summary>The way to the checks of one running process, beside its tools: long calls of tools take no place of a check.</summary>
+public sealed class CheckChannel(PluginConnection connection)
+{
+    private readonly LimitedCalls _calls = new(connection, "check", PluginAgentCheck.Parallel);
+
+    /// <summary>Runs a check.</summary>
+    /// <exception cref="PluginCallException">There is no outcome; <see cref="PluginCallException.Closed"/>: the plugin stopped during the check.</exception>
+    public async Task<AgentCheckOutcome> CallAsync(PluginAgentCheck check, CheckCall call, CancellationToken cancellation)
+    {
+        try
+        {
+            return PluginJson.To<AgentCheckOutcome>(await _calls.CallAsync(PluginJson.Of(call), TimeSpan.FromSeconds(check.Timeout), cancellation).ConfigureAwait(false));
+        }
+        catch (TimeoutException)
+        {
+            return new AgentCheckOutcome(AgentCheckOutcome.Broken, check.TimedOut);
+        }
+    }
+}
+
+/// <summary>
+/// The calls of one method of a running process. Not more than <paramref name="parallel"/> are in the channel: the others wait
+/// here, so a ping never waits behind them.
+/// </summary>
+internal sealed class LimitedCalls(PluginConnection connection, string method, int parallel)
+{
+    /// <summary>The process keeps the time limit itself; so much later the caller does not wait for it any more.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(5);
+
+    private readonly SemaphoreSlim _places = new(parallel);
+
+    /// <exception cref="TimeoutException">The time limit is over.</exception>
+    /// <exception cref="PluginCallException">The call failed, or the plugin stopped.</exception>
+    public async Task<JsonNode?> CallAsync(JsonObject call, TimeSpan limit, CancellationToken cancellation)
+    {
+        var watch = Stopwatch.StartNew();
+        if (!await _places.WaitAsync(limit, cancellation).ConfigureAwait(false))
+        {
+            throw new TimeoutException();
+        }
+
+        var left = limit - watch.Elapsed;
+        var answer = AskAsync(new JsonObject { ["call"] = call, ["limit_ms"] = (long)Math.Max(0, left.TotalMilliseconds) });
+        try
+        {
+            return await answer.WaitAsync(left + Grace, cancellation).ConfigureAwait(false);
         }
         finally
         {
@@ -112,7 +148,7 @@ public sealed class ToolChannel(PluginConnection connection)
     {
         try
         {
-            return await connection.CallAsync("tool", args).ConfigureAwait(false);
+            return await connection.CallAsync(method, args).ConfigureAwait(false);
         }
         finally
         {

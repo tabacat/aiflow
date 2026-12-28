@@ -3,9 +3,9 @@
   "name": "Acme Test",
   "description": "A plugin for the tests",
   "version": "1.0.0",
-  "api": "1.3",
+  "api": "1.4",
   "entry": "Aiflow.TestPlugin.dll",
-  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools", "plans.approve", "paths.allow", "merge", "settings.security"],
+  "rights": ["secrets", "projects", "tasks.read", "tasks.create", "events", "notifications", "tab", "agents.tools", "agents", "plans.approve", "paths.allow", "merge", "settings.security"],
   "tools": [
     {
       "name": "idea",
@@ -21,6 +21,28 @@
       "input": { "type": "object" },
       "script": ["sh", "{package}/tools/publish.sh"],
       "script_windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{package}/tools/publish.ps1"]
+    }
+  ],
+  "agents": [
+    {
+      "name": "reader",
+      "title": "Idea reader",
+      "description": "Reads the ideas and tells which one is the best",
+      "instructions": "agents/reader.md",
+      "access": "read",
+      "tools": ["idea"],
+      "checks": { "before": ["fresh"], "after": ["polite"] },
+      "result": { "format": "json", "schema": "agents/reader.schema.json" },
+      "runs_on": [{ "cli": "claude", "effort": "low" }, { "cli": "opencode" }]
+    }
+  ],
+  "checks": [
+    { "name": "fresh", "description": "There are new ideas", "timeout": 30 },
+    {
+      "name": "polite",
+      "description": "The answer is polite",
+      "script": ["sh", "{package}/agents/polite.sh"],
+      "script_windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "{package}/agents/polite.ps1"]
     }
   ]
 }
