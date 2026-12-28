@@ -67,6 +67,27 @@ public sealed class DailyTests : ViewCase
     }
 
     [Fact]
+    public void AFinishedRunOfAPluginAgentSpendsInItsOwnRow()
+    {
+        Add("a", J($$$"""
+            {"kind": "agent", "state": "done", "created_at": "{{{At(1)}}}", "history": [{"at": "{{{At(1)}}}", "to": "done"}],
+             "sessions": {"agent": [{"id": "g", "session_id": "s-agent"}]}}
+            """));
+        Patch("a", J($$$"""
+            {"usage": {"g": {"role": "agent", "input": 700, "output": 70, "cache_write": 0}},
+             "session_activity": {"g": {"role": "agent", "compactions": [], "turns": [["{{{At(1)}}}", 4]], "log": null} } }
+            """));
+        Env.Transcript("s-agent.jsonl", Message("m1", At(1), inp: 700, output: 70) + "\n");
+        var row = Row(Daily.Build(Store, 3, null, Clock), 1);
+        Assert.Equal([770L, 0L], [N(row["tokens"]!["agent"]), N(row["tokens"]!["worker"])]);
+        Assert.True(row["cost"]!["agent"]!.GetValue<double>() > 0);
+        Assert.Equal([770L, 0L], [N(row["finished_tokens"]!["agent"]), N(row["finished_tokens"]!["worker"])]);
+        Assert.Equal(4, row["work_minutes"]!["agent"]!.GetValue<double>());
+        Assert.Equal(770, ((JsonObject)row["tokens"]!).Sum(p => N(p.Value)));
+        Assert.Equal(1, N(row["finished"]));
+    }
+
+    [Fact]
     public void FinishedTokensByRole()
     {
         FinishedTask("a", 1, """
@@ -82,7 +103,7 @@ public sealed class DailyTests : ViewCase
         var d = Daily.Build(Store, 7, null, Clock);
         var one = Row(d, 1);
         Assert.Equal(2, N(one["finished"]));
-        Assert.Equal("""{"planner":115,"designer":0,"worker":1166,"reviewer":330}""", Compact(one["finished_tokens"]));
+        Assert.Equal("""{"planner":115,"designer":0,"worker":1166,"agent":0,"reviewer":330}""", Compact(one["finished_tokens"]));
         Assert.Equal(7000, N(Row(d, 2)["finished_tokens"]!["worker"]));
     }
 
@@ -214,7 +235,7 @@ public sealed class DailyTests : ViewCase
             ["date", "created", "finished", "cancelled", "cost", "tokens", "finished_tokens", "models", "cache", "cache_claude", "cache_reviewer", "lines", "compactions", "work_minutes", "human_calls"],
             row.Select(p => p.Key).ToArray());
         Assert.Equal("2026-12-14", (string)row["date"]!);
-        Assert.Equal("""{"planner":0.0,"designer":0.0,"worker":0.0,"reviewer":0.0,"coordinator":0.0}""", Compact(row["cost"]));
+        Assert.Equal("""{"planner":0.0,"designer":0.0,"worker":0.0,"agent":0.0,"reviewer":0.0,"coordinator":0.0}""", Compact(row["cost"]));
         Assert.Single((JsonArray)Daily.Build(Store, 0, null, Clock)["rows"]!);  // max(1, days)
     }
 
@@ -239,8 +260,8 @@ public sealed class DailyTests : ViewCase
             """));
         var d = Daily.Build(Store, 7, null, Clock);
         var (two, one, today) = (Row(d, 2), Row(d, 1), Row(d, 0));
-        Assert.Equal("""{"planner":1,"designer":0,"worker":1,"reviewer":0,"coordinator":1}""", Compact(one["compactions"]));
-        Assert.Equal("""{"planner":1.3,"designer":0.0,"worker":7.5,"reviewer":0.0,"coordinator":3.0}""", Compact(one["work_minutes"]));
+        Assert.Equal("""{"planner":1,"designer":0,"worker":1,"agent":0,"reviewer":0,"coordinator":1}""", Compact(one["compactions"]));
+        Assert.Equal("""{"planner":1.3,"designer":0.0,"worker":7.5,"agent":0.0,"reviewer":0.0,"coordinator":3.0}""", Compact(one["work_minutes"]));
         Assert.Equal([1L, 10L], [N(two["compactions"]!["worker"]), (long)(double)two["work_minutes"]!["worker"]!]);
         Assert.Equal([1L, 2L, 0L], [N(two["human_calls"]), N(one["human_calls"]), N(today["human_calls"])]);
     }

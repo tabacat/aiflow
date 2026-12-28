@@ -6,8 +6,8 @@ import type { Project } from "../../lib/types.ts";
 export const PERIODS = [7, 30, 90] as const;
 export type Period = (typeof PERIODS)[number];
 
-export type Role = "planner" | "designer" | "worker" | "reviewer" | "coordinator";
-export const EVERY_ROLE: Role[] = ["planner", "designer", "worker", "reviewer", "coordinator"];
+export type Role = "planner" | "designer" | "worker" | "agent" | "reviewer" | "coordinator";
+export const EVERY_ROLE: Role[] = ["planner", "designer", "worker", "agent", "reviewer", "coordinator"];
 type ByRole = Partial<Record<Role, number>>;
 
 /** GET /api/daily?days=&project= */
@@ -309,6 +309,7 @@ const STAGES = [
   { id: "plan", states: ["planning", "plan_check", "plan_review", "approved"] },
   { id: "human", states: ["needs_human"] },
   { id: "work", states: ["in_progress"] },
+  { id: "agent", states: ["agent_working", "agent_checking"] },
   { id: "ready", states: ["ready"] },
   { id: "review", states: ["in_review"] },
   { id: "merge", states: ["merge"] },

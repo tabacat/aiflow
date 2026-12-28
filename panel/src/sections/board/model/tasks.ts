@@ -35,6 +35,8 @@ export function menuActions(task: Task, access: Access, terminal: string): MenuA
   if (access.terminals && task.reviewer_session) sessions.push("reviewer");
   if (access.terminals && terminal) sessions.push("terminal");
   if (isClosed(task)) return [sessions].filter((group) => group.length);
+  // The plugin sets the work, the rights and the model of its agent: the user can only pause it or cancel it.
+  if (task.kind === "agent") return [sessions, [task.hold ? ("resume" as const) : ("pause" as const)], ["cancel" as const]].filter((group) => group.length);
   const change: MenuAction[] = [];
   if (task.asks_paths && access.paths) change.push("paths");
   if (["new", "designing", "planning", "plan_check", "plan_review", "approved", "discussing", "needs_human"].includes(task.state)) change.push("after");

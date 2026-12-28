@@ -141,6 +141,12 @@ public static partial class ViewState
             visited.Add(step);
         }
 
+        if (TaskStates.IsAgent(t))
+        {
+            // a run of a plugin agent has no plan, review or merge: they are pale from the start
+            return (step, [.. Enumerable.Range(1, final - 1).Where(i => i != station["in_progress"])]);
+        }
+
         var skipped = Enumerable.Range(1, Math.Max(0, step - 1)).Where(i => !visited.Contains(i)).ToList();
         if (JsonRead.AsString(t["kind"]) is { } kind && TaskStates.TalkKinds.Contains(kind) && !hasPr && step != final)
         {

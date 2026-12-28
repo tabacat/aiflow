@@ -27,7 +27,7 @@
 
 {#if model || context || spent || chat.sid}
   <div class="footer">
-    {#if chat.ownsModel}
+    {#if chat.switchesModel}
       <button type="button" aria-haspopup="dialog" aria-expanded={chat.modelOpen} bind:this={modelButton} onclick={() => chat.toggleModel()}
         title={T("Сменить модель и effort этого чата", "Change the model and the effort of this chat")}>{model}</button>
     {:else if model}<span>{model}</span>{/if}

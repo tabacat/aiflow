@@ -630,6 +630,16 @@ public sealed class SessionTabsTests : PanelCase
         Assert.Equal("none", JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "b", ["target"] = "panel" }, actions: PanelActions(terminals)).Body["kind"]));
     }
 
+    [Fact]
+    public void The_tab_of_a_plugin_agent_without_a_session_has_its_role()
+    {
+        Add("b", new JsonObject { ["kind"] = "agent", ["agent_run"] = new JsonObject { ["cli"] = "claude" } });
+
+        var (status, body) = Run("open_session", new JsonObject { ["id"] = "b", ["target"] = "panel" }, actions: PanelActions(new FakeTerminals()));
+
+        Assert.Equal((200, "chat", "agent"), (status, JsonRead.AsString(body["kind"]), JsonRead.AsString(body["role"])));
+    }
+
     // an open holder chat of a coordinator: its record in the unified format, idle (alive, between turns)
     private static void HolderRecord(string sid, string root, string tool = "opencode") => Aiflow.Tools.Sessions.HostedSessions.Write(new JsonObject
     {

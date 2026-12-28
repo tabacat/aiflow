@@ -153,6 +153,7 @@
   --role-worker: light-dark(#F47230, #E76624);
   --role-reviewer: light-dark(#00B894, #00A888);
   --role-coordinator: light-dark(#F2A600, #D28E05);
+  --role-agent: var(--model-6);
   /* The models in the charts, in this order; the rest are one grey series */
   --model-1: light-dark(#257DE0, #338CED);
   --model-2: light-dark(#F47230, #E76624);
@@ -166,6 +167,7 @@
   --stage-plan: light-dark(#8B6FD6, #A58EF0);
   --stage-human: light-dark(#C98A1F, #E3A23A);
   --stage-work: light-dark(#4F7FD6, #7FA6EE);
+  --stage-agent: var(--role-agent);
   --stage-ready: light-dark(#C3C9C4, #6F7872);
   --stage-review: light-dark(#1F4FA8, #6F9BF0);
   --stage-merge: var(--hook-ok);
