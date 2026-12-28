@@ -21,8 +21,8 @@
     daysOf(count).map((_, day) => {
       const wave = (day * 7 + 3) % 5;
       return {
-        compactions: { planner: wave % 3, designer: day % 4 === 0 ? 1 : 0, worker: 2 + wave, agent: day % 6 === 0 ? 1 : 0,reviewer: day % 3 === 0 ? 1 : 0, coordinator: day % 5 === 0 ? 1 : 0 },
-        work_minutes: { planner: 55 + wave * 12, designer: day % 4 === 0 ? 35 : 0, worker: 190 + wave * 45, agent: day % 2 ? 25 + wave * 8 : 0,reviewer: 40 + wave * 9, coordinator: 15 + wave * 3 },
+        compactions: { planner: wave % 3, designer: day % 4 === 0 ? 1 : 0, worker: 2 + wave, agent: day % 6 === 0 ? 1 : 0, reviewer: day % 3 === 0 ? 1 : 0, coordinator: day % 5 === 0 ? 1 : 0 },
+        work_minutes: { planner: 55 + wave * 12, designer: day % 4 === 0 ? 35 : 0, worker: 190 + wave * 45, agent: day % 2 ? 25 + wave * 8 : 0, reviewer: 40 + wave * 9, coordinator: 15 + wave * 3 },
         human_calls: wave,
       };
     });

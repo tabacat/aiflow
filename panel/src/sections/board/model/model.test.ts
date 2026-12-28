@@ -10,7 +10,7 @@ import { Deps, refOf } from "./deps.ts";
 import { currentRound, goalCard, goalNeedsYou, isGoal, isGoalChild, roundCount, roundResult, roundRows, type GoalTask } from "./goals.ts";
 import { describe as describeTask, lookOf } from "./look.ts";
 import { countTasks, currentSteps, depsOf, groupSummary, liveTasks, projectSummary } from "./live.ts";
-import { headSession, opensOtherStep, roleName, stepCard,stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
+import { headSession, opensOtherStep, roleName, stepCard, stepNumber, stepRows, stepSpent, terminalSession } from "./steps.ts";
 import { afterChanges, afterOptions, menuActions, shortOrigin, waitActions, wantedPaths } from "./tasks.ts";
 import { workflowRows } from "./workflows.ts";
 

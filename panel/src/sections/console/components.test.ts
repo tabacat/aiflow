@@ -403,12 +403,12 @@ describe("the console on the page", () => {
 describe("the chat", () => {
   let service: Service;
   let chat: Chat;
-  async function open(record = chatFixture()) {
+  async function open(record = chatFixture(), role = "worker") {
     service = new Service();
     service.histories.s1 = record;
     chat = new Chat(service.panel, "shop-api", "search-suggest");
     chat.bind("s1");
-    render(ChatView, { chat, role: "worker" });
+    render(ChatView, { chat, role });
     await settle();
   }
   afterEach(() => chat.stop());
@@ -666,6 +666,15 @@ describe("the chat", () => {
     expect(screen.getByText("opus · high")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /opus/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  test("the feed signs a plugin agent with its name and avatar, and its task with the queue", async () => {
+    await open(history([event({ kind: "turn_start" }), event({ kind: "user", text: "the task", source: "queue" }), event({ kind: "text", text: "hello" })]), "agent");
+    const log = screen.getByRole("log");
+    expect(screen.getByText("the task").closest(".row")!.textContent).toContain("The aiflow queue");
+    expect(log.textContent).not.toContain("Coordinator");
+    expect(within(log).getByText("Plugin agent")).toBeTruthy();
+    expect(log.querySelector(".avatar")!.classList).toContain("agent");
   });
 
   describe("a message whose answer was stopped", () => {

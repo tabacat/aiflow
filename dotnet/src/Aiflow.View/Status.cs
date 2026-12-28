@@ -143,7 +143,7 @@ public static class Status
         [
             JsonRead.Str(t["id"]),
             JsonRead.Str(t["label"]) + (JsonRead.Truthy(t["review_lock"]) ? " 🔒" : string.Empty)
-                + (JsonRead.Truthy(t["activity"]) && JsonRead.AsString(t["state"]) is "in_review" or TaskStates.AgentChecking ?$" · {JsonRead.Str(t["activity"])}" : string.Empty),
+                + (JsonRead.Truthy(t["activity"]) && JsonRead.AsString(t["state"]) is "in_review" or TaskStates.AgentChecking ? $" · {JsonRead.Str(t["activity"])}" : string.Empty),
             JsonRead.Truthy(t["pr"]) ? $"#{JsonRead.Str(t["pr"])}" : "—",
             JsonRead.Truthy(t["rounds"]) ? $"{JsonRead.Str(t["rounds"])}/{JsonRead.Str(t["max_rounds"])}" : "—",
             Formats.Tokens(JsonRead.Int(t["tokens"]) ?? 0),

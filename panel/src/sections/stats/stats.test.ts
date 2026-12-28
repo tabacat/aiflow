@@ -275,6 +275,16 @@ describe("on the page", () => {
     expect(localStorage.getItem("aiflow.statsRoles")).toBe("designer,worker,agent,reviewer,coordinator");
   });
 
+  test("the plugin agent is a role of its own in the charts and in the choice", async () => {
+    const use = { [model]: { output: 10, tokens: 7000, all_tokens: 7000, cost: 1 } };
+    await open(() => ({ days: 7, rows: [row("2026-12-15", { tokens: { agent: 7000 }, cost: { agent: 1 } })], finished_tasks: [{ at: "2026-12-15", models: { agent: use } }] }));
+    expect(region("Tokens by role").textContent).toContain("Plugin agent");
+    const card = () => screen.getAllByRole("region", { name: "Tokens per task" }).at(-1)!;
+    expect(card().textContent).toContain("7K");
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Plugin agent" }));
+    expect(screen.queryAllByRole("region", { name: "Tokens per task" }).map((one) => one.textContent).join()).not.toContain("7K");
+  });
+
   test("the stored roles are read; with none there is nothing to count", async () => {
     localStorage.setItem("aiflow.statsRoles", "");
     await open(() => answer);

@@ -16,4 +16,4 @@ export const ROLES: Record<string, () => string> = {
  * only the queue.
  */
 export const senderOf = (role: string): string =>
-  role === "coordinator" || role === "reviewer" || role === "agent" ?T("Очередь aiflow", "The aiflow queue") : T("Координатор · очередь aiflow", "Coordinator · the aiflow queue");
+  role === "coordinator" || role === "reviewer" || role === "agent" ? T("Очередь aiflow", "The aiflow queue") : T("Координатор · очередь aiflow", "Coordinator · the aiflow queue");

@@ -47,7 +47,7 @@ export function brickTasks(): Task[] {
       ...at, title: T("Агент остановлен", "A stopped agent"), kind: "agent", state: "needs_human", skipped: [1, 2, 4, 5, 6],
       needs: T("агент не дал результата", "the agent gave no result"),
     }),
-    makeTask("approve",{ ...at, title: T("Ждёт вас: план", "Waits for you: the plan"), state: "plan_review", stage: 2, needs: T("одобрите план", "approve the plan"), ...PR }),
+    makeTask("approve", { ...at, title: T("Ждёт вас: план", "Waits for you: the plan"), state: "plan_review", stage: 2, needs: T("одобрите план", "approve the plan"), ...PR }),
     makeTask("question", { ...at, title: T("Ждёт вас: вопрос", "Waits for you: a question"), state: "plan_review", stage: 2, needs: T("ответьте на вопрос", "answer the question"), questions: [T("Хранить ли удалённые заказы?", "Keep the deleted orders?")], session: { ...session, role: "planner", state: "idle" } }),
     makeTask("stuck", { ...at, title: T("Застряла", "Stuck"), state: "needs_human", stage: 3, needs: T("нужен ключ платёжной системы", "the key of the payment provider is missing"), action: T("добавьте ключ и нажмите «Повторить»", "add the key and press “Retry”") }),
     makeTask("paths", { ...at, title: T("Застряла: защищённый путь", "Stuck: a protected path"), state: "needs_human", stage: 3, needs: T("защищённый путь .github/**", "protected path .github/**"), asks_paths: true, wants_paths: [".github/**"] }),
