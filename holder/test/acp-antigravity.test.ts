@@ -902,3 +902,221 @@ test("elicitation/create handles reject, Withdrawn, interrupt, $/cancel_request,
   expect(urlResult).toEqual({ action: "decline" });
   expect(r5.of("ask")).toEqual([]);
 });
+
+test("elicitation/create folds optional *_other companion fields and routes custom answers to them", async () => {
+  const replies: unknown[] = [];
+  const r = await play(async (agent) => {
+    // Multi-question single-select (Antigravity ask_question shape)
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "The agent has 2 questions.",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              q1: {
+                type: "string",
+                title: "Add Reviewed-by trailer?",
+                enum: ["Only in review headers", "Add to squash commit"],
+              },
+              q1_other: {
+                type: "string",
+                title: "Other",
+                description: "Optional free-form answer to: Add Reviewed-by trailer?",
+              },
+              q2: {
+                type: "string",
+                title: "Add Co-Authored-By setting?",
+                oneOf: [
+                  { const: "always", title: "Always on" },
+                  { const: "toggle", title: "Project setting" },
+                ],
+              },
+              q2_other: {
+                type: "string",
+                title: "Other",
+                description: "Optional free-form answer to: Add Co-Authored-By setting?",
+              },
+            },
+          },
+        })
+      ).result,
+    );
+    // Single question with *_other answered via custom text in chat input
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Pick a branch",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              q1: { type: "string", enum: ["main", "dev"] },
+              q1_other: { type: "string", title: "Other", description: "Optional free-form answer to: Pick a branch" },
+            },
+          },
+        })
+      ).result,
+    );
+    // Single question with *_other skipped
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Optional choice",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              q1: { type: "string", title: "Choice", enum: ["A", "B"] },
+              q1_other: { type: "string", title: "Other" },
+            },
+          },
+        })
+      ).result,
+    );
+    return "end_turn";
+  });
+
+  await settled(r, "waiting");
+  const ask1 = r.of("ask")[0];
+  expect(ask1.questions).toEqual([
+    {
+      key: "q1",
+      header: "Add Reviewed-by trailer?",
+      text: "Add Reviewed-by trailer?",
+      options: ["Only in review headers", "Add to squash commit"],
+      multiple: false,
+      custom: true,
+    },
+    {
+      key: "q2",
+      header: "Add Co-Authored-By setting?",
+      text: "Add Co-Authored-By setting?",
+      options: ["Always on", "Project setting"],
+      multiple: false,
+      custom: true,
+    },
+  ]);
+  await r.holder.answer(String(ask1.id), ["Only in review headers", "Disable for forks"]);
+
+  await until(() => r.of("ask").length === 2);
+  await settled(r, "waiting");
+  const ask2 = r.of("ask")[1];
+  expect(ask2.questions).toEqual([
+    { key: "q1", header: "", text: "Pick a branch", options: ["main", "dev"], multiple: false, custom: true },
+  ]);
+  await r.holder.send("release/v2", "panel");
+
+  await until(() => r.of("ask").length === 3);
+  await settled(r, "waiting");
+  await r.holder.answer(String(r.of("ask")[2].id), []);
+
+  await ended(r);
+  expect(replies).toEqual([
+    { action: "accept", content: { q1: "Only in review headers", q2_other: "Disable for forks" } },
+    { action: "accept", content: { q1_other: "release/v2" } },
+    { action: "accept", content: {} },
+  ]);
+});
+
+test("elicitation/create folds *_other for multi-select arrays and keeps unrelated *_other fields", async () => {
+  const replies: unknown[] = [];
+  const r = await play(async (agent) => {
+    // Multi-select array with *_other: predefined options
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Targets",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              targets: {
+                type: "array",
+                title: "Targets",
+                items: { anyOf: [{ const: "win", title: "Windows" }, { const: "lin", title: "Linux" }] },
+              },
+              targets_other: { type: "string", title: "Other" },
+            },
+          },
+        })
+      ).result,
+    );
+    // Multi-select array with *_other: custom text only
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Targets",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              targets: {
+                type: "array",
+                title: "Targets",
+                items: { anyOf: [{ const: "win", title: "Windows" }, { const: "lin", title: "Linux" }] },
+              },
+              targets_other: { type: "string", title: "Other" },
+            },
+          },
+        })
+      ).result,
+    );
+    // Non-companion *_other fields stay separate: standalone, required, and paired with plain text
+    replies.push(
+      (
+        await agent.request("elicitation/create", {
+          sessionId: agent.session,
+          mode: "form",
+          message: "Details",
+          requestedSchema: {
+            type: "object",
+            required: ["q1_other"],
+            properties: {
+              q1: { type: "string", title: "Pick", enum: ["A", "B"] },
+              q1_other: { type: "string", title: "Required reason" },
+              note: { type: "string", title: "Note" },
+              note_other: { type: "string", title: "Extra note" },
+              orphan_other: { type: "string", title: "Orphan" },
+            },
+          },
+        })
+      ).result,
+    );
+    return "end_turn";
+  });
+
+  await settled(r, "waiting");
+  const ask1 = r.of("ask")[0];
+  expect((ask1.questions as { key: string }[]).map((q) => q.key)).toEqual(["targets"]);
+  await r.holder.answer(String(ask1.id), ["Windows", "Linux"]);
+
+  await until(() => r.of("ask").length === 2);
+  await settled(r, "waiting");
+  await r.holder.answer(String(r.of("ask")[1].id), [], "FreeBSD");
+
+  await until(() => r.of("ask").length === 3);
+  await settled(r, "waiting");
+  const ask3 = r.of("ask")[2];
+  expect((ask3.questions as { key: string }[]).map((q) => q.key)).toEqual([
+    "q1",
+    "q1_other",
+    "note",
+    "note_other",
+    "orphan_other",
+  ]);
+  await r.holder.answer(String(ask3.id), ["A", "because", "hi", "more", "solo"]);
+
+  await ended(r);
+  expect(replies).toEqual([
+    { action: "accept", content: { targets: ["win", "lin"] } },
+    { action: "accept", content: { targets_other: "FreeBSD" } },
+    { action: "accept", content: { q1: "A", q1_other: "because", note: "hi", note_other: "more", orphan_other: "solo" } },
+  ]);
+});
