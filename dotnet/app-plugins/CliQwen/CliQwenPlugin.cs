@@ -56,8 +56,13 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
         _which = which;
         _getEnv = getEnv;
         _userHome = userHome;
-        _pluginDir = pluginDirOverride ?? AppContext.BaseDirectory;
+        _pluginDir = pluginDirOverride ?? DefaultPluginDir();
     }
+
+    private static string DefaultPluginDir() =>
+        Path.GetDirectoryName(typeof(CliQwenPlugin).Assembly.Location) is { Length: > 0 } dir
+            ? dir
+            : AppContext.BaseDirectory;
 
     public Task StartAsync(IPluginContext context, CancellationToken cancellationToken)
     {

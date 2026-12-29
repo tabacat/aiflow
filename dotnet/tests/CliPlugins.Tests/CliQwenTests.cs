@@ -276,4 +276,16 @@ public sealed class CliQwenTests : IDisposable
         Assert.Equal("1.2.3", extJson["version"]!.GetValue<string>());
         Assert.Equal("/opt/aiflow", extJson["mcpServers"]!["aiflow"]!["command"]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task DefaultConstructor_ResolvesPluginAssemblyDirectory()
+    {
+        var plugin = new CliQwenPlugin();
+        var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "qwen" }, CancellationToken.None);
+
+        var expectedDir = Path.GetDirectoryName(typeof(CliQwenPlugin).Assembly.Location)!;
+        var expectedVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(expectedDir, "plugin.json")))!["version"]!.GetValue<string>();
+        Assert.Equal(expectedVersion, status.AvailableVersion);
+        Assert.True(Directory.Exists(Path.Combine(expectedDir, "harness")));
+    }
 }

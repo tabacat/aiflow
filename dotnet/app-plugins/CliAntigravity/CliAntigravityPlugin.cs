@@ -67,8 +67,15 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         _runner = runner;
         _which = which;
         _isTracked = isTracked ?? ((_, _) => false);
-        _pluginDir = pluginDirOverride ?? AppContext.BaseDirectory;
+        _pluginDir = pluginDirOverride ?? DefaultPluginDir();
     }
+
+    private bool IsRussian => string.Equals(_context?.Language, "ru", StringComparison.OrdinalIgnoreCase);
+
+    private static string DefaultPluginDir() =>
+        Path.GetDirectoryName(typeof(CliAntigravityPlugin).Assembly.Location) is { Length: > 0 } dir
+            ? dir
+            : AppContext.BaseDirectory;
 
     public Task StartAsync(IPluginContext context, CancellationToken cancellationToken)
     {
@@ -218,9 +225,11 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             adapterConfig["aiflow_exe"] = aiflowArgv[0];
         }
 
-        var effort = !string.IsNullOrWhiteSpace(request.Effort) && ValidEfforts.Contains(request.Effort, StringComparer.Ordinal)
-            ? request.Effort
-            : null;
+        var effort = string.IsNullOrWhiteSpace(request.Effort)
+            ? null
+            : ValidEfforts.Contains(request.Effort, StringComparer.Ordinal)
+                ? request.Effort
+                : string.Empty;
 
         return new CliLaunchResult
         {
@@ -433,7 +442,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 Provider = "antigravity",
                 State = "network",
                 Error = res.Error,
-                Note = LimitNote("network", hasWindows: false),
+                Note = LimitNote("network", hasWindows: false, IsRussian),
             };
         }
 
@@ -447,7 +456,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 {
                     Provider = "antigravity",
                     State = reason,
-                    Note = LimitNote(reason, hasWindows: false),
+                    Note = LimitNote(reason, hasWindows: false, IsRussian),
                 };
             }
 
@@ -462,11 +471,11 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 Provider = "antigravity",
                 State = "network",
                 Error = cause,
-                Note = LimitNote("network", hasWindows: false),
+                Note = LimitNote("network", hasWindows: false, IsRussian),
             };
         }
 
-        var parsed = ParseUsage(res.Stdout);
+        var parsed = ParseUsage(res.Stdout, IsRussian);
         if (parsed is null)
         {
             return new CliLimitsResult
@@ -474,7 +483,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 Provider = "antigravity",
                 State = "bad_response",
                 Error = "agy usage --json: an answer that cannot be read",
-                Note = LimitNote("bad_response", hasWindows: false),
+                Note = LimitNote("bad_response", hasWindows: false, IsRussian),
             };
         }
 
@@ -606,7 +615,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         return null;
     }
 
-    internal static CliLimitsResult? ParseUsage(string text)
+    internal static CliLimitsResult? ParseUsage(string text, bool russian = false)
     {
         JsonObject? json;
         try
@@ -711,7 +720,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             {
                 Provider = "antigravity",
                 State = "no_limits",
-                Note = LimitNote("no_limits", hasWindows: false),
+                Note = LimitNote("no_limits", hasWindows: false, russian),
             };
         }
 
@@ -726,7 +735,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                     State = "ok",
                     Windows = OrderWindows(thirdParty),
                     Complete = true,
-                    Note = thirdParty.Count == 0 ? LimitNote(null, hasWindows: false) : null,
+                    Note = thirdParty.Count == 0 ? LimitNote(null, hasWindows: false, russian) : null,
                 },
             };
 
@@ -736,7 +745,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             State = "ok",
             Windows = orderedGemini,
             Complete = true,
-            Note = orderedGemini.Count == 0 ? LimitNote(null, hasWindows: false) : null,
+            Note = orderedGemini.Count == 0 ? LimitNote(null, hasWindows: false, russian) : null,
             AdditionalProviders = additional,
         };
     }
@@ -790,14 +799,26 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         };
     }
 
-    private static string? LimitNote(string? reason, bool hasWindows) => reason switch
+    private static string? LimitNote(string? reason, bool hasWindows, bool russian = false) => reason switch
     {
-        "no_login" => "Antigravity CLI has no Google login on this computer: run agy login",
-        "no_limits" => "this Antigravity account has no subscription quotas",
-        "unavailable" => "this Antigravity CLI version does not support agy usage: update agy",
-        "network" or "bad_response" when !hasWindows => "Antigravity CLI did not tell the usage",
-        "network" or "bad_response" => "Antigravity CLI did not tell the new usage; the last data are shown",
-        null when !hasWindows => "this plan has no limits of 5 hours and of a week",
+        "no_login" => russian
+            ? "В Antigravity CLI на этом компьютере нет входа в Google: выполните agy login"
+            : "Antigravity CLI has no Google login on this computer: run agy login",
+        "no_limits" => russian
+            ? "У этого аккаунта Antigravity нет квот подписки"
+            : "this Antigravity account has no subscription quotas",
+        "unavailable" => russian
+            ? "Эта версия Antigravity CLI не поддерживает agy usage: обновите agy"
+            : "this Antigravity CLI version does not support agy usage: update agy",
+        "network" or "bad_response" when !hasWindows => russian
+            ? "Antigravity CLI не сообщил лимиты"
+            : "Antigravity CLI did not tell the usage",
+        "network" or "bad_response" => russian
+            ? "Antigravity CLI не сообщил новые лимиты; показаны последние данные"
+            : "Antigravity CLI did not tell the new usage; the last data are shown",
+        null when !hasWindows => russian
+            ? "На этом тарифе нет лимитов на 5 часов и на неделю"
+            : "this plan has no limits of 5 hours and of a week",
         _ => null,
     };
 
@@ -1174,14 +1195,18 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
 
     private static void MergeJson(string path, Action<JsonObject> change)
     {
-        string? before = null;
         JsonObject doc = new();
+        string? beforeCanonical = null;
         if (File.Exists(path))
         {
             try
             {
-                before = File.ReadAllText(path, Encoding.UTF8);
-                doc = JsonNode.Parse(before) as JsonObject ?? new JsonObject();
+                var raw = File.ReadAllText(path, Encoding.UTF8);
+                if (JsonNode.Parse(raw) is JsonObject parsed)
+                {
+                    doc = parsed;
+                    beforeCanonical = doc.ToJsonString();
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -1190,12 +1215,14 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         }
 
         change(doc);
-        var after = doc.ToJsonString(WriteIndented).ReplaceLineEndings("\n") + "\n";
-        if (before != after)
+        if (beforeCanonical is not null && beforeCanonical == doc.ToJsonString())
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, after, new UTF8Encoding(false));
+            return;
         }
+
+        var after = doc.ToJsonString(WriteIndented).ReplaceLineEndings("\n") + "\n";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, after, new UTF8Encoding(false));
     }
 
     private static bool DefaultIsTracked(string cwd, string relPath)

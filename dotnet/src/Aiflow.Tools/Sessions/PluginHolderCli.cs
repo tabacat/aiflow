@@ -303,13 +303,16 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         ApplyExcludePaths(cwd, result);
 
         var harness = JsonRead.AsString(result["harness"]) ?? "adapter";
+        var effort = result.ContainsKey("effort")
+            ? (JsonRead.AsString(result["effort"]) is { Length: > 0 } e ? e : null)
+            : (fallbackEffort is { Length: > 0 } ? fallbackEffort : null);
         var launch = new JsonObject
         {
             ["harness"] = harness,
             ["cwd"] = cwd,
             ["env"] = MergeEnv(baseEnv, result["env"] as JsonObject),
             ["model"] = JsonRead.AsString(result["model"]) ?? (fallbackModel is { Length: > 0 } ? fallbackModel : null),
-            ["effort"] = JsonRead.AsString(result["effort"]) ?? (fallbackEffort is { Length: > 0 } ? fallbackEffort : null),
+            ["effort"] = effort,
             ["prompt_dir"] = JsonRead.AsString(result["prompt_dir"]) ?? jobDir,
             ["plugin_folder"] = Descriptor.PluginFolder,
             ["plugin_id"] = Descriptor.PluginId,

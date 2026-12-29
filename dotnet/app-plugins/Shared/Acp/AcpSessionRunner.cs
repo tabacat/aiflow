@@ -20,6 +20,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
     private static readonly TimeSpan AuthenticateTimeout = TimeSpan.FromSeconds(60);
 
     private readonly AcpAdapterOptions _options = options;
+    private readonly string _runId = Guid.NewGuid().ToString("N")[..8];
     private readonly Lock _gate = new();
     private readonly Lock _writeGate = new();
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonObject>> _pendingRpc = new();
@@ -96,9 +97,15 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         public StringBuilder Text { get; } = new();
     }
 
-    private sealed class RpcErrorException(int code, string message, JsonNode? data) : Exception(FormatError(message, data))
+    private sealed class RpcErrorException : Exception
     {
-        public int Code { get; } = code;
+        public RpcErrorException(int code, string message, JsonNode? data)
+            : base(FormatError(message, data)) => Code = code;
+
+        public RpcErrorException(int code, string message, Exception inner)
+            : base(message, inner) => Code = code;
+
+        public int Code { get; }
 
         private static string FormatError(string message, JsonNode? data)
         {
@@ -1046,7 +1053,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         _sink.Part(new JsonObject
         {
             ["kind"] = part.Kind,
-            ["id"] = $"{turn}:{part.Kind}:{seq}",
+            ["id"] = $"{_runId}:{turn}:{part.Kind}:{seq}",
             ["text"] = trimmed,
         });
     }
@@ -1060,7 +1067,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         {
             if (!_tools.TryGetValue(callId, out tool!))
             {
-                tool = new ToolState { Id = $"{_turn}:{callId}" };
+                tool = new ToolState { Id = $"{_runId}:{_turn}:{callId}" };
                 _tools[callId] = tool;
             }
 
@@ -1232,7 +1239,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         var part = new JsonObject
         {
             ["kind"] = "usage",
-            ["id"] = $"{turn}:usage",
+            ["id"] = $"{_runId}:{turn}:usage",
             ["input"] = norm.Input,
             ["output"] = norm.Output,
             ["reasoning"] = norm.Reasoning,
@@ -1361,7 +1368,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         PendingAsk pending;
         lock (_gate)
         {
-            var id = $"ask-{_turn}-{++_askCount}";
+            var id = $"ask-{_runId}-{_turn}-{++_askCount}";
             var copy = (JsonObject)ask.DeepClone();
             copy["id"] = id;
             pending = new PendingAsk
@@ -1630,9 +1637,9 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         {
             return await SendRequestRawAsync(method, paramsObj, cts.Token).ConfigureAwait(false);
         }
-        catch (RpcErrorException)
+        catch (RpcErrorException e)
         {
-            throw;
+            throw new RpcErrorException(e.Code, $"{_options.Name}: {method}: {Explained(e)}", e);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

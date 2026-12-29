@@ -113,27 +113,43 @@ internal static class AcpUsageHelper
 
 internal static class AcpDiff
 {
+    private const long MaxCells = 4_000_000;
+    private const int Context = 3;
+
     public static JsonObject LineDiff(string path, string? oldText, string newText)
     {
-        var oldLines = SplitLines(oldText);
-        var newLines = SplitLines(newText);
+        var a = SplitLines(oldText);
+        var b = SplitLines(newText);
 
-        var prefix = 0;
-        while (prefix < oldLines.Length && prefix < newLines.Length && oldLines[prefix] == newLines[prefix])
+        var start = 0;
+        while (start < a.Length && start < b.Length && a[start] == b[start])
         {
-            prefix++;
+            start++;
         }
 
-        var suffix = 0;
-        while (suffix < oldLines.Length - prefix
-            && suffix < newLines.Length - prefix
-            && oldLines[oldLines.Length - 1 - suffix] == newLines[newLines.Length - 1 - suffix])
+        var end = 0;
+        while (end < a.Length - start
+            && end < b.Length - start
+            && a[a.Length - 1 - end] == b[b.Length - 1 - end])
         {
-            suffix++;
+            end++;
         }
 
-        var removed = oldLines.Length - prefix - suffix;
-        var added = newLines.Length - prefix - suffix;
+        var rows = RowsOf(a.AsSpan(start, a.Length - start - end), b.AsSpan(start, b.Length - start - end));
+        var added = 0;
+        var removed = 0;
+        foreach (var row in rows)
+        {
+            if (row.Length > 0 && row[0] == '+')
+            {
+                added++;
+            }
+            else if (row.Length > 0 && row[0] == '-')
+            {
+                removed++;
+            }
+        }
+
         var result = new JsonObject
         {
             ["path"] = path,
@@ -145,43 +161,83 @@ internal static class AcpDiff
             return result;
         }
 
-        const int context = 3;
-        var startOld = Math.Max(0, prefix - context);
-        var endOld = Math.Min(oldLines.Length, oldLines.Length - suffix + context);
-        var startNew = Math.Max(0, prefix - context);
-        var endNew = Math.Min(newLines.Length, newLines.Length - suffix + context);
+        var from = Math.Max(0, start - Context);
+        var beforeCount = start - from;
+        var afterStart = a.Length - end;
+        var afterCount = Math.Min(Context, a.Length - afterStart);
+        var kept = rows.Count - added - removed + beforeCount + afterCount;
 
-        var oldCount = endOld - startOld;
-        var newCount = endNew - startNew;
-        var oldHeaderStart = oldCount == 0 ? 0 : startOld + 1;
-        var newHeaderStart = newCount == 0 ? 0 : startNew + 1;
+        static string Span(int fromLine, int count) => $"{(count > 0 ? fromLine + 1 : fromLine)},{count}";
+        var head = $"@@ -{Span(from, kept + removed)} +{Span(from, kept + added)} @@";
 
-        var lines = new List<string>
+        var lines = new List<string>(1 + beforeCount + rows.Count + afterCount) { head };
+        for (var i = from; i < start; i++)
         {
-            $"@@ -{oldHeaderStart},{oldCount} +{newHeaderStart},{newCount} @@",
-        };
-        for (var i = startOld; i < prefix; i++)
-        {
-            lines.Add(" " + oldLines[i]);
+            lines.Add(" " + a[i]);
         }
 
-        for (var i = prefix; i < oldLines.Length - suffix; i++)
+        lines.AddRange(rows);
+        for (var i = afterStart; i < afterStart + afterCount; i++)
         {
-            lines.Add("-" + oldLines[i]);
-        }
-
-        for (var i = prefix; i < newLines.Length - suffix; i++)
-        {
-            lines.Add("+" + newLines[i]);
-        }
-
-        for (var i = oldLines.Length - suffix; i < endOld; i++)
-        {
-            lines.Add(" " + oldLines[i]);
+            lines.Add(" " + a[i]);
         }
 
         result["patch"] = string.Join('\n', lines);
         return result;
+    }
+
+    private static List<string> RowsOf(ReadOnlySpan<string> a, ReadOnlySpan<string> b)
+    {
+        if ((long)a.Length * b.Length > MaxCells)
+        {
+            var fallback = new List<string>(a.Length + b.Length);
+            for (var x = 0; x < a.Length; x++)
+            {
+                fallback.Add("-" + a[x]);
+            }
+
+            for (var y = 0; y < b.Length; y++)
+            {
+                fallback.Add("+" + b[y]);
+            }
+
+            return fallback;
+        }
+
+        var width = b.Length + 1;
+        var table = new uint[(a.Length + 1) * width];
+        for (var x = a.Length - 1; x >= 0; x--)
+        {
+            for (var y = b.Length - 1; y >= 0; y--)
+            {
+                table[(x * width) + y] = a[x] == b[y]
+                    ? table[((x + 1) * width) + y + 1] + 1
+                    : Math.Max(table[((x + 1) * width) + y], table[(x * width) + y + 1]);
+            }
+        }
+
+        var rows = new List<string>(a.Length + b.Length);
+        var i = 0;
+        var j = 0;
+        while (i < a.Length || j < b.Length)
+        {
+            if (i < a.Length && j < b.Length && a[i] == b[j])
+            {
+                rows.Add(" " + a[i]);
+                i++;
+                j++;
+            }
+            else if (i < a.Length && (j >= b.Length || table[((i + 1) * width) + j] >= table[(i * width) + j + 1]))
+            {
+                rows.Add("-" + a[i++]);
+            }
+            else
+            {
+                rows.Add("+" + b[j++]);
+            }
+        }
+
+        return rows;
     }
 
     private static string[] SplitLines(string? text)

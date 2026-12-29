@@ -109,6 +109,83 @@ public sealed class PluginHolderCliPart3Tests : IDisposable
         Assert.Equal(["dotnet", "/app/Aiflow.dll"], lastReviewPayload["aiflow_argv"]!.AsArray().Select(n => JsonRead.Str(n)));
     }
 
+    [Fact]
+    public void BuildLaunch_clears_fallback_effort_when_plugin_returns_empty_string()
+    {
+        var desc = new CliDescriptor(
+            PluginId: "cli-antigravity",
+            PluginVersion: "1.0.0",
+            PluginFolder: "/tmp/cli-antigravity",
+            PluginEntry: "CliAntigravity.dll",
+            Enabled: true,
+            CliId: "antigravity",
+            NameText: new CliText("Antigravity", "Antigravity"),
+            Abbr: "Ag",
+            DefaultOn: false,
+            InstallHintText: new CliText("install agy", "install agy"),
+            SessionHintText: new CliText("", ""),
+            Capabilities: new CliCapabilities(
+                Session: true,
+                Reviews: false,
+                ReviewMode: "none",
+                SteersMidTurn: true,
+                Compact: false,
+                Rewind: false,
+                ResumesCrashed: true,
+                DefaultWindow: 500_000,
+                AgentAccess: ["write"],
+                Efforts: ["low", "medium", "high"],
+                FixedModels: [],
+                ModelFormat: null),
+            CoAuthor: new CliCoAuthor("Antigravity", "agy@example.com"),
+            Preamble: null,
+            PreamblePath: null,
+            Hooks: null,
+            Harnesses: [],
+            Limits: null);
+
+        CliRegistry.Current = new CliRegistry([desc]);
+
+        var bridge = new StubBridge((_, method, _) =>
+        {
+            if (method == "cli.prepare_session")
+            {
+                return new JsonObject
+                {
+                    ["harness"] = "adapter",
+                    ["adapter_argv"] = new JsonArray("aiflow", "cli-adapter"),
+                    ["effort"] = "",
+                };
+            }
+
+            return new JsonObject();
+        });
+
+        var seams = new HostedSeams
+        {
+            Home = _env.AiflowHome,
+            Aiflow = () => ["dotnet", "/app/Aiflow.dll"],
+            Holder = _ => ("/fake/aiflow-holder", null),
+            Spawn = (_, _, _) => 9999,
+        };
+
+        var cli = new PluginHolderCli(_root, desc, seams, bridge);
+        var (sid, err) = cli.Launch(new LaunchSpec
+        {
+            Name = "worker",
+            Prompt = "hi",
+            Effort = "minimal",
+            Mode = "acceptEdits",
+        });
+
+        Assert.NotNull(sid);
+        Assert.Equal(string.Empty, err);
+        var record = HostedSessions.Read(sid!, _env.AiflowHome);
+        Assert.NotNull(record);
+        var launchJson = record!["launch"]!.AsObject();
+        Assert.Null(launchJson["effort"]);
+    }
+
     private sealed class StubBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge
     {
         public Task<JsonObject?> CallAsync(string pluginId, string method, JsonObject? args = null, CancellationToken cancellation = default) =>

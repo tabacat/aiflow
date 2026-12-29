@@ -265,4 +265,32 @@ public sealed class CliCursorTests : IDisposable
         Assert.Contains(sink.Parts, p => p["kind"]?.GetValue<string>() == "plan");
         await adapter.CloseAsync(CancellationToken.None);
     }
+
+    [Fact]
+    public async Task DefaultPluginDir_PointsAdapterArgvToPluginAssemblyDirectory()
+    {
+        var plugin = new CliCursorPlugin(
+            (_, _, _, _) => Task.FromResult(new CursorCommandResult(0, "1.0.0", string.Empty)),
+            name => name == "cursor-agent" ? "/bin/cursor-agent" : null,
+            (_, _) => false,
+            pluginDirOverride: null,
+            dataDirOverride: Path.Combine(_tempDir, "data"));
+
+        var jobDir = Path.Combine(_tempDir, "job-default-dir");
+        Directory.CreateDirectory(jobDir);
+        var res = await plugin.PrepareSessionAsync(new CliSessionRequest
+        {
+            SessionId = "s-dir",
+            WorkFolder = _tempDir,
+            JobDir = jobDir,
+            AiflowArgv = ["/opt/aiflow"],
+        }, CancellationToken.None);
+
+        var expectedDir = Path.GetDirectoryName(typeof(CliCursorPlugin).Assembly.Location)!;
+        Assert.NotNull(res.AdapterArgv);
+        var folderIdx = res.AdapterArgv!.ToList().IndexOf("--folder");
+        Assert.True(folderIdx >= 0);
+        Assert.Equal(expectedDir, res.AdapterArgv![folderIdx + 1]);
+        Assert.True(File.Exists(Path.Combine(expectedDir, "plugin.json")));
+    }
 }

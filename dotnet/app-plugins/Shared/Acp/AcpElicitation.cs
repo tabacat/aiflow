@@ -6,7 +6,9 @@ namespace Aiflow.Plugins.Shared.Acp;
 
 internal static class AcpElicitation
 {
-    public const string Withdrawn = "[withdrawn]";
+    public const string Withdrawn =
+        "The question was withdrawn, the user did not answer it: a message came meanwhile and follows. Read it and act on it. " +
+        "If you still need the answer after that, ask again.";
 
     private sealed record Choice(string Value, string Label, string? Description);
 

@@ -52,9 +52,14 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
         _runner = runner;
         _which = which;
         _isTracked = isTracked ?? ((_, _) => false);
-        _pluginDir = pluginDirOverride ?? AppContext.BaseDirectory;
+        _pluginDir = pluginDirOverride ?? DefaultPluginDir();
         _dataDirOverride = dataDirOverride;
     }
+
+    private static string DefaultPluginDir() =>
+        Path.GetDirectoryName(typeof(CliCursorPlugin).Assembly.Location) is { Length: > 0 } dir
+            ? dir
+            : AppContext.BaseDirectory;
 
     public Task StartAsync(IPluginContext context, CancellationToken cancellationToken)
     {
