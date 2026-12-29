@@ -34,7 +34,7 @@ public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Desc
 public sealed record AcceptedAgent(string Access, IReadOnlyList<string> Tools);
 
 /// <summary>The content of <c>plugins.json</c>.</summary>
-public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins)
+public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins, bool CatalogSeeded = false)
 {
     public InstalledPlugin? Find(string id) => Plugins.FirstOrDefault(p => p.Id == id);
 
@@ -143,7 +143,44 @@ public sealed class PluginStore(string home)
             plugins[p.Id] = plugin;
         }
 
-        return new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
+        var output = new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
+        if (file.CatalogSeeded)
+        {
+            output["catalog_seeded"] = true;
+        }
+
+        return output;
+    }
+
+    /// <summary>
+    /// Returns normalized full paths of plugin version folders referenced by non-stopped hosted sessions
+    /// (<c>launch.plugin_folder</c>), so updates and removals retain them until those sessions exit.
+    /// </summary>
+    public static HashSet<string> ActivePluginFolders(string? home = null)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var active = new HashSet<string>(comparer);
+        foreach (var record in Tools.Sessions.HostedSessions.All(home))
+        {
+            if (JsonRead.AsString(record["status"]) == Tools.Sessions.HostedSessions.Stopped)
+            {
+                continue;
+            }
+
+            if (JsonRead.AsString((record["launch"] as JsonObject)?["plugin_folder"]) is { Length: > 0 } folder)
+            {
+                try
+                {
+                    active.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
+                }
+                catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    // ignore malformed paths
+                }
+            }
+        }
+
+        return active;
     }
 
     /// <summary>A JSON list of texts.</summary>
@@ -180,7 +217,8 @@ public sealed class PluginStore(string home)
             throw Damaged(L("нет sources или plugins", "sources or plugins is missing"));
         }
 
-        return new PluginsFile([.. sources.Select(s => JsonRead.AsString(s)!)], [.. plugins.Select(p => Plugin(p.Key, p.Value as JsonObject))]);
+        var catalogSeeded = json["catalog_seeded"] is JsonValue cs && cs.GetValueKind() == JsonValueKind.True;
+        return new PluginsFile([.. sources.Select(s => JsonRead.AsString(s)!)], [.. plugins.Select(p => Plugin(p.Key, p.Value as JsonObject))], catalogSeeded);
     }
 
     private InstalledPlugin Plugin(string id, JsonObject? p)

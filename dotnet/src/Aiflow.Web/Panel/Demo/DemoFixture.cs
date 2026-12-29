@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
-using Aiflow.Core.CliTools;
 using Aiflow.View;
 
 namespace Aiflow.Server.Panel.Demo;
@@ -149,6 +148,29 @@ public static class DemoFixture
         ["claude_usage_poll"] = true,
         ["update_channel"] = "stable",
         ["opencode_key_set"] = true,
+        ["limits_providers"] = new JsonArray(
+            LimitsProvider("claude", "Claude", ["five_hour", "week"]),
+            LimitsProvider("opencode", "opencode", ["five_hour", "week", "month"]),
+            LimitsProvider("codex", "Codex", ["five_hour", "week"]),
+            LimitsProvider("antigravity", "Antigravity (Gemini)", ["five_hour", "week"]),
+            LimitsProvider("antigravity_3p", "Antigravity (Claude/GPT)", ["five_hour", "week"])),
+    };
+
+    private static JsonObject LimitsProvider(string id, string name, string[] windows) => new()
+    {
+        ["id"] = id,
+        ["name"] = name,
+        ["windows"] = new JsonArray([.. windows.Select(w => (JsonNode?)new JsonObject
+        {
+            ["id"] = w,
+            ["label"] = w switch
+            {
+                "five_hour" => Lang.L("5 часов", "5 hours"),
+                "week" => Lang.L("неделя", "week"),
+                "month" => Lang.L("месяц", "month"),
+                _ => w,
+            },
+        })]),
     };
 
     /// <summary>
@@ -159,7 +181,9 @@ public static class DemoFixture
     public static JsonObject Tools(string scenario)
     {
         static JsonObject Row(string id, string name, string abbr, string state, string? version, string? path, string? login,
-            string install, string? error, string[] models, string[] usedBy, JsonObject? plugin = null) => new()
+            string install, string? error, string[] models, string[] usedBy, string[]? efforts = null, bool session = true,
+            bool reviews = true, string? modelFormat = null, bool modelsFixed = false, JsonObject? plugin = null,
+            JsonArray? harnesses = null, string? sessionHint = null) => new()
             {
                 ["id"] = id,
                 ["name"] = name,
@@ -175,22 +199,50 @@ public static class DemoFixture
                     "off" => Lang.L("отключён", "disabled"),
                     _ => string.Empty,
                 },
-                ["efforts"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Efforts is { } efforts
-                    ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
-                ["session"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Session ?? false,
-                ["reviews"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Reviews ?? true,
+                ["efforts"] = efforts is not null ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
+                ["session"] = session,
+                ["reviews"] = reviews,
+                ["plugin_id"] = null,
+                ["plugin_installed"] = true,
+                ["model_format"] = modelFormat,
+                ["models_fixed"] = modelsFixed,
+                ["model_labels"] = id == "claude"
+                    ? new JsonObject { ["opus"] = "Opus", ["sonnet"] = "Sonnet", ["haiku"] = "Haiku", ["fable"] = "Fable" }
+                    : null,
+                ["session_hint"] = sessionHint,
+                ["login_raw"] = id == "opencode",
+                ["install_hint"] = install,
+                ["harnesses"] = harnesses ?? new JsonArray(),
                 ["version"] = version,
                 ["path"] = path,
                 ["login"] = login,
                 ["install"] = install,
                 ["error"] = error,
                 ["models"] = new JsonArray([.. models.Select(m => (JsonNode?)m)]),
-                ["models_at"] = models.Length > 0 && id != "claude" ? "2026-12-20T09:40:00+00:00" : null,
+                ["models_at"] = models.Length > 0 && !modelsFixed ? "2026-12-20T09:40:00+00:00" : null,
                 ["models_error"] = null,
                 ["plugin"] = plugin,
                 // the roles of the defaults (project null) that chose this CLI
                 ["used_by"] = new JsonArray([.. usedBy.Select(r => (JsonNode?)new JsonObject { ["project"] = null, ["role"] = r })]),
             };
+
+        static JsonArray Harness(string id, string name, bool pluginInstall, bool pluginUpdate, bool mcpInstall, string? installCommand = null)
+        {
+            var obj = new JsonObject
+            {
+                ["id"] = id,
+                ["name"] = name,
+                ["plugin_install"] = pluginInstall,
+                ["plugin_update"] = pluginUpdate,
+                ["mcp_install"] = mcpInstall,
+            };
+            if (installCommand is not null)
+            {
+                obj["install_command"] = installCommand;
+            }
+
+            return new JsonArray(obj);
+        }
 
         var setup = scenario == ToolSetupName;
         var states = scenario == ToolStatesName;
@@ -198,32 +250,44 @@ public static class DemoFixture
         {
             Row("claude", "Claude Code", "CC", "ok", "2.1.4", @"C:\Users\…\.local\bin\claude.exe", Lang.L("выполнен", "signed in"),
                 "npm install -g @anthropic-ai/claude-code", null, ["opus", "sonnet", "haiku", "fable"],
-                ["planner", "designer", "worker", "discuss", "ask", "coordinator", "goal"], new JsonObject { ["installed"] = true, ["version"] = "3f9c2e1" }),
+                ["planner", "designer", "worker", "discuss", "ask", "coordinator", "goal"],
+                efforts: ["low", "medium", "high", "xhigh", "max"], modelFormat: "alias", modelsFixed: true,
+                plugin: new JsonObject { ["installed"] = true, ["version"] = "3f9c2e1" },
+                harnesses: Harness("claude-code", "Claude Code", false, true, false, "claude plugin install aiflow@aiflow-local")),
             Row("opencode", "opencode", "oc", "ok", "1.4.2", @"C:\Users\…\AppData\Roaming\npm\opencode.cmd",
                 Lang.L("ключ opencode Go", "opencode Go key"), "npm i -g opencode-ai@latest", null,
-                ["opencode-go/deepseek-v4.1-flash", "opencode-go/kimi-k2.5", "opencode-go/glm-5", "openrouter/qwen3-coder"], ["reviewer"]),
+                ["opencode-go/deepseek-v4.1-flash", "opencode-go/kimi-k2.5", "opencode-go/glm-5", "openrouter/qwen3-coder"], ["reviewer"],
+                efforts: ["low", "medium", "high"], modelFormat: "provider/model",
+                harnesses: Harness("opencode", "opencode", true, true, false)),
             Row("codex", "Codex", "Cx", setup || states ? "off" : "ok", "0.64.0", @"C:\Users\…\AppData\Roaming\npm\codex.cmd",
-                Lang.L("выполнен", "signed in"), "npm install -g @openai/codex", null, ["gpt-5.2-codex", "gpt-5.2", "gpt-5.2-mini"], []),
-            Row("qwen", "Qwen Code", "Qw", "missing", null, null, null, "npm install -g @qwen-code/qwen-code@latest", null, [], []),
+                Lang.L("выполнен", "signed in"), "npm install -g @openai/codex", null, ["gpt-5.2-codex", "gpt-5.2", "gpt-5.2-mini"], [],
+                efforts: ["minimal", "low", "medium", "high", "xhigh"],
+                harnesses: Harness("codex", "Codex", true, true, false)),
+            Row("qwen", "Qwen Code", "Qw", "missing", null, null, null, "npm install -g @qwen-code/qwen-code@latest", null, [], [],
+                harnesses: Harness("qwen", "Qwen Code", true, true, false)),
             Row("antigravity", "Antigravity CLI", "Ag", setup ? "off" : "login", "1.2.0", @"C:\Users\…\AppData\Local\Programs\agy\agy.exe",
-                Lang.L("нужен вход", "sign-in needed"), "irm https://antigravity.google/cli/install.ps1 | iex", null, ["gemini-3-pro", "gemini-3-flash"], []),
+                Lang.L("нужен вход", "sign-in needed"), "irm https://antigravity.google/cli/install.ps1 | iex", null, ["gemini-3-pro", "gemini-3-flash"], [],
+                efforts: ["low", "medium", "high", "xhigh", "max"], reviews: false,
+                harnesses: Harness("antigravity", "Antigravity CLI", true, true, false)),
             Row("cursor", "Cursor CLI", "Cu", setup ? "missing" : "error", null, setup ? null : @"C:\Users\…\AppData\Local\cursor-agent\cursor-agent.exe",
                 setup ? null : Lang.L("выполнен", "signed in"), "irm 'https://cursor.com/install?win32=true' | iex",
                 setup ? null : Lang.L("cursor-agent --version не ответил за 10 с. Проверьте, что он запускается из терминала, и нажмите «Повторить».",
-                    "cursor-agent --version did not answer in 10 s. Check that it starts from a terminal and press “Retry”."), [], []),
+                    "cursor-agent --version did not answer in 10 s. Check that it starts from a terminal and press “Retry”."), [], [],
+                reviews: false),
         };
         if (states)
         {
             var aider = Row("custom-aider", "Aider", "AI", "ok", null, @"C:\Users\…\AppData\Roaming\Python\Scripts\aider.exe", null, string.Empty, null,
-                [], []);
+                [], [], session: false);
             aider["custom"] = true;
             aider["install"] = null;
+            aider["install_hint"] = null;
             aider["run"] = "aider --model {model} --message-file {prompt}";
             aider["models_command"] = null;
             tools.Add(aider);
         }
 
-        return new JsonObject { ["tools"] = tools, ["setup_done"] = !setup };
+        return new JsonObject { ["tools"] = tools, ["setup_done"] = !setup, ["installable_plugins"] = new JsonArray() };
     }
 
     private const string PluginSource = "github:acme/aiflow-plugins";
@@ -546,7 +610,7 @@ public static class DemoFixture
     // the model lists of the settings window and the tools of the role rows, cut as the detector cache gives them
     private static JsonObject DemoModels(string scenario)
     {
-        string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session"];
+        string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews", "model_format", "models_fixed", "model_labels"];
         var tools = (Tools(scenario)["tools"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(t => (JsonNode?)new JsonObject(keep.Select(k => KeyValuePair.Create(k, t[k]?.DeepClone()))));
         return new()
@@ -736,22 +800,24 @@ public static class DemoFixture
     public static JsonObject ChatTools() => new()
     {
         ["ok"] = true,
-        ["tool"] = CliCatalog.Opencode,
-        ["tools"] = new JsonArray([.. ((string[])[CliCatalog.Opencode, CliCatalog.Claude])
-            .Select(t => (JsonNode?)new JsonObject { ["id"] = t, ["name"] = CliCatalog.Find(t)!.Name })]),
+        ["tool"] = "opencode",
+        ["tools"] = new JsonArray(
+            new JsonObject { ["id"] = "opencode", ["name"] = "opencode" },
+            new JsonObject { ["id"] = "claude", ["name"] = "Claude Code" }),
     };
 
     /// <summary>What the action <c>session_models</c> answers for <see cref="ChatSid"/> and <paramref name="tool"/>.</summary>
     public static JsonObject ChatModels(string? tool = null)
     {
-        var claude = tool == CliCatalog.Claude;
+        var claude = tool == "claude";
         var models = claude ? ProjectOptions.ClaudeModels
             : ((string[])[ChatModel, "deepseek/deepseek-v4-lite", "openai/gpt-5"]).Select(m => (Id: m, Label: m));
         return new JsonObject
         {
             ["ok"] = true,
-            ["tool"] = claude ? CliCatalog.Claude : CliCatalog.Opencode,
-            ["name"] = CliCatalog.Find(claude ? CliCatalog.Claude : CliCatalog.Opencode)!.Name,
+            ["tool"] = claude ? "claude" : "opencode",
+            ["name"] = claude ? "Claude Code" : "opencode",
+            ["model_format"] = claude ? "alias" : "provider/model",
             ["models"] = new JsonArray([.. models.Select(m => (JsonNode?)new JsonObject { ["value"] = m.Id, ["label"] = m.Label })]),
             ["efforts"] = new JsonArray([.. (claude ? Models.Efforts : ["low", "medium", "high"]).Select(e => (JsonNode?)e)]),
         };
@@ -1008,6 +1074,14 @@ public static class DemoFixture
             ["name"] = name,
             ["plan"] = plan,
             ["source"] = source,
+            ["source_label"] = source switch
+            {
+                "claude_code" => "Claude Code",
+                "opencode_api" => "opencode Go",
+                "codex_app_server" => "Codex",
+                "antigravity_cli" => "Antigravity CLI",
+                _ => source,
+            },
             ["status"] = status,
             ["reason"] = reason,
             ["note"] = note,

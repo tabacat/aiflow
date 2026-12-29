@@ -16,28 +16,15 @@
   const { values } = $derived(settings);
 
   const providers = $derived(store.state?.limits?.providers ?? []);
-  const claude = $derived(providers.find(({ id }) => id === "claude"));
-  const opencode = $derived(providers.find(({ id }) => id === "opencode"));
-  /** Only while Codex is enabled in the tools and found. */
-  const codex = $derived(providers.find(({ id }) => id === "codex"));
-  /** Only while Antigravity CLI is enabled in the tools and found. */
-  const antigravity = $derived(providers.find(({ id }) => id === "antigravity"));
 
   function source(provider: LimitProvider | undefined): string {
-    const from = {
-      claude_code: T("данные из Claude Code на этом компьютере", "data from Claude Code on this computer"),
-      claude_api: T("от Claude по входу Claude Code, раз в 5 минут", "from Claude by the Claude Code login, every 5 minutes"),
-      opencode_api: T("по ключу opencode", "by the opencode key"),
-      codex_app_server: T("от Codex по его входу, раз в 5 минут", "from Codex by its own login, every 5 minutes"),
-      antigravity_cli: T("от Antigravity CLI по его входу, раз в 5 минут", "from Antigravity CLI by its own login, every 5 minutes"),
-    }[provider?.source ?? ""];
+    const from = provider?.source_label ?? provider?.source ?? "";
     return [provider?.plan && T("план ", "plan ") + provider.plan, from].filter(Boolean).join(" · ");
   }
   function received(provider: LimitProvider | undefined): string {
     if (provider?.status !== "ok") return provider?.note ?? "";
     return provider.fetched_at ? T("получены в ", "fetched at ") + clock(provider.fetched_at) : "";
   }
-  const noKey = $derived(values?.opencode_key_set === false);
 
   /** The key is only in this field, and only while the form is open. */
   let key = $state("");
@@ -85,54 +72,32 @@
 {/snippet}
 
 <div class="grid">
-  <span class="label">Claude</span>
-  <span class="source">
-    {#if !providers.length}
-      <span class="muted">{T("лимиты видны в панели службы", "limits are shown in the service panel")}</span>
-    {:else if claude}
-      {@render about(claude)}
-    {:else}
-      <span class="muted">{T("не запрашивается: Claude Code выключен, включить его можно в «Инструментах»", "not asked: Claude Code is disabled; enable it in “Tools”")}</span>
-    {/if}
-  </span>
-
-  <span class="label">opencode</span>
-  <span class="line wrap">
-    {#if source(opencode)}<span class="source">{source(opencode)}</span>{/if}
-    {#if noKey}
-      <span class="source warn">{T("нет ключа — лимиты не видны", "no key — limits are not shown")}</span>
-    {:else if received(opencode)}
-      <span class={["source", opencode?.status === "ok" ? "ok" : "warn"]}>{received(opencode)}</span>
-    {/if}
-    <Button class="small" bind:element={button} disabled={!values} aria-expanded={asking} onclick={() => ask(!asking)}>{values?.opencode_key_set ? T("Сменить ключ", "Change key") : T("Указать ключ", "Set key")}</Button>
-  </span>
-  {#if asking}
-    <form class="line second" autocomplete="off" onsubmit={saveKey}>
-      <input type="password" autocomplete="off" spellcheck="false" placeholder={T("ключ opencode Go", "opencode Go key")} aria-label={T("Ключ opencode Go", "opencode Go key")}
-        bind:value={key} bind:this={field} onkeydown={keydown} />
-      <Button type="submit" variant="primary" class="small" disabled={saving}>{T("Сохранить", "Save")}</Button>
-      <Button class="small" onclick={() => ask(false)}>{T("Отмена", "Cancel")}</Button>
-    </form>
+  {#if !providers.length}
+    <span class="label">{T("Источники", "Sources")}</span>
+    <span class="source"><span class="muted">{T("лимиты видны в панели службы", "limits are shown in the service panel")}</span></span>
+  {:else}
+    {#each providers as provider (provider.id)}
+      <span class="label">{provider.name}</span>
+      <span class="source">{@render about(provider)}</span>
+    {/each}
   {/if}
 
-  {#if providers.length}
-    <span class="label">Codex</span>
-    <span class="source">
-      {#if codex}
-        {@render about(codex)}
-      {:else}
-        <span class="muted">{T("не запрашивается: Codex выключен или не найден, включить его можно в «Инструментах»", "not asked: Codex is disabled or not found; enable it in “Tools”")}</span>
+  {#if values?.opencode_key_set !== undefined}
+    <span class="label">{T("Ключ API", "API key")}</span>
+    <span class="line wrap">
+      {#if !values.opencode_key_set}
+        <span class="source warn">{T("не указан", "not set")}</span>
       {/if}
+      <Button class="small" bind:element={button} disabled={!values} aria-expanded={asking} onclick={() => ask(!asking)}>{values.opencode_key_set ? T("Сменить ключ", "Change key") : T("Указать ключ", "Set key")}</Button>
     </span>
-
-    <span class="label">Antigravity</span>
-    <span class="source">
-      {#if antigravity}
-        {@render about(antigravity)}
-      {:else}
-        <span class="muted">{T("не запрашивается: Antigravity CLI выключен или не найден, включить его можно в «Инструментах»", "not asked: Antigravity CLI is disabled or not found; enable it in “Tools”")}</span>
-      {/if}
-    </span>
+    {#if asking}
+      <form class="line second" autocomplete="off" onsubmit={saveKey}>
+        <input type="password" autocomplete="off" spellcheck="false" placeholder={T("ключ opencode Go", "opencode Go key")} aria-label={T("Ключ opencode Go", "opencode Go key")}
+          bind:value={key} bind:this={field} onkeydown={keydown} />
+        <Button type="submit" variant="primary" class="small" disabled={saving}>{T("Сохранить", "Save")}</Button>
+        <Button class="small" onclick={() => ask(false)}>{T("Отмена", "Cancel")}</Button>
+      </form>
+    {/if}
   {/if}
 
   <label for="settings-warn" class="label">{T("Предупреждать с", "Warn from")}</label>
@@ -144,7 +109,7 @@
   </span>
 
   <span class="label top">{T("Ждать разрешения с", "Wait for permission from")}</span>
-  <ApprovalThresholds values={values ? (values.limits_approval ?? {}) : undefined} save={(provider, window, percent) => settings.saveThreshold(provider, window, percent)} />
+  <ApprovalThresholds values={values ? (values.limits_approval ?? {}) : undefined} providers={values?.limits_providers} save={(provider, window, percent) => settings.saveThreshold(provider, window, percent)} />
 
   <span class="label">{T("Темп выше цели", "Pace above target")}</span>
   <Checkbox checked={values?.limits_pace_notify ?? false} disabled={!values} onchange={(event) => settings.save("limits_pace_notify", event.currentTarget.checked)}>

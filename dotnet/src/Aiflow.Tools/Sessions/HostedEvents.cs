@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
-using Aiflow.Core.CliTools;
 
 namespace Aiflow.Tools.Sessions;
 
@@ -27,20 +26,13 @@ public abstract class HostedEvents
     /// The reader of <paramref name="tool"/>; Codex for any other (the sessions of C1). A CLI the user added gets
     /// <paramref name="sessionRe"/>, the expression that finds its session id in a line of its output.
     /// </summary>
-    public static HostedEvents For(string? tool, string? sessionRe = null) => tool switch
-    {
-        CliCatalog.Qwen => new QwenEvents(),
-        CliCatalog.Antigravity => new AntigravityEvents(),
-        CliCatalog.Opencode => new OpencodeEvents(),
-        CliCatalog.Cursor => new CursorEvents(),
-        _ when tool?.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal) == true => new CustomEvents(sessionRe),
-        _ => new CodexEvents(),
-    };
+    public static HostedEvents For(string? tool, string? sessionRe = null) => LegacyEvents.For(tool, sessionRe);
 
     /// <summary>The reader of the session of <paramref name="record"/>.</summary>
     public static HostedEvents For(JsonObject record)
     {
-        var cli = For(JsonRead.AsString(record["tool"]), JsonRead.AsString(record["session_re"]));
+        var format = JsonRead.AsString(record["legacy_format"]) ?? JsonRead.AsString(record["tool"]);
+        var cli = LegacyEvents.For(format, JsonRead.AsString(record["session_re"]));
         if (!HolderEvents.IsFormat(record))
         {
             return cli;

@@ -84,7 +84,19 @@ public static class DoctorCommand
     public static (bool Ok, string Line) ReviewerToolCheck(JsonObject cfg, Func<string, string?> which)
     {
         var id = Queue.Review.ReviewerTools.Id(cfg);
+        if (string.IsNullOrEmpty(id))
+        {
+            return Check("reviewer_tool", false, Core.CliTools.CliRegistry.MissingPluginError(null, forReviewer: true));
+        }
+
         var label = $"reviewer_tool: {id}";
+        if (Core.CliTools.CliRegistry.Current.Find(id) is { } plugin)
+        {
+            return Check(label, plugin.Capabilities.Reviews,
+                L($"{plugin.Name} не поддерживает ревью: выберите другой инструмент ревьюера в настройках проекта",
+                    $"{plugin.Name} does not support reviews: choose another reviewer tool in the project settings"));
+        }
+
         var spec = Core.CliTools.CliCatalog.Find(id);
         if (spec is not null)
         {
@@ -96,8 +108,10 @@ public static class DoctorCommand
         var custom = Core.CliTools.CliToolConfig.Customs(GlobalSettings.ReadTools()).FirstOrDefault(x => x.Id == id);
         if (custom is null)
         {
-            return Check(label, false, L("нет такого CLI: выберите инструмент ревьюера в настройках проекта",
-                "there is no such CLI: choose the reviewer tool in the project settings"));
+            return Check(label, false, id.StartsWith(Core.CliTools.CliCatalog.CustomPrefix, StringComparison.Ordinal)
+                ? L("нет такого CLI: выберите инструмент ревьюера в настройках проекта",
+                    "there is no such CLI: choose the reviewer tool in the project settings")
+                : Core.CliTools.CliRegistry.MissingPluginError(id, forReviewer: true));
         }
 
         var first = Core.CliTools.CliToolConfig.Words(custom.Run).FirstOrDefault() ?? string.Empty;
@@ -127,6 +141,24 @@ public static class DoctorCommand
         res.Add(Check(oc is not null ? $"opencode {oc}" : "opencode", oc is not null,
             L("не найден: поставьте OpenCode или впишите путь в ~/.aiflow/config.json → opencode",
                 "not found: install OpenCode or write its path in ~/.aiflow/config.json → opencode")));
+        foreach (var plugin in Core.CliTools.CliRegistry.Current.Enabled)
+        {
+            res.Add(Check($"{plugin.CliId} ({plugin.PluginId} {plugin.PluginVersion})", true, string.Empty));
+        }
+
+        var global = GlobalSettings.ReadConfig();
+        var tools = global[GlobalSettings.ToolsKey] as JsonObject;
+        var defaultTool = Core.CliTools.CliRegistry.ResolveDefaultTool(global, tools, forReviewer: false);
+        var defaultUsable = defaultTool is { Length: > 0 }
+            && (Core.CliTools.CliToolConfig.Enabled(tools ?? [], defaultTool) != false)
+            && (Core.CliTools.CliRegistry.Current.Find(defaultTool) is { Capabilities.Session: true }
+                || Core.CliTools.CliCatalog.Find(defaultTool) is { Session: true }
+                || Core.CliTools.CliToolConfig.Customs(tools ?? []).Any(c => c.Id == defaultTool && c.Session));
+        if (!defaultUsable)
+        {
+            res.Add(Check("default_tool", false, Core.CliTools.CliRegistry.MissingPluginError(defaultTool, forReviewer: false)));
+        }
+
         if (root is null)
         {
             res.Add(Check(L("git-репозиторий", "git repository"), false, L("запустите в репозитории", "run it in a repository")));

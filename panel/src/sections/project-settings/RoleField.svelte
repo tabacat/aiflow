@@ -35,22 +35,24 @@
   });
 
   const models = $derived(modelsOf(answer, id));
+  const isProviderModel = $derived(tool?.model_format === "provider/model");
   /** The tool does not list its models. */
-  const typed = $derived(id !== "claude" && id !== "opencode" && !models.length);
+  const typed = $derived(!tool?.models_fixed && !isProviderModel && !models.length);
   const options = $derived([
-    ...(model.required ? [] : [{ value: "", label: modelLabel(answer, id, "") }]),
+    ...(model.required && tool?.models_fixed ? [] : [{ value: "", label: modelLabel(answer, id, "") }]),
     ...models,
     // The file can name a model that is not in the list.
     ...(value && !models.some((option) => option.value === value) ? [{ value, label: value }] : []),
   ]);
-  const loading = $derived(id === "opencode" && !!answer.models?.loading);
-  const failure = $derived(!loading && ((id === "opencode" && answer.models?.opencode_error) || tool?.models_error || ""));
+  const useOpencodeList = $derived(tool?.models_source === "opencode");
+  const loading = $derived(useOpencodeList && !!answer.models?.loading);
+  const failure = $derived(!loading && ((useOpencodeList && answer.models?.opencode_error) || tool?.models_error || ""));
   const unavailable = $derived(failure && T("Список моделей недоступен: ", "Model list unavailable: ") + failure);
   const note = $derived(loading ? T("Список моделей обновляется…", "The list of models is being updated…") : unavailable || T(`Модели, доступные в ${name} на этом компьютере`, `Models available in ${name} on this computer`)
-    + (tool?.models_at && id !== "claude" ? T(" · обновлено в ", " · updated at ") + clock(tool.models_at) : ""));
+    + (tool?.models_at && !tool.models_fixed ? T(" · обновлено в ", " · updated at ") + clock(tool.models_at) : ""));
 
   const efforts = $derived(effortsOf(answer, id));
-  const hint = $derived(parts.tool?.session ? sessionHint(id) : "");
+  const hint = $derived(parts.tool?.session ? sessionHint(tool) : "");
   const missing = $derived(known.filter(({ state }) => state !== "ok").map(({ name }) => name).join(", "));
   const several = $derived(missing.includes(", "));
 </script>
@@ -69,8 +71,8 @@
       {:else}
         <!-- Another tool has another list: an open one closes. -->
         {#key id}
-          <ListBox label="{field.label} — {T('модель', 'model')}" {options} {value} placeholder={modelLabel(answer, id, "", model.required)} mono={id !== "claude"} warn={!isKnown(answer, id, value)}
-            search={id === "opencode" || models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={canTake(id)} {note}
+          <ListBox label="{field.label} — {T('модель', 'model')}" {options} {value} placeholder={modelLabel(answer, id, "", model.required)} mono={tool?.model_format !== "alias"} warn={!isKnown(answer, id, value)}
+            search={isProviderModel || models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={canTake(tool)} {note}
             empty={(query) => T(`Нет моделей по запросу «${query}»`, `No models match “${query}”`)} onchange={(next) => config.set(model.key, next)} />
         {/key}
       {/if}

@@ -87,14 +87,17 @@ public static class HomeCoordinator
         var markSession = JsonRead.AsString(JsonRead.Or(mark["session_id"], null));
         var defaults = Store.Defaults(home);
         var serviceDefaults = Store.ServiceDefaults(home);
+        var global = GlobalSettings.ReadConfig(home);
+        var defaultTool = CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
         var tool = JsonRead.Truthy(defaults["coordinator_tool"])
-            ? JsonRead.Str(defaults["coordinator_tool"]).Trim() : CliCatalog.Claude;
+            ? JsonRead.Str(defaults["coordinator_tool"]).Trim()
+            : defaultTool ?? throw new AiflowError(CliRegistry.MissingPluginError(null));
         var model = Setting(serviceDefaults, "coordinator_model");
         var effort = Setting(serviceDefaults, "coordinator_effort");
         var mode = Setting(defaults, "permission_mode");
         var markSid = JsonRead.AsString(JsonRead.Or(mark["sid"], null));
         // the session id of Claude Code has no tool in it: the short id says which CLI the chat is on
-        var markTool = HostedSessions.ToolOf(markSid) ?? HostedSessions.ToolOf(markSession) ?? CliCatalog.Claude;
+        var markTool = HostedSessions.ToolOf(markSid) ?? HostedSessions.ToolOf(markSession) ?? defaultTool;
         var markModel = Setting(mark, "model");
         var markEffort = Setting(mark, "effort");
         // a chat that the user moved to another CLI stays while the setting is the one it was opened under
@@ -126,7 +129,7 @@ public static class HomeCoordinator
                 Model = setting is null ? model : null,
                 Effort = setting is null ? effort : null,
                 Mode = mode,
-                System = System(home, markTool),
+                System = System(home, markTool ?? tool),
             });
             if (!string.IsNullOrEmpty(resumed))
             {

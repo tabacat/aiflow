@@ -262,7 +262,7 @@ describe("what an agent runs on", () => {
   const tool = (id: string, name: string, more: Partial<Tool> = {}): Tool =>
     ({ id, name, abbr: name.slice(0, 2), custom: false, enabled: true, state: "ok", why: "", models: [], session: true, used_by: [], agents: both, ...more });
   const tools = [
-    tool("claude", "Claude Code", { models: ["opus", "haiku"], efforts: ["low", "high"] }),
+    tool("claude", "Claude Code", { models: ["opus", "haiku"], efforts: ["low", "high"], model_format: "alias" }),
     tool("opencode", "opencode", { models: ["acme/large"], state: "login", why: "sign-in needed" }),
     tool("codex", "Codex", { agents: { read: "Codex cannot keep it from writing", write: null } }),
   ];

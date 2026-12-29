@@ -110,6 +110,17 @@ public sealed class CheckChannel(PluginConnection connection)
     }
 }
 
+/// <summary>The way to <c>cli.*</c> RPC methods of one running CLI plugin process.</summary>
+public sealed class CliChannel(PluginConnection connection)
+{
+    /// <summary>Calls a <c>cli.*</c> method on the running plugin host.</summary>
+    public async Task<JsonObject?> CallAsync(string method, JsonObject? payload, CancellationToken cancellation)
+    {
+        var result = await connection.CallAsync(method, payload ?? [], cancellation).ConfigureAwait(false);
+        return result as JsonObject;
+    }
+}
+
 /// <summary>
 /// The calls of one method of a running process. Not more than <paramref name="parallel"/> are in the channel: the others wait
 /// here, so a ping never waits behind them.

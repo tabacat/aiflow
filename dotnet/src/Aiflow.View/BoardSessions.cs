@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
-using Aiflow.Core.CliTools;
 using Aiflow.Tools;
 using Aiflow.Tools.Sessions;
 using static Aiflow.View.ViewNodes;
@@ -383,8 +382,8 @@ internal static class BoardSessions
 
             // a reviewer chat goes by its holder session: the panel matches its tab to the item by this id
             var hostedChat = HostedSessions.Chat(i.Hosted);
-            // a reviewer run without a holder session is one of the old `opencode run`
-            var tool = i.Tool ?? HostedSessions.ToolOf(i.Hosted) ?? CliCatalog.Opencode;
+            // recorded tool on the session/run, else neutral null when unknown
+            var tool = i.Tool ?? HostedSessions.ToolOf(i.Hosted);
             // the user can change the model and the effort of a holder session: its record has the present ones. Not read
             // for a finished task: its kept row does not see a change of the record
             var record = terminal ? null : HostedSessions.Read(i.Hosted ?? i.Sid);
@@ -477,10 +476,10 @@ internal static class BoardSessions
         }
 
         var ph = Phase(store, JsonRead.Str(t["id"]));
-        // the reviewer phase is live before opencode reports its session id: the phase and its owner are enough
+        // the reviewer phase is live before the reviewer reports its session id: the phase and its owner are enough
         if (JsonRead.AsString(ph["phase"]) is "reviewer" or "plan_reviewer" && ProcessInfo.OwnerAlive(ph) != 0)
         {
-            return new JsonObject { ["role"] = "reviewer", ["label"] = Lang.L("ревьюер opencode", "opencode reviewer") };
+            return new JsonObject { ["role"] = "reviewer", ["label"] = RoleNames.Of("reviewer") };
         }
 
         var role = JsonRead.AsString(cur["role"]);
@@ -497,7 +496,7 @@ internal static class BoardSessions
         return new JsonObject
         {
             ["role"] = role,
-            ["label"] = CliCatalog.RoleName(role),
+            ["label"] = RoleNames.Of(role),
         };
     }
 

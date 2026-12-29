@@ -5,7 +5,8 @@ import { ApiError, isSilent, type Api } from "../../lib/api.ts";
 import { T } from "../../lib/lang.svelte.ts";
 import { perPanel } from "../../lib/panel.svelte.ts";
 import type { AnyActionRequest } from "../../lib/types.ts";
-import type { Tool, ToolsAnswer } from "./types.ts";
+import type { PluginPackage } from "./plugins/types.ts";
+import type { InstallablePlugin, Tool, ToolsAnswer } from "./types.ts";
 
 export interface NewTool {
   name: string;
@@ -22,8 +23,12 @@ const message = (error: unknown): string => (error as Error).message;
 
 export class Tools {
   list = $state.raw<Tool[] | null>(null);
+  installable = $state.raw<InstallablePlugin[]>([]);
   /** Why there is no list. */
   error = $state("");
+  preparingPlugin = $state("");
+  pluginInstallError = $state("");
+  consentPackage = $state.raw<PluginPackage | null>(null);
   readonly checking = new SvelteSet<string>();
   readonly plugins = new SvelteMap<string, PluginNews>();
 
@@ -40,6 +45,7 @@ export class Tools {
     const answer = await this.#api.action<ToolsAnswer>(request);
     if (Array.isArray(answer.tools)) {
       this.list = answer.tools;
+      this.installable = answer.installable_plugins ?? [];
       this.error = "";
     }
     return answer;
@@ -80,12 +86,39 @@ export class Tools {
 
   async signIn({ id, name }: Tool): Promise<void> {
     try {
-      await this.#api.action({ action: "tool_login", id });
+      const res = await this.#api.action<{ where?: string; message?: string; url?: string }>({ action: "tool_login", id });
       this.#signingIn = id;
-      toast(T(`Открыл терминал входа ${name}`, `Opened the sign-in terminal of ${name}`));
+      if (res.where) {
+        toast(T(`Открыл терминал входа ${name}`, `Opened the sign-in terminal of ${name}`));
+      } else if (res.message || res.url) {
+        toast([res.message, res.url].filter(Boolean).join(" — "));
+      } else {
+        toast(T(`Открыл терминал входа ${name}`, `Opened the sign-in terminal of ${name}`));
+      }
     } catch (error) {
       if (!isSilent(error)) toastError(message(error));
     }
+  }
+
+  async prepareCatalogPlugin(id: string, source: string): Promise<void> {
+    if (this.preparingPlugin) return;
+    this.preparingPlugin = id;
+    this.pluginInstallError = "";
+    try {
+      const res = await this.#api.action<{ package: PluginPackage }>({ action: "prepare_app_plugin", id, source });
+      this.consentPackage = res.package;
+    } catch (error) {
+      if (!isSilent(error)) this.pluginInstallError = message(error);
+    } finally {
+      this.preparingPlugin = "";
+    }
+  }
+
+  async confirmCatalogPlugin(pkg: PluginPackage): Promise<void> {
+    await this.#api.action({ action: "install_app_plugin", token: pkg.token, critical: pkg.critical ?? [] });
+    this.consentPackage = null;
+    toast(T(`Плагин ${pkg.name} установлен`, `Plugin ${pkg.name} installed`));
+    await this.#ask({ action: "get_tools", refresh: true }).catch(() => null);
   }
 
   /** The user is back from the terminal. */
@@ -99,7 +132,8 @@ export class Tools {
     if (this.plugins.get(id)?.kind === "busy") return;
     this.plugins.set(id, { kind: "busy" });
     try {
-      await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness: id === "claude" ? "claude-code" : id });
+      const harness = this.list?.find((tool) => tool.id === id)?.harnesses?.[0]?.id ?? id;
+      await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness });
     } catch (error) {
       if (isSilent(error)) this.plugins.delete(id);
       else this.plugins.set(id, { kind: "error", message: message(error) });

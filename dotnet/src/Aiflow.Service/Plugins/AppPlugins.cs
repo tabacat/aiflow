@@ -89,6 +89,121 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
     private sealed record SourceRead(string Kind, PluginCatalog? Catalog, string? Error);
 
+    /// <summary>The official app-plugins catalog seeded once on first startup.</summary>
+    public const string OfficialCatalog = "github:tabacat/claude-plugins@app-plugins";
+
+    private string HomeDir => Path.GetDirectoryName(_store.Root)!;
+
+    /// <summary>Seeds <see cref="OfficialCatalog"/> once when <c>catalog_seeded</c> is false.</summary>
+    public void EnsureOfficialCatalog()
+    {
+        try
+        {
+            if (_store.Read().CatalogSeeded)
+            {
+                return;
+            }
+
+            _store.Change(f => f.CatalogSeeded
+                ? f
+                : f with
+                {
+                    CatalogSeeded = true,
+                    Sources = f.Sources.Contains(OfficialCatalog, StringComparer.Ordinal) ? f.Sources : [.. f.Sources, OfficialCatalog],
+                });
+        }
+        catch (AiflowError e)
+        {
+            _log(e.Message);
+        }
+    }
+
+    /// <summary>Reloads <see cref="CliRegistry.Current"/> from <c>plugins.json</c> and installed manifests.</summary>
+    public CliRegistry SyncCliRegistry()
+    {
+        var registry = CliRegistry.Load(HomeDir);
+        CliRegistry.Current = registry;
+        return registry;
+    }
+
+    /// <summary>Calls a <c>cli.*</c> RPC method on a running CLI plugin, or returns null when it is not running.</summary>
+    public Task<JsonObject?> CallCliAsync(string pluginId, string method, JsonObject? payload = null, CancellationToken ct = default)
+    {
+        if (!_runners.TryGetValue(pluginId, out var runner) || runner.Cli is not { } cli)
+        {
+            return Task.FromResult<JsonObject?>(null);
+        }
+
+        return cli.CallAsync(method, payload, ct);
+    }
+
+    /// <summary>
+    /// Removes orphaned plugin version folders that are neither the currently installed version nor referenced by any
+    /// non-stopped hosted session. Cheaply skipped when no orphaned folders exist.
+    /// </summary>
+    public void PruneOrphanedVersions()
+    {
+        if (!Directory.Exists(_store.Root))
+        {
+            return;
+        }
+
+        PluginsFile file;
+        try
+        {
+            file = _store.Read();
+        }
+        catch (AiflowError)
+        {
+            return;
+        }
+
+        var installedById = file.Plugins.ToDictionary(p => p.Id, p => p.Folder, StringComparer.Ordinal);
+        HashSet<string>? activeFolders = null;
+        foreach (var pluginDir in Directory.GetDirectories(_store.Root))
+        {
+            var id = Path.GetFileName(pluginDir);
+            if (id.StartsWith('.'))
+            {
+                continue;
+            }
+
+            var versionsDir = Path.Combine(pluginDir, "versions");
+            if (!Directory.Exists(versionsDir))
+            {
+                continue;
+            }
+
+            installedById.TryGetValue(id, out var currentFolder);
+            var versionDirs = Directory.GetDirectories(versionsDir);
+            foreach (var verDir in versionDirs)
+            {
+                if (currentFolder is not null && Path.GetFileName(verDir) == currentFolder)
+                {
+                    continue;
+                }
+
+                activeFolders ??= PluginStore.ActivePluginFolders(HomeDir);
+                var norm = Path.TrimEndingDirectorySeparator(Path.GetFullPath(verDir));
+                if (activeFolders.Contains(norm))
+                {
+                    continue;
+                }
+
+                PluginPackages.Delete(verDir);
+            }
+
+            if (currentFolder is null && Directory.Exists(versionsDir) && !Directory.EnumerateFileSystemEntries(versionsDir).Any())
+            {
+                PluginPackages.Delete(versionsDir);
+                if (!Directory.EnumerateFileSystemEntries(pluginDir).Any())
+                {
+                    PluginPackages.Delete(pluginDir);
+                }
+            }
+        }
+    }
+
     /// <summary>Starts the enabled plugins and reads the sources in the background. It never throws.</summary>
     public void Start()
     {
@@ -96,10 +211,13 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         {
             PluginPackages.Delete(_store.Prepared);
             StartEnabled();
+            SyncCliRegistry();
             foreach (var plugin in _store.Read().Plugins)
             {
                 DropOldVersions(plugin);
             }
+
+            PruneOrphanedVersions();
         }
         catch (AiflowError e)
         {
@@ -258,6 +376,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         };
         ShowTools(answer, package.Manifest.Tools);
         ShowAgents(answer, package.Manifest, installed);
+        ShowCli(answer, package.Manifest.Cli);
         if (installed is not null)
         {
             answer["from"] = installed.Version;
@@ -265,6 +384,30 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
 
         return answer;
+    }
+
+    private static void ShowCli(JsonObject target, PluginCli? cli)
+    {
+        if (cli is null)
+        {
+            return;
+        }
+
+        target["cli"] = new JsonObject
+        {
+            ["id"] = cli.Id,
+            ["name"] = cli.Name.Current,
+            ["capabilities"] = new JsonObject
+            {
+                ["session"] = cli.Capabilities.Session,
+                ["reviews"] = cli.Capabilities.Reviews,
+                ["review_mode"] = cli.Capabilities.ReviewMode,
+                ["steers_mid_turn"] = cli.Capabilities.SteersMidTurn,
+                ["compact"] = cli.Capabilities.Compact,
+                ["rewind"] = cli.Capabilities.Rewind,
+                ["resumes_crashed"] = cli.Capabilities.ResumesCrashed,
+            },
+        };
     }
 
     /// <summary>
@@ -285,8 +428,18 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 throw new AiflowError(L($"на право «{right}» нужно отдельное согласие", $"the right \"{right}\" needs a consent of its own"));
             }
 
+            var willBeEnabled = installed?.Enabled ?? true;
+            if (willBeEnabled && manifest.Cli is { } cliManifest)
+            {
+                var collision = CliRegistry.Load(HomeDir).FindCollision(manifest.Id, cliManifest.Id, cliManifest.Harnesses.Select(h => h.Id));
+                if (collision is not null)
+                {
+                    throw new AiflowError(collision);
+                }
+            }
+
             var plugin = new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
-                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit)
+                $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, willBeEnabled, manifest.Rights, installed?.TaskLimit)
             {
                 Agents = manifest.Agents.ToDictionary(a => a.Name, a => new AcceptedAgent(a.Access, a.ForeignTools), StringComparer.Ordinal),
                 RunsOn = (installed?.RunsOn ?? new Dictionary<string, PluginAgentCli>()).Where(r => manifest.Agents.Any(a => a.Name == r.Key))
@@ -306,6 +459,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             _store.Change(f => f.With(plugin));
             _prepared.TryRemove(KeyValuePair.Create(plugin.Id, package));
             Drop(package);
+            SyncCliRegistry();
             StartRunner(plugin);
             DropOldVersions(plugin);
         }
@@ -317,8 +471,19 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     {
         lock (_change)
         {
-            var plugin = Installed(id) with { Enabled = enabled };
+            var current = Installed(id);
+            if (enabled && ManifestOf(current)?.Cli is { } cliManifest)
+            {
+                var collision = CliRegistry.Load(HomeDir).FindCollision(id, cliManifest.Id, cliManifest.Harnesses.Select(h => h.Id));
+                if (collision is not null)
+                {
+                    throw new AiflowError(collision);
+                }
+            }
+
+            var plugin = current with { Enabled = enabled };
             _store.Change(f => f.With(plugin));
+            SyncCliRegistry();
             StopRunner(id);
             StartRunner(plugin);
         }
@@ -360,7 +525,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 ?? throw new AiflowError(L($"у плагина {id} нет агента {agent}", $"the plugin {id} has no agent {agent}"));
             if (value is not null && AgentAccess.Refusal(value.Cli, found.Access) is { } refusal)
             {
-                throw new AiflowError($"{CliCatalog.Find(value.Cli)?.Name ?? value.Cli}: {refusal}");
+                throw new AiflowError($"{CliRegistry.Current.Find(value.Cli)?.Name ?? CliCatalog.Find(value.Cli)?.Name ?? value.Cli}: {refusal}");
             }
 
             var chosen = plugin.RunsOn.Where(r => r.Key != agent).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal);
@@ -421,7 +586,51 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             Installed(id);
             StopRunner(id);
             SyncJournal(_store.Change(f => f with { Plugins = [.. f.Plugins.Where(p => p.Id != id)] }));
-            PluginPackages.Delete(data ? _store.Of(id) : _store.Versions(id));
+            SyncCliRegistry();
+            var active = PluginStore.ActivePluginFolders(HomeDir);
+            var retainedAny = false;
+            var versionsDir = _store.Versions(id);
+            if (Directory.Exists(versionsDir))
+            {
+                foreach (var folder in Directory.GetDirectories(versionsDir))
+                {
+                    var norm = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+                    if (active.Contains(norm))
+                    {
+                        retainedAny = true;
+                        continue;
+                    }
+
+                    PluginPackages.Delete(folder);
+                }
+
+                if (!retainedAny)
+                {
+                    PluginPackages.Delete(versionsDir);
+                }
+            }
+
+            if (data)
+            {
+                if (!retainedAny)
+                {
+                    PluginPackages.Delete(_store.Of(id));
+                }
+                else
+                {
+                    PluginPackages.Delete(_store.Data(id));
+                    if (File.Exists(_store.Secrets(id)))
+                    {
+                        File.Delete(_store.Secrets(id));
+                    }
+
+                    if (File.Exists(_store.Log(id)))
+                    {
+                        File.Delete(_store.Log(id));
+                    }
+                }
+            }
+
             if (_prepared.TryRemove(id, out var package))
             {
                 Drop(package);
@@ -597,15 +806,19 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
 
         ShowTools(row, ToolsOf(plugin));
-        if (plugin.Rights.Contains(PluginRights.Agents) && ManifestOf(plugin) is { } manifest)
+        if (ManifestOf(plugin) is { } pluginManifest)
         {
-            ShowAgents(row, manifest);
-            foreach (var (agent, shown) in manifest.Agents.Zip((row["agents"] as JsonArray ?? []).OfType<JsonObject>()))
+            ShowCli(row, pluginManifest.Cli);
+            if (plugin.Rights.Contains(PluginRights.Agents))
             {
-                shown["runs_on"] = new JsonArray([.. agent.RunsOn.Select(r => (JsonNode)r.Json())]);
-                if (plugin.RunsOn.GetValueOrDefault(agent.Name) is { } chosen)
+                ShowAgents(row, pluginManifest);
+                foreach (var (agent, shown) in pluginManifest.Agents.Zip((row["agents"] as JsonArray ?? []).OfType<JsonObject>()))
                 {
-                    shown["chosen"] = chosen.Json();
+                    shown["runs_on"] = new JsonArray([.. agent.RunsOn.Select(r => (JsonNode)r.Json())]);
+                    if (plugin.RunsOn.GetValueOrDefault(agent.Name) is { } chosen)
+                    {
+                        shown["chosen"] = chosen.Json();
+                    }
                 }
             }
         }
@@ -786,8 +999,15 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             return;
         }
 
+        var active = PluginStore.ActivePluginFolders(HomeDir);
         foreach (var folder in Directory.GetDirectories(_store.Versions(plugin.Id)).Where(f => Path.GetFileName(f) != plugin.Folder))
         {
+            var norm = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (active.Contains(norm))
+            {
+                continue;
+            }
+
             PluginPackages.Delete(folder);
         }
     }

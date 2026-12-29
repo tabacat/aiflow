@@ -97,6 +97,8 @@ export interface LimitProvider {
   name: string;
   plan: string | null;
   source: string | null;
+  /** Localized display label for the data source; falls back to `source`. */
+  source_label?: string | null;
   status: string;
   reason: string | null;
   note: string | null;
@@ -566,6 +568,8 @@ export interface SessionModels {
   tool: string;
   /** The name of the CLI. */
   name: string;
+  /** Model format metadata (`"alias"`, `"provider/model"`, or null). */
+  model_format?: string | null;
   /** Empty: the CLI does not list its models. */
   models: { value: string; label: string }[];
   /** Null: the CLI has no effort setting. */

@@ -7,7 +7,7 @@ namespace Aiflow.Service.Limits;
 /// <param name="RateLimited">The source says the limit is hit (opencode <c>status: "rate-limited"</c>).</param>
 /// <param name="NotStarted">The window has not started yet (opencode: 0 % and a reset a whole window after the fetch).</param>
 public sealed record LimitWindowData(string Id, double UsedPercent, DateTimeOffset? ResetsAt, bool RateLimited = false,
-    bool NotStarted = false);
+    bool NotStarted = false, int? DurationMinutes = null);
 
 /// <summary>What one provider's source gave at its last read or fetch.</summary>
 /// <param name="Id"><c>claude</c>, <c>opencode</c>, <c>codex</c>, <c>antigravity</c> or <c>antigravity_3p</c>.</param>
@@ -23,7 +23,8 @@ public sealed record LimitWindowData(string Id, double UsedPercent, DateTimeOffs
 /// <param name="Complete">The windows are all that the plan has: an absent one is left out, it is not <c>no_data</c>.</param>
 /// <param name="Account">The fingerprint of the subscription (<see cref="SubscriptionAccount"/>), null when it is not known.</param>
 public sealed record ProviderData(string Id, string Name, string? Plan, string Source, string Status, string? Reason,
-    DateTimeOffset? FetchedAt, IReadOnlyList<LimitWindowData> Windows, bool Complete = false, string? Account = null);
+    DateTimeOffset? FetchedAt, IReadOnlyList<LimitWindowData> Windows, bool Complete = false, string? Account = null,
+    string? SourceLabel = null);
 
 /// <summary>The <c>reason</c> values of a provider.</summary>
 public static class LimitReasons

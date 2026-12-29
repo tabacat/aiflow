@@ -5,6 +5,7 @@ using Aiflow.Queue;
 using Aiflow.Server.Chats;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Nodes;
+using Aiflow.Service.Desktop;
 using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
 using static Aiflow.Service.Actions.ActionReplies;
@@ -118,8 +119,8 @@ public sealed partial class PanelActions
         });
         handlers["session_tools"] = (s, b, _) => SessionAction(s, b, (cli, sid, _) =>
         {
-            var own = SpecOf(sid);
-            var tools = cli.BoundError(sid) is null ? _c.ToolsDetector.Ready().Where(t => t.Id != own.Id).Prepend(own) : [own];
+            var own = MetaOf(sid);
+            var tools = cli.BoundError(sid) is null ? _c.ToolsDetector.ReadyTools().Where(t => t.Id != own.Id).Prepend((own.Id, own.Name)) : [(own.Id, own.Name)];
             return Ok(new JsonObject
             {
                 ["tool"] = own.Id,
@@ -269,13 +270,40 @@ public sealed partial class PanelActions
         }
     }
 
-    // the CLI of a session in a holder: only the CLIs of the catalogue have one
-    private static CliToolSpec SpecOf(string sid) => CliCatalog.Find(HostedSessions.ToolOf(sid)!)!;
+    private sealed record ToolMeta(string Id, string Name, bool Session, string? ModelFormat, CliDescriptor? Plugin, CliToolSpec? BuiltIn);
+
+    private static ToolMeta? FindMeta(string? tool)
+    {
+        if (string.IsNullOrEmpty(tool))
+        {
+            return null;
+        }
+
+        if (CliRegistry.Current.Find(tool) is { } plugin)
+        {
+            return new ToolMeta(plugin.CliId, plugin.Name, plugin.Capabilities.Session, plugin.Capabilities.ModelFormat, plugin, null);
+        }
+
+        if (CliCatalog.Find(tool) is { } spec)
+        {
+            var format = spec.Id == CliCatalog.Claude ? "alias" : spec.Id == CliCatalog.Opencode ? "provider/model" : null;
+            return new ToolMeta(spec.Id, spec.Name, spec.Session, format, null, spec);
+        }
+
+        return null;
+    }
+
+    // the CLI of a session in a holder
+    private static ToolMeta MetaOf(string sid)
+    {
+        var tool = HostedSessions.ToolOf(sid) ?? string.Empty;
+        return FindMeta(tool) ?? new ToolMeta(tool, tool, true, null, null, null);
+    }
 
     // the CLI that value.tool names, for the project of the session; none: its own. The error: the chat cannot go to that one
-    private string? Target(HolderCli own, string sid, JsonObject value, out HolderCli cli, out CliToolSpec spec)
+    private string? Target(HolderCli own, string sid, JsonObject value, out HolderCli cli, out ToolMeta spec)
     {
-        (cli, spec) = (own, SpecOf(sid));
+        (cli, spec) = (own, MetaOf(sid));
         if (value["tool"] is null || JsonRead.AsString(value["tool"]) == spec.Id)
         {
             return null;
@@ -287,34 +315,33 @@ public sealed partial class PanelActions
         }
 
         var tool = JsonRead.Str(value["tool"]);
-        if (CliCatalog.Find(tool) is not { Session: true } other || SessionClis.HostedFor(tool, own.Root, _c.HostedSeams) is not HolderCli hosted)
+        if (FindMeta(tool) is not { Session: true } other || SessionClis.HostedFor(tool, own.Root, _c.HostedSeams) is not HolderCli hosted)
         {
             return L($"чат не может перейти в «{tool}»", $"the chat cannot go to “{tool}”");
         }
 
         (cli, spec) = (hosted, other);
-        var state = JsonRead.Str(_c.ToolsDetector.Row(other, models: false)["state"]);
+        var state = JsonRead.Str(_c.ToolsDetector.Row(other.Id, models: false)?["state"]);
         return state == CliStates.Ok ? null
             : L($"чат не может перейти в {other.Name}: ", $"the chat cannot go to {other.Name}: ") + CliTools.CliDetector.Why(state);
     }
 
-    // what the chat can choose from: {tool, name, models: [{value, label}], efforts: [..] | null, error?}. `efforts` null:
-    // the CLI has no effort setting; `error`: why a list could not be made
-    private JsonObject SessionModels(HolderCli cli, CliToolSpec spec)
+    // what the chat can choose from: {tool, name, model_format, models: [{value, label}], efforts: [..] | null, error?}.
+    private JsonObject SessionModels(HolderCli cli, ToolMeta spec)
     {
         IEnumerable<(string Id, string Label)> models;
         JsonNode? efforts;
         string? error = null;
-        if (spec.Id == CliCatalog.Claude)
+        if (spec.Plugin is null && spec.Id == CliCatalog.Claude)
         {
             models = ProjectOptions.ClaudeModels;
             efforts = new JsonArray([.. Models.Efforts.Select(e => (JsonNode?)e)]);
         }
         else
         {
-            // opencode has its models from its own list, kept longer than a detection
-            var opencode = spec.Id == CliCatalog.Opencode;
-            var row = _c.ToolsDetector.Row(spec, models: !opencode);
+            // opencode (built-in) has its models from its own list, kept longer than a detection
+            var opencode = spec.Plugin is null && spec.Id == CliCatalog.Opencode;
+            var row = _c.ToolsDetector.Row(spec.Id, models: !opencode);
             IEnumerable<string> ids;
             if (opencode)
             {
@@ -322,19 +349,21 @@ public sealed partial class PanelActions
             }
             else
             {
-                ids = (row["models"] as JsonArray ?? []).Select(JsonRead.Str);
-                error = JsonRead.AsString(row["models_error"]) ?? JsonRead.AsString(row["error"])
-                    ?? (JsonRead.AsString(row["state"]) == CliStates.Missing ? JsonRead.AsString(row["why"]) : null);
+                ids = (row?["models"] as JsonArray ?? []).Select(JsonRead.Str);
+                error = JsonRead.AsString(row?["models_error"]) ?? JsonRead.AsString(row?["error"])
+                    ?? (JsonRead.AsString(row?["state"]) == CliStates.Missing ? JsonRead.AsString(row?["why"]) : null);
             }
 
-            models = ids.Select(m => (m, m));
-            efforts = row["efforts"]?.DeepClone();
+            var labels = row?["model_labels"] as JsonObject;
+            models = ids.Select(m => (m, JsonRead.AsString(labels?[m]) ?? m));
+            efforts = row?["efforts"]?.DeepClone();
         }
 
         var answer = new JsonObject
         {
             ["tool"] = spec.Id,
             ["name"] = spec.Name,
+            ["model_format"] = spec.ModelFormat,
             ["models"] = new JsonArray([.. models.Select(m => (JsonNode?)new JsonObject { ["value"] = m.Id, ["label"] = m.Label })]),
             ["efforts"] = efforts,
         };
@@ -347,11 +376,11 @@ public sealed partial class PanelActions
     }
 
     // the checks of a role of the project settings, with the CLI of the session as its tool
-    private string? SessionModelError(HolderCli cli, CliToolSpec spec, JsonObject value, out string model, out string effort)
+    private string? SessionModelError(HolderCli cli, ToolMeta spec, JsonObject value, out string model, out string effort)
     {
         model = effort = string.Empty;
-        var modelError = ProjectOptions.Check(new ProjectOption("model", OptionKind.Model), value["model"], out var checkedModel, spec.Id);
-        var effortError = ProjectOptions.Check(new ProjectOption("effort", OptionKind.Effort), value["effort"], out var checkedEffort, spec.Id);
+        var modelError = ProjectOptions.Check(new ProjectOption("model", OptionKind.Model), value["model"], out var checkedModel, spec.Id, spec.Name);
+        var effortError = ProjectOptions.Check(new ProjectOption("effort", OptionKind.Effort), value["effort"], out var checkedEffort, spec.Id, spec.Name);
         if ((modelError ?? effortError) is { } error)
         {
             return error;
@@ -359,13 +388,29 @@ public sealed partial class PanelActions
 
         model = JsonRead.Str(checkedModel);
         effort = JsonRead.Str(checkedEffort);
+        if (spec.Plugin is { } plugin)
+        {
+            if (model.Length > 0 && plugin.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(model))
+            {
+                return L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+            }
+
+            if (model.Length > 0 && plugin.Capabilities.FixedModels.Count > 0 && !plugin.Capabilities.FixedModels.Contains(model, StringComparer.Ordinal))
+            {
+                var allowed = string.Join(", ", plugin.Capabilities.FixedModels);
+                return L($"модель: одна из {allowed}", $"model: one of {allowed}");
+            }
+
+            return null;
+        }
+
         if (spec.Id != CliCatalog.Opencode)
         {
             return null;
         }
 
         // the levels of the catalogue hold only when the installed opencode has --variant
-        return effort.Length > 0 && _c.ToolsDetector.Row(spec, models: false)["efforts"] is null
+        return effort.Length > 0 && _c.ToolsDetector.Row(spec.Id, models: false)?["efforts"] is null
             ? L($"effort у {spec.Name} не настраивается: установленная версия его не принимает",
                 $"{spec.Name} has no effort setting: the installed version does not take it")
             : ProjectConfigSave.ReviewerModelError(_c.Models(cli.Root), model);

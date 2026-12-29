@@ -229,6 +229,11 @@ public static class Cli
             return GhShim.Run([.. args.Skip(1)], stderr);
         }
 
+        // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
+        Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
+        Core.CliTools.CliBridge.Current = new CliChannelBridge();
+        GlobalSettings.MigrateDefaultTools();
+
         if (args.Count > 0 && args[0] == DesktopCommands.Verb)
         {
             // the entries of the desktop (autostart, aiflow://, the Start menu, the MCP entry) run this binary;

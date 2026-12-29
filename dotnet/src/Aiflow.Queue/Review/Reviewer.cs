@@ -466,7 +466,7 @@ public static partial class Reviewer
             }
         }
 
-        if (ctx.Tool is { IsOpencode: false } other)
+        if (ctx.Tool is { } other && (!other.IsOpencode || Core.CliTools.CliRegistry.Current.Find(other.Id)?.Capabilities.ReviewMode == "oneshot"))
         {
             return CallOneShot(r, ctx, other, pr, rnd, model, message, brief, tmp, timeoutMinutes, plan, cancel, stream, templates);
         }

@@ -49,7 +49,7 @@
   {#if shown && chat.modelOpen && chat.switchesModel}
     <ModelWindow tools={chat.harnesses?.map(({ id, name }) => ({ value: id, label: name })) ?? null} tool={chat.harness} picked={chat.pickedHarness ?? chat.harness}
       onpick={(tool) => chat.pickHarness(tool)} model={chat.status?.model ?? ""} effort={chat.status?.effort ?? ""}
-      models={chat.models?.models ?? null} efforts={chat.models?.efforts ?? null} error={chat.modelsError} tokens={chat.context?.used ?? null}
+      models={chat.models?.models ?? null} modelFormat={chat.models?.model_format ?? null} efforts={chat.models?.efforts ?? null} error={chat.modelsError} tokens={chat.context?.used ?? null}
       busy={chat.atWork} saving={chat.modelSaving} button={modelButton} onretry={() => void chat.loadModels()}
       onapply={async (model, effort) => { if (await chat.setModel(model, effort)) modelButton?.focus(); }}
       onclose={(back) => { chat.modelOpen = false; if (back) modelButton?.focus(); }} />

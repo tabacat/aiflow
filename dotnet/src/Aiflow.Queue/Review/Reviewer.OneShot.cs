@@ -34,7 +34,7 @@ public static partial class Reviewer
             var input = repair
                 ? prompt + "\n\n# Your previous reply\n\n" + last + "\n\n# Now\n\n" + RepairMessage(key, true)
                 : prompt;
-            var run = OneShotCommand.Build(tool, input, model, file, cwd: r.Cwd, holder: ctx.Holder);
+            var run = OneShotCommand.Build(tool, input, model, file, cwd: r.Cwd, holder: ctx.Holder, overlayEnv: Overlay(env ?? r.PlainEnv));
             if (run.UsesFile)
             {
                 File.WriteAllText(file, AiflowJson.TextMode(input), new System.Text.UTF8Encoding(false));
@@ -43,6 +43,18 @@ public static partial class Reviewer
             if (run is { Launch: { } launch, LaunchFile: { } launchFile })
             {
                 AiflowJson.Write(launchFile, launch);
+            }
+
+            var runEnv = env ?? r.PlainEnv;
+            if (run.Env is { Count: > 0 })
+            {
+                var merged = new Dictionary<string, string>(runEnv, StringComparer.Ordinal);
+                foreach (var (k, v) in run.Env)
+                {
+                    merged[k] = v;
+                }
+
+                runEnv = merged;
             }
 
             ctx.SetPhase(plan ? "plan_reviewer" : "reviewer", new JsonObject
@@ -56,7 +68,7 @@ public static partial class Reviewer
             try
             {
                 // the CLI prints nothing until its answer: only the total time limit applies
-                result = stream(run.Argv, env ?? r.PlainEnv, r.Cwd, run.Stdin, timeoutMinutes * 60, 0, null, cancel);
+                result = stream(run.Argv, runEnv, r.Cwd, run.Stdin, timeoutMinutes * 60, 0, null, cancel);
             }
             finally
             {

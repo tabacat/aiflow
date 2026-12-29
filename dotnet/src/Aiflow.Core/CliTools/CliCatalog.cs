@@ -139,17 +139,5 @@ public static class CliCatalog
         spec.Id == Opencode ? Core.Opencode.Exe(which) : spec.Exes.Select(which).FirstOrDefault(p => p is not null);
 
     /// <summary>The name of a role in a refusal.</summary>
-    public static string RoleName(string role) => role switch
-    {
-        "planner" => Lang.L("планировщик", "planner"),
-        "designer" => Lang.L("дизайнер", "designer"),
-        "worker" => Lang.L("исполнитель", "worker"),
-        "discuss" => Lang.L("обсуждение идеи", "idea discussion"),
-        "ask" => Lang.L("вопрос о коде", "question about the code"),
-        "coordinator" => Lang.L("координатор", "coordinator"),
-        "goal" => Lang.L("цель", "goal"),
-        "reviewer" => Lang.L("ревьюер", "reviewer"),
-        TaskStates.AgentKind => Lang.L("агент плагина", "plugin agent"),
-        _ => role,
-    };
+    public static string RoleName(string role) => RoleNames.Of(role);
 }

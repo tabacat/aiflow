@@ -30,7 +30,29 @@ public sealed class Harnesses
 
     public Harnesses(HarnessEnv env)
     {
-        All = [.. Registered.Select(make => make(env))];
+        var list = new List<IHarness>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var descriptor in Core.CliTools.CliRegistry.Current.Enabled)
+        {
+            foreach (var h in descriptor.Harnesses)
+            {
+                if (seen.Add(h.Id))
+                {
+                    list.Add(new PluginHarness(descriptor, h, env));
+                }
+            }
+        }
+
+        foreach (var make in Registered)
+        {
+            var builtin = make(env);
+            if (seen.Add(builtin.Name))
+            {
+                list.Add(builtin);
+            }
+        }
+
+        All = list;
     }
 
     /// <summary>Every harness, in registration order.</summary>
@@ -83,6 +105,17 @@ public sealed class Harnesses
     // the harness has no such operation: the reason and what to use instead
     private static string Refusal(IHarness harness, string operation)
     {
+        if (harness is PluginHarness pluginHarness)
+        {
+            var pluginReason = Lang.L($"у харнесса '{harness.Name}' нет операции «{operation}»", $"harness '{harness.Name}' has no operation \"{operation}\"");
+            if (operation == PluginInstall && pluginHarness.InstallCommand is { Length: > 0 } cmd)
+            {
+                return pluginReason + Lang.L($"; установка: {cmd}", $"; install: {cmd}");
+            }
+
+            return pluginReason;
+        }
+
         if (operation == McpInstall)
         {
             return StagedHarness.McpWithPlugin(harness.Title, harness.Name);

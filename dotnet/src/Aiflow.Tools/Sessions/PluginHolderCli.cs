@@ -1,0 +1,371 @@
+using System.Text.Json.Nodes;
+using Aiflow.Core;
+using Aiflow.Core.CliTools;
+
+namespace Aiflow.Tools.Sessions;
+
+/// <summary>
+/// A hosted agent CLI backed by an installed app plugin with the <c>cli</c> right (API 1.6). Delegates session and
+/// review preparation to <see cref="CliBridge.Current"/> (<c>cli.prepare_session</c>, <c>cli.prepare_review</c>,
+/// <c>cli.cleanup_session</c>) and enforces all capabilities declared in <see cref="CliDescriptor"/>.
+/// </summary>
+public sealed class PluginHolderCli(string root, CliDescriptor descriptor, HostedSeams? seams = null, ICliPluginBridge? bridge = null)
+    : HolderCli(root, seams)
+{
+    /// <summary>The plugin CLI descriptor from <see cref="CliRegistry"/>.</summary>
+    public CliDescriptor Descriptor { get; } = descriptor;
+
+    private ICliPluginBridge? Bridge => bridge ?? CliBridge.Current;
+
+    public override string Tool => Descriptor.CliId;
+
+    protected override long? OwnWindow => Descriptor.Capabilities.DefaultWindow > 0 ? Descriptor.Capabilities.DefaultWindow : null;
+
+    protected override bool ResumesCrashed => Descriptor.Capabilities.ResumesCrashed;
+
+    public override bool SteersMidTurn => Descriptor.Capabilities.SteersMidTurn;
+
+    protected override IReadOnlyList<string>? Program() => [];
+
+    protected override bool Runs(string model) =>
+        Descriptor.Capabilities.ModelFormat == "alias" || !Models.IsClaudeModel(model);
+
+    protected override string? LaunchError()
+    {
+        if (!Descriptor.Capabilities.Session)
+        {
+            return Lang.L($"сессии на «{Descriptor.Name}» не поддерживаются", $"sessions on “{Descriptor.Name}” are not supported");
+        }
+
+        if (!Descriptor.Enabled || Bridge is null)
+        {
+            return CliRegistry.MissingPluginError(Tool);
+        }
+
+        return null;
+    }
+
+    protected override void Stamp(JsonObject record)
+    {
+        base.Stamp(record);
+        record["compact"] = Descriptor.Capabilities.Compact;
+        record["rewind"] = Descriptor.Capabilities.Rewind;
+    }
+
+    protected override string Instructions(LaunchSpec spec, string sid)
+    {
+        var parts = new List<string>();
+        var preamble = ReadPreamble();
+        if (preamble is { Length: > 0 })
+        {
+            parts.Add(preamble);
+        }
+
+        var agent = spec.Agent is { Length: > 0 } a ? a[(a.IndexOf(':', StringComparison.Ordinal) + 1)..] : null;
+        if (agent is not null && AppFiles.AgentRules(agent) is { } rules)
+        {
+            parts.Add(rules);
+        }
+
+        if (spec.System is { Length: > 0 } system)
+        {
+            parts.Add(system.Trim());
+        }
+
+        return parts.Count > 0 ? string.Join("\n\n", parts) + "\n" : string.Empty;
+    }
+
+    protected override JsonObject LaunchOf(JsonObject record)
+    {
+        var activeBridge = Bridge ?? throw new AiflowError(CliRegistry.MissingPluginError(Tool));
+        var sid = JsonRead.Str(record["sid"]);
+        var cwd = JsonRead.AsString(record["cwd"]) ?? Root;
+        var jobDir = HostedSessions.JobDir(sid, Home);
+        Directory.CreateDirectory(jobDir);
+
+        var agent = JsonRead.AsString(record["agent"]);
+        var role = agent is { Length: > 0 } ? agent[(agent.IndexOf(':', StringComparison.Ordinal) + 1)..] : "coordinator";
+        var run = SessionRun.Of(record);
+
+        var payload = new JsonObject
+        {
+            ["session_id"] = sid,
+            ["work_folder"] = cwd,
+            ["role"] = role,
+            ["model"] = JsonRead.AsString(record["model"]),
+            ["effort"] = JsonRead.AsString(record["effort"]),
+            ["agent"] = agent,
+            ["access"] = run?.Access,
+            ["system_prompt"] = JsonRead.AsString(record["instructions"]),
+            ["preface"] = ReadPreamble(),
+            ["prompt_dir"] = jobDir,
+            ["job_dir"] = jobDir,
+            ["aiflow_exe"] = Seams.Aiflow()?.FirstOrDefault(),
+            ["idle_minutes"] = DefaultIdleMinutes,
+            ["auto_approve_aiflow"] = true,
+            ["thread_id"] = JsonRead.AsString(record["thread_id"]),
+        };
+
+        if (ServerOf(record) is { } server)
+        {
+            var serverEnv = new JsonObject();
+            foreach (var kv in server.Env)
+            {
+                serverEnv[kv.Key] = kv.Value;
+            }
+
+            payload["mcp_servers"] = new JsonArray(new JsonObject
+            {
+                ["name"] = AgentRun.Server,
+                ["command"] = server.Argv[0],
+                ["args"] = server.Args(),
+                ["env"] = serverEnv,
+            });
+        }
+
+        var dirs = Dirs(record).ToList();
+        if (dirs.Count > 0)
+        {
+            payload["additional_dirs"] = new JsonArray([.. dirs.Select(d => (JsonNode?)d)]);
+        }
+
+        var turnEnv = TurnEnv(record);
+        payload["extra_env"] = turnEnv.DeepClone();
+
+        var result = CallBridge(activeBridge, "cli.prepare_session", payload);
+        return BuildLaunch(result, cwd, jobDir, turnEnv, JsonRead.AsString(record["model"]), JsonRead.AsString(record["effort"]));
+    }
+
+    public override JsonObject? ReviewerLaunch(ReviewerSpec spec)
+    {
+        if (!Descriptor.Capabilities.Reviews || Descriptor.Capabilities.ReviewMode != "holder")
+        {
+            return null;
+        }
+
+        var activeBridge = Bridge ?? throw new AiflowError(CliRegistry.MissingPluginError(Tool, forReviewer: true));
+        var jobDir = HostedSessions.JobDir(spec.Sid, Home);
+        Directory.CreateDirectory(jobDir);
+
+        var payload = BuildReviewPayload(spec, jobDir);
+        var result = CallBridge(activeBridge, "cli.prepare_review", payload);
+        var baseEnv = BuildReviewEnv(spec, jobDir);
+        return BuildLaunch(result, spec.Cwd, jobDir, baseEnv, spec.Model, spec.Effort);
+    }
+
+    /// <summary>
+    /// Prepares a one-shot review for a plugin declaring <c>review_mode: "oneshot"</c>. Returns either a holder
+    /// <c>launch</c> object (for <c>aiflow-holder once --launch</c>) or a direct <c>serve_argv</c> command.
+    /// </summary>
+    public (JsonObject? Launch, IReadOnlyList<string>? ServeArgv, JsonObject? Env, string? Error) PrepareOneShotReview(ReviewerSpec spec)
+    {
+        if (!Descriptor.Capabilities.Reviews)
+        {
+            return (null, null, null, Lang.L($"{Descriptor.Name} не поддерживает ревью", $"{Descriptor.Name} does not support reviews"));
+        }
+
+        var activeBridge = Bridge;
+        if (activeBridge is null)
+        {
+            return (null, null, null, CliRegistry.MissingPluginError(Tool, forReviewer: true));
+        }
+
+        var jobDir = HostedSessions.JobDir(spec.Sid, Home);
+        Directory.CreateDirectory(jobDir);
+
+        JsonObject result;
+        try
+        {
+            result = CallBridge(activeBridge, "cli.prepare_review", BuildReviewPayload(spec, jobDir));
+        }
+        catch (AiflowError e)
+        {
+            return (null, null, null, e.Message);
+        }
+
+        var baseEnv = BuildReviewEnv(spec, jobDir);
+        var harness = JsonRead.AsString(result["harness"]) ?? "oneshot";
+        if (harness == "oneshot" && result["adapter_argv"] is null && result["serve_argv"] is JsonArray argvArr && argvArr.Count > 0)
+        {
+            ApplyExcludePaths(spec.Cwd, result);
+            var argv = argvArr.Select(JsonRead.AsString).OfType<string>().ToList();
+            var mergedEnv = MergeEnv(baseEnv, result["env"] as JsonObject);
+            return (null, argv, mergedEnv, null);
+        }
+
+        try
+        {
+            var launch = BuildLaunch(result, spec.Cwd, jobDir, baseEnv, spec.Model, spec.Effort);
+            return (launch, null, null, null);
+        }
+        catch (AiflowError e)
+        {
+            return (null, null, null, e.Message);
+        }
+    }
+
+    protected override void Removing(JsonObject record)
+    {
+        if (Bridge is not { } activeBridge)
+        {
+            return;
+        }
+
+        var sid = JsonRead.Str(record["sid"]);
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            activeBridge.CallAsync(Descriptor.PluginId, "cli.cleanup_session", new JsonObject
+            {
+                ["session_id"] = sid,
+                ["work_folder"] = JsonRead.AsString(record["cwd"]) ?? Root,
+                ["job_dir"] = HostedSessions.JobDir(sid, Home),
+            }, cts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // cleanup is best-effort
+        }
+    }
+
+    private static JsonObject BuildReviewEnv(ReviewerSpec spec, string jobDir)
+    {
+        var env = new JsonObject();
+        foreach (var (key, value) in spec.Env)
+        {
+            env[key] = value;
+        }
+
+        env["AIFLOW_SESSION"] = spec.Sid;
+        env["CLAUDE_JOB_DIR"] = jobDir;
+        env[HeadlessBrowser] = "true";
+        return env;
+    }
+
+    private JsonObject BuildReviewPayload(ReviewerSpec spec, string jobDir) => new()
+    {
+        ["work_folder"] = spec.Cwd,
+        ["model"] = spec.Model is { Length: > 0 } ? spec.Model : null,
+        ["effort"] = spec.Effort is { Length: > 0 } ? spec.Effort : null,
+        ["agent"] = "reviewer",
+        ["system_prompt"] = spec.Instructions,
+        ["preface"] = ReadPreamble(),
+        ["prompt_dir"] = jobDir,
+        ["job_dir"] = jobDir,
+        ["aiflow_exe"] = Seams.Aiflow()?.FirstOrDefault(),
+        ["extra_env"] = BuildReviewEnv(spec, jobDir),
+    };
+
+    private JsonObject CallBridge(ICliPluginBridge activeBridge, string method, JsonObject payload)
+    {
+        JsonObject? result;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            result = activeBridge.CallAsync(Descriptor.PluginId, method, payload, cts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception e) when (e is not AiflowError)
+        {
+            throw new AiflowError(Lang.L(
+                $"плагин CLI «{Descriptor.Name}» не ответил на {method}: {e.Message}",
+                $"CLI plugin \"{Descriptor.Name}\" did not answer {method}: {e.Message}"));
+        }
+
+        if (result is null)
+        {
+            throw new AiflowError(CliRegistry.MissingPluginError(Tool));
+        }
+
+        if (JsonRead.AsString(result["error"]) is { Length: > 0 } error)
+        {
+            throw new AiflowError(error);
+        }
+
+        return result;
+    }
+
+    private JsonObject BuildLaunch(JsonObject result, string cwd, string jobDir, JsonObject baseEnv, string? fallbackModel, string? fallbackEffort)
+    {
+        ApplyExcludePaths(cwd, result);
+
+        var harness = JsonRead.AsString(result["harness"]) ?? "adapter";
+        var launch = new JsonObject
+        {
+            ["harness"] = harness,
+            ["cwd"] = cwd,
+            ["env"] = MergeEnv(baseEnv, result["env"] as JsonObject),
+            ["model"] = JsonRead.AsString(result["model"]) ?? (fallbackModel is { Length: > 0 } ? fallbackModel : null),
+            ["effort"] = JsonRead.AsString(result["effort"]) ?? (fallbackEffort is { Length: > 0 } ? fallbackEffort : null),
+            ["prompt_dir"] = JsonRead.AsString(result["prompt_dir"]) ?? jobDir,
+            ["plugin_folder"] = Descriptor.PluginFolder,
+            ["plugin_id"] = Descriptor.PluginId,
+            ["plugin_version"] = Descriptor.PluginVersion,
+        };
+
+        CopyIfPresent(result, launch, "serve_argv");
+        CopyIfPresent(result, launch, "adapter_argv");
+        CopyIfPresent(result, launch, "adapter_config");
+        CopyIfPresent(result, launch, "acp");
+        CopyIfPresent(result, launch, "preface");
+        CopyIfPresent(result, launch, "mode");
+        CopyIfPresent(result, launch, "agent");
+        CopyIfPresent(result, launch, "version");
+        CopyIfPresent(result, launch, "mcp_servers");
+        return launch;
+    }
+
+    private void ApplyExcludePaths(string cwd, JsonObject result)
+    {
+        if (result["exclude_paths"] is not JsonArray excludePaths)
+        {
+            return;
+        }
+
+        foreach (var path in excludePaths.Select(JsonRead.AsString).Where(p => p is { Length: > 0 }).OfType<string>())
+        {
+            Exclude(cwd, path);
+        }
+    }
+
+    private static JsonObject MergeEnv(JsonObject baseEnv, JsonObject? pluginEnv)
+    {
+        var merged = baseEnv.DeepClone().AsObject();
+        if (pluginEnv is null)
+        {
+            return merged;
+        }
+
+        foreach (var (key, value) in pluginEnv)
+        {
+            merged[key] = value?.DeepClone();
+        }
+
+        return merged;
+    }
+
+    private static void CopyIfPresent(JsonObject source, JsonObject target, string key)
+    {
+        if (source[key] is { } node)
+        {
+            target[key] = node.DeepClone();
+        }
+    }
+
+    private string? ReadPreamble()
+    {
+        if (Descriptor.PreamblePath is not { Length: > 0 } path || !File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var text = File.ReadAllText(path).Trim();
+            return text.Length > 0 ? text : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+}

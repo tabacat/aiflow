@@ -27,11 +27,14 @@ export function refusal(tools: Tool[], cli: string, level: AgentLevel): string {
 export const decided = (tools: Tool[], runsOn: CliChoice[], level: AgentLevel): CliChoice | undefined => runsOn.find(({ cli }) => !refusal(tools, cli, level));
 
 const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-const modelLabel = (cli: string, model: string): string => (cli === "claude" ? upper(modelName(model)) : model);
+const modelLabel = (tool: Tool | undefined, model: string): string =>
+  tool?.model_labels?.[model] ?? (tool?.model_format === "alias" ? upper(modelName(model)) : model);
 
-/** Claude Code · Sonnet · medium. */
-export const cliText = (tools: Tool[], { cli, model, effort }: CliChoice): string =>
-  [find(tools, cli)?.name ?? cli, model && modelLabel(cli, model), effort].filter(Boolean).join(" · ");
+/** Tool · Model · effort. */
+export const cliText = (tools: Tool[], { cli, model, effort }: CliChoice): string => {
+  const tool = find(tools, cli);
+  return [tool?.name ?? cli, model && modelLabel(tool, model), effort].filter(Boolean).join(" · ");
+};
 
 /** Every CLI; one that cannot run the agent is off and says why. The empty value is the decision of the plugin. */
 export function cliOptions(tools: Tool[], level: AgentLevel, chosen: string): Choice<string>[] {
@@ -46,14 +49,15 @@ export function cliOptions(tools: Tool[], level: AgentLevel, chosen: string): Ch
 /** What a new CLI starts with: the values that the plugin has for it, else the defaults of the CLI. */
 export const startOf = (runsOn: CliChoice[], cli: string): CliChoice => runsOn.find((entry) => entry.cli === cli) ?? { cli, model: "", effort: "" };
 
-const provider = (model: string): string => (model.includes("/") ? model.split("/")[0]! : "opencode");
+const provider = (model: string, fallback: string): string => (model.includes("/") ? model.split("/")[0]! : fallback);
 
 export function modelOptions(tool: Tool, model: string): ListOption[] {
-  const models = tool.models.map((value) => ({ value, label: modelLabel(tool.id, value), ...(tool.id === "opencode" && { group: provider(value) }) }));
+  const grouped = tool.model_format === "provider/model";
+  const models = tool.models.map((value) => ({ value, label: modelLabel(tool, value), ...(grouped && { group: provider(value, tool.id) }) }));
   return [
     { value: "", label: T(`по умолчанию ${tool.name}`, `${tool.name} default`) },
     ...models,
     // The plugin or the user can name a model that is not in the list.
-    ...(model && !tool.models.includes(model) ? [{ value: model, label: modelLabel(tool.id, model) }] : []),
+    ...(model && !tool.models.includes(model) ? [{ value: model, label: modelLabel(tool, model) }] : []),
   ];
 }
