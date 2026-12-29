@@ -124,6 +124,90 @@ public sealed class CliPluginPart3ServiceTests : IDisposable
         Assert.Equal("custom note", JsonRead.AsString(primary2["note"]));
     }
 
+    [Fact]
+    public void LimitsMonitorPreservesPriorWindowsOnTransientPluginError()
+    {
+        var desc = new CliDescriptor(
+            "cli-antigravity",
+            "1.0.0",
+            _env.Dir,
+            "CliAntigravity.dll",
+            Enabled: true,
+            CliId: "antigravity",
+            NameText: new CliText("Antigravity CLI", "Antigravity CLI"),
+            Abbr: "Ag",
+            DefaultOn: false,
+            InstallHintText: null,
+            SessionHintText: null,
+            Capabilities: new CliCapabilities(true, false, "none", true, false, false, false, 500_000, ["write"], [], [], null),
+            CoAuthor: null,
+            Preamble: null,
+            PreamblePath: null,
+            Hooks: null,
+            Harnesses: [],
+            Limits: new CliLimitsDescriptor(
+                "antigravity",
+                new CliText("Antigravity (Gemini)", "Antigravity (Gemini)"),
+                new CliText("источник agy", "source agy"),
+                ["five_hour", "week"],
+                ExtraProviders:
+                [
+                    new CliExtraLimitsDescriptor(
+                        "antigravity_3p",
+                        new CliText("Antigravity (Claude/GPT)", "Antigravity (Claude/GPT)"),
+                        ["five_hour", "week"],
+                        ["claude", "gpt"]),
+                ]));
+        CliRegistry.Current = new CliRegistry([desc]);
+
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var resetIso = Time.Iso(now.AddHours(3));
+        var response = new JsonObject
+        {
+            ["provider"] = "antigravity",
+            ["state"] = "ok",
+            ["account_id"] = "alice@example.com",
+            ["complete"] = true,
+            ["windows"] = new JsonArray(
+                new JsonObject { ["key"] = "five_hour", ["used_percent"] = 42.0, ["resets_at"] = resetIso }),
+            ["additional_providers"] = new JsonArray(new JsonObject
+            {
+                ["provider"] = "antigravity_3p",
+                ["state"] = "ok",
+                ["account_id"] = "alice@example.com",
+                ["complete"] = true,
+                ["windows"] = new JsonArray(
+                    new JsonObject { ["key"] = "five_hour", ["used_percent"] = 60.0, ["resets_at"] = resetIso }),
+            }),
+        };
+
+        CliBridge.Current = new StubCliBridge((_, method, _) => method == "cli.limits" ? response.DeepClone().AsObject() : null);
+        var seams = new ServiceSeams { Clock = new FixedTime(now) };
+        var monitor = new LimitsMonitor(seams, _env.AiflowHome, () => [], _ => { }, () => null, run: work => work());
+
+        var first = monitor.Refresh();
+        var firstPrimary = first["providers"]!.AsArray().OfType<JsonObject>().Single(p => JsonRead.Str(p["id"]) == "antigravity");
+        var firstExtra = first["providers"]!.AsArray().OfType<JsonObject>().Single(p => JsonRead.Str(p["id"]) == "antigravity_3p");
+        Assert.Equal(42, JsonRead.Int(firstPrimary["windows"]!.AsArray()[0]!["used_percent"]));
+        Assert.Equal(60, JsonRead.Int(firstExtra["windows"]!.AsArray()[0]!["used_percent"]));
+
+        // Subsequent transient network error omits windows and additional_providers -> prior windows preserved
+        response = new JsonObject
+        {
+            ["provider"] = "antigravity",
+            ["state"] = "network",
+            ["error"] = "agy usage timed out",
+            ["note"] = "temporary outage",
+        };
+        var afterError = monitor.Refresh();
+        var errPrimary = afterError["providers"]!.AsArray().OfType<JsonObject>().Single(p => JsonRead.Str(p["id"]) == "antigravity");
+        var errExtra = afterError["providers"]!.AsArray().OfType<JsonObject>().Single(p => JsonRead.Str(p["id"]) == "antigravity_3p");
+
+        Assert.Equal(42, JsonRead.Int(errPrimary["windows"]!.AsArray()[0]!["used_percent"]));
+        Assert.Equal(60, JsonRead.Int(errExtra["windows"]!.AsArray()[0]!["used_percent"]));
+        Assert.Equal("temporary outage", JsonRead.AsString(errPrimary["note"]));
+    }
+
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
