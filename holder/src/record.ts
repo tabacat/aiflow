@@ -3,9 +3,29 @@ import { join } from "node:path";
 import type { ClaudeOptions } from "./claude";
 import { whileInUse, withLock } from "./lock";
 
+/** Declarative ACP options supplied by a CLI plugin under `launch.acp`. */
+export interface AcpLaunchOptions {
+  name?: string | null;
+  login_hint?: string | null;
+  auth_method?: string | null;
+  steers?: boolean;
+  resumes?: boolean;
+  mode_fallbacks?: Record<string, string[]> | null;
+  effort_aliases?: Record<string, string[]> | null;
+  split_effort_suffix?: boolean;
+  prompt_file_threshold?: number | null;
+  advice?: { pattern: string; message: string }[] | null;
+}
+
 /** What the service writes for the holder: how to start the agent's server and the session in it. */
 export interface Launch {
   serve_argv: string[];
+  /** adapter: command line for an `aiflow-adapter/1` stdio adapter process. */
+  adapter_argv?: string[] | null;
+  /** adapter: opaque configuration object passed to the adapter in `open`. */
+  adapter_config?: Record<string, unknown> | null;
+  /** acp: declarative ACP options (preferred over legacy `dialect`). */
+  acp?: AcpLaunchOptions | null;
   cwd: string;
   env?: Record<string, string>;
   model?: string | null;
@@ -44,7 +64,7 @@ export interface Launch {
   claude?: ClaudeOptions | null;
 }
 
-export type Harness = "opencode" | "codex" | "acp" | "claude";
+export type Harness = "opencode" | "codex" | "acp" | "claude" | "adapter";
 
 /** The harness of a launch; a record of an older aiflow has none and is opencode. */
 export function harnessOf(launch: Launch): Harness {

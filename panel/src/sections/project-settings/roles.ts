@@ -4,8 +4,7 @@ import { T } from "../../lib/lang.svelte.ts";
 import type { ConfigAnswer, ConfigField, RoleTool } from "./types.ts";
 
 /** provider/model, as the service checks it. */
-const OPENCODE_MODEL = /^[A-Za-z0-9][\w.-]*\/[\w.:@+/-]+$/;
-const KNOWN: Record<string, string> = { claude: "Claude Code", opencode: "opencode" };
+const PROVIDER_MODEL = /^[A-Za-z0-9][\w.-]*\/[\w.:@+/-]+$/;
 
 export const roleParts = ({ controls }: ConfigField) => ({
   tool: controls.find(({ kind }) => kind === "tool"),
@@ -14,17 +13,19 @@ export const roleParts = ({ controls }: ConfigField) => ({
 });
 
 export const findTool = (config: ConfigAnswer, id: string): RoleTool | undefined => config.models?.tools?.find((tool) => tool.id === id);
-export const toolName = (config: ConfigAnswer, id: string): string => findTool(config, id)?.name ?? KNOWN[id] ?? id;
+export const toolName = (config: ConfigAnswer, id: string): string => findTool(config, id)?.name ?? id;
 /** The file names a tool that aiflow does not have. */
 export const isGone = (config: ConfigAnswer, id: string): boolean => !!config.models?.tools?.length && !findTool(config, id);
 
-const provider = (model: string): string => (model.includes("/") ? model.split("/")[0]! : "opencode");
+const provider = (model: string, fallback: string): string => (model.includes("/") ? model.split("/")[0]! : fallback);
 
 export function modelsOf(config: ConfigAnswer, id: string): ListOption[] {
-  if (id === "claude") return config.claude_models.map(([value, label]) => ({ value, label }));
+  const tool = findTool(config, id);
+  if (tool?.model_format === "alias" || id === "claude") return config.claude_models.map(([value, label]) => ({ value, label }));
   const own = id === "opencode" ? config.models?.opencode : undefined;
-  const models = own?.length ? own : findTool(config, id)?.models ?? [];
-  return models.map((value) => ({ value, label: value, ...(id === "opencode" && { group: provider(value) }) }));
+  const models = own?.length ? own : tool?.models ?? [];
+  const grouped = tool?.model_format === "provider/model" || id === "opencode";
+  return models.map((value) => ({ value, label: value, ...(grouped && { group: provider(value, id) }) }));
 }
 
 export function effortsOf(config: ConfigAnswer, id: string): string[] | null {
@@ -32,21 +33,30 @@ export function effortsOf(config: ConfigAnswer, id: string): string[] | null {
   return tool ? tool.efforts ?? null : id === "claude" ? config.efforts : null;
 }
 
-/** An empty model is the tool's own default, but a session on Claude Code needs one. */
+/** An empty model is the tool's own default, unless a model is required. */
 export function modelLabel(config: ConfigAnswer, id: string, model: string, required = false): string {
-  if (id === "claude" && model) return config.claude_models.find(([value]) => value === model)?.[1] ?? model;
-  if (id === "claude" && required) return T("выберите модель", "choose a model");
+  const tool = findTool(config, id);
+  const isAlias = tool?.model_format === "alias" || id === "claude";
+  if (isAlias && model) return config.claude_models.find(([value]) => value === model)?.[1] ?? model;
+  if (isAlias && required) return T("выберите модель", "choose a model");
   return model || T(`по умолчанию ${toolName(config, id)}`, `${toolName(config, id)} default`);
 }
 
-/** The list of opencode is complete, so a model that is not in it is doubtful. */
+/** A complete provider/model list makes unknown models doubtful. */
 export function isKnown(config: ConfigAnswer, id: string, model: string): boolean {
-  if (id === "claude") return model !== "";
-  const list = config.models?.opencode;
-  return id !== "opencode" || !model || !list?.length || list.includes(model);
+  const tool = findTool(config, id);
+  if (tool?.model_format === "alias" || id === "claude") return model !== "";
+  const list = id === "opencode" ? config.models?.opencode : tool?.models;
+  const strict = tool?.model_format === "provider/model" || id === "opencode";
+  return !strict || !model || !list?.length || list.includes(model);
 }
 
-export const canTake = (id: string) => (id === "claude" ? false : id === "opencode" ? (text: string) => OPENCODE_MODEL.test(text) : true);
+export const canTake = (id: string, format?: string | null) =>
+  format === "alias" || id === "claude"
+    ? false
+    : format === "provider/model" || id === "opencode"
+      ? (text: string) => PROVIDER_MODEL.test(text)
+      : true;
 
 /** Why the role cannot use the tool; empty when it can. */
 export function refusal(tool: RoleTool, needs: { session: boolean; review: boolean }): string {

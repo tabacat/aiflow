@@ -1,0 +1,53 @@
+{
+  "id": "cli-antigravity",
+  "name": { "en": "Antigravity CLI", "ru": "Antigravity CLI" },
+  "description": { "en": "Antigravity CLI integration (detached C# ACP adapter, hooks, limits, plugin harness)", "ru": "Интеграция с Antigravity CLI (отдельный C# ACP-адаптер, хуки, лимиты, харнесс)" },
+  "version": "1.0.0",
+  "api": "1.6",
+  "entry": "CliAntigravity.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "antigravity",
+    "name": "Antigravity CLI",
+    "abbr": "Ag",
+    "default_on": false,
+    "install_hint": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    "capabilities": {
+      "session": true,
+      "reviews": false,
+      "review_mode": "none",
+      "steers_mid_turn": true,
+      "compact": false,
+      "rewind": false,
+      "resumes_crashed": true,
+      "default_window": 200000,
+      "agent_access": ["write"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "fixed_models": [],
+      "model_format": "id"
+    },
+    "co_author": {
+      "name": "Gemini",
+      "email": "200291788+gemini-code-assist@users.noreply.github.com"
+    },
+    "preamble": "preamble.md",
+    "hooks": {
+      "events": ["search-guard", "message-guard", "prompt", "inbox", "session-end"],
+      "plugin_flag": true
+    },
+    "harnesses": [
+      {
+        "id": "antigravity",
+        "name": "Antigravity CLI",
+        "description": { "en": "Antigravity aiflow plugin", "ru": "Плагин aiflow для Antigravity" },
+        "assets": "harness"
+      }
+    ],
+    "limits": {
+      "provider": "antigravity",
+      "name": "Antigravity",
+      "source_label": "Antigravity CLI",
+      "windows": ["five_hour", "week"]
+    }
+  }
+}

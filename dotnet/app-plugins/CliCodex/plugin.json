@@ -1,0 +1,53 @@
+{
+  "id": "cli-codex",
+  "name": { "en": "Codex CLI", "ru": "Codex CLI" },
+  "description": { "en": "Codex CLI integration (detached C# app-server adapter, reviews, apply_patch hooks, limits)", "ru": "Интеграция с Codex CLI (отдельный C# адаптер app-server, ревью, хуки apply_patch, лимиты)" },
+  "version": "1.0.0",
+  "api": "1.6",
+  "entry": "CliCodex.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "codex",
+    "name": "Codex",
+    "abbr": "Cx",
+    "default_on": false,
+    "install_hint": "npm install -g @openai/codex",
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": true,
+      "default_window": 200000,
+      "agent_access": ["write"],
+      "efforts": ["minimal", "low", "medium", "high", "xhigh"],
+      "fixed_models": [],
+      "model_format": "id"
+    },
+    "co_author": {
+      "name": "Codex",
+      "email": "267193182+codex@users.noreply.github.com"
+    },
+    "preamble": "preamble.md",
+    "hooks": {
+      "events": ["search-guard", "message-guard", "prompt", "inbox", "session-end"],
+      "plugin_flag": true
+    },
+    "harnesses": [
+      {
+        "id": "codex",
+        "name": "Codex",
+        "description": { "en": "Codex aiflow plugin", "ru": "Плагин aiflow для Codex" },
+        "assets": "harness"
+      }
+    ],
+    "limits": {
+      "provider": "codex",
+      "name": "Codex",
+      "source_label": "codex app-server",
+      "windows": ["five_hour", "week"]
+    }
+  }
+}

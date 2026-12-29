@@ -383,8 +383,8 @@ internal static class BoardSessions
 
             // a reviewer chat goes by its holder session: the panel matches its tab to the item by this id
             var hostedChat = HostedSessions.Chat(i.Hosted);
-            // a reviewer run without a holder session is one of the old `opencode run`
-            var tool = i.Tool ?? HostedSessions.ToolOf(i.Hosted) ?? CliCatalog.Opencode;
+            // a reviewer run without a holder session uses its recorded tool or a neutral fallback
+            var tool = i.Tool ?? HostedSessions.ToolOf(i.Hosted) ?? string.Empty;
             // the user can change the model and the effort of a holder session: its record has the present ones. Not read
             // for a finished task: its kept row does not see a change of the record
             var record = terminal ? null : HostedSessions.Read(i.Hosted ?? i.Sid);

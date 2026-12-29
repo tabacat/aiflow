@@ -28,6 +28,13 @@ Rules for a reader:
   `turn_end` belong to it.
 - A field that the reader does not know is ignored. A change that a reader of version 1 cannot ignore is version 2.
 
+## Plugin adapters (`aiflow-adapter/1`) and declarative ACP (`launch.acp`)
+
+CLI plugins (API 1.6) run detached sessions in `aiflow-holder` using either:
+
+- **`harness: "adapter"`** with `launch.adapter_argv` (for example `aiflow cli-adapter --folder <verDir> --entry <dll>` or a bundled JS script): speaks `aiflow-adapter/1` JSON lines on stdio (`open`, `send`, `interrupt`, `reply`, `compact`, `rewind`, `context_usage`, `close` -> `opened`, `turn_started`, `part`, `asked`, `answered`, `turn_ended`, `state`, `delivered`, `free`, `reconnecting`, `logged`, `context`, `compacted`, `rewound`, `exited`).
+- **`harness: "acp"`** with declarative `launch.acp` (`auth_method`, `steers`, `resumes`, `mode_fallbacks`, `effort_aliases`, `split_effort_suffix`, `prompt_file_threshold`, `advice` regex rules) for standard ACP CLIs.
+
 ## Messages that wait
 
 A message of the user (`source: panel`) that comes during a turn waits in the holder until the agent can take it: until the

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Hooks;
 
@@ -33,8 +34,10 @@ public static class HookCommand
         var at = args.ToList().IndexOf("--cli");
         var cli = at > 0 && at + 1 < args.Count ? args[at + 1] : null;
         var plugin = args.Contains("--plugin");
+        var pluginCli = cli is not null ? CliRegistry.Current.FindEnabled(cli) : null;
+        var hasPluginHook = pluginCli is { HookEvents.Count: > 0 };
         var skip = (plugin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(CodexHook.SessionVariable)))
-            || (cli is not null && !Adapted.Contains(cli));
+            || (cli is not null && !hasPluginHook && !Adapted.Contains(cli));
 
         // Fast exit: most calls of a hook have nothing to do. Claude Code still waits for the input to be read, so the
         // input is drained, and nothing else (no JSON, no settings) is touched.
@@ -61,9 +64,31 @@ public static class HookCommand
             return 0;
         }
 
-        // a hook of another CLI (`--cli codex|qwen|antigravity`): its payload in the shape of Claude Code, the answer in
-        // the shape of the CLI; the first refusal wins
-        var payloads = AgentCliHooks.Payloads(cli, data, Environment.GetEnvironmentVariable(CodexHook.SessionVariable), plugin);
+        // a hook of another CLI: plugin-backed hook_in/hook_out via ServiceChannel (passthrough on failure),
+        // else built-in adapter fallback
+        IReadOnlyList<JsonObject> payloads;
+        if (hasPluginHook && cli is not null)
+        {
+            var hookIn = TryPluginHookIn(cli, name, data);
+            if (hookIn.PassThrough)
+            {
+                return 0;
+            }
+
+            if (hookIn.DirectOutput is { Length: > 0 } direct)
+            {
+                stdout.Write(direct);
+                stdout.Flush();
+                return hookIn.ExitCode ?? 0;
+            }
+
+            payloads = hookIn.Payload is not null ? [hookIn.Payload] : [data];
+        }
+        else
+        {
+            payloads = AgentCliHooks.Payloads(cli, data, Environment.GetEnvironmentVariable(CodexHook.SessionVariable), plugin);
+        }
+
         JsonObject? answer = null;
         try
         {
@@ -88,6 +113,18 @@ public static class HookCommand
             answer = null; // a hook must not break the work: no answer, exit 0
         }
 
+        if (hasPluginHook && cli is not null && answer is not null)
+        {
+            var translated = TryPluginHookOut(cli, name, answer);
+            if (translated is { Length: > 0 })
+            {
+                stdout.Write(translated);
+                stdout.Flush();
+            }
+
+            return 0;
+        }
+
         answer = AgentCliHooks.Answer(cli, answer);
         if (answer is not null)
         {
@@ -96,6 +133,64 @@ public static class HookCommand
         }
 
         return 0;
+    }
+
+    private static (bool PassThrough, JsonObject? Payload, string? DirectOutput, int? ExitCode) TryPluginHookIn(string cli, string hookEvent, JsonObject data)
+    {
+        try
+        {
+            if (CliBridge.Current is null)
+            {
+                return (true, null, null, null);
+            }
+
+            var res = CliBridge.Current.CallAsync(cli, "cli.hook_in", new JsonObject
+            {
+                ["event"] = hookEvent,
+                ["payload_json"] = data.ToJsonString(),
+                ["session_id"] = Environment.GetEnvironmentVariable(CodexHook.SessionVariable),
+            }).GetAwaiter().GetResult();
+            if (res is null || JsonRead.Truthy(res["pass_through"]))
+            {
+                return (true, null, null, null);
+            }
+
+            if (JsonRead.AsString(res["direct_output_json"]) is { Length: > 0 } direct)
+            {
+                return (false, null, direct, (int?)JsonRead.Int(res["exit_code"]));
+            }
+
+            var canonical = JsonRead.AsString(res["canonical_json"]);
+            var parsed = !string.IsNullOrEmpty(canonical) && AiflowJson.TryParse(canonical, out var node) ? node as JsonObject : data;
+            return (false, parsed, null, null);
+        }
+        catch (Exception)
+        {
+            return (true, null, null, null); // passthrough on failure
+        }
+    }
+
+    private static string? TryPluginHookOut(string cli, string hookEvent, JsonObject answer)
+    {
+        try
+        {
+            if (CliBridge.Current is null)
+            {
+                return AiflowJson.Line(answer);
+            }
+
+            var res = CliBridge.Current.CallAsync(cli, "cli.hook_out", new JsonObject
+            {
+                ["event"] = hookEvent,
+                ["canonical_result_json"] = answer.ToJsonString(),
+                ["session_id"] = Environment.GetEnvironmentVariable(CodexHook.SessionVariable),
+            }).GetAwaiter().GetResult();
+            return JsonRead.AsString(res?["output_json"]);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Contracts.props" />
+  <ItemGroup>
+    <None Update="plugin.json;adapter\**" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="CliClaude.Tests" />
+  </ItemGroup>
+</Project>

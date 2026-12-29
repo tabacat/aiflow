@@ -31,13 +31,30 @@ public sealed class SessionClis
     /// </summary>
     public static IReadOnlyList<HostedCli> HostedOf(string root, HostedSeams? seams = null)
     {
-        List<HostedCli> clis =
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        List<HostedCli> clis = [];
+        foreach (var desc in CliRegistry.Current.Enabled)
+        {
+            if (ids.Add(desc.Id))
+            {
+                clis.Add(new PluginHolderCli(desc, root, seams));
+            }
+        }
+
+        HostedCli[] builtIn =
         [
             new ClaudeHolderCli(root, seams), new CodexCli(root, seams), new QwenCli(root, seams), new AntigravityCli(root, seams),
             new OpencodeCli(root, seams), new CursorCli(root, seams),
         ];
+        foreach (var b in builtIn)
+        {
+            if (ids.Add(b.Tool))
+            {
+                clis.Add(b);
+            }
+        }
+
         var customs = seams?.Customs?.Invoke() ?? Customs(seams?.Home);
-        var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var custom in customs)
         {
             if (ids.Add(custom.Id))
@@ -104,22 +121,29 @@ public sealed class SessionClis
     public static HostedCli? OwnerOf(string? sid, string root, HostedSeams? seams = null) =>
         HostedSessions.ToolOf(sid) is { } tool ? HostedFor(tool, root, seams) : null;
 
-    /// <summary>The tool of a session entry of a task: its <c>tool</c>, absent: Claude Code.</summary>
+    /// <summary>The tool of a session entry of a task: its <c>tool</c>, else active default tool.</summary>
     public static string EntryTool(JsonObject? entry) =>
-        JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool ? tool : CliCatalog.Claude;
+        JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool
+            ? tool
+            : CliRegistry.Current.ResolveDefaultTool() ?? CliCatalog.Claude;
 
-    /// <summary>The CLI of <paramref name="tool"/> (null or empty: Claude Code); an unknown one is an error.</summary>
-    public IAgentCli For(string? tool) =>
-        _clis.TryGetValue(string.IsNullOrEmpty(tool) ? CliCatalog.Claude : tool, out var cli)
+    /// <summary>The CLI of <paramref name="tool"/> (null or empty: default tool); an unknown one is an error.</summary>
+    public IAgentCli For(string? tool)
+    {
+        var resolved = string.IsNullOrEmpty(tool) ? (CliRegistry.Current.ResolveDefaultTool() ?? CliCatalog.Claude) : tool;
+        return _clis.TryGetValue(resolved, out var cli)
             ? cli
-            : throw new AiflowError(Lang.L($"сессии на «{tool}» не поддерживаются", $"sessions on “{tool}” are not supported"));
+            : throw new AiflowError(CliRegistry.MissingPluginError(resolved));
+    }
 
     /// <summary>
-    /// The CLI that owns the session <paramref name="sid"/>: the one of its prefix; Claude Code for an id without one (a
+    /// The CLI that owns the session <paramref name="sid"/>: the one of its prefix; default tool for an id without one (a
     /// background session of an older aiflow) and for a prefix that no CLI has.
     /// </summary>
     public IAgentCli Of(string? sid) =>
-        HostedSessions.ToolOf(sid) is { } tool && _clis.TryGetValue(tool, out var cli) ? cli : For(CliCatalog.Claude);
+        HostedSessions.ToolOf(sid) is { } tool && _clis.TryGetValue(tool, out var cli)
+            ? cli
+            : For(CliRegistry.Current.ResolveDefaultTool() ?? CliCatalog.Claude);
 
     /// <summary>The sessions of the project, keyed by the short id.</summary>
     public IReadOnlyDictionary<string, JsonObject> Sessions()

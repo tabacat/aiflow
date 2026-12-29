@@ -81,6 +81,9 @@ public sealed class PluginRunner
     /// <summary>The way to the checks of the plugin, as <see cref="Tools"/>.</summary>
     public CheckChannel? Checks => _status.Checks;
 
+    /// <summary>The way to the CLI integration of the plugin while its process runs, or null.</summary>
+    public CliChannel? Cli => _status.Cli;
+
     /// <summary>Stops the plugin; ends when its process is gone.</summary>
     public async Task StopAsync()
     {
@@ -153,7 +156,7 @@ public sealed class PluginRunner
                 var port = JsonRead.Int(await Before(ended, connection.CallAsync("start", [], starting.Token)).ConfigureAwait(false));
                 worked.Start();
                 Set(new Status(Running, string.Empty, port is null ? string.Empty : $"http://localhost:{port}/{tabToken}/", new ToolChannel(connection),
-                    new CheckChannel(connection)));
+                    new CheckChannel(connection), _launch.Plugin.Rights.Contains(PluginRights.Cli) ? new CliChannel(connection) : null));
                 await WatchAsync(connection, ended).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
@@ -309,7 +312,8 @@ public sealed class PluginRunner
         _changed();
     }
 
-    private sealed record Status(string State, string Error, string Page, ToolChannel? Tools = null, CheckChannel? Checks = null);
+    private sealed record Status(string State, string Error, string Page, ToolChannel? Tools = null, CheckChannel? Checks = null,
+        CliChannel? Cli = null);
 
     /// <summary>The end of a process. <paramref name="Final"/>: another start gives the same.</summary>
     private sealed record Failure(string Reason, TimeSpan Worked, bool Final = false);

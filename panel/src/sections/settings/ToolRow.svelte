@@ -23,13 +23,13 @@
   });
 
   const detail = $derived.by(() => {
+    if (tool.upgrade_prompt || tool.plugin_installed === false) return T("требуется установка CLI-плагина в разделе «Плагины»", "requires installing the CLI plugin in “Plugins”");
     if (tool.state === "off") return T("aiflow не запускает этот CLI; в настройках проектов он недоступен", "aiflow does not start this CLI; project settings do not offer it");
     if (tool.state === "missing" && !tool.path) return T("не найден в PATH", "not found in PATH");
     return [
       tool.version && T("версия ", "version ") + tool.version,
       tool.path,
-      // The login of opencode is its key: said as it is.
-      tool.login && (id === "opencode" ? "" : T("вход: ", "sign-in: ")) + tool.login,
+      tool.login && (tool.login_raw || id === "opencode" ? "" : T("вход: ", "sign-in: ")) + tool.login,
       tool.custom && tool.run && T("команда: ", "command: ") + tool.run,
       tool.custom && tool.resume && T("продолжение: ", "continuation: ") + tool.resume,
     ].filter(Boolean).join(" · ");
@@ -100,12 +100,11 @@
       <span class="about">
         <b>{T("Плагин aiflow для ", "The aiflow plugin for ")}{name}</b>
         <span class={["news", pluginTone]} role="status">{pluginText}</span>
-        <!-- Claude Code installs its plugin itself, from its own marketplace. -->
-        {#if !plugin.installed && id === "claude"}<span class="copy"><CopyCode code={PLUGIN_INSTALL} /></span>{/if}
+        {#if !plugin.installed && (tool.plugin_install_command || id === "claude")}<span class="copy"><CopyCode code={tool.plugin_install_command ?? PLUGIN_INSTALL} /></span>{/if}
       </span>
       {#if plugin.installed}
         <Button class="action" disabled={news?.kind === "busy"} onclick={() => list.installPlugin(id, true)}>{news?.kind === "busy" ? T("Обновляю…", "Updating…") : T("Обновить плагин", "Update plugin")}</Button>
-      {:else if id !== "claude"}
+      {:else if !tool.plugin_install_command && id !== "claude"}
         <Button class="action" variant="primary" disabled={news?.kind === "busy"} onclick={() => list.installPlugin(id, false)}>{news?.kind === "busy" ? T("Устанавливаю…", "Installing…") : T("Установить", "Install")}</Button>
       {/if}
     </div>
@@ -114,8 +113,8 @@
   {#if now === "login"}
     <div class="note">{T(`«Войти» откроет терминал с командой входа ${name}. Войдите там и вернитесь: aiflow проверит вход сам.`,
       `“Sign in” opens a terminal with the sign-in command of ${name}. Sign in there and come back: aiflow checks the sign-in by itself.`)}</div>
-  {:else if now === "missing" && tool.install}
-    <div class="copy install"><span class="hint">{T("Установите и нажмите «Проверить снова»:", "Install it and press “Check again”:")}</span><CopyCode code={tool.install} /></div>
+  {:else if now === "missing" && (tool.install_hint || tool.install)}
+    <div class="copy install"><span class="hint">{T("Установите и нажмите «Проверить снова»:", "Install it and press “Check again”:")}</span><CopyCode code={(tool.install_hint ?? tool.install)!} /></div>
   {:else if now === "error" && tool.error}
     <div class="failure">{tool.error}</div>
   {/if}

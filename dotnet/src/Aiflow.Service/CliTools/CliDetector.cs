@@ -118,9 +118,21 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             RunAll(lists);
             var items = new JsonArray();
+            var emitted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var desc in CliRegistry.Current.All)
+            {
+                if (emitted.Add(desc.Id))
+                {
+                    items.Add(PluginItem(desc, config));
+                }
+            }
+
             foreach (var spec in CliCatalog.All)
             {
-                items.Add(Item(spec, config));
+                if (emitted.Add(spec.Id))
+                {
+                    items.Add(Item(spec, config));
+                }
             }
 
             foreach (var cli in customs)
@@ -130,6 +142,69 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             return new JsonObject { ["tools"] = items, ["setup_done"] = GlobalSettings.ToolsSetupDone() };
         }
+    }
+
+    private JsonObject PluginItem(CliDescriptor desc, JsonObject config)
+    {
+        JsonObject? detect = null;
+        if (desc.Enabled && CliBridge.Current is { } bridge)
+        {
+            try
+            {
+                detect = bridge.CallAsync(desc.Id, "cli.detect", new JsonObject { ["home"] = AiflowPaths.Home() }).GetAwaiter().GetResult();
+            }
+            catch (AiflowError)
+            {
+            }
+        }
+
+        var installed = JsonRead.Truthy(detect?["installed"]);
+        var signedIn = JsonRead.Truthy(detect?["signed_in"]);
+        var enabled = desc.Enabled && (CliToolConfig.Enabled(config, desc.Id) ?? (desc.DefaultOn && installed));
+        var state = !desc.Enabled || !enabled ? CliStates.Off
+            : !installed ? CliStates.Missing
+            : !signedIn ? CliStates.Login
+            : CliStates.Ok;
+
+        var models = new JsonArray();
+        if (detect?["models"] is JsonArray detModels)
+        {
+            foreach (var m in detModels)
+            {
+                if (JsonRead.AsString(m) is { Length: > 0 } s)
+                {
+                    models.Add(s);
+                }
+            }
+        }
+        else
+        {
+            foreach (var m in desc.FixedModels)
+            {
+                models.Add(m);
+            }
+        }
+
+        return new JsonObject
+        {
+            ["id"] = desc.Id,
+            ["name"] = desc.DisplayName(),
+            ["abbr"] = desc.Abbr,
+            ["state"] = state,
+            ["enabled"] = enabled,
+            ["plugin_id"] = desc.PluginId,
+            ["plugin_installed"] = true,
+            ["model_format"] = desc.ModelFormat,
+            ["install_hint"] = desc.InstallHint(),
+            ["harnesses"] = new JsonArray([.. desc.Harnesses.Select(h => (JsonNode?)h.Id)]),
+            ["efforts"] = desc.Efforts.Count > 0 ? new JsonArray([.. desc.Efforts.Select(e => (JsonNode?)e)]) : null,
+            ["session"] = desc.Session,
+            ["reviews"] = desc.Reviews,
+            ["version"] = JsonRead.AsString(detect?["version"]),
+            ["path"] = JsonRead.AsString(detect?["executable"]),
+            ["error"] = JsonRead.AsString(detect?["error"]),
+            ["models"] = models,
+        };
     }
 
     /// <summary>

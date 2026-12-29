@@ -34,7 +34,7 @@ public sealed record InstalledPlugin(string Id, PluginText Name, PluginText Desc
 public sealed record AcceptedAgent(string Access, IReadOnlyList<string> Tools);
 
 /// <summary>The content of <c>plugins.json</c>.</summary>
-public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins)
+public sealed record PluginsFile(IReadOnlyList<string> Sources, IReadOnlyList<InstalledPlugin> Plugins, bool CatalogSeeded = false)
 {
     public InstalledPlugin? Find(string id) => Plugins.FirstOrDefault(p => p.Id == id);
 
@@ -143,7 +143,13 @@ public sealed class PluginStore(string home)
             plugins[p.Id] = plugin;
         }
 
-        return new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
+        var obj = new JsonObject { ["schema"] = Schema, ["sources"] = Texts(file.Sources), ["plugins"] = plugins };
+        if (file.CatalogSeeded)
+        {
+            obj["catalog_seeded"] = true;
+        }
+
+        return obj;
     }
 
     /// <summary>A JSON list of texts.</summary>
@@ -180,7 +186,9 @@ public sealed class PluginStore(string home)
             throw Damaged(L("нет sources или plugins", "sources or plugins is missing"));
         }
 
-        return new PluginsFile([.. sources.Select(s => JsonRead.AsString(s)!)], [.. plugins.Select(p => Plugin(p.Key, p.Value as JsonObject))]);
+        return new PluginsFile([.. sources.Select(s => JsonRead.AsString(s)!)],
+            [.. plugins.Select(p => Plugin(p.Key, p.Value as JsonObject))],
+            CatalogSeeded: JsonRead.Truthy(json["catalog_seeded"]));
     }
 
     private InstalledPlugin Plugin(string id, JsonObject? p)
@@ -253,4 +261,44 @@ public sealed class PluginStore(string home)
 
     private AiflowError Damaged(string why) => new(L($"Файл {FilePath} повреждён: {why}. Плагины не запущены; исправьте или удалите файл.",
         $"The file {FilePath} is damaged: {why}. The plugins do not run; correct or delete the file."));
+
+    /// <summary>
+    /// Returns full paths of plugin version directories currently referenced by active (non-stopped) hosted sessions
+    /// under <c>&lt;home&gt;/sessions/hosted/*.json</c>, so updates and removals never delete files of a live session.
+    /// </summary>
+    public static HashSet<string> ActivePluginFolders(string home)
+    {
+        var active = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var hostedDir = Path.Combine(home, "sessions", "hosted");
+        if (!Directory.Exists(hostedDir))
+        {
+            return active;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(hostedDir, "*.json"))
+        {
+            try
+            {
+                if (AiflowJson.Parse(File.ReadAllText(file)) is not JsonObject record)
+                {
+                    continue;
+                }
+
+                if (string.Equals(JsonRead.AsString(record["status"]), "stopped", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (JsonRead.AsString(record["launch"]?["plugin_folder"]) is { Length: > 0 } folder)
+                {
+                    active.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or AiflowError)
+            {
+            }
+        }
+
+        return active;
+    }
 }

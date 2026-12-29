@@ -1,0 +1,48 @@
+{
+  "id": "cli-claude",
+  "name": { "en": "Claude Code CLI", "ru": "Claude Code CLI" },
+  "description": { "en": "Claude Code integration (Agent SDK adapter, reviews, hooks, Claude Desktop MCP, limits)", "ru": "Интеграция с Claude Code (адаптер Agent SDK, ревью, хуки, MCP для Claude Desktop, лимиты)" },
+  "version": "1.0.0",
+  "api": "1.6",
+  "entry": "CliClaude.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "claude",
+    "name": "Claude Code",
+    "abbr": "CC",
+    "default_on": true,
+    "install_hint": "npm install -g @anthropic-ai/claude-code",
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": true,
+      "default_window": 200000,
+      "agent_access": ["read", "write"],
+      "efforts": ["low", "medium", "high", "max"],
+      "fixed_models": ["opus", "sonnet", "haiku"],
+      "model_format": "alias"
+    },
+    "harnesses": [
+      {
+        "id": "claude-code",
+        "name": "Claude Code",
+        "description": { "en": "Claude Code aiflow plugin and MCP", "ru": "Плагин и MCP aiflow для Claude Code" }
+      },
+      {
+        "id": "claude-desktop",
+        "name": "Claude Desktop",
+        "description": { "en": "Claude Desktop MCP server configuration", "ru": "Настройка MCP-сервера для Claude Desktop" }
+      }
+    ],
+    "limits": {
+      "provider": "claude",
+      "name": "Claude",
+      "source_label": "Claude Code",
+      "windows": ["five_hour", "week"]
+    }
+  }
+}

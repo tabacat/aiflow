@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Contracts.props" />
+  <ItemGroup>
+    <None Update="plugin.json;preamble.md;harness\**" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="CliCodex.Tests" />
+  </ItemGroup>
+</Project>

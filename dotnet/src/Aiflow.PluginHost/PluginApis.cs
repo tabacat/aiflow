@@ -5,6 +5,7 @@ using Aiflow.Plugin;
 using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Agents.Shared;
 using Aiflow.Plugin.Agents.Tools;
+using Aiflow.Plugin.Cli;
 using Aiflow.Plugin.Events;
 using Aiflow.Plugin.Merge;
 using Aiflow.Plugin.Notifications;
@@ -73,6 +74,7 @@ internal static class PluginApis
         [typeof(IAgentTools)] = PluginRights.AgentsTools,
         [typeof(IAgents)] = PluginRights.Agents,
         [typeof(ISharedAgents)] = PluginRights.AgentsShared,
+        [typeof(ICliHost)] = PluginRights.Cli,
     };
 
     /// <summary>The right of an interface; null: aiflow has no such API.</summary>

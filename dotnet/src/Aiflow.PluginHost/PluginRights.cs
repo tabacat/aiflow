@@ -41,6 +41,8 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
 
     public const string AgentsShared = "agents.shared";
 
+    public const string Cli = "cli";
+
     /// <summary>
     /// The rights of this version. No right lets a plugin change plugins: the sources, the rights and the installs belong to
     /// the user.
@@ -59,7 +61,8 @@ public sealed class PluginRights(params IReadOnlyList<PluginRight> all)
         new PluginRight(SettingsSecurity, "Aiflow.Plugin.Settings.Security", Critical: true, Minor: 3),
         new PluginRight(AgentsTools, "Aiflow.Plugin.Agents.Tools", Minor: 2),
         new PluginRight(Agents, "Aiflow.Plugin.Agents", Minor: 4),
-        new PluginRight(AgentsShared, "Aiflow.Plugin.Agents.Shared", Minor: 5));
+        new PluginRight(AgentsShared, "Aiflow.Plugin.Agents.Shared", Minor: 5),
+        new PluginRight(Cli, "Aiflow.Plugin.Cli", Minor: 6));
 
     /// <summary>The refusal of a call without its right.</summary>
     public static string Refusal(string right) => Core.Lang.L($"у плагина нет права «{right}»", $"the plugin has no right \"{right}\"");
