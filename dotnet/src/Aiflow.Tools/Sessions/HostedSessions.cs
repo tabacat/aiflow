@@ -78,7 +78,9 @@ public static partial class HostedSessions
     public static void Write(JsonObject record, string? home = null)
     {
         Directory.CreateDirectory(Dir(home));
-        AiflowJson.Write(RecordPath(JsonRead.Str(record["sid"]), home), record);
+        var path = RecordPath(JsonRead.Str(record["sid"]), home);
+        AiflowJson.Write(path, record);
+        Invalidate(path, home);
     }
 
     /// <summary>How long a change waits for the lock of the record.</summary>
@@ -169,6 +171,21 @@ public static partial class HostedSessions
 
     private sealed record Parsed(DateTime Written, long Length, JsonObject Record);
 
+    private static void Invalidate(string path, string? home)
+    {
+        var dir = Path.GetFullPath(Dir(home));
+        var full = Path.GetFullPath(path);
+        while (Cache.TryGetValue(dir, out var known) && known.ContainsKey(full))
+        {
+            var next = new Dictionary<string, Parsed>(known, StringComparer.Ordinal);
+            next.Remove(full);
+            if (Cache.TryUpdate(dir, next, known))
+            {
+                break;
+            }
+        }
+    }
+
     /// <summary>
     /// Every record. A file is parsed again only when its write time or length changed: a record is written whole (a
     /// temporary file, then a rename), so both come from the listing of the folder. The objects are shared between the
@@ -244,6 +261,7 @@ public static partial class HostedSessions
         {
         }
 
+        Invalidate(RecordPath(sid, home), home);
         return gone;
     }
 
