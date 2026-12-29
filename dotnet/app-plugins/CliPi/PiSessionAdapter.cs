@@ -94,7 +94,6 @@ public sealed class PiSessionAdapter : ISessionAdapter
                 "steer",
                 new JsonObject { ["message"] = request.Text },
                 cancellationToken).ConfigureAwait(false);
-            _sink?.Delivered(request.Text, request.Source);
             return "sent";
         }
 
@@ -114,10 +113,24 @@ public sealed class PiSessionAdapter : ISessionAdapter
             _toolStates.Clear();
         }
 
-        await SendRpcAsync(
-            "prompt",
-            new JsonObject { ["message"] = request.Text },
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await SendRpcAsync(
+                "prompt",
+                new JsonObject { ["message"] = request.Text },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            lock (_turnLock)
+            {
+                _turnActive = false;
+                _turnStartedEmitted = false;
+                _turnEndedEmitted = false;
+            }
+            throw;
+        }
+
         return "sent";
     }
 
@@ -154,7 +167,9 @@ public sealed class PiSessionAdapter : ISessionAdapter
 
         if (string.Equals(method, "confirm", StringComparison.OrdinalIgnoreCase))
         {
-            var confirmed = replyString.Equals("allow", StringComparison.OrdinalIgnoreCase)
+            var confirmed = replyString.Equals("once", StringComparison.OrdinalIgnoreCase)
+                || replyString.Equals("always", StringComparison.OrdinalIgnoreCase)
+                || replyString.Equals("allow", StringComparison.OrdinalIgnoreCase)
                 || replyString.Equals("yes", StringComparison.OrdinalIgnoreCase)
                 || replyString.Equals("true", StringComparison.OrdinalIgnoreCase)
                 || replyString.Equals("ok", StringComparison.OrdinalIgnoreCase);

@@ -255,7 +255,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         }
 
         var version = ParseVersion(versionOutput.Stdout);
-        var agentDir = GetAgentDir(request.Home);
+        var agentDir = GetAgentDir();
         var signedIn = HasLocalAuth(agentDir);
         IReadOnlyList<string>? detectedModels = null;
 
@@ -672,7 +672,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
     public Task<CliHarnessStatus> HarnessStatusAsync(CliHarnessRequest request, CancellationToken cancellationToken)
     {
         var harnessId = string.IsNullOrWhiteSpace(request.HarnessId) ? "pi" : request.HarnessId;
-        var agentDir = GetAgentDir(null);
+        var agentDir = GetAgentDir();
         var skillPath = Path.Combine(agentDir, "skills", "aiflow", "SKILL.md");
         var extPath = Path.Combine(agentDir, "extensions", "aiflow.js");
         var stampPath = Path.Combine(agentDir, "skills", "aiflow", ".aiflow-version");
@@ -711,7 +711,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             var mcpPath = string.Equals(request.Target, "project", StringComparison.OrdinalIgnoreCase) &&
                           !string.IsNullOrWhiteSpace(request.ProjectFolder)
                 ? Path.Combine(request.ProjectFolder, ".pi", "mcp.json")
-                : Path.Combine(GetAgentDir(null), "mcp.json");
+                : Path.Combine(GetAgentDir(), "mcp.json");
 
             MergeMcpConfig(mcpPath, aiflowExe);
             return Task.FromResult(new CliHarnessActionResult
@@ -735,7 +735,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
     {
         try
         {
-            var agentDir = GetAgentDir(null);
+            var agentDir = GetAgentDir();
             var aiflowExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "aiflow" : request.AiflowExe;
             var sourceSkillDir = Path.Combine(_pluginDir, "harness", "skills", "aiflow");
             var sourceExtPath = Path.Combine(_pluginDir, "harness", "extensions", "aiflow.js");
@@ -832,23 +832,20 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         File.WriteAllText(mcpPath, root.ToJsonString(IndentedJson) + "\n", new UTF8Encoding(false));
     }
 
-    private string GetAgentDir(string? homeOverride)
+    private string GetAgentDir()
     {
+        var userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var configured = _getEnv("PI_CODING_AGENT_DIR");
         if (!string.IsNullOrWhiteSpace(configured))
         {
             var trimmed = configured.Trim();
             if (trimmed.StartsWith("~/", StringComparison.Ordinal) || trimmed.StartsWith("~\\", StringComparison.Ordinal))
             {
-                var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                return Path.GetFullPath(Path.Combine(home, trimmed[2..]));
+                return Path.GetFullPath(Path.Combine(userHome, trimmed[2..]));
             }
             return Path.GetFullPath(trimmed);
         }
 
-        var userHome = !string.IsNullOrWhiteSpace(homeOverride)
-            ? homeOverride
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return Path.Combine(userHome, ".pi", "agent");
     }
 

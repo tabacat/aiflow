@@ -406,8 +406,16 @@ public sealed class CliPiTests : IDisposable
     [Fact]
     public async Task PiSessionAdapter_EndToEndProtocol_WithFakeRpcProcess()
     {
+        var pluginDir = CliPluginsTests.ResolveBuiltPluginDir("CliPi");
+        var hookExtPath = Path.Combine(pluginDir, "adapter", "aiflow-hooks.js");
+        var promptDir = Path.Combine(_tempRoot, "prompts");
+        Directory.CreateDirectory(promptDir);
+        var promptFile = Path.Combine(promptDir, "pi-system-prompt.md");
+        File.WriteAllText(promptFile, "You are a worker.", new UTF8Encoding(false));
+
         var fakeScript = WriteFakePiScript();
         var argsCaptureFile = Path.Combine(_tempRoot, "captured-args.json");
+        var uiCaptureFile = Path.Combine(_tempRoot, "captured-ui.jsonl");
         var sessionDir = Path.Combine(_tempRoot, "sessions");
         var sink = new RecordingSink();
 
@@ -424,10 +432,13 @@ public sealed class CliPiTests : IDisposable
                     ["model"] = "anthropic/claude-sonnet-4-5",
                     ["effort"] = "xhigh",
                     ["access"] = "write",
+                    ["hook_extension_path"] = hookExtPath,
+                    ["system_prompt_file"] = promptFile,
                 },
                 Env = new Dictionary<string, string>
                 {
                     ["FAKE_PI_ARGS_FILE"] = argsCaptureFile,
+                    ["FAKE_PI_UI_FILE"] = uiCaptureFile,
                 },
             },
             sink,
@@ -442,7 +453,7 @@ public sealed class CliPiTests : IDisposable
         // State persisted snake_case session_file from camelCase sessionFile.
         Assert.Contains(sink.States, s => s["session_file"]?.GetValue<string>() == "/tmp/pi-sess-1.jsonl");
 
-        // Verify CLI args passed to pi --mode rpc.
+        // Verify CLI args passed to pi --mode rpc, including write-mode `-e` hook and prompt-file offloading.
         var capturedArgs = JsonNode.Parse(File.ReadAllText(argsCaptureFile)) as JsonArray;
         Assert.NotNull(capturedArgs);
         var argList = capturedArgs.Select(a => a!.GetValue<string>()).ToList();
@@ -452,6 +463,10 @@ public sealed class CliPiTests : IDisposable
         Assert.Contains("anthropic/claude-sonnet-4-5", argList);
         Assert.Contains("--thinking", argList);
         Assert.Contains("xhigh", argList);
+        Assert.Contains("-e", argList);
+        Assert.Contains(hookExtPath, argList);
+        Assert.Contains("--append-system-prompt", argList);
+        Assert.Contains(promptFile, argList);
 
         // 1) Normal streaming turn: thinking, text (with U+2028 line separator), tool, assistant-only usage, turnRef.
         var sendRes = await adapter.SendAsync(new AdapterSendRequest { Text = "hello", Busy = false, Source = "panel" }, CancellationToken.None);
@@ -473,25 +488,44 @@ public sealed class CliPiTests : IDisposable
         Assert.Equal(25L, usage["output"]?.GetValue<long>());
         Assert.Equal(550L, usage["context"]?.GetValue<long>());
 
-        // 2) Interactive extension_ui_request + reply + mid-turn steer.
+        // 2) Interactive extension_ui_request ("once" -> confirmed: true) + mid-turn steer (no duplicate Delivered).
         await adapter.SendAsync(new AdapterSendRequest { Text = "ask-confirm", Busy = false, Source = "panel" }, CancellationToken.None);
-        var ask = await sink.WaitForAskAsync(TimeSpan.FromSeconds(5));
+        var ask = await sink.WaitForAskAsync(1, TimeSpan.FromSeconds(5));
         Assert.Equal("permission", ask["kind"]?.GetValue<string>());
         Assert.Equal("ui-1", ask["id"]?.GetValue<string>());
 
         var steerRes = await adapter.SendAsync(new AdapterSendRequest { Text = "extra guidance", Busy = true, Source = "queue" }, CancellationToken.None);
         Assert.Equal("sent", steerRes);
-        Assert.Contains(sink.DeliveredMessages, d => d.Text == "extra guidance" && d.Source == "queue");
+        Assert.Empty(sink.DeliveredMessages);
 
         await adapter.ReplyAsync(new AdapterReplyRequest
         {
             AskId = "ui-1",
             AskKind = "permission",
-            Reply = JsonValue.Create("Allow"),
+            Reply = JsonValue.Create("once"),
         }, CancellationToken.None);
         var turn2 = await sink.WaitForTurnEndAsync(2, TimeSpan.FromSeconds(5));
         Assert.Equal("stop", turn2.Reason);
-        Assert.Contains(sink.AnsweredList, a => a.AskId == "ui-1" && a.Reply == "Allow");
+        Assert.Contains(sink.AnsweredList, a => a.AskId == "ui-1" && a.Reply == "once");
+
+        // 2b) Interactive extension_ui_request ("reject" -> confirmed: false).
+        await adapter.SendAsync(new AdapterSendRequest { Text = "ask-confirm-2", Busy = false, Source = "panel" }, CancellationToken.None);
+        var ask2 = await sink.WaitForAskAsync(2, TimeSpan.FromSeconds(5));
+        Assert.Equal("ui-2", ask2["id"]?.GetValue<string>());
+        await adapter.ReplyAsync(new AdapterReplyRequest
+        {
+            AskId = "ui-2",
+            AskKind = "permission",
+            Reply = JsonValue.Create("reject"),
+        }, CancellationToken.None);
+        var turn2b = await sink.WaitForTurnEndAsync(3, TimeSpan.FromSeconds(5));
+        Assert.Equal("stop", turn2b.Reason);
+
+        var uiLines = File.ReadAllLines(uiCaptureFile)
+            .Select(l => (JsonObject)JsonNode.Parse(l)!)
+            .ToList();
+        Assert.Contains(uiLines, o => o["id"]?.GetValue<string>() == "ui-1" && o["confirmed"]?.GetValue<bool>() == true);
+        Assert.Contains(uiLines, o => o["id"]?.GetValue<string>() == "ui-2" && o["confirmed"]?.GetValue<bool>() == false);
 
         // 3) Compact + ContextUsage.
         var compacted = await adapter.CompactAsync(CancellationToken.None);
@@ -519,7 +553,7 @@ public sealed class CliPiTests : IDisposable
 
         // 5) Rate-limit error turn.
         await adapter.SendAsync(new AdapterSendRequest { Text = "rate-limit", Busy = false, Source = "panel" }, CancellationToken.None);
-        var turn3 = await sink.WaitForTurnEndAsync(3, TimeSpan.FromSeconds(5));
+        var turn3 = await sink.WaitForTurnEndAsync(4, TimeSpan.FromSeconds(5));
         Assert.Equal("error", turn3.Reason);
         Assert.NotNull(turn3.Limit);
 
@@ -527,7 +561,7 @@ public sealed class CliPiTests : IDisposable
         await adapter.SendAsync(new AdapterSendRequest { Text = "hang", Busy = false, Source = "panel" }, CancellationToken.None);
         await Task.Delay(50);
         await adapter.InterruptAsync(CancellationToken.None);
-        var turn4 = await sink.WaitForTurnEndAsync(4, TimeSpan.FromSeconds(5));
+        var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(5));
         Assert.Equal("interrupted", turn4.Reason);
 
         await adapter.CloseAsync(CancellationToken.None);
@@ -593,6 +627,7 @@ public sealed class CliPiTests : IDisposable
             import readline from "node:readline";
 
             const argsFile = process.env.FAKE_PI_ARGS_FILE;
+            const uiFile = process.env.FAKE_PI_UI_FILE;
             if (argsFile) {
               fs.writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)), "utf8");
             }
@@ -682,6 +717,9 @@ public sealed class CliPiTests : IDisposable
               }
 
               if (msg.type === "extension_ui_response") {
+                if (uiFile) {
+                  fs.appendFileSync(uiFile, JSON.stringify(msg) + "\n", "utf8");
+                }
                 if (waitingConfirm) {
                   waitingConfirm = false;
                   send({ type: "message_end", message: { role: "assistant", stopReason: "stop" } });
@@ -709,13 +747,13 @@ public sealed class CliPiTests : IDisposable
                   return;
                 }
 
-                if (text === "ask-confirm") {
+                if (text === "ask-confirm" || text === "ask-confirm-2") {
                   waitingConfirm = true;
                   send({ type: "agent_start" });
                   send({ type: "turn_start" });
                   send({
                     type: "extension_ui_request",
-                    id: "ui-1",
+                    id: text === "ask-confirm" ? "ui-1" : "ui-2",
                     method: "confirm",
                     title: "Run command",
                     message: "Allow running tests?"
@@ -814,18 +852,19 @@ public sealed class CliPiTests : IDisposable
             throw new TimeoutException($"Timed out waiting for turn end #{count}.");
         }
 
-        public async Task<JsonObject> WaitForAskAsync(TimeSpan timeout)
+        public async Task<JsonObject> WaitForAskAsync(int count, TimeSpan timeout)
         {
             var deadline = DateTime.UtcNow + timeout;
             while (DateTime.UtcNow < deadline)
             {
-                if (Asks.TryPeek(out var ask))
+                var snapshot = Asks.ToArray();
+                if (snapshot.Length >= count)
                 {
-                    return ask;
+                    return snapshot[count - 1];
                 }
                 await Task.Delay(20);
             }
-            throw new TimeoutException("Timed out waiting for ask.");
+            throw new TimeoutException($"Timed out waiting for ask #{count}.");
         }
     }
 }
