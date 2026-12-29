@@ -146,9 +146,16 @@ public static class DoctorCommand
             res.Add(Check($"{plugin.CliId} ({plugin.PluginId} {plugin.PluginVersion})", true, string.Empty));
         }
 
-        if (Core.CliTools.CliRegistry.ResolveDefaultTool(AiflowPaths.Home(), forReviewer: false) is null)
+        var global = GlobalSettings.ReadConfig();
+        var tools = global[GlobalSettings.ToolsKey] as JsonObject;
+        var defaultTool = Core.CliTools.CliRegistry.ResolveDefaultTool(global, tools, forReviewer: false);
+        var defaultUsable = defaultTool is { Length: > 0 }
+            && (Core.CliTools.CliToolConfig.Enabled(tools ?? [], defaultTool) != false)
+            && (Core.CliTools.CliRegistry.Current.Find(defaultTool) is { Capabilities.Session: true }
+                || Core.CliTools.CliCatalog.Find(defaultTool) is { Session: true });
+        if (!defaultUsable)
         {
-            res.Add(Check("default_tool", false, Core.CliTools.CliRegistry.MissingPluginError(null, forReviewer: false)));
+            res.Add(Check("default_tool", false, Core.CliTools.CliRegistry.MissingPluginError(defaultTool, forReviewer: false)));
         }
 
         if (root is null)

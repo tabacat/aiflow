@@ -69,7 +69,8 @@ public static class Coordinator
         var cfg = store.Config();
         var model = Setting(cfg, "coordinator_model");
         var effort = Setting(cfg, "coordinator_effort");
-        var defaultTool = CliRegistry.ResolveDefaultTool(null, null, forReviewer: false);
+        var global = GlobalSettings.ReadConfig();
+        var defaultTool = CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
         var tool = Setting(cfg, "coordinator_tool") ?? defaultTool ?? throw new AiflowError(CliRegistry.MissingPluginError(null));
         var markTool = JsonRead.AsString(JsonRead.Or(mark["tool"], null)) ?? defaultTool;
         // the model of the chat comes from the project setting, not from the agent: a setting changed, the open

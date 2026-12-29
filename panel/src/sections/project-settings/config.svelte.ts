@@ -229,7 +229,7 @@ export class Config {
     const toolId = String(this.value("reviewer_tool") ?? this.#fallbackTool());
     const tool = findTool(this.answer, toolId);
     if (tool?.model_format !== "provider/model") return null;
-    const list = tool.models.length ? tool.models : (this.answer.models?.opencode ?? []);
+    const list = tool.models.length ? tool.models : (!tool.plugin_id && toolId === "opencode" ? (this.answer.models?.opencode ?? []) : []);
     return list.length && !list.includes(model) ? model : null;
   }
 

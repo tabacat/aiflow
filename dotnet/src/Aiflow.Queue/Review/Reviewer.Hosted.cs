@@ -35,7 +35,8 @@ public static partial class Reviewer
             seams = seams with { OpencodeExe = () => r.Opencode };
         }
 
-        var tool = ctx.Tool?.Id ?? CliRegistry.ResolveDefaultTool(null, null, forReviewer: true);
+        var global = GlobalSettings.ReadConfig();
+        var tool = ctx.Tool?.Id ?? CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true);
         if (string.IsNullOrEmpty(tool))
         {
             return null;

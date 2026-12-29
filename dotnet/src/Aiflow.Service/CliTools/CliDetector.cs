@@ -804,7 +804,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["login_raw"] = spec.Id == CliCatalog.Opencode,
             ["install"] = install,
             ["install_hint"] = install,
-            ["session_hint"] = null,
+            ["session_hint"] = SessionHintOf(spec.Id),
             ["error"] = probe.Error,
             ["models"] = new JsonArray([.. models.Items.Select(m => (JsonNode?)m)]),
             ["models_at"] = models.At,
@@ -823,6 +823,26 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["used_by"] = new JsonArray(), // the panel fills it from the configs of the projects (ToolUsage)
         };
     }
+
+    private static string? SessionHintOf(string id) => id switch
+    {
+        CliCatalog.Codex => L(
+            "На Codex сессия спрашивает разрешение, только когда выходит из песочницы, и ждёт ответа человека. Защита поиска не работает; граница записи и команда тестов — только если Codex запускает хуки.",
+            "On Codex the session asks for approval only to leave its sandbox, and waits for a human answer. The search guard does not work; the write fence and the test command only if Codex runs hooks."),
+        CliCatalog.Qwen => L(
+            "На Qwen Code сессия не спрашивает разрешений ни в одном режиме, песочницы записи нет: файлы вне задачи охраняет только хук границы записи. Защита поиска не работает.",
+            "On Qwen Code the session never asks in any mode and there is no write sandbox: only the write fence hook guards files outside the task. The search guard does not work."),
+        CliCatalog.Antigravity => L(
+            "На Antigravity CLI в режимах auto и bypassPermissions сессия запускается с --dangerously-skip-permissions без запросов прав (в acceptEdits — с подтверждением команд); файлы вне задачи охраняет хук границы записи. Защита поиска не работает. Хуки aiflow пишутся в .agents/hooks.json рабочей копии и не попадают в коммиты.",
+            "On Antigravity CLI, auto and bypassPermissions launch with --dangerously-skip-permissions without permission prompts (acceptEdits asks before running commands); the write fence hook guards files outside the task. The search guard does not work. The aiflow hooks go into .agents/hooks.json of the worktree and stay out of commits."),
+        CliCatalog.Opencode => L(
+            "На opencode сессия пишет в рабочей копии, папке задачи и подключённых папках без вопросов, другие папки закрыты (кроме bypassPermissions). Хуков aiflow нет: ни границы записи, ни защиты поиска; правка задачи приходит со следующим ходом.",
+            "On opencode the session writes in the worktree, the job folder and the attached folders without asking; other folders are closed (except bypassPermissions). There are no aiflow hooks: no write fence, no search guard; an amendment comes with the next turn."),
+        CliCatalog.Cursor => L(
+            "На Cursor CLI правила разрешений сессии пишутся в .cursor/cli.json рабочей копии и не попадают в коммиты (если проект хранит этот файл в git, нужен режим bypassPermissions). Хуков aiflow нет; правка задачи приходит со следующим ходом. Токены Cursor не сообщает.",
+            "On Cursor CLI the permission rules of the session go into .cursor/cli.json of the worktree and stay out of commits (if the project tracks that file, choose bypassPermissions). There are no aiflow hooks; an amendment comes with the next turn. Cursor reports no tokens."),
+        _ => null,
+    };
 
     // why the CLI cannot run an agent of a plugin with this access; null: it can
     private static JsonObject AgentRefusals(string cli) => new()

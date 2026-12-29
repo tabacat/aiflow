@@ -385,8 +385,15 @@ public sealed partial class PanelActions
                 });
             }
 
+            if (!JsonRead.Truthy(res["ok"]))
+            {
+                var msg = JsonRead.AsString(res["message"])
+                    ?? JsonRead.AsString(res["url"])
+                    ?? L($"{plugin.Name}: вход не выполнен", $"{plugin.Name}: sign-in did not complete");
+                return Error(400, msg);
+            }
+
             var reply = res.DeepClone().AsObject();
-            reply["ok"] = true;
             return Ok(reply);
         }
 

@@ -44,8 +44,9 @@
     // The file can name a model that is not in the list.
     ...(value && !models.some((option) => option.value === value) ? [{ value, label: value }] : []),
   ]);
-  const loading = $derived(isProviderModel && !!answer.models?.loading);
-  const failure = $derived(!loading && ((isProviderModel && answer.models?.opencode_error) || tool?.models_error || ""));
+  const useOpencodeList = $derived(!tool?.plugin_id && id === "opencode");
+  const loading = $derived(useOpencodeList && !!answer.models?.loading);
+  const failure = $derived(!loading && ((useOpencodeList && answer.models?.opencode_error) || tool?.models_error || ""));
   const unavailable = $derived(failure && T("Список моделей недоступен: ", "Model list unavailable: ") + failure);
   const note = $derived(loading ? T("Список моделей обновляется…", "The list of models is being updated…") : unavailable || T(`Модели, доступные в ${name} на этом компьютере`, `Models available in ${name} on this computer`)
     + (tool?.models_at && !tool.models_fixed ? T(" · обновлено в ", " · updated at ") + clock(tool.models_at) : ""));

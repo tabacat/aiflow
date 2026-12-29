@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
+  import Button from "../../kit/Button.svelte";
   import Checkbox from "../../kit/Checkbox.svelte";
   import Dialog from "../../kit/Dialog.svelte";
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
+  import PluginConsent from "./plugins/PluginConsent.svelte";
   import { tools } from "./tools.svelte.ts";
   import type { Tool } from "./types.ts";
 
@@ -60,8 +62,24 @@
     {:else}
       <p>{T("aiflow не нашёл ни одного CLI для сессий. Установите хотя бы один CLI и откройте панель снова:", "aiflow found no CLI for sessions. Install at least one CLI and open the panel again:")}</p>
       {#each missing as { id, name, install, install_hint } (id)}<div class="install"><b>{name}</b><code>{install_hint ?? install}</code></div>{/each}
+      {#if list.installable.length}
+        <div class="list">
+          {#each list.installable as plugin (plugin.id)}
+            <div class="install">
+              <b>{plugin.name}</b>
+              <Button disabled={list.preparingPlugin === plugin.id} onclick={() => void list.prepareCatalogPlugin(plugin.id, plugin.source)}>
+                {list.preparingPlugin === plugin.id ? T("Загружаю…", "Loading…") : T("Установить плагин", "Install plugin")}
+              </Button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if list.pluginInstallError}<p class="muted" role="alert">{list.pluginInstallError}</p>{/if}
     {/if}
   </Dialog>
+{/if}
+{#if list.consentPackage}
+  <PluginConsent plugin={list.consentPackage} onclose={() => (list.consentPackage = null)} onagree={() => list.confirmCatalogPlugin(list.consentPackage!)} />
 {/if}
 
 <style>

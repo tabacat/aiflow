@@ -107,10 +107,12 @@ internal static class ProjectConfigSave
         var resets = resetKeys.ToHashSet(StringComparer.Ordinal);
         JsonNode? After(string key) => set.ContainsKey(key) ? set[key]
             : resets.Contains(key) ? ProjectOptions.Get(layers.Fallback, key) : ProjectOptions.Get(layers.Current, key);
+        var globalConfig = GlobalSettings.ReadConfig();
+        var globalTools = globalConfig[GlobalSettings.ToolsKey] as JsonObject;
         string ResolveTool(string toolKey, JsonNode? node) =>
             JsonRead.AsString(node)?.Trim() is { Length: > 0 } explicitTool
                 ? explicitTool
-                : CliRegistry.ResolveDefaultTool(null, null, forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
+                : CliRegistry.ResolveDefaultTool(globalConfig, globalTools, forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
         string ToolAfter(string toolKey) => ResolveTool(toolKey, After(toolKey));
 
         // the model and effort of a row whose tool changes are checked against the new tool, also when unchanged
@@ -146,9 +148,24 @@ internal static class ProjectConfigSave
                 var tool = ToolAfter(option.ToolKey);
                 registry ??= new Registry(tools.Detector(), probe: changedTools.Count > 0);
                 error = ProjectOptions.Check(option, value, out normalized, tool, registry.Name(tool));
-                if (error is null && option.Kind == OptionKind.Model && tool == CliCatalog.Opencode)
+                if (error is null && option.Kind == OptionKind.Model)
                 {
-                    error = ReviewerModelError(tools.Models(), JsonRead.Str(normalized));
+                    var modelVal = JsonRead.Str(normalized);
+                    if (CliRegistry.Current.Find(tool) is { } pluginCli)
+                    {
+                        if (modelVal.Length > 0 && pluginCli.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(modelVal))
+                        {
+                            error = L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+                        }
+                        else if (modelVal.Length > 0 && pluginCli.Capabilities.FixedModels.Count > 0 && !pluginCli.Capabilities.FixedModels.Contains(modelVal, StringComparer.Ordinal))
+                        {
+                            error = L($"модель: одна из {string.Join(", ", pluginCli.Capabilities.FixedModels)}", $"model: one of {string.Join(", ", pluginCli.Capabilities.FixedModels)}");
+                        }
+                    }
+                    else if (tool == CliCatalog.Opencode)
+                    {
+                        error = ReviewerModelError(tools.Models(), modelVal);
+                    }
                 }
 
                 // the levels of the catalogue hold only when the installed CLI takes them (an opencode without --variant)

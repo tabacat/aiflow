@@ -20,10 +20,16 @@ public sealed record ReviewerTool(string Id, string Name, string Exe, string Eff
 public static class ReviewerTools
 {
     /// <summary>The <c>reviewer_tool</c> of a config; else resolved via <see cref="CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliRegistry?)"/>.</summary>
-    public static string Id(JsonObject cfg, JsonObject? globalConfig = null) =>
-        JsonRead.AsString(cfg["reviewer_tool"])?.Trim() is { Length: > 0 } id
-            ? id
-            : CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true) ?? string.Empty;
+    public static string Id(JsonObject cfg, JsonObject? globalConfig = null)
+    {
+        if (JsonRead.AsString(cfg["reviewer_tool"])?.Trim() is { Length: > 0 } id)
+        {
+            return id;
+        }
+
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true) ?? string.Empty;
+    }
 
     /// <summary>
     /// The reviewer tool of <paramref name="cfg"/>: an enabled CLI plugin, a known built-in CLI, or one the user added,
@@ -165,7 +171,13 @@ public static class OneShotCommand
     /// there; stdin is empty then). A run in the holder has its launch: the caller writes <paramref name="Launch"/> to
     /// <paramref name="LaunchFile"/> before the run.
     /// </summary>
-    public sealed record Run(IReadOnlyList<string> Argv, string Stdin, bool UsesFile, JsonObject? Launch = null, string? LaunchFile = null);
+    public sealed record Run(
+        IReadOnlyList<string> Argv,
+        string Stdin,
+        bool UsesFile,
+        JsonObject? Launch = null,
+        string? LaunchFile = null,
+        IReadOnlyDictionary<string, string>? Env = null);
 
     /// <summary>
     /// The run of <paramref name="tool"/> for <paramref name="prompt"/>; empty <paramref name="model"/>: the CLI's own.
@@ -174,7 +186,7 @@ public static class OneShotCommand
     /// <paramref name="promptFile"/>. A missing holder is a <see cref="ReviewError"/>.
     /// </summary>
     public static Run Build(ReviewerTool tool, string prompt, string model, string promptFile, string? home = null, string? cwd = null,
-        Func<string, (string? Path, string? Error)>? holder = null)
+        Func<string, (string? Path, string? Error)>? holder = null, IReadOnlyDictionary<string, string>? overlayEnv = null)
     {
         var effort = tool.Effort;
         if (tool.Custom is null && CliRegistry.Current.Find(tool.Id) is { } plugin)
@@ -182,8 +194,8 @@ public static class OneShotCommand
             var effectiveCwd = cwd ?? Directory.GetCurrentDirectory();
             var cli = new PluginHolderCli(effectiveCwd, plugin, new HostedSeams { Home = home, Holder = holder });
             var spec = new ReviewerSpec(HostedSessions.NewSid(plugin.CliId), "reviewer", string.Empty, [], model, effort,
-                new Dictionary<string, string>(), effectiveCwd, new Dictionary<string, string>());
-            var (pluginLaunch, serveArgv, _, pluginError) = cli.PrepareOneShotReview(spec);
+                overlayEnv ?? new Dictionary<string, string>(), effectiveCwd, overlayEnv ?? new Dictionary<string, string>());
+            var (pluginLaunch, serveArgv, pluginEnv, pluginError) = cli.PrepareOneShotReview(spec);
             if (pluginError is not null)
             {
                 throw new ReviewError(pluginError);
@@ -191,7 +203,20 @@ public static class OneShotCommand
 
             if (serveArgv is { Count: > 0 })
             {
-                return new Run(serveArgv, prompt, false);
+                Dictionary<string, string>? envMap = null;
+                if (pluginEnv is { Count: > 0 })
+                {
+                    envMap = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var (k, v) in pluginEnv)
+                    {
+                        if (JsonRead.AsString(v) is { } s)
+                        {
+                            envMap[k] = s;
+                        }
+                    }
+                }
+
+                return new Run(serveArgv, prompt, false, Env: envMap);
             }
 
             if (pluginLaunch is not null)

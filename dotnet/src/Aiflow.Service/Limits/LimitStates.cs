@@ -75,26 +75,28 @@ public static class LimitStates
 
     private static string SourceLabelOf(string source) => source switch
     {
-        "claude_code" => "Claude Code",
-        "claude_api" => "Claude API",
-        "opencode_api" => "opencode Go",
-        "codex_app_server" => "Codex",
-        "antigravity_cli" => "Antigravity CLI",
+        "claude_code" => Lang.L("данные из Claude Code на этом компьютере", "data from Claude Code on this computer"),
+        "claude_api" => Lang.L("от Claude по входу Claude Code, раз в 5 минут", "from Claude by the Claude Code login, every 5 minutes"),
+        "opencode_api" => Lang.L("по ключу opencode", "by the opencode key"),
+        "codex_app_server" => Lang.L("от Codex по его входу, раз в 5 минут", "from Codex by its own login, every 5 minutes"),
+        "antigravity_cli" => Lang.L("от Antigravity CLI по его входу, раз в 5 минут", "from Antigravity CLI by its own login, every 5 minutes"),
         _ => source,
     };
 
-    /// <summary>The length of a window: 5 h, 7 days, or the billing month that ends at <paramref name="resetsAt"/>.</summary>
-    public static TimeSpan Length(string id, DateTimeOffset? resetsAt) => id switch
-    {
-        "five_hour" => TimeSpan.FromHours(5),
-        "week" => TimeSpan.FromDays(7),
-        _ => resetsAt is { } r ? r - r.AddMonths(-1) : TimeSpan.FromDays(30),
-    };
+    /// <summary>The length of a window: explicit <paramref name="durationMinutes"/>, 5 h, 24 h, 7 days, or the billing month that ends at <paramref name="resetsAt"/>.</summary>
+    public static TimeSpan Length(string id, DateTimeOffset? resetsAt, int? durationMinutes = null) =>
+        durationMinutes is > 0 ? TimeSpan.FromMinutes(durationMinutes.Value) : id switch
+        {
+            "five_hour" => TimeSpan.FromHours(5),
+            "day" => TimeSpan.FromDays(1),
+            "week" => TimeSpan.FromDays(7),
+            _ => resetsAt is { } r ? r - r.AddMonths(-1) : TimeSpan.FromDays(30),
+        };
 
     /// <summary>One window against the clock; <paramref name="w"/> null: the source has no such window.</summary>
     public static JsonObject Window(string id, LimitWindowData? w, DateTimeOffset now, int warnPercent)
     {
-        var length = Length(id, w?.ResetsAt);
+        var length = Length(id, w?.ResetsAt, w?.DurationMinutes);
         var output = new JsonObject
         {
             ["id"] = id,

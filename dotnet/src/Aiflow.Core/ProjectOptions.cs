@@ -197,16 +197,33 @@ public static partial class ProjectOptions
     /// does not set it (for a project: built-in ← service file; for the defaults: built-in). <paramref name="defaultsMode"/>:
     /// the window edits the defaults for all projects, without the <see cref="OptionField.ProjectOnly"/> fields.
     /// </summary>
-    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false)
+    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false, JsonObject? globalConfig = null)
     {
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
         var options = new JsonArray();
         foreach (var o in All.Where(o => (local || !o.LocalOnly) && !(defaultsMode && IsProjectOnly(o.Key))))
         {
+            var rawVal = Get(cfg, o.Key);
+            var rawDef = Get(defaults, o.Key);
+            if (o.Kind == OptionKind.Tool)
+            {
+                var resolved = DefaultTool(o, global);
+                if (rawVal is null && resolved.Length > 0)
+                {
+                    rawVal = JsonValue.Create(resolved);
+                }
+
+                if (rawDef is null && resolved.Length > 0)
+                {
+                    rawDef = JsonValue.Create(resolved);
+                }
+            }
+
             options.Add(new JsonObject
             {
                 ["key"] = o.Key,
-                ["value"] = Get(cfg, o.Key)?.DeepClone(),
-                ["default"] = Get(defaults, o.Key)?.DeepClone(),
+                ["value"] = rawVal?.DeepClone(),
+                ["default"] = rawDef?.DeepClone(),
                 ["is_set"] = IsSet(user, o.Key),
             });
         }
@@ -350,13 +367,20 @@ public static partial class ProjectOptions
     }
 
     /// <summary>The default tool of the row of a model or effort option, resolved via <see cref="CliTools.CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliTools.CliRegistry?)"/>.</summary>
-    public static string DefaultTool(ProjectOption option, JsonObject? globalConfig = null) =>
-        JsonRead.AsString(Get(Settings.DefaultConfig(), option.ToolKey))
-        ?? CliTools.CliRegistry.ResolveDefaultTool(
-            globalConfig,
-            globalConfig?[GlobalSettings.ToolsKey] as JsonObject,
-            forReviewer: option.ToolKey == "reviewer_tool")
-        ?? string.Empty;
+    public static string DefaultTool(ProjectOption option, JsonObject? globalConfig = null)
+    {
+        var toolKey = option.ToolKey.Length > 0 ? option.ToolKey : option.Key;
+        if (JsonRead.AsString(Get(Settings.DefaultConfig(), toolKey)) is { Length: > 0 } configured)
+        {
+            return configured;
+        }
+
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliTools.CliRegistry.ResolveDefaultTool(
+            global,
+            global[GlobalSettings.ToolsKey] as JsonObject,
+            forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
+    }
 
     /// <summary>
     /// Checks a new value of <paramref name="option"/>: the error text, or null and the value to write (text trimmed,

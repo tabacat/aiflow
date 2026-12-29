@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
+using Aiflow.Server.Modes;
 using Aiflow.Service.Actions;
 using Aiflow.Service.CliTools;
 using Aiflow.Service.Harness;
@@ -89,7 +90,7 @@ public sealed class CliPluginServiceTests : IDisposable
     }
 
     [Fact]
-    public void CliDetector_caches_plugin_detect_within_ttl_and_emits_uniform_metadata()
+    public void CliDetector_caches_plugin_detect_within_ttl_and_emits_uniform_metadata_and_builtin_session_hints()
     {
         var desc = MakePi(pluginInstall: true, pluginUpdate: true);
         CliRegistry.Current = new CliRegistry([desc]);
@@ -113,25 +114,33 @@ public sealed class CliPluginServiceTests : IDisposable
         Assert.Equal("provider/model", JsonRead.AsString(first["model_format"]));
         Assert.Equal("Pi Fast", JsonRead.AsString((first["model_labels"] as JsonObject)?["pi/fast"]));
         Assert.Equal("ok", JsonRead.AsString(second["state"]));
+
+        // Built-in rows preserve localized session_hint
+        var codexRow = detector.Row(CliCatalog.Codex, models: false)!;
+        Assert.False(string.IsNullOrEmpty(JsonRead.AsString(codexRow["session_hint"])));
     }
 
     [Fact]
-    public void PluginStore_CatalogSeeded_and_ActivePluginFolders_retention_work()
+    public void PluginStore_CatalogSeeded_ActivePluginFolders_and_PruneOrphanedVersions_work()
     {
         var store = new PluginStore(_home);
         Assert.False(store.Read().CatalogSeeded);
 
-        store.Change(f => f with { CatalogSeeded = true, Sources = [AppPlugins.OfficialCatalog] });
-        Assert.True(store.Read().CatalogSeeded);
+        var plugins = new AppPlugins(new ServiceSeams(), _home, () => { }, _ => { });
+        plugins.EnsureOfficialCatalog();
+        Assert.True(new PluginStore(_home).Read().CatalogSeeded);
+        Assert.Contains(AppPlugins.OfficialCatalog, new PluginStore(_home).Read().Sources);
 
-        // Removing the official catalog keeps CatalogSeeded = true
-        store.Change(f => f with { Sources = [] });
-        Assert.True(store.Read().CatalogSeeded);
-        Assert.Empty(store.Read().Sources);
+        // Removing the official catalog keeps CatalogSeeded = true so EnsureOfficialCatalog does not re-add it
+        new PluginStore(_home).Change(f => f with { Sources = [] });
+        plugins.EnsureOfficialCatalog();
+        Assert.True(new PluginStore(_home).Read().CatalogSeeded);
+        Assert.Empty(new PluginStore(_home).Read().Sources);
 
-        // ActivePluginFolders shields non-stopped hosted sessions
+        // ActivePluginFolders shields non-stopped hosted sessions; PruneOrphanedVersions deletes only after session stops
         var verDir = Path.Combine(_home, "app-plugins", "cli-pi", "versions", "1.0.0-abc");
         Directory.CreateDirectory(verDir);
+        File.WriteAllText(Path.Combine(verDir, "marker.txt"), "keep");
         HostedSessions.Write(new JsonObject
         {
             ["sid"] = "pi-11111111",
@@ -140,21 +149,121 @@ public sealed class CliPluginServiceTests : IDisposable
             ["launch"] = new JsonObject { ["plugin_folder"] = verDir },
         }, _home);
 
-        var active = PluginStore.ActivePluginFolders(_home);
-        Assert.Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(verDir)), active);
+        plugins.PruneOrphanedVersions();
+        Assert.True(Directory.Exists(verDir));
+
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "pi-11111111",
+            ["tool"] = "pi",
+            ["status"] = HostedSessions.Stopped,
+            ["launch"] = new JsonObject { ["plugin_folder"] = verDir },
+        }, _home);
+
+        plugins.PruneOrphanedVersions();
+        Assert.False(Directory.Exists(verDir));
     }
 
     [Fact]
-    public void LimitStates_emits_localized_source_label_and_MachineSettings_exposes_limits_providers()
+    public async Task ServiceCliBridge_returns_null_when_plugin_not_running()
+    {
+        var store = new PluginStore(_home);
+        var plugins = new AppPlugins(new ServiceSeams(), _home, () => { }, _ => { });
+        var bridge = new ServiceCliBridge(plugins);
+        Assert.Null(await bridge.CallAsync("cli-pi", "cli.detect"));
+    }
+
+    [Fact]
+    public void LimitStates_computes_day_and_custom_duration_windows_and_localized_source_labels()
     {
         CliRegistry.Current = new CliRegistry([MakePi()]);
-        var data = new ProviderData("pi", "Pi Cloud", "Pro", "plugin:cli-pi", "ok", null, DateTimeOffset.UtcNow,
-            [new LimitWindowData("day", 42, DateTimeOffset.UtcNow.AddHours(4))], SourceLabel: "Pi Source");
-        var rendered = LimitStates.Provider(data, DateTimeOffset.UtcNow, 90);
+        var now = DateTimeOffset.UtcNow;
+        var data = new ProviderData("pi", "Pi Cloud", "Pro", "plugin:cli-pi", "ok", null, now,
+            [
+                new LimitWindowData("day", 42, now.AddHours(12)),
+                new LimitWindowData("custom", 10, now.AddMinutes(60), DurationMinutes: 120),
+            ],
+            SourceLabel: "Pi Source");
+        var rendered = LimitStates.Provider(data, now, 90);
         Assert.Equal("Pi Source", JsonRead.AsString(rendered["source_label"]));
+        Assert.Equal(86_400, (long)LimitStates.Length("day", now.AddHours(12)).TotalSeconds);
+        Assert.Equal(7_200, (long)LimitStates.Length("custom", now.AddMinutes(60), 120).TotalSeconds);
+
+        // Built-in source labels are localized
+        var builtin = LimitStates.Provider(new ProviderData("codex", "Codex", "Plus", "codex_app_server", "ok", null, now, []), now, 90);
+        Assert.NotEqual("Codex", JsonRead.AsString(builtin["source_label"]));
 
         var settings = MachineSettingsActions.MachineSettings(new JsonObject());
         var providers = (settings["limits_providers"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         Assert.Contains(providers, p => JsonRead.AsString(p["id"]) == "pi");
+    }
+
+    [Fact]
+    public void LimitsMonitor_polls_plugin_limits_and_allows_dynamic_provider_windows()
+    {
+        CliRegistry.Current = new CliRegistry([MakePi()]);
+        var resetAt = Time.Iso(DateTimeOffset.UtcNow.AddHours(6));
+        CliBridge.Current = new CountingBridge((pluginId, method, _) =>
+        {
+            if (pluginId == "cli-pi" && method == "cli.limits")
+            {
+                return new JsonObject
+                {
+                    ["state"] = "ok",
+                    ["plan"] = "Pro",
+                    ["windows"] = new JsonArray(new JsonObject
+                    {
+                        ["key"] = "day",
+                        ["used_percent"] = 95,
+                        ["resets_at"] = resetAt,
+                        ["duration_minutes"] = 1440,
+                    }),
+                };
+            }
+
+            return new JsonObject();
+        });
+
+        var seams = new ServiceSeams { Which = _ => null };
+        var monitor = new LimitsMonitor(seams, _home, () => [], _ => { }, () => null, run: a => a());
+        monitor.Tick();
+
+        var snap = monitor.Limits()!;
+        var providers = (snap["providers"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var pi = providers.Single(p => JsonRead.AsString(p["id"]) == "pi");
+        Assert.Equal("Pi Cloud", JsonRead.AsString(pi["name"]));
+        Assert.Equal(Lang.L("Источник Pi", "Pi Source"), JsonRead.AsString(pi["source_label"]));
+        var day = (pi["windows"] as JsonArray ?? []).OfType<JsonObject>().Single(w => JsonRead.AsString(w["id"]) == "day");
+        Assert.Equal(95d, JsonRead.Float(day["used_percent"]));
+
+        monitor.Allow("pi", ["day"]);
+        var afterAllow = monitor.Limits()!;
+        var holds = (afterAllow["holds"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        Assert.DoesNotContain(holds, h => JsonRead.AsString(h["provider"]) == "pi");
+    }
+
+    [Fact]
+    public void PanelActions_Tools_surfaces_pi_metadata_and_returns_400_on_plugin_login_failure()
+    {
+        CliRegistry.Current = new CliRegistry([MakePi(pluginInstall: true)]);
+        CliBridge.Current = new CountingBridge((_, method, _) => method switch
+        {
+            "cli.detect" => new JsonObject { ["installed"] = true, ["signed_in"] = false, ["version"] = "1.0.0" },
+            "cli.login" => new JsonObject { ["ok"] = false, ["message"] = "Run pi auth login in your terminal" },
+            _ => new JsonObject(),
+        });
+
+        var seams = new ServiceSeams { Which = _ => null, HarnessEnv = new HarnessEnv { AiflowHome = () => _home } };
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [], TimeProvider.System), null, () => { }, seams);
+
+        var (getStatus, getBody) = actions.Run(new JsonObject { ["action"] = "get_tools" }, LocalActions.Panel);
+        Assert.Equal(200, getStatus);
+        var tools = (getBody["tools"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        Assert.Contains(tools, t => JsonRead.AsString(t["id"]) == "pi" && JsonRead.AsString(t["plugin_id"]) == "cli-pi");
+
+        var (loginStatus, loginBody) = actions.Run(new JsonObject { ["action"] = "tool_login", ["id"] = "pi" }, LocalActions.Panel);
+        Assert.Equal(400, loginStatus);
+        Assert.False(JsonRead.Truthy(loginBody["ok"]));
+        Assert.Contains("pi auth login", JsonRead.AsString(loginBody["error"]));
     }
 }

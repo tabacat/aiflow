@@ -122,25 +122,40 @@ public sealed class SessionClis
         HostedSessions.ToolOf(sid) is { } tool ? HostedFor(tool, root, seams) : null;
 
     /// <summary>The tool of a session entry of a task: its <c>tool</c>, else <see cref="CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliRegistry?)"/>.</summary>
-    public static string EntryTool(JsonObject? entry, JsonObject? globalConfig = null) =>
-        JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool
-            ? tool
-            : CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false) ?? string.Empty;
+    public static string EntryTool(JsonObject? entry, JsonObject? globalConfig = null)
+    {
+        if (JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool)
+        {
+            return tool;
+        }
 
-    /// <summary>The CLI of <paramref name="tool"/> (null or empty: resolved default tool); an unknown or missing one is an error.</summary>
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false) ?? string.Empty;
+    }
+
+    /// <summary>The CLI of <paramref name="tool"/> (null or empty: resolved default tool); an unknown, missing, or non-session one is an error.</summary>
     public IAgentCli For(string? tool)
     {
+        var global = GlobalSettings.ReadConfig();
         var resolved = string.IsNullOrEmpty(tool)
-            ? CliRegistry.ResolveDefaultTool(null, null, forReviewer: false)
+            ? CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false)
             : tool;
         if (string.IsNullOrEmpty(resolved))
         {
             throw new AiflowError(CliRegistry.MissingPluginError(null));
         }
 
-        return _clis.TryGetValue(resolved, out var cli)
-            ? cli
-            : throw new AiflowError(CliRegistry.MissingPluginError(resolved));
+        if (!_clis.TryGetValue(resolved, out var cli))
+        {
+            throw new AiflowError(CliRegistry.MissingPluginError(resolved));
+        }
+
+        if (cli is PluginHolderCli phc && !phc.Descriptor.Capabilities.Session)
+        {
+            throw new AiflowError(Lang.L($"сессии на «{phc.Descriptor.Name}» не поддерживаются", $"sessions on “{phc.Descriptor.Name}” are not supported"));
+        }
+
+        return cli;
     }
 
     /// <summary>

@@ -903,9 +903,10 @@ public sealed class LimitsMonitor : IPanelLimits
                         continue;
                     }
 
-                    var used = JsonRead.Float(w["used_percent"]) ?? 0;
+                    var used = JsonRead.Float(w["used_percent"]) ?? JsonRead.Int(w["used_percent"]) ?? 0;
                     var resetsAt = Time.ParseIso(JsonRead.AsString(w["resets_at"]));
-                    windows.Add(new LimitWindowData(wKey, used, resetsAt));
+                    var durationMinutes = JsonRead.Int(w["duration_minutes"]) is { } dm and > 0 ? (int)dm : (int?)null;
+                    windows.Add(new LimitWindowData(wKey, used, resetsAt, DurationMinutes: durationMinutes));
                 }
 
                 var data = new ProviderData(

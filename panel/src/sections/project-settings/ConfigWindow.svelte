@@ -194,7 +194,7 @@
   </Dialog>
 {:else if asking === "save"}
   <Dialog title={T("Модели нет в списке", "The model is not in the list")} submit={T("Сохранить всё равно", "Save anyway")} onclose={() => (asking = null)} onsubmit={() => void save()}>
-    <p>{T(`Модели «${config.doubtfulModel}» нет в списке opencode models.`, `Model “${config.doubtfulModel}” is not in the opencode models list.`)}</p>
+    <p>{T(`Модели «${config.doubtfulModel}» нет в списке моделей.`, `Model “${config.doubtfulModel}” is not in the models list.`)}</p>
   </Dialog>
 {/if}
 

@@ -111,8 +111,17 @@
   {/if}
 
   {#if tool.upgrade_prompt || tool.plugin_installed === false}
-    <div class="note">{T(`Плагин CLI для ${name} не установлен. Установите его в разделе «Плагины».`,
-      `The CLI plugin for ${name} is not installed. Install it in the “Plugins” section.`)}</div>
+    <div class="plugin">
+      <span class="about">
+        <span>{T(`Плагин CLI для ${name} не установлен.`, `The CLI plugin for ${name} is not installed.`)}</span>
+      </span>
+      {#if tool.catalog_plugin}
+        <Button class="action" variant="primary" disabled={list.preparingPlugin === tool.catalog_plugin.id}
+          onclick={() => void list.prepareCatalogPlugin(tool.catalog_plugin!.id, tool.catalog_plugin!.source)}>
+          {list.preparingPlugin === tool.catalog_plugin.id ? T("Загружаю…", "Loading…") : T("Установить плагин", "Install plugin")}
+        </Button>
+      {/if}
+    </div>
   {:else if now === "login"}
     <div class="note">{T(`«Войти» откроет терминал с командой входа ${name}. Войдите там и вернитесь: aiflow проверит вход сам.`,
       `“Sign in” opens a terminal with the sign-in command of ${name}. Sign in there and come back: aiflow checks the sign-in by itself.`)}</div>

@@ -22,7 +22,8 @@ const provider = (model: string, fallback: string): string => (model.includes("/
 export function modelsOf(config: ConfigAnswer, id: string): ListOption[] {
   const tool = findTool(config, id);
   const grouped = tool?.model_format === "provider/model";
-  const raw = tool?.models.length ? tool.models : grouped && config.models?.opencode?.length ? config.models.opencode : [];
+  const useOpencodeFallback = !tool?.plugin_id && id === "opencode" && !!config.models?.opencode?.length;
+  const raw = tool?.models.length ? tool.models : useOpencodeFallback ? config.models!.opencode! : [];
   return raw.map((value) => ({
     value,
     label: tool?.model_labels?.[value] ?? value,
@@ -48,7 +49,7 @@ export function isKnown(config: ConfigAnswer, id: string, model: string): boolea
   const tool = findTool(config, id);
   if (tool?.models_fixed) return model !== "";
   if (tool?.model_format === "provider/model") {
-    const list = tool.models.length ? tool.models : config.models?.opencode;
+    const list = tool.models.length ? tool.models : (!tool.plugin_id && id === "opencode" ? config.models?.opencode : undefined);
     return !model || !list?.length || list.includes(model);
   }
   return true;

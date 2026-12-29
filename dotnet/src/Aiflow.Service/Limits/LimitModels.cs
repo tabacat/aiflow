@@ -7,7 +7,7 @@ namespace Aiflow.Service.Limits;
 /// <param name="RateLimited">The source says the limit is hit (opencode <c>status: "rate-limited"</c>).</param>
 /// <param name="NotStarted">The window has not started yet (opencode: 0 % and a reset a whole window after the fetch).</param>
 public sealed record LimitWindowData(string Id, double UsedPercent, DateTimeOffset? ResetsAt, bool RateLimited = false,
-    bool NotStarted = false);
+    bool NotStarted = false, int? DurationMinutes = null);
 
 /// <summary>What one provider's source gave at its last read or fetch.</summary>
 /// <param name="Id"><c>claude</c>, <c>opencode</c>, <c>codex</c>, <c>antigravity</c> or <c>antigravity_3p</c>.</param>

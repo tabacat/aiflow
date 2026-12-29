@@ -5,6 +5,7 @@ using Aiflow.Queue;
 using Aiflow.Server.Chats;
 using Aiflow.Server.Modes;
 using Aiflow.Server.Nodes;
+using Aiflow.Service.Desktop;
 using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
 using static Aiflow.Service.Actions.ActionReplies;
@@ -387,7 +388,23 @@ public sealed partial class PanelActions
 
         model = JsonRead.Str(checkedModel);
         effort = JsonRead.Str(checkedEffort);
-        if (spec.Plugin is not null || spec.Id != CliCatalog.Opencode)
+        if (spec.Plugin is { } plugin)
+        {
+            if (model.Length > 0 && plugin.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(model))
+            {
+                return L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+            }
+
+            if (model.Length > 0 && plugin.Capabilities.FixedModels.Count > 0 && !plugin.Capabilities.FixedModels.Contains(model, StringComparer.Ordinal))
+            {
+                var allowed = string.Join(", ", plugin.Capabilities.FixedModels);
+                return L($"модель: одна из {allowed}", $"model: one of {allowed}");
+            }
+
+            return null;
+        }
+
+        if (spec.Id != CliCatalog.Opencode)
         {
             return null;
         }

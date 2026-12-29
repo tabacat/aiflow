@@ -48,6 +48,19 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         Assert.Equal("cli_call", JsonRead.AsString(sent?["cmd"]));
         Assert.Equal("cli-pi", JsonRead.AsString(sent?["plugin_id"]));
         Assert.Equal("cli.detect", JsonRead.AsString(sent?["method"]));
+
+        // Running service returning ok:false must NOT fall back to spawning plugin-host
+        var aiflowCalled = false;
+        var errorBridge = new CliChannelBridge(
+            home: Path.GetTempPath(),
+            sendToService: (_, _, _) => new JsonObject { ["ok"] = false, ["error"] = "plugin failed" },
+            aiflowCommand: () =>
+            {
+                aiflowCalled = true;
+                return ["aiflow"];
+            });
+        Assert.Null(await errorBridge.CallAsync("cli-pi", "cli.detect"));
+        Assert.False(aiflowCalled);
     }
 
     [Fact]

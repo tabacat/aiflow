@@ -40,9 +40,9 @@ public sealed class CliChannelBridge(
         }
 
         var reply = _send(resolvedHome, request, TimeSpan.FromSeconds(30));
-        if (ServiceInstance.Ok(reply))
+        if (reply is not null)
         {
-            return reply!["result"] as JsonObject;
+            return ServiceInstance.Ok(reply) ? reply["result"] as JsonObject : null;
         }
 
         // Service is stopped or unreachable: fall back to a short-lived plugin-host process.

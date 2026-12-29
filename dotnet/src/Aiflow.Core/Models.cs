@@ -130,8 +130,9 @@ public static partial class Models
         var cx = JsonRead.Str(JsonRead.Or(t["complexity"], JsonValue.Create("simple")));
         var model = JsonRead.Or(t["worker_model"], ByComplexity(cfg["worker_model"], cx));
         var effort = t["worker_effort"];
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
         var tool = JsonRead.AsString(ByComplexity(cfg["worker_tool"], cx))
-            ?? CliTools.CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
+            ?? CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
         if (!JsonRead.Truthy(effort) && tool == CliTools.CliCatalog.Claude && JsonRead.Str(JsonRead.Or(model, JsonValue.Create(string.Empty))).ToLowerInvariant().Contains("opus", StringComparison.Ordinal))
         {
             effort = JsonRead.Or(cfg["worker_opus_effort"], null);
@@ -164,7 +165,8 @@ public static partial class Models
         }
 
         var forReviewer = role == CliTools.CliCatalog.Reviewer;
-        return CliTools.CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer)
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer)
             ?? throw new AiflowError(CliTools.CliRegistry.MissingPluginError(null, forReviewer));
     }
 

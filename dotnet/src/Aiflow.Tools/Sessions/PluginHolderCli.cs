@@ -32,6 +32,11 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
     protected override string? LaunchError()
     {
+        if (!Descriptor.Capabilities.Session)
+        {
+            return Lang.L($"сессии на «{Descriptor.Name}» не поддерживаются", $"sessions on “{Descriptor.Name}” are not supported");
+        }
+
         if (!Descriptor.Enabled || Bridge is null)
         {
             return CliRegistry.MissingPluginError(Tool);
@@ -144,12 +149,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
         var payload = BuildReviewPayload(spec, jobDir);
         var result = CallBridge(activeBridge, "cli.prepare_review", payload);
-        var baseEnv = new JsonObject
-        {
-            ["AIFLOW_SESSION"] = spec.Sid,
-            ["CLAUDE_JOB_DIR"] = jobDir,
-            [HeadlessBrowser] = "true",
-        };
+        var baseEnv = BuildReviewEnv(spec, jobDir);
         return BuildLaunch(result, spec.Cwd, jobDir, baseEnv, spec.Model, spec.Effort);
     }
 
@@ -183,12 +183,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             return (null, null, null, e.Message);
         }
 
-        var baseEnv = new JsonObject
-        {
-            ["AIFLOW_SESSION"] = spec.Sid,
-            ["CLAUDE_JOB_DIR"] = jobDir,
-            [HeadlessBrowser] = "true",
-        };
+        var baseEnv = BuildReviewEnv(spec, jobDir);
         var harness = JsonRead.AsString(result["harness"]) ?? "oneshot";
         if (harness == "oneshot" && result["adapter_argv"] is null && result["serve_argv"] is JsonArray argvArr && argvArr.Count > 0)
         {
@@ -233,6 +228,20 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         }
     }
 
+    private static JsonObject BuildReviewEnv(ReviewerSpec spec, string jobDir)
+    {
+        var env = new JsonObject();
+        foreach (var (key, value) in spec.Env)
+        {
+            env[key] = value;
+        }
+
+        env["AIFLOW_SESSION"] = spec.Sid;
+        env["CLAUDE_JOB_DIR"] = jobDir;
+        env[HeadlessBrowser] = "true";
+        return env;
+    }
+
     private JsonObject BuildReviewPayload(ReviewerSpec spec, string jobDir) => new()
     {
         ["work_folder"] = spec.Cwd,
@@ -244,12 +253,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         ["prompt_dir"] = jobDir,
         ["job_dir"] = jobDir,
         ["aiflow_exe"] = Seams.Aiflow()?.FirstOrDefault(),
-        ["extra_env"] = new JsonObject
-        {
-            ["AIFLOW_SESSION"] = spec.Sid,
-            ["CLAUDE_JOB_DIR"] = jobDir,
-            [HeadlessBrowser] = "true",
-        },
+        ["extra_env"] = BuildReviewEnv(spec, jobDir),
     };
 
     private JsonObject CallBridge(ICliPluginBridge activeBridge, string method, JsonObject payload)
