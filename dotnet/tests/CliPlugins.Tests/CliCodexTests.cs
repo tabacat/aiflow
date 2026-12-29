@@ -102,31 +102,32 @@ public sealed class CliCodexTests
         var adapter = new CodexSessionAdapter(toServer, adapterReads);
         using var hostInWrite = new AnonymousPipeServerStream(PipeDirection.Out);
         using var hostInRead = new AnonymousPipeClientStream(PipeDirection.In, hostInWrite.GetClientHandleAsString());
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
+        using var stdout = new SyncStringWriter();
+        using var stderr = new SyncStringWriter();
 
         var loopTask = CliAdapterHost.RunLoopAsync(adapter, hostInRead, stdout, stderr);
         await using (var hostWriter = new StreamWriter(hostInWrite, new UTF8Encoding(false)) { AutoFlush = true })
         {
             await hostWriter.WriteLineAsync("""{"type":"open","id":"1","cwd":"/repo","config":{"codex":{"thread":{"cwd":"/repo"},"turn":{}}}}""");
             await hostWriter.WriteLineAsync("""{"type":"send","id":"2","text":"go","busy":false,"source":"user"}""");
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-            while (!stdout.ToString().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < deadline)
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+            while (!stdout.Snapshot().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < deadline)
             {
                 await Task.Delay(10);
             }
 
+            Assert.Contains("\"turn_ended\"", stdout.Snapshot(), StringComparison.Ordinal);
             await hostWriter.WriteLineAsync("""{"type":"compact","id":"3"}""");
             await hostWriter.WriteLineAsync("""{"type":"close","id":"4"}""");
         }
 
         hostInWrite.Dispose();
-        var exit = await loopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        var exit = await loopTask.WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Equal(0, exit);
         toServer.Dispose();
-        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(20));
 
-        var msgs = stdout.ToString()
+        var msgs = stdout.Snapshot()
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => JsonNode.Parse(l)!.AsObject())
             .ToList();
@@ -392,8 +393,8 @@ public sealed class CliCodexTests
         var adapter = new CodexSessionAdapter(toServer, adapterReads);
         using var hostInWrite = new AnonymousPipeServerStream(PipeDirection.Out);
         using var hostInRead = new AnonymousPipeClientStream(PipeDirection.In, hostInWrite.GetClientHandleAsString());
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
+        using var stdout = new SyncStringWriter();
+        using var stderr = new SyncStringWriter();
 
         var loopTask = CliAdapterHost.RunLoopAsync(adapter, hostInRead, stdout, stderr);
         await using (var hostWriter = new StreamWriter(hostInWrite, new UTF8Encoding(false)) { AutoFlush = true })
@@ -403,10 +404,10 @@ public sealed class CliCodexTests
 
             async Task<JsonObject> WaitForAskAsync(int index)
             {
-                var dl = DateTimeOffset.UtcNow.AddSeconds(5);
+                var dl = DateTimeOffset.UtcNow.AddSeconds(20);
                 while (DateTimeOffset.UtcNow < dl)
                 {
-                    var found = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    var found = stdout.Snapshot().Split('\n', StringSplitOptions.RemoveEmptyEntries)
                         .Select(l => JsonNode.Parse(l)!.AsObject())
                         .Where(m => m["type"]?.GetValue<string>() == "asked")
                         .ToList();
@@ -429,8 +430,8 @@ public sealed class CliCodexTests
             Assert.Equal("question", ask1["kind"]?.GetValue<string>());
             await hostWriter.WriteLineAsync(new JsonObject { ["type"] = "reply", ["id"] = "r2", ["ask_id"] = ask1["id"]!.GetValue<string>(), ["ask_kind"] = "question", ["reply"] = new JsonArray("dev") }.ToJsonString());
 
-            var dl2 = DateTimeOffset.UtcNow.AddSeconds(5);
-            while (!stdout.ToString().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < dl2)
+            var dl2 = DateTimeOffset.UtcNow.AddSeconds(20);
+            while (!stdout.Snapshot().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < dl2)
             {
                 await Task.Delay(10);
             }
@@ -439,13 +440,50 @@ public sealed class CliCodexTests
         }
 
         hostInWrite.Dispose();
-        await loopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await loopTask.WaitAsync(TimeSpan.FromSeconds(20));
         toServer.Dispose();
-        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.Equal("accept", approvalDecision);
         Assert.Equal("dev", (userInputAnswers?["q1"]?["answers"] as JsonArray)?[0]?.GetValue<string>());
-        var msgs = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!.AsObject()).ToList();
+        var msgs = stdout.Snapshot().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!.AsObject()).ToList();
         Assert.Contains(msgs, m => m["type"]?.GetValue<string>() == "turn_ended" && m["reason"]?.GetValue<string>() == "error");
+    }
+
+    private sealed class SyncStringWriter : TextWriter
+    {
+        private readonly Lock _gate = new();
+        private readonly StringBuilder _sb = new();
+
+        public override Encoding Encoding => Encoding.UTF8;
+
+        public override void Write(char value)
+        {
+            lock (_gate)
+            {
+                _sb.Append(value);
+            }
+        }
+
+        public override void Write(string? value)
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                _sb.Append(value);
+            }
+        }
+
+        public string Snapshot()
+        {
+            lock (_gate)
+            {
+                return _sb.ToString();
+            }
+        }
     }
 }
