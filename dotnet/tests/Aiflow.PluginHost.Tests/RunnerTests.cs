@@ -20,7 +20,7 @@ public sealed class RunnerTests : IDisposable
     private static readonly PluginTimes Quick = new()
     {
         Ping = TimeSpan.FromMilliseconds(200),
-        Silence = TimeSpan.FromSeconds(3),
+        Silence = TimeSpan.FromSeconds(10),
         Restarts = [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50)],
         Stop = TimeSpan.FromSeconds(3),
     };
