@@ -74,12 +74,6 @@ public static class CliCatalog
 
     public const string Codex = "codex";
 
-    public const string Qwen = "qwen";
-
-    public const string Antigravity = "antigravity";
-
-    public const string Cursor = "cursor";
-
     /// <summary>The prefix of the id of a CLI the user added.</summary>
     public const string CustomPrefix = "custom-";
 
@@ -109,23 +103,6 @@ public static class CliCatalog
             "npm install -g @openai/codex", null,
             ["--version"], ["login", "status"], ["login"], null, [], DefaultOn: false)
         { Efforts = ["minimal", "low", "medium", "high", "xhigh"], Session = true },
-        // sessions in the holder (Aiflow.Tools.Sessions.QwenCli): `qwen --acp`
-        new(Qwen, "Qwen Code", "Qw", ["qwen"],
-            "npm install -g @qwen-code/qwen-code@latest", null,
-            ["--version"], null, [], null, [], DefaultOn: false)
-        { Session = true },
-        // the successor of Gemini CLI for consumer accounts; sessions in aiflow's own host
-        // (Aiflow.Tools.Sessions.AntigravityCli); no read-only one-shot run for the reviewer
-        new(Antigravity, "Antigravity CLI", "Ag", ["agy"],
-            "curl -fsSL https://antigravity.google/cli/install.sh | bash", "irm https://antigravity.google/cli/install.ps1 | iex",
-            ["--version"], ["login", "--status"], ["login"], ["models"], [], DefaultOn: false)
-        { Efforts = ["low", "medium", "high", "xhigh", "max"], Session = true, Reviews = false },
-        // sessions in the holder (Aiflow.Tools.Sessions.CursorCli): `cursor-agent acp`; not offered as the reviewer: how
-        // it runs read-only is not checked on a real installation
-        new(Cursor, "Cursor CLI", "Cu", ["cursor-agent"],
-            "curl https://cursor.com/install -fsS | bash", "irm 'https://cursor.com/install?win32=true' | iex",
-            ["--version"], ["status"], ["login"], ["models"], [], DefaultOn: false)
-        { Session = true, Reviews = false },
     ];
 
     /// <summary>The CLI of <paramref name="id"/>, or null.</summary>

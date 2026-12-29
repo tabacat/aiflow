@@ -188,7 +188,7 @@ public sealed class ChatAndIntakeTests : CliCase
     [Fact]
     public void SessionViewOfAnOlderQwenSessionShowsItsLogAndOpensNoConversationOfTheCli()
     {
-        Hosted = new FakeAgentCli(Aiflow.Core.CliTools.CliCatalog.Qwen, Root).Seams;
+        Hosted = new FakeAgentCli(Aiflow.Core.CliTools.CliCatalog.Opencode, Root).Seams;
         const string Sid = "qwen-0a1b2c3d";
         Aiflow.Tools.Sessions.HostedSessions.Write(new System.Text.Json.Nodes.JsonObject
         {

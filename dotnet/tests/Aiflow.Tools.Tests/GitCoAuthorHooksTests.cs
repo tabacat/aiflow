@@ -16,22 +16,16 @@ public sealed class GitCoAuthorHooksTests : IDisposable
     private static string Forward(string path) => path.Replace('\\', '/');
 
     [Theory]
-    [InlineData(CliCatalog.Antigravity, "gemini-4-neon", "Gemini (gemini-4-neon) <200291788+gemini-code-assist@users.noreply.github.com>")]
     [InlineData(CliCatalog.Codex, "gpt-5.4", "Codex (gpt-5.4) <267193182+codex@users.noreply.github.com>")]
-    [InlineData(CliCatalog.Cursor, "composer-1", "Cursor (composer-1) <cursoragent@cursor.com>")]
     [InlineData(CliCatalog.Opencode, "opencode-go/deepseek", "opencode (opencode-go/deepseek) <219766164+opencode-agent[bot]@users.noreply.github.com>")]
-    [InlineData(CliCatalog.Qwen, "qwen3-coder", "Qwen Code (qwen3-coder) <214976079+qwen-coder[bot]@users.noreply.github.com>")]
     public void TurnEnv_sets_coauthor_and_git_config_for_non_claude_clis(string tool, string model, string expectedCoAuthor)
     {
         var home = Path.Combine(_env.Dir, "home");
         var seams = new HostedSeams { Home = home, Aiflow = () => ["/bin/dotnet", "/app/Aiflow.dll"] };
         HostedCli cli = tool switch
         {
-            CliCatalog.Antigravity => new AntigravityCli(_env.Dir, seams),
             CliCatalog.Codex => new CodexCli(_env.Dir, seams),
-            CliCatalog.Cursor => new CursorCli(_env.Dir, seams),
             CliCatalog.Opencode => new OpencodeCli(_env.Dir, seams),
-            CliCatalog.Qwen => new QwenCli(_env.Dir, seams),
             _ => throw new ArgumentOutOfRangeException(nameof(tool)),
         };
 
@@ -129,10 +123,10 @@ public sealed class GitCoAuthorHooksTests : IDisposable
             "fi",
             "exit 0") + "\n");
 
-        var coAuthor = CoAuthor.Format(CliCatalog.Antigravity, "gemini-4-neon")!;
+        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
         var sessionEnv = GhAccount.CurrentEnvironment();
         var envObj = new JsonObject();
-        GitCoAuthorHooks.ApplyEnv(envObj, CliCatalog.Antigravity, "gemini-4-neon", home, [fakeAiflow], _ => null);
+        GitCoAuthorHooks.ApplyEnv(envObj, CliCatalog.Codex, "gpt-5.4", home, [fakeAiflow], _ => null);
         foreach (var (k, v) in envObj)
         {
             sessionEnv[k] = JsonRead.Str(v);

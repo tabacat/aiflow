@@ -36,16 +36,6 @@ export const Protocol = 1;
 const AuthRequired = -32000;
 const NotFound = -32002;
 
-/** What an extension of a CLI may do with the session. */
-export interface AcpHost {
-  /**
-   * Asks the person and resolves with the result for the agent: `answer` makes it from the answer, `cancelled` is the
-   * result when the turn is interrupted.
-   */
-  ask(ask: Omit<Ask, "id">, answer: (reply: string | string[], text?: string) => unknown, cancelled: unknown): Promise<unknown>;
-  plan(entries: PlanEntry[], text?: string): void;
-}
-
 /** The mode, the model and the effort that a session gets when it opens; an empty one stays as the agent has it. */
 export interface AcpSettings {
   mode?: string | null;
@@ -55,7 +45,7 @@ export interface AcpSettings {
   effort?: string | null;
   /** Other names that the agent can have for a value: `{ xhigh: ["extra"] }`. */
   names?: Record<string, string[]>;
-  /** Allow `<base>-<effort>` model slugs (from `agy models`) to select `<base>` and fall back to `<effort>`. */
+  /** Allow `<base>-<effort>` model slugs to select `<base>` and fall back to `<effort>`. */
   splitEffortSuffix?: boolean;
 }
 
@@ -77,10 +67,6 @@ export interface AcpDialect {
   settings?(launch: Launch): AcpSettings;
   /** What the user can do about an error of the agent; null when there is nothing to add. */
   advice?(error: string): string | null;
-  /** Whether a permission request may be auto-approved with `allow_once` without asking the user. */
-  allowPermission?(tool: { kind: string; title: string; input: unknown }, launch: Launch): boolean;
-  /** The extension methods of the CLI; a message of the agent comes here as a request or as a notification. */
-  extensions?: Record<string, (params: Obj, host: AcpHost) => unknown>;
 }
 
 interface Pending {
@@ -165,17 +151,6 @@ export class Acp implements Adapter {
       .onNotification("session/update", (ctx) => this.onUpdate(ctx.params))
       .onRequest("session/request_permission", (ctx) => this.onPermission(ctx.params, ctx.signal))
       .onRequest("elicitation/create", obj, (ctx) => this.onElicitation(ctx.params, ctx.signal));
-    const host: AcpHost = {
-      ask: (ask, answer, cancelled) => this.ask(ask, answer, cancelled),
-      plan: (entries, text) => this.plan(entries, text),
-    };
-    // a method that nobody registered is answered with "method not found" by the SDK
-    for (const [method, run] of Object.entries(dialect.extensions ?? {})) {
-      app.onRequest(method, obj, (ctx) => run(ctx.params, host));
-      app.onNotification(method, obj, async (ctx) => {
-        await run(ctx.params, host);
-      });
-    }
     this.connection = app.connect(streamOf(server.wire, server.exited));
     void server.exited.then(() => {
       this.gone = true;
@@ -200,7 +175,7 @@ export class Acp implements Adapter {
     const methods = init.authMethods ?? [];
     const resume = !!this.dialect.resumes && !!init.agentCapabilities?.sessionCapabilities?.resume;
     let lost = "";
-    const mcpServers = this.launch.mcp_servers ?? [];
+    const mcpServers = normalizeMcpServers(this.launch.mcp_servers);
     if (threadId) {
       if (resume || init.agentCapabilities?.loadSession) {
         try {
@@ -410,9 +385,7 @@ export class Acp implements Adapter {
     }
     const update = params.update;
     if (update.sessionUpdate === "usage_update") {
-      const meta = obj((update as Obj)._meta);
-      const turnUsage = acpUsageOf(obj(meta.antigravity).turnUsage);
-      this.usage(update.used, num(update.size), update.cost?.amount, turnUsage);
+      this.usage(update.used, num(update.size), update.cost?.amount);
       return;
     }
     if (!this.prompting) {
@@ -561,12 +534,6 @@ export class Acp implements Adapter {
     const cancelled: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
     if (!this.prompting || this.cancelling || this.closed || withdrawn.aborted) {
       return cancelled;
-    }
-    if (tool && this.dialect.allowPermission?.({ kind: tool.name, title: tool.title, input: tool.input }, this.launch)) {
-      const option = params.options.find((o) => o.kind === "allow_once");
-      if (option) {
-        return { outcome: { outcome: "selected", optionId: option.optionId } };
-      }
     }
     const result = await this.ask(
       { kind: "permission", text: `${kind}${what}`, options: ["once", "always", "reject"] },
@@ -825,6 +792,31 @@ export class Acp implements Adapter {
       throw new Error(`${this.name} is not logged in: ${this.dialect.loginHint} (${errorText(e)})`);
     }
   }
+}
+
+/** Normalizes `launch.mcp_servers` so `env` is always an ACP `{ name, value }[]` array. */
+export function normalizeMcpServers(
+  servers: Launch["mcp_servers"],
+): { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] {
+  if (!Array.isArray(servers)) {
+    return [];
+  }
+  return servers.map((s) => {
+    let env: { name: string; value: string }[];
+    if (Array.isArray(s.env)) {
+      env = s.env.map((e) => ({ name: str(obj(e).name), value: str(obj(e).value) })).filter((e) => e.name.length > 0);
+    } else if (s.env && typeof s.env === "object") {
+      env = Object.entries(s.env).map(([name, value]) => ({ name, value: str(value) }));
+    } else {
+      env = [];
+    }
+    return {
+      name: str(s.name),
+      command: str(s.command),
+      args: Array.isArray(s.args) ? s.args.map(str) : [],
+      env,
+    };
+  });
 }
 
 /** What the agent tells about a session that it opened. */

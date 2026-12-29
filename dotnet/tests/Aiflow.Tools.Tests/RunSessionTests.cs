@@ -122,7 +122,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void The_instructions_are_only_the_text_of_the_launch()
     {
-        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode, CliCatalog.Qwen, CliCatalog.Cursor, CliCatalog.Antigravity })
+        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode })
         {
             var (sid, launch) = Start(Fake(tool), AgentAccess.Write);
             var record = HostedSessions.Read(sid)!;
@@ -212,44 +212,6 @@ public sealed class RunSessionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(CliCatalog.Qwen)]
-    [InlineData(CliCatalog.Antigravity)]
-    [InlineData(CliCatalog.Cursor)]
-    public void The_other_clis_get_the_server_through_the_protocol(string tool)
-    {
-        var fake = Fake(tool);
-        var (sid, launch) = Start(fake, AgentAccess.Write);
-
-        var server = Assert.Single((JsonArray)launch["mcp_servers"]!)!;
-        Assert.Equal(("aiflow_run", "aiflow"), (JsonRead.Str(server["name"]), JsonRead.Str(server["command"])));
-        Assert.Equal(["agent-mcp"], Texts(server["args"]));
-        IsEnvironment(new JsonObject(((JsonArray)server["env"]!).Select(e => KeyValuePair.Create(JsonRead.Str(e!["name"]), (JsonNode?)JsonRead.Str(e["value"])))));
-
-        // the secret is not in the working copy, and no config names the server `aiflow`
-        Assert.All(Directory.GetFiles(_root, "*", SearchOption.AllDirectories), f => Assert.DoesNotContain(Secret, System.IO.File.ReadAllText(f), StringComparison.Ordinal));
-        switch (tool)
-        {
-            case CliCatalog.Qwen:
-                var settings = File(sid, "settings.json");
-                Assert.Equal(["mcp__aiflow_run"], Texts(settings["permissions"]!["allow"]));
-                Assert.False(settings.ContainsKey("mcpServers"));
-                Assert.True(settings.ContainsKey("hooks"));
-                break;
-            case CliCatalog.Antigravity:
-                Assert.False(System.IO.File.Exists(Path.Combine(_root, ".agents", "mcp_config.json")));
-                Assert.False(Directory.Exists(Path.Combine(_root, ".agents", "plugins", LspMcp.WorkspacePlugin)));
-                Assert.True(System.IO.File.Exists(Path.Combine(_root, ".agents", "hooks.json")));
-                break;
-            default:
-                Assert.Contains("Mcp(aiflow_run:*)", ((CursorCli)fake.Cli).Rules(HostedSessions.Read(sid)!));
-                break;
-        }
-    }
-
-    [Theory]
-    [InlineData(CliCatalog.Qwen, AgentAccess.Read)]
-    [InlineData(CliCatalog.Antigravity, AgentAccess.Read)]
-    [InlineData(CliCatalog.Cursor, AgentAccess.Read)]
     [InlineData("custom-mycli", AgentAccess.Read)]
     [InlineData("custom-mycli", AgentAccess.Write)]
     [InlineData(CliCatalog.Claude, "admin")]
@@ -293,7 +255,6 @@ public sealed class RunSessionTests : IDisposable
     [InlineData(CliCatalog.Claude, AgentAccess.Write)]
     [InlineData(CliCatalog.Opencode, AgentAccess.Read)]
     [InlineData(CliCatalog.Opencode, AgentAccess.Write)]
-    [InlineData(CliCatalog.Qwen, AgentAccess.Write)]
     public void Every_later_start_has_the_same_rights_and_server(string tool, string access)
     {
         var fake = Fake(tool); // its holder closes after each turn: each message below is a new start
@@ -371,7 +332,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void A_session_of_a_built_in_role_has_nothing_of_a_run()
     {
-        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode, CliCatalog.Qwen, CliCatalog.Cursor, CliCatalog.Antigravity })
+        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode })
         {
             var fake = Fake(tool, "2.2.0");
             var (sid, output) = fake.Cli.Launch(Spec(AgentAccess.Write) with { Run = null });

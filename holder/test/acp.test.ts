@@ -94,7 +94,7 @@ test("a login that the agent asks for is tried once, then the session opens", as
 });
 
 test("a missing login fails the session with the command to run", async () => {
-  const r = rig({ dialect: "cursor" });
+  const r = rig({ acp: { name: "Cursor CLI", auth_method: "cursor_login", login_hint: "run `agent login`" } });
   r.fake.authMethods = [{ id: "cursor_login", name: "Login" }];
   r.fake.routes.set("session/new", () => {
     throw new Refusal(-32000, "Authentication required");
@@ -559,10 +559,40 @@ test("a request that the holder does not know is answered with an error; a banne
   expect(answers.map((a) => (a.error as { code: number }).code)).toEqual([-32601, -32601]);
 });
 
-test("an unknown dialect is a clear launch error", async () => {
-  const r = rig({ dialect: "other" as never });
+test("an ACP launch without launch.acp is a clear launch error", async () => {
+  const r = rig({ acp: null });
   await r.holder.start();
-  expect(r.record().error).toContain('the ACP dialect "other" is not supported');
+  expect(r.record().error).toContain("ACP launch requires launch.acp options");
+});
+
+test("declarative launch.acp gates session settings on apply_settings and normalizes mcp_servers env objects", async () => {
+  const noSettings = rig({
+    model: "qwen3-coder",
+    mcp_servers: [{ name: "aiflow", command: "aiflow", args: ["mcp"], env: { FOO: "bar" } }],
+    acp: { name: "Qwen Code", auth_method: "openai" },
+  });
+  await noSettings.holder.start();
+  expect(noSettings.exits).toEqual([]);
+  expect(noSettings.fake.params("session/set_config_option")).toEqual([]);
+  expect(noSettings.fake.params("session/new")).toEqual([
+    {
+      cwd: noSettings.home,
+      mcpServers: [{ name: "aiflow", command: "aiflow", args: ["mcp"], env: [{ name: "FOO", value: "bar" }] }],
+    },
+  ]);
+
+  const withSettings = rig({
+    model: "m1",
+    acp: { name: "Custom ACP", apply_settings: true },
+  });
+  withSettings.fake.routes.set("session/new", () => ({
+    sessionId: "acp_s",
+    configOptions: [{ id: "model", type: "select", currentValue: "m0", options: [{ value: "m0", name: "M0" }, { value: "m1", name: "M1" }] }],
+  }));
+  await withSettings.holder.start();
+  expect(withSettings.fake.params("session/set_config_option")).toEqual([
+    { sessionId: "acp_s", configId: "model", value: "m1" },
+  ]);
 });
 
 test("a real process: the turn runs over its stdin and stdout", async () => {
@@ -587,7 +617,7 @@ process.stdin.on("data", (chunk) => {
 });
 `,
   );
-  const launch: Launch = { serve_argv: [process.execPath, script], cwd: r.home, harness: "acp", dialect: "qwen" };
+  const launch: Launch = { serve_argv: [process.execPath, script], cwd: r.home, harness: "acp", acp: { name: "Test ACP" } };
   expect(await runOnce(launch, join(r.home, "once.jsonl"), "мир")).toEqual({ text: "привет мир", error: null });
 }, 20_000);
 

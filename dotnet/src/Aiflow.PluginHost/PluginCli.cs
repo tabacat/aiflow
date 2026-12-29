@@ -24,8 +24,17 @@ public sealed record PluginCliCapabilities(
 /// <summary>Co-author identity declared in <c>plugin.json</c> under <c>cli.co_author</c>.</summary>
 public sealed record PluginCliCoAuthor(string Name, string Email);
 
+/// <summary>Soft read-guard settings declared in <c>plugin.json</c> under <c>cli.hooks.read_guard</c>.</summary>
+public sealed record PluginCliReadGuard(int DefaultBudget, int WorkerBudget, string? ReasonTemplate);
+
 /// <summary>Hook declaration in <c>plugin.json</c> under <c>cli.hooks</c>.</summary>
-public sealed record PluginCliHooks(IReadOnlyList<string> Events, bool PluginFlag);
+public sealed record PluginCliHooks(
+    IReadOnlyList<string> Events,
+    bool PluginFlag,
+    bool SearchGuard = false,
+    bool SubagentGuardBypass = false,
+    PluginCliReadGuard? ReadGuard = null,
+    string? SearchGuardReason = null);
 
 /// <summary>One harness declared in <c>plugin.json</c> under <c>cli.harnesses</c>.</summary>
 public sealed record PluginCliHarness(
@@ -38,8 +47,21 @@ public sealed record PluginCliHarness(
     bool McpInstall = false,
     string? InstallCommand = null);
 
+/// <summary>An extra limits provider declared under <c>cli.limits.extra_providers</c>.</summary>
+public sealed record PluginCliExtraLimits(
+    string Provider,
+    PluginText Name,
+    IReadOnlyList<string> Windows,
+    IReadOnlyList<string> ModelPrefixes);
+
 /// <summary>Limits provider metadata declared in <c>plugin.json</c> under <c>cli.limits</c>.</summary>
-public sealed record PluginCliLimits(string Provider, PluginText Name, PluginText? SourceLabel, IReadOnlyList<string> Windows);
+public sealed record PluginCliLimits(
+    string Provider,
+    PluginText Name,
+    PluginText? SourceLabel,
+    IReadOnlyList<string> Windows,
+    IReadOnlyList<string>? ModelPrefixes = null,
+    IReadOnlyList<PluginCliExtraLimits>? ExtraProviders = null);
 
 /// <summary>The <c>cli</c> section of <c>plugin.json</c> (requires right <c>cli</c>, API 1.6).</summary>
 public sealed partial record PluginCli(
@@ -64,6 +86,14 @@ public sealed partial record PluginCli(
     public static bool IsCliId(string? text) =>
         text is not null
         && CliIdText().IsMatch(text)
+        && !text.StartsWith("custom-", StringComparison.Ordinal)
+        && text is not ("all" or "default")
+        && !DeviceName().IsMatch(text);
+
+    /// <summary>Validates a limits provider identifier: 1–32 lowercase alphanumeric/hyphen/underscore chars, excluding reserved names.</summary>
+    public static bool IsProviderId(string? text) =>
+        text is not null
+        && ProviderIdText().IsMatch(text)
         && !text.StartsWith("custom-", StringComparison.Ordinal)
         && text is not ("all" or "default")
         && !DeviceName().IsMatch(text);
@@ -292,8 +322,40 @@ public sealed partial record PluginCli(
         }
 
         var events = ParseStringList(json["events"], "cli.hooks.events", 50);
-        var pluginFlag = ReadFlag(json, "plugin_flag", false);
-        return new PluginCliHooks(events, pluginFlag);
+        var pluginFlag = ReadFlag(json, "plugin_flag", false, "cli.hooks.plugin_flag");
+        var searchGuard = ReadFlag(json, "search_guard", false, "cli.hooks.search_guard");
+        var subagentGuardBypass = ReadFlag(json, "subagent_guard_bypass", false, "cli.hooks.subagent_guard_bypass");
+        var readGuard = ParseReadGuard(json["read_guard"]);
+        var searchGuardReason = JsonRead.AsString(json["search_guard_reason"])?.Trim();
+        if (searchGuardReason is { Length: 0 })
+        {
+            searchGuardReason = null;
+        }
+
+        return new PluginCliHooks(events, pluginFlag, searchGuard, subagentGuardBypass, readGuard, searchGuardReason);
+    }
+
+    private static PluginCliReadGuard? ParseReadGuard(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli.hooks.read_guard — объект", "cli.hooks.read_guard must be an object"));
+        }
+
+        var defaultBudget = ReadInt(json, "default_budget", 3, 1, 50, "cli.hooks.read_guard.default_budget");
+        var workerBudget = ReadInt(json, "worker_budget", 6, 1, 50, "cli.hooks.read_guard.worker_budget");
+        var reasonTemplate = JsonRead.AsString(json["reason_template"])?.Trim();
+        if (reasonTemplate is { Length: 0 })
+        {
+            reasonTemplate = null;
+        }
+
+        return new PluginCliReadGuard(defaultBudget, workerBudget, reasonTemplate);
     }
 
     private static IReadOnlyList<PluginCliHarness> ParseHarnesses(JsonNode? node)
@@ -360,7 +422,7 @@ public sealed partial record PluginCli(
         }
 
         var provider = JsonRead.AsString(json["provider"]) ?? cliId;
-        if (!IsCliId(provider))
+        if (!IsProviderId(provider))
         {
             throw Broken(L("cli.limits.provider — неверный id провайдера", "cli.limits.provider is not a valid provider id"));
         }
@@ -373,7 +435,60 @@ public sealed partial record PluginCli(
         }
 
         var windows = ParseStringList(json["windows"], "cli.limits.windows", 10);
-        return new PluginCliLimits(provider, name, sourceLabel, windows);
+        var modelPrefixes = ParseStringList(json["model_prefixes"], "cli.limits.model_prefixes", 30);
+        var extraProviders = ParseExtraLimits(json["extra_providers"], provider);
+        return new PluginCliLimits(
+            provider,
+            name,
+            sourceLabel,
+            windows,
+            modelPrefixes.Count > 0 ? modelPrefixes : null,
+            extraProviders.Count > 0 ? extraProviders : null);
+    }
+
+    private static IReadOnlyList<PluginCliExtraLimits> ParseExtraLimits(JsonNode? node, string primaryProvider)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (node is not JsonArray arr || arr.Count > 10)
+        {
+            throw Broken(L("cli.limits.extra_providers — список не более 10 объектов",
+                "cli.limits.extra_providers must be a list of at most 10 objects"));
+        }
+
+        var list = new List<PluginCliExtraLimits>(arr.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { primaryProvider };
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject json)
+            {
+                throw Broken(L("cli.limits.extra_providers: элемент должен быть объектом",
+                    "cli.limits.extra_providers: entry must be an object"));
+            }
+
+            var provider = JsonRead.AsString(json["provider"]);
+            if (!IsProviderId(provider))
+            {
+                throw Broken(L("cli.limits.extra_providers: неверный id провайдера",
+                    "cli.limits.extra_providers: invalid provider id"));
+            }
+
+            if (!seen.Add(provider!))
+            {
+                throw Broken(L($"cli.limits.extra_providers: провайдер {provider} встречается дважды",
+                    $"cli.limits.extra_providers: duplicate provider {provider}"));
+            }
+
+            var name = PluginText.Read(json["name"], provider!);
+            var windows = ParseStringList(json["windows"], $"cli.limits.extra_providers.{provider}.windows", 10);
+            var prefixes = ParseStringList(json["model_prefixes"], $"cli.limits.extra_providers.{provider}.model_prefixes", 30);
+            list.Add(new PluginCliExtraLimits(provider!, name, windows, prefixes));
+        }
+
+        return list;
     }
 
     private static string? ParseOptionalPath(JsonNode? node, string field, string? requiredExtension)
@@ -434,7 +549,7 @@ public sealed partial record PluginCli(
         _ => throw Broken(L($"{path ?? "cli." + field} — true или false", $"{path ?? "cli." + field} must be true or false")),
     };
 
-    private static int ReadInt(JsonObject json, string field, int fallback, int min, int max)
+    private static int ReadInt(JsonObject json, string field, int fallback, int min, int max, string? path = null)
     {
         if (json[field] is not { } node)
         {
@@ -446,13 +561,17 @@ public sealed partial record PluginCli(
             return n;
         }
 
-        throw Broken(L($"cli.{field} — целое число от {min} до {max}", $"cli.{field} must be an integer from {min} to {max}"));
+        var label = path ?? $"cli.{field}";
+        throw Broken(L($"{label} — целое число от {min} до {max}", $"{label} must be an integer from {min} to {max}"));
     }
 
     private static AiflowError Broken(string what) => new($"{PluginManifest.FileName}: {what}");
 
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9-]{0,31}\z")]
     private static partial Regex CliIdText();
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9_-]{0,31}\z")]
+    private static partial Regex ProviderIdText();
 
     [GeneratedRegex(@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z")]
     private static partial Regex DeviceName();

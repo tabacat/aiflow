@@ -199,12 +199,13 @@ public sealed class SearchGuardRulesTests
     }
 
     [Fact]
-    public void AntigravityReasonNamesLspMcpAndExplorerSubagent()
+    public void CustomSearchGuardReasonReplacesFoundAndMarkPlaceholders()
     {
-        var reason = SearchGuard.Reason("git grep -n FooBar -- src", "aiflow", CliCatalog.Antigravity);
+        var template = "custom `{found}` use aiflow-lsp or `# {mark}`";
+        var reason = SearchGuard.Reason("git grep -n FooBar -- src", "aiflow", template);
+        Assert.Contains("git grep -n FooBar -- src", reason);
         Assert.Contains("aiflow-lsp", reason);
-        Assert.Contains("invoke_subagent", reason);
-        Assert.Contains("TypeName: \"explorer\"", reason);
+        Assert.Contains(SearchGuard.Mark, reason);
         Assert.DoesNotContain("ToolSearch", reason);
     }
 }
@@ -428,7 +429,7 @@ public sealed class SearchGuardHookTests : HookCase
     }
 
     [Fact]
-    public void AntigravitySubagentBypassesSearchAndReadGuardsWhileKeepingWriteFenceAndTests()
+    public void GenericSubagentGuardBypassSkipsSearchAndReadGuardsWhileKeepingWriteFenceAndTests()
     {
         var wt = Path.Combine(Root, ".claude", "worktrees", "a");
         Guard(new JsonObject
@@ -437,8 +438,11 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "planner",
             ["mode"] = "deny",
-            ["cli"] = CliCatalog.Antigravity,
+            ["cli"] = "antigravity",
+            ["subagent_guard_bypass"] = true,
             ["thread_id"] = "main-conv-1",
+            ["read_guard"] = new JsonObject { ["default_budget"] = 3, ["worker_budget"] = 6 },
+            ["search_guard_reason"] = "custom `{found}` use aiflow-lsp (`# {mark}`)",
             ["root"] = wt,
             ["test_command"] = "docker run --rm t {args}",
         });
@@ -482,7 +486,7 @@ public sealed class SearchGuardHookTests : HookCase
     }
 
     [Fact]
-    public void AntigravityThreadIdFallsBackToHostedSessionAndHandlesMissingIds()
+    public void SubagentGuardThreadIdFallsBackToHostedSessionAndHandlesMissingIds()
     {
         var wt = Path.Combine(Root, ".claude", "worktrees", "a");
         Guard(new JsonObject
@@ -491,7 +495,8 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "planner",
             ["mode"] = "deny",
-            ["cli"] = CliCatalog.Antigravity,
+            ["cli"] = "antigravity",
+            ["subagent_guard_bypass"] = true,
             ["root"] = wt,
             ["test_command"] = "docker run --rm t {args}",
         });
@@ -518,7 +523,7 @@ public sealed class SearchGuardHookTests : HookCase
     }
 
     [Fact]
-    public void AntigravitySoftReadGuardEnforcesRoleBudgetExemptionsPaginationAndRetry()
+    public void GenericSoftReadGuardEnforcesRoleBudgetExemptionsPaginationAndRetry()
     {
         var wt = Path.Combine(Root, ".claude", "worktrees", "a");
         Guard(new JsonObject
@@ -527,8 +532,15 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "planner",
             ["mode"] = "deny",
-            ["cli"] = CliCatalog.Antigravity,
+            ["cli"] = "antigravity",
+            ["subagent_guard_bypass"] = true,
             ["thread_id"] = "main-conv",
+            ["read_guard"] = new JsonObject
+            {
+                ["default_budget"] = 3,
+                ["worker_budget"] = 6,
+                ["reason_template"] = "aiflow: `{path}` is code file #{count} (budget: {budget}). Use explorer.",
+            },
             ["root"] = wt,
         });
 
@@ -571,8 +583,10 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "worker",
             ["mode"] = "deny",
-            ["cli"] = CliCatalog.Antigravity,
+            ["cli"] = "antigravity",
+            ["subagent_guard_bypass"] = true,
             ["thread_id"] = "worker-conv",
+            ["read_guard"] = new JsonObject { ["default_budget"] = 3, ["worker_budget"] = 6 },
             ["root"] = wt,
         }, workerSid);
 
@@ -599,8 +613,10 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "planner",
             ["mode"] = "off",
-            ["cli"] = CliCatalog.Antigravity,
+            ["cli"] = "antigravity",
+            ["subagent_guard_bypass"] = true,
             ["thread_id"] = "main-conv",
+            ["read_guard"] = new JsonObject { ["default_budget"] = 3, ["worker_budget"] = 6 },
             ["root"] = wt,
         });
         Assert.Null(Read("src/Five.cs"));

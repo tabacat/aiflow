@@ -217,35 +217,35 @@ public sealed class HomeCoordinatorTests : IDisposable
     {
         AiflowJson.Write(Path.Combine(_home, "config.json"), new JsonObject
         {
-            ["coordinator_tool"] = "antigravity",
-            ["coordinator_model"] = "gemini-4-neon",
+            ["coordinator_tool"] = "opencode",
+            ["coordinator_model"] = "opencode-go/model",
             ["coordinator_effort"] = "high",
         });
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _home, home: _home);
-        var clis = new SessionClis([_claude, agy.Cli]);
+        var oc = new FakeAgentCli(CliCatalog.Opencode, _home, home: _home);
+        var clis = new SessionClis([_claude, oc.Cli]);
 
         var (sid, started) = HomeCoordinator.Open(_home, clis);
 
         Assert.True(started);
-        Assert.Equal("antigravity", HostedSessions.ToolOf(sid));
+        Assert.Equal("opencode", HostedSessions.ToolOf(sid));
         var record = HostedSessions.Read(sid, _home)!;
-        Assert.Equal(("gemini-4-neon", "high", "auto"),
+        Assert.Equal(("opencode-go/model", "high", "auto"),
             (JsonRead.AsString(record["model"]), JsonRead.AsString(record["effort"]), JsonRead.AsString(record["mode"])));
-        Assert.Equal(("gemini-4-neon", "high"), (JsonRead.AsString(Mark()["model"]), JsonRead.AsString(Mark()["effort"])));
+        Assert.Equal(("opencode-go/model", "high"), (JsonRead.AsString(Mark()["model"]), JsonRead.AsString(Mark()["effort"])));
 
         Assert.Equal((sid, false), HomeCoordinator.Open(_home, clis));
 
         AiflowJson.Write(Path.Combine(_home, "config.json"), new JsonObject
         {
-            ["coordinator_tool"] = "antigravity",
-            ["coordinator_model"] = "gemini-4-neon",
-            ["coordinator_effort"] = "xhigh",
+            ["coordinator_tool"] = "opencode",
+            ["coordinator_model"] = "opencode-go/model",
+            ["coordinator_effort"] = "medium",
             ["permission_mode"] = "auto",
         });
         var (replaced, changed) = HomeCoordinator.Open(_home, clis);
         Assert.True(changed);
         Assert.NotEqual(sid, replaced);
-        Assert.Equal("xhigh", JsonRead.AsString(Mark()["effort"]));
+        Assert.Equal("medium", JsonRead.AsString(Mark()["effort"]));
     }
 
     private JsonObject Mark() => (JsonObject)AiflowJson.Read(Path.Combine(_home, HomeCoordinator.MarkFile))!;

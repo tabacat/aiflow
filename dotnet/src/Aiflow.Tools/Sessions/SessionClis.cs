@@ -43,8 +43,7 @@ public sealed class SessionClis
 
         HostedCli[] builtins =
         [
-            new ClaudeHolderCli(root, seams), new CodexCli(root, seams), new QwenCli(root, seams), new AntigravityCli(root, seams),
-            new OpencodeCli(root, seams), new CursorCli(root, seams),
+            new ClaudeHolderCli(root, seams), new CodexCli(root, seams), new OpencodeCli(root, seams),
         ];
         foreach (var builtin in builtins)
         {

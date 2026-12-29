@@ -63,7 +63,6 @@ public sealed class ClaudeSessionTests : IDisposable
 
     [Theory]
     [InlineData(CliCatalog.Claude)]
-    [InlineData(CliCatalog.Qwen)]
     [InlineData(CliCatalog.Opencode)]
     public void The_browser_of_a_session_has_no_window(string tool)
     {

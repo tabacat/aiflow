@@ -1349,7 +1349,7 @@ public sealed class PanelActionsTests : PanelCase
 
         // opencode is found as the panel finds it (the seam), the other CLIs on PATH
         var harnesses = Run("get_version", actions: actions).Body["version"]!["harnesses"]!.AsArray();
-        Assert.Equal(["claude-code:True:True", "claude-desktop:False:False", "codex:False:True", "gemini:False:True", "qwen:False:True", "opencode:True:True", "antigravity:False:True"],
+        Assert.Equal(["claude-code:True:True", "claude-desktop:False:False", "codex:False:True", "gemini:False:True", "opencode:True:True"],
             harnesses.Select(h => $"{JsonRead.Str(h!["name"])}:{(bool)h["installed"]!}:{(bool)h["plugin"]!}"));
         Assert.Empty(Run("get_settings", origin: "remote:bob", actions: actions).Body["version"]!["harnesses"]!.AsArray());
 

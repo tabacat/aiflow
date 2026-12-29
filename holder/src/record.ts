@@ -8,6 +8,7 @@ export interface AcpLaunchOptions {
   name?: string | null;
   login_hint?: string | null;
   auth_method?: string | null;
+  apply_settings?: boolean;
   steers?: boolean;
   resumes?: boolean;
   mode_fallbacks?: Record<string, string[]> | null;
@@ -24,7 +25,7 @@ export interface Launch {
   adapter_argv?: string[] | null;
   /** adapter: opaque configuration object passed to the adapter in `open`. */
   adapter_config?: Record<string, unknown> | null;
-  /** acp: declarative ACP options (preferred over legacy `dialect`). */
+  /** acp: declarative ACP options. */
   acp?: AcpLaunchOptions | null;
   cwd: string;
   env?: Record<string, string>;
@@ -35,11 +36,10 @@ export interface Launch {
   idle_minutes?: number | null;
   /**
    * The agent: `opencode` (an HTTP server, the default for records without it), `codex` (`codex app-server`, JSON-RPC on
-   * stdio), `acp` (the Agent Client Protocol on stdio) or `claude` (Claude Code over the Claude Agent SDK).
+   * stdio), `acp` (the Agent Client Protocol on stdio), `claude` (Claude Code over the Claude Agent SDK) or `adapter`
+   * (detached plugin adapter).
    */
   harness?: Harness;
-  /** acp: whose extensions, login and words the agent has. */
-  dialect?: "antigravity" | "cursor" | "qwen";
   /** acp: the mode of the session by the agent's own id; absent when the command line decides it. */
   mode?: string | null;
   /** acp: words before the first prompt of a new conversation (the line that names the rules file). */
@@ -47,11 +47,7 @@ export interface Launch {
   /** acp: the folder for the prompts that go through a file. */
   prompt_dir?: string | null;
   /** acp: the MCP servers that the agent starts for the session, given to it at each opening; none when absent. */
-  mcp_servers?: { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[] | null;
-  /** acp: auto-approve safe `aiflow` CLI commands on permission requests (antigravity). */
-  auto_approve_aiflow?: boolean;
-  /** acp: exact path to the `aiflow` executable for auto-approval matching alongside bare `aiflow`. */
-  aiflow_exe?: string | null;
+  mcp_servers?: { name: string; command: string; args: string[]; env?: { name: string; value: string }[] | Record<string, string> | null }[] | null;
   /** opencode 2: the MCP server whose tools the first prompt waits for; no wait when absent. */
   wait_mcp?: string | null;
   /** The major version of opencode: picks its adapter; not used by other harnesses. */

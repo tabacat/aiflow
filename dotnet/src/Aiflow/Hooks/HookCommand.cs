@@ -14,7 +14,7 @@ public static class HookCommand
     public static readonly string[] Names = ["search-guard", "message-guard", "prompt", "inbox", "statusline", "session-end"];
 
     // the CLIs of `--cli` whose payload this command reads
-    private static readonly string[] Adapted = ["codex", "qwen", "antigravity"];
+    private static readonly string[] Adapted = ["codex"];
 
     /// <summary>Runs the hook named by the first argument.</summary>
     public static int Run(IReadOnlyList<string> args, Stream stdin, TextWriter stdout, TextWriter stderr, CliSeams seams)

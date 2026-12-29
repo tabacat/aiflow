@@ -33,9 +33,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
     {
         [CliCatalog.Claude] = "claude-code",
         [CliCatalog.Codex] = CliCatalog.Codex,
-        [CliCatalog.Qwen] = CliCatalog.Qwen,
         [CliCatalog.Opencode] = CliCatalog.Opencode,
-        [CliCatalog.Antigravity] = CliCatalog.Antigravity,
     };
 
     private const int MaxModels = 500;
@@ -619,45 +617,11 @@ public sealed partial class CliDetector(ServiceSeams seams)
         return new ModelList(ParseModels(output, toolId), at, null);
     }
 
-    /// <summary>
-    /// Parses the stdout of a CLI's models command into deduplicated model ids. For Antigravity CLI, <c>agy models</c>
-    /// prints <c>&lt;slug&gt;\t&lt;Display Name&gt;</c> with one line per effort variant (<c>gemini-4-neon-high</c>),
-    /// whereas <c>agy acp</c> selects the base model id (<c>gemini-4-neon</c>) and sets <c>thought_level</c> separately.
-    /// </summary>
-    public static List<string> ParseModels(string output, string? toolId = null)
-    {
-        IEnumerable<string> lines = output.Split('\n').Select(l => l.Trim());
-        if (toolId == CliCatalog.Antigravity)
-        {
-            lines = lines.Select(ParseAntigravityModel).Where(m => m.Length > 0);
-        }
-
-        return lines
+    /// <summary>Parses the stdout of a CLI's models command into deduplicated model ids.</summary>
+    public static List<string> ParseModels(string output, string? toolId = null) =>
+        output.Split('\n').Select(l => l.Trim())
             .Where(l => l.Length is > 0 and <= 200 && !l.Any(char.IsWhiteSpace))
             .Distinct(StringComparer.Ordinal).Take(MaxModels).ToList();
-    }
-
-    private static string ParseAntigravityModel(string line)
-    {
-        if (line.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var sep = line.IndexOf('\t');
-        if (sep < 0)
-        {
-            sep = line.IndexOf("  ", StringComparison.Ordinal);
-        }
-
-        var slug = (sep >= 0 ? line[..sep] : line).Trim();
-        if (slug.Length == 0 || slug.Any(char.IsWhiteSpace))
-        {
-            return string.Empty;
-        }
-
-        return AntigravityEffortSuffix().Replace(slug, string.Empty);
-    }
 
     private JsonObject Item(CliDescriptor desc, JsonObject config)
     {
@@ -831,18 +795,9 @@ public sealed partial class CliDetector(ServiceSeams seams)
         CliCatalog.Codex => L(
             "На Codex сессия спрашивает разрешение, только когда выходит из песочницы, и ждёт ответа человека. Защита поиска не работает; граница записи и команда тестов — только если Codex запускает хуки.",
             "On Codex the session asks for approval only to leave its sandbox, and waits for a human answer. The search guard does not work; the write fence and the test command only if Codex runs hooks."),
-        CliCatalog.Qwen => L(
-            "На Qwen Code сессия не спрашивает разрешений ни в одном режиме, песочницы записи нет: файлы вне задачи охраняет только хук границы записи. Защита поиска не работает.",
-            "On Qwen Code the session never asks in any mode and there is no write sandbox: only the write fence hook guards files outside the task. The search guard does not work."),
-        CliCatalog.Antigravity => L(
-            "На Antigravity CLI в режимах auto и bypassPermissions сессия запускается с --dangerously-skip-permissions без запросов прав (в acceptEdits — с подтверждением команд); файлы вне задачи охраняет хук границы записи. Защита поиска не работает. Хуки aiflow пишутся в .agents/hooks.json рабочей копии и не попадают в коммиты.",
-            "On Antigravity CLI, auto and bypassPermissions launch with --dangerously-skip-permissions without permission prompts (acceptEdits asks before running commands); the write fence hook guards files outside the task. The search guard does not work. The aiflow hooks go into .agents/hooks.json of the worktree and stay out of commits."),
         CliCatalog.Opencode => L(
             "На opencode сессия пишет в рабочей копии, папке задачи и подключённых папках без вопросов, другие папки закрыты (кроме bypassPermissions). Хуков aiflow нет: ни границы записи, ни защиты поиска; правка задачи приходит со следующим ходом.",
             "On opencode the session writes in the worktree, the job folder and the attached folders without asking; other folders are closed (except bypassPermissions). There are no aiflow hooks: no write fence, no search guard; an amendment comes with the next turn."),
-        CliCatalog.Cursor => L(
-            "На Cursor CLI правила разрешений сессии пишутся в .cursor/cli.json рабочей копии и не попадают в коммиты (если проект хранит этот файл в git, нужен режим bypassPermissions). Хуков aiflow нет; правка задачи приходит со следующим ходом. Токены Cursor не сообщает.",
-            "On Cursor CLI the permission rules of the session go into .cursor/cli.json of the worktree and stay out of commits (if the project tracks that file, choose bypassPermissions). There are no aiflow hooks; an amendment comes with the next turn. Cursor reports no tokens."),
         _ => null,
     };
 
@@ -943,9 +898,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
     [GeneratedRegex(@"\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?")]
     private static partial Regex VersionRegex();
-
-    [GeneratedRegex(@"-(?:low|medium|high|xhigh|max)$", RegexOptions.IgnoreCase)]
-    private static partial Regex AntigravityEffortSuffix();
 }
 
 /// <summary>The models of a CLI: the list, when it was read (null: a fixed list) and why there is none.</summary>

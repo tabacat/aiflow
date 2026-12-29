@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Contracts.props" />
+  <ItemGroup>
+    <Compile Include="..\Shared\Acp\*.cs" Link="Acp\%(Filename)%(Extension)" />
+    <None Update="plugin.json;preamble.md;harness\**" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="CliPlugins.Tests" />
+  </ItemGroup>
+</Project>

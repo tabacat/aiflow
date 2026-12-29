@@ -19,11 +19,8 @@ public static partial class CoAuthor
 
     private static readonly IReadOnlyDictionary<string, Identity> Identities = new Dictionary<string, Identity>(StringComparer.Ordinal)
     {
-        [CliCatalog.Antigravity] = new("Gemini", "200291788+gemini-code-assist@users.noreply.github.com"),
         [CliCatalog.Codex] = new("Codex", "267193182+codex@users.noreply.github.com"),
-        [CliCatalog.Cursor] = new("Cursor", "cursoragent@cursor.com"),
         [CliCatalog.Opencode] = new("opencode", "219766164+opencode-agent[bot]@users.noreply.github.com"),
-        [CliCatalog.Qwen] = new("Qwen Code", "214976079+qwen-coder[bot]@users.noreply.github.com"),
     };
 
     /// <summary>

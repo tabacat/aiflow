@@ -29,7 +29,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_appends_coauthor_trailer()
     {
         var path = WriteMsg("Add feature\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Antigravity, "gemini-4-neon")!;
+        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
         var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = coAuthor };
 
         var code = GitHookCommand.Run(["prepare-commit-msg", path, "message"], name => env.GetValueOrDefault(name));
@@ -59,7 +59,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_skips_merge_commits()
     {
         var path = WriteMsg("Merge branch 'master'\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Cursor, "composer-1")!;
+        var coAuthor = CoAuthor.Format(CliCatalog.Opencode, "deepseek")!;
         var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = coAuthor };
 
         var code = GitHookCommand.Run(["prepare-commit-msg", path, "merge"], name => env.GetValueOrDefault(name));
@@ -83,7 +83,7 @@ public sealed class GitHookCommandTests : IDisposable
     {
         var path = WriteMsg("Commit via Cli\n");
         var prev = Environment.GetEnvironmentVariable(CoAuthor.EnvVariable);
-        var coAuthor = CoAuthor.Format(CliCatalog.Qwen, "qwen3")!;
+        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
         try
         {
             Environment.SetEnvironmentVariable(CoAuthor.EnvVariable, coAuthor);

@@ -7,6 +7,9 @@ public sealed class CliPluginsTests
 {
     [Theory]
     [InlineData("CliPi")]
+    [InlineData("CliQwen")]
+    [InlineData("CliAntigravity")]
+    [InlineData("CliCursor")]
     public void BuiltPlugin_PassesPluginCheck(string pluginFolder)
     {
         var outputDir = ResolveBuiltPluginDir(pluginFolder);
@@ -46,6 +49,52 @@ public sealed class CliPluginsTests
         Assert.True(piHarness["plugin_install"]?.GetValue<bool>());
         Assert.True(piHarness["plugin_update"]?.GetValue<bool>());
         Assert.True(piHarness["mcp_install"]?.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("CliQwen", "cli-qwen", "qwen", true, true, true, false)]
+    [InlineData("CliAntigravity", "cli-antigravity", "antigravity", true, true, true, false)]
+    [InlineData("CliCursor", "cli-cursor", "cursor", false, false, false, false)]
+    public void Part3PluginManifests_DeclareApi17AndOptInFlags(
+        string pluginFolder,
+        string expectedPluginId,
+        string expectedCliId,
+        bool hasHooksPluginFlag,
+        bool hasHarness,
+        bool expectedInstallUpdate,
+        bool expectedMcpInstall)
+    {
+        var outputDir = ResolveBuiltPluginDir(pluginFolder);
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(outputDir, "plugin.json"))) as JsonObject;
+        Assert.NotNull(root);
+        Assert.Equal("1.7", root["api"]?.GetValue<string>());
+        Assert.Equal(expectedPluginId, root["id"]?.GetValue<string>());
+
+        var cli = root["cli"] as JsonObject;
+        Assert.NotNull(cli);
+        Assert.Equal(expectedCliId, cli["id"]?.GetValue<string>());
+
+        if (hasHooksPluginFlag)
+        {
+            var hooks = cli["hooks"] as JsonObject;
+            Assert.NotNull(hooks);
+            Assert.True(hooks["plugin_flag"]?.GetValue<bool>());
+        }
+
+        if (hasHarness)
+        {
+            var harnesses = cli["harnesses"] as JsonArray;
+            Assert.NotNull(harnesses);
+            var h = Assert.Single(harnesses) as JsonObject;
+            Assert.NotNull(h);
+            Assert.Equal(expectedInstallUpdate, h["plugin_install"]?.GetValue<bool>());
+            Assert.Equal(expectedInstallUpdate, h["plugin_update"]?.GetValue<bool>());
+            Assert.Equal(expectedMcpInstall, h["mcp_install"]?.GetValue<bool>());
+        }
+        else
+        {
+            Assert.Null(cli["harnesses"]);
+        }
     }
 
     internal static string ResolveBuiltPluginDir(string pluginFolder)

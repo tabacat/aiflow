@@ -23,9 +23,7 @@ public sealed class Harnesses
         env => new ClaudeDesktopHarness(env),
         env => new CodexHarness(env),
         env => new GeminiHarness(env),
-        env => new QwenHarness(env),
         env => new OpenCodeHarness(env),
-        env => new AntigravityHarness(env),
     ];
 
     public Harnesses(HarnessEnv env)
