@@ -108,7 +108,10 @@ public static class DoctorCommand
         var custom = Core.CliTools.CliToolConfig.Customs(GlobalSettings.ReadTools()).FirstOrDefault(x => x.Id == id);
         if (custom is null)
         {
-            return Check(label, false, Core.CliTools.CliRegistry.MissingPluginError(id, forReviewer: true));
+            return Check(label, false, id.StartsWith(Core.CliTools.CliCatalog.CustomPrefix, StringComparison.Ordinal)
+                ? L("нет такого CLI: выберите инструмент ревьюера в настройках проекта",
+                    "there is no such CLI: choose the reviewer tool in the project settings")
+                : Core.CliTools.CliRegistry.MissingPluginError(id, forReviewer: true));
         }
 
         var first = Core.CliTools.CliToolConfig.Words(custom.Run).FirstOrDefault() ?? string.Empty;

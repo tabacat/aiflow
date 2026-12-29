@@ -142,7 +142,8 @@ public sealed class GlobalSettingsActionsTests : PanelCase
             Assert.True((bool)body["remote_chats"]!); // on by default
             Assert.Equal((8765, 45), ((int)body["ui_port"]!, (int)body["tick_seconds"]!));
             Assert.Empty((JsonObject)body["limits_approval"]!); // no threshold: no agent waits
-            Assert.Equal(13, body.Count);
+            Assert.IsType<JsonArray>(body["limits_providers"]);
+            Assert.Equal(14, body.Count);
             Assert.DoesNotContain("sk-secret-2", AiflowJson.Line(body), StringComparison.Ordinal);
         }
     }

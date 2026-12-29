@@ -19,13 +19,19 @@ public static class ToolUsage
     ];
 
     /// <summary>The CLI of each role key of <paramref name="cfg"/> (an effective config: built-in values under it).</summary>
-    public static IEnumerable<(string Role, string Tool)> Of(JsonObject cfg)
+    public static IEnumerable<(string Role, string Tool)> Of(JsonObject cfg, JsonObject? globalConfig = null)
     {
         foreach (var (key, role) in ToolKeys)
         {
-            if (JsonRead.AsString(ProjectOptions.Get(cfg, key)) is { Length: > 0 } tool)
+            var tool = JsonRead.AsString(ProjectOptions.Get(cfg, key))?.Trim();
+            if (string.IsNullOrEmpty(tool))
             {
-                yield return (role, tool.Trim());
+                tool = CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: role == CliCatalog.Reviewer);
+            }
+
+            if (tool is { Length: > 0 })
+            {
+                yield return (role, tool);
             }
         }
     }

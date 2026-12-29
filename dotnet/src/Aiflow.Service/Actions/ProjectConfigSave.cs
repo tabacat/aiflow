@@ -107,12 +107,16 @@ internal static class ProjectConfigSave
         var resets = resetKeys.ToHashSet(StringComparer.Ordinal);
         JsonNode? After(string key) => set.ContainsKey(key) ? set[key]
             : resets.Contains(key) ? ProjectOptions.Get(layers.Fallback, key) : ProjectOptions.Get(layers.Current, key);
-        string ToolAfter(string toolKey) => (JsonRead.AsString(After(toolKey)) ?? string.Empty).Trim();
+        string ResolveTool(string toolKey, JsonNode? node) =>
+            JsonRead.AsString(node)?.Trim() is { Length: > 0 } explicitTool
+                ? explicitTool
+                : CliRegistry.ResolveDefaultTool(null, null, forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
+        string ToolAfter(string toolKey) => ResolveTool(toolKey, After(toolKey));
 
         // the model and effort of a row whose tool changes are checked against the new tool, also when unchanged
         var keys = set.Select(kv => kv.Key).ToList();
         var changedTools = ProjectOptions.All.Where(o => o.Kind == OptionKind.Tool && (set.ContainsKey(o.Key) || resets.Contains(o.Key))
-            && ToolAfter(o.Key) != (JsonRead.AsString(ProjectOptions.Get(layers.Current, o.Key)) ?? string.Empty).Trim()).Select(o => o.Key).ToHashSet();
+            && ToolAfter(o.Key) != ResolveTool(o.Key, ProjectOptions.Get(layers.Current, o.Key))).Select(o => o.Key).ToHashSet();
         keys.AddRange(ProjectOptions.All.Where(o => changedTools.Contains(o.ToolKey) && !set.ContainsKey(o.Key)).Select(o => o.Key));
         keys.AddRange(changedTools.Where(k => !set.ContainsKey(k))); // a reset tool key: the tool it falls back to is checked too
 
@@ -134,7 +138,7 @@ internal static class ProjectConfigSave
                 if (error is null && changedTools.Contains(key))
                 {
                     registry ??= new Registry(tools.Detector(), probe: true);
-                    error = registry.ToolError(option, JsonRead.Str(normalized));
+                    error = registry.ToolError(option, ResolveTool(option.Key, normalized));
                 }
             }
             else if (option.ToolKey.Length > 0)
