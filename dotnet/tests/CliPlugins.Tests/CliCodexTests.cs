@@ -100,17 +100,28 @@ public sealed class CliCodexTests
         });
 
         var adapter = new CodexSessionAdapter(toServer, adapterReads);
-        var inputLines = string.Join('\n',
-            """{"type":"open","id":"1","cwd":"/repo","config":{"codex":{"thread":{"cwd":"/repo"},"turn":{}}}}""",
-            """{"type":"send","id":"2","text":"go","busy":false,"source":"user"}""",
-            """{"type":"compact","id":"3"}""",
-            """{"type":"close","id":"4"}""") + "\n";
-
-        using var stdin = new MemoryStream(Encoding.UTF8.GetBytes(inputLines));
+        using var hostInWrite = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var hostInRead = new AnonymousPipeClientStream(PipeDirection.In, hostInWrite.GetClientHandleAsString());
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
-        var exit = await CliAdapterHost.RunLoopAsync(adapter, stdin, stdout, stderr);
+        var loopTask = CliAdapterHost.RunLoopAsync(adapter, hostInRead, stdout, stderr);
+        await using (var hostWriter = new StreamWriter(hostInWrite, new UTF8Encoding(false)) { AutoFlush = true })
+        {
+            await hostWriter.WriteLineAsync("""{"type":"open","id":"1","cwd":"/repo","config":{"codex":{"thread":{"cwd":"/repo"},"turn":{}}}}""");
+            await hostWriter.WriteLineAsync("""{"type":"send","id":"2","text":"go","busy":false,"source":"user"}""");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+            while (!stdout.ToString().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(10);
+            }
+
+            await hostWriter.WriteLineAsync("""{"type":"compact","id":"3"}""");
+            await hostWriter.WriteLineAsync("""{"type":"close","id":"4"}""");
+        }
+
+        hostInWrite.Dispose();
+        var exit = await loopTask.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(0, exit);
         toServer.Dispose();
         await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
