@@ -247,17 +247,18 @@ public sealed class RunnerTests : IDisposable
     {
         var runner = Start();
         UntilState(runner, PluginRunner.Running);
-        string[] Waiting() => File.Exists(Path.Combine(Data, "waiting")) ? File.ReadAllLines(Path.Combine(Data, "waiting")) : [];
+        var waiting = Path.Combine(Data, "waiting");
+        int Waiting() => File.Exists(waiting) ? AiflowJson.ReadShared(waiting).Count(b => b == (byte)'\n') : 0;
 
         // more than the channel answers at the same time
         List<Task<ToolResult>> calls = [.. Enumerable.Range(0, 40).Select(_ => CallAsync(runner, Packages.Built, "idea", """{"do":"wait"}"""))];
         AssertLives(runner);
-        Assert.Equal(PluginTool.Parallel, Waiting().Length);
+        Assert.Equal(PluginTool.Parallel, Waiting());
         Assert.DoesNotContain(calls, c => c.IsCompleted);
 
         File.WriteAllText(Path.Combine(Data, "go"), "go");
         Assert.All(await Task.WhenAll(calls).WaitAsync(Limit), a => Assert.False(a.IsError, a.Text));
-        Assert.Equal(40, Waiting().Length);
+        Assert.Equal(40, Waiting());
     }
 
     [Fact]
