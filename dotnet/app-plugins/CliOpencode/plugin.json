@@ -1,0 +1,70 @@
+{
+  "id": "cli-opencode",
+  "name": {
+    "en": "opencode",
+    "ru": "opencode"
+  },
+  "description": {
+    "en": "opencode integration: pure-C# v1/v2 HTTP+SSE adapter, holder reviews, plugin & MCP harness, and opencode Go usage limits.",
+    "ru": "Интеграция opencode: чистый C# HTTP+SSE адаптер для v1 и v2, ревью в держателе, харнесс плагина и MCP, лимиты opencode Go."
+  },
+  "version": "1.0.0",
+  "api": "1.8",
+  "entry": "CliOpencode.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "opencode",
+    "name": "opencode",
+    "abbr": "oc",
+    "default_on": true,
+    "preamble": "preamble.md",
+    "install_hint": {
+      "en": "Install opencode: https://opencode.ai",
+      "ru": "Установите opencode: https://opencode.ai"
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": false,
+      "default_window": 200000,
+      "fixed_window": true,
+      "agent_access": ["read", "write"],
+      "efforts": ["low", "medium", "high"],
+      "fixed_models": [],
+      "model_format": "provider/model"
+    },
+    "co_author": {
+      "name": "opencode",
+      "email": "219766164+opencode-agent[bot]@users.noreply.github.com"
+    },
+    "harnesses": [
+      {
+        "id": "opencode",
+        "name": "opencode",
+        "description": {
+          "en": "Installs aiflow skills, agent, and MCP server into opencode configuration.",
+          "ru": "Устанавливает навыки, агента и MCP-сервер aiflow в конфигурацию opencode."
+        },
+        "assets": "harness",
+        "plugin_install": true,
+        "plugin_update": true,
+        "mcp_install": true
+      }
+    ],
+    "limits": {
+      "provider": "opencode",
+      "name": "opencode",
+      "source_label": {
+        "ru": "opencode Go API, раз в 5 минут",
+        "en": "opencode Go API, every 5 minutes"
+      },
+      "windows": ["five_hour", "week", "month"],
+      "model_prefixes": ["opencode-go/"],
+      "requires_key_file": "opencode-go.key"
+    }
+  }
+}

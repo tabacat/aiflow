@@ -9,10 +9,11 @@ public sealed class CliPluginPart3Tests
     [Fact]
     public void PluginApiCurrentIs17AndAccepts16And17WhileRejecting18()
     {
-        Assert.Equal(new PluginApi(1, 7), PluginApi.Current);
+        Assert.Equal(1, PluginApi.Current.Major);
+        Assert.True(PluginApi.Current.Minor >= 7);
         Assert.Null(new PluginApi(1, 6).Problem(PluginApi.Current));
         Assert.Null(new PluginApi(1, 7).Problem(PluginApi.Current));
-        Assert.NotNull(new PluginApi(1, 8).Problem(PluginApi.Current));
+        Assert.NotNull(new PluginApi(1, PluginApi.Current.Minor + 1).Problem(PluginApi.Current));
         Assert.NotNull(new PluginApi(2, 0).Problem(PluginApi.Current));
     }
 

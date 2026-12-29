@@ -221,7 +221,7 @@ export async function runOnce(
   try {
     running = server = await deps.startServer(launch);
     adapter = deps.adapter(launch, running, {});
-    await adapter.open(null);
+    await adapter.open(null, log.turn);
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     write({ kind: "system", code: "holder_error", text: error });
@@ -368,8 +368,13 @@ export class Holder implements Sink {
       throw new Error(`no session record ${this.store.path}`);
     }
     const launch = record.launch;
-    if (!launch || !Array.isArray(launch.serve_argv)) {
-      throw new Error("the record has no launch.serve_argv");
+    const isAdapter = launch && harnessOf(launch) === "adapter";
+    const hasArgv =
+      launch &&
+      (Array.isArray(launch.serve_argv) ||
+        (isAdapter && Array.isArray(launch.adapter_argv) && launch.adapter_argv.length > 0));
+    if (!hasArgv) {
+      throw new Error(isAdapter ? "the record has no launch.adapter_argv" : "the record has no launch.serve_argv");
     }
     this.launch = launch;
     this.edit = record.edit ?? null;
@@ -456,7 +461,7 @@ export class Holder implements Sink {
     const thread = record.thread_id ?? null;
     const ref = [...(record.queued ?? []), ...pendingOf(record)].find((m) => m.edits?.ref)?.edits?.ref;
     if (!thread || !ref) {
-      return { ...first, thread: await first.adapter.open(thread) };
+      return { ...first, thread: await first.adapter.open(thread, this.log.turn) };
     }
     let opened: Rewound | null = null;
     let error = `${agentName(launch)} cannot do it`;
@@ -471,7 +476,7 @@ export class Holder implements Sink {
         error = messageOf(e);
       }
     } else {
-      opened = { thread: await first.adapter.open(thread), rewound: false };
+      opened = { thread: await first.adapter.open(thread, this.log.turn), rewound: false };
     }
     // written before the session goes on: a start that comes after a crash does not try the rewind again
     const written = this.ending ? null : await this.commit((r) => (this.ending ? false : forgetRewind(r)));
@@ -494,7 +499,7 @@ export class Holder implements Sink {
     await this.closeAdapter(); // the attempt has used up this process of the agent
     first.server.kill();
     const again = await this.connect(launch, record);
-    return again && { ...again, thread: await again.adapter.open(thread) };
+    return again && { ...again, thread: await again.adapter.open(thread, this.log.turn) };
   }
 
   /**
@@ -1253,9 +1258,14 @@ export class Holder implements Sink {
       r.compacting = true;
     });
     try {
-      const { after } = (await this.need().compact?.()) ?? {};
-      if (this.compaction === mine) {
-        const to = after ? ` → ${short(after)}` : "";
+      const res = (await this.need().compact?.()) ?? {};
+      if (res.unsupported) {
+        this.canCompact = false;
+        if (this.compaction === mine) {
+          this.write({ kind: "system", code: "compact_failed", text: "Не удалось сжать контекст: агент не поддерживает сжатие" });
+        }
+      } else if (this.compaction === mine) {
+        const to = res.after ? ` → ${short(res.after)}` : "";
         this.write({ kind: "system", code: "compacted", text: `Контекст сжат: ${short(before)}${to}` });
       }
     } catch (e) {

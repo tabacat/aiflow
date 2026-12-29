@@ -61,7 +61,10 @@ public sealed record CliCapabilities(
     IReadOnlyList<string> AgentAccess,
     IReadOnlyList<string> Efforts,
     IReadOnlyList<string> FixedModels,
-    string? ModelFormat);
+    string? ModelFormat,
+    bool FixedWindow = false,
+    bool UuidThreadId = false,
+    bool SkipAgentRules = false);
 
 /// <summary>Co-author identity declared under <c>cli.co_author</c>.</summary>
 public sealed record CliCoAuthor(string Name, string Email);
@@ -112,7 +115,9 @@ public sealed record CliLimitsDescriptor(
     CliText? SourceLabelText,
     IReadOnlyList<string> Windows,
     IReadOnlyList<string>? ModelPrefixes = null,
-    IReadOnlyList<CliExtraLimitsDescriptor>? ExtraProviders = null)
+    IReadOnlyList<CliExtraLimitsDescriptor>? ExtraProviders = null,
+    string? RequiresKeyFile = null,
+    bool PauseOnExhausted = false)
 {
     public string Name => NameText.Current;
 
@@ -496,6 +501,9 @@ public sealed partial class CliRegistry
         var efforts = ParseStringList(json["efforts"]);
         var fixedModels = ParseStringList(json["fixed_models"]);
         var modelFormat = JsonRead.AsString(json["model_format"]);
+        var fixedWindow = ReadFlag(json, "fixed_window", false);
+        var uuidThreadId = ReadFlag(json, "uuid_thread_id", false);
+        var skipAgentRules = ReadFlag(json, "skip_agent_rules", false);
 
         return new CliCapabilities(
             session,
@@ -509,7 +517,10 @@ public sealed partial class CliRegistry
             agentAccess,
             efforts,
             fixedModels,
-            modelFormat);
+            modelFormat,
+            fixedWindow,
+            uuidThreadId,
+            skipAgentRules);
     }
 
     private static IReadOnlyList<string> ParseAgentAccess(JsonNode? node)
@@ -655,13 +666,17 @@ public sealed partial class CliRegistry
         var windows = ParseStringList(json["windows"]);
         var modelPrefixes = ParseStringList(json["model_prefixes"]);
         var extraProviders = ParseExtraLimits(json["extra_providers"], provider);
+        var requiresKeyFile = SafeRelativePath(JsonRead.AsString(json["requires_key_file"]));
+        var pauseOnExhausted = ReadFlag(json, "pause_on_exhausted", false);
         return new CliLimitsDescriptor(
             provider,
             name,
             sourceLabel,
             windows,
             modelPrefixes.Count > 0 ? modelPrefixes : null,
-            extraProviders.Count > 0 ? extraProviders : null);
+            extraProviders.Count > 0 ? extraProviders : null,
+            requiresKeyFile,
+            pauseOnExhausted);
     }
 
     private static IReadOnlyList<CliExtraLimitsDescriptor> ParseExtraLimits(JsonNode? node, string primaryProvider)

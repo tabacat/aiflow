@@ -19,7 +19,10 @@ public sealed record PluginCliCapabilities(
     IReadOnlyList<string> AgentAccess,
     IReadOnlyList<string> Efforts,
     IReadOnlyList<string> FixedModels,
-    string? ModelFormat);
+    string? ModelFormat,
+    bool FixedWindow = false,
+    bool UuidThreadId = false,
+    bool SkipAgentRules = false);
 
 /// <summary>Co-author identity declared in <c>plugin.json</c> under <c>cli.co_author</c>.</summary>
 public sealed record PluginCliCoAuthor(string Name, string Email);
@@ -61,7 +64,9 @@ public sealed record PluginCliLimits(
     PluginText? SourceLabel,
     IReadOnlyList<string> Windows,
     IReadOnlyList<string>? ModelPrefixes = null,
-    IReadOnlyList<PluginCliExtraLimits>? ExtraProviders = null);
+    IReadOnlyList<PluginCliExtraLimits>? ExtraProviders = null,
+    string? RequiresKeyFile = null,
+    bool PauseOnExhausted = false);
 
 /// <summary>The <c>cli</c> section of <c>plugin.json</c> (requires right <c>cli</c>, API 1.6).</summary>
 public sealed partial record PluginCli(
@@ -238,9 +243,12 @@ public sealed partial record PluginCli(
         var efforts = ParseStringList(json["efforts"], "cli.capabilities.efforts", 20);
         var fixedModels = ParseStringList(json["fixed_models"], "cli.capabilities.fixed_models", 100);
         var modelFormat = JsonRead.AsString(json["model_format"]);
+        var fixedWindow = ReadFlag(json, "fixed_window", false, "cli.capabilities.fixed_window");
+        var uuidThreadId = ReadFlag(json, "uuid_thread_id", false, "cli.capabilities.uuid_thread_id");
+        var skipAgentRules = ReadFlag(json, "skip_agent_rules", false, "cli.capabilities.skip_agent_rules");
 
         return new PluginCliCapabilities(session, reviews, reviewMode, steers, compact, rewind, resumes, defaultWindow,
-            agentAccess, efforts, fixedModels, modelFormat);
+            agentAccess, efforts, fixedModels, modelFormat, fixedWindow, uuidThreadId, skipAgentRules);
     }
 
     private static IReadOnlyList<string> ParseAgentAccess(JsonNode? node)
@@ -437,13 +445,17 @@ public sealed partial record PluginCli(
         var windows = ParseStringList(json["windows"], "cli.limits.windows", 10);
         var modelPrefixes = ParseStringList(json["model_prefixes"], "cli.limits.model_prefixes", 30);
         var extraProviders = ParseExtraLimits(json["extra_providers"], provider);
+        var requiresKeyFile = ParseOptionalPath(json["requires_key_file"], "cli.limits.requires_key_file", null);
+        var pauseOnExhausted = ReadFlag(json, "pause_on_exhausted", false, "cli.limits.pause_on_exhausted");
         return new PluginCliLimits(
             provider,
             name,
             sourceLabel,
             windows,
             modelPrefixes.Count > 0 ? modelPrefixes : null,
-            extraProviders.Count > 0 ? extraProviders : null);
+            extraProviders.Count > 0 ? extraProviders : null,
+            requiresKeyFile,
+            pauseOnExhausted);
     }
 
     private static IReadOnlyList<PluginCliExtraLimits> ParseExtraLimits(JsonNode? node, string primaryProvider)

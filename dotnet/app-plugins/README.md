@@ -7,7 +7,10 @@ Plugins of the aiflow app, written like those of any other author: only with the
 | Folder | Plugin |
 | --- | --- |
 | `CliAntigravity` | Antigravity CLI integration (pure-C# ACP adapter, workspace staging, hooks, plugin harness, and dual-group usage limits) |
+| `CliClaude` | Claude Code integration (`@anthropic-ai/claude-agent-sdk` adapter via `BUN_BE_BUN=1 aiflow-holder`, trust check, Claude Code & Desktop harnesses, usage limits) |
+| `CliCodex` | Codex CLI integration (pure-C# JSON-RPC 2.0 `app-server` adapter, one-shot reviews, `apply_patch` hooks, plugin harness, and account rate limits) |
 | `CliCursor` | Cursor CLI integration (pure-C# ACP adapter with `cursor/*` extensions, prompt spill, and `.cursor/cli.json` lifecycle) |
+| `CliOpencode` | opencode integration (pure-C# v1/v2 HTTP+SSE adapter, holder reviews, plugin & MCP harness, and opencode Go usage limits) |
 | `CliPi` | Pi coding agent CLI integration (`pi --mode rpc`: managed sessions, isolated read-only reviews, hooks extension, and manual harness) |
 | `CliQwen` | Qwen Code CLI integration (declarative ACP sessions, holder reviews, hooks, and extension installation) |
 | `RecurringTasks` | records with a project, a text and a schedule; each due record queues a usual task or starts an agent of a plugin |

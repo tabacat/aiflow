@@ -274,6 +274,11 @@ public static class CliAdapterHost
                             reply["after"] = after;
                         }
 
+                        if (res?.Unsupported == true)
+                        {
+                            reply["unsupported"] = true;
+                        }
+
                         if (id is not null)
                         {
                             reply["id"] = id;
@@ -292,6 +297,16 @@ public static class CliAdapterHost
                             ["thread_id"] = res?.ThreadId ?? req.ThreadId,
                             ["rewound"] = res?.Rewound ?? false,
                         };
+                        if (res?.Error is { Length: > 0 } err)
+                        {
+                            reply["error"] = err;
+                        }
+
+                        if (res?.State is { } st)
+                        {
+                            reply["state"] = st.DeepClone();
+                        }
+
                         if (id is not null)
                         {
                             reply["id"] = id;
@@ -399,7 +414,10 @@ public static class CliAdapterHost
         public void Answered(string askId, string reply) =>
             writer.Write(new JsonObject { ["type"] = "answered", ["ask_id"] = askId, ["reply"] = reply });
 
-        public void TurnEnded(string reason, string? error = null, long? at = null, JsonObject? limit = null, string? turnRef = null)
+        public void TurnEnded(string reason, string? error = null, long? at = null, JsonObject? limit = null, string? turnRef = null) =>
+            TurnEnded(reason, error, at, limit, limitKnown: limit is not null, turnRef);
+
+        public void TurnEnded(string reason, string? error, long? at, JsonObject? limit, bool limitKnown, string? turnRef = null)
         {
             var obj = new JsonObject { ["type"] = "turn_ended", ["reason"] = reason };
             if (error is not null)
@@ -416,6 +434,10 @@ public static class CliAdapterHost
             {
                 obj["limit"] = limit.DeepClone();
             }
+            else if (limitKnown)
+            {
+                obj["limit"] = null;
+            }
 
             if (turnRef is not null)
             {
@@ -424,6 +446,9 @@ public static class CliAdapterHost
 
             writer.Write(obj);
         }
+
+        public void SetWaiting(bool value) =>
+            writer.Write(new JsonObject { ["type"] = "waiting", ["value"] = value });
 
         public void State(JsonObject patch) =>
             writer.Write(new JsonObject { ["type"] = "state", ["patch"] = patch.DeepClone() });

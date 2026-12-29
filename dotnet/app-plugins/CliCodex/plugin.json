@@ -1,0 +1,74 @@
+{
+  "id": "cli-codex",
+  "name": {
+    "en": "Codex",
+    "ru": "Codex"
+  },
+  "description": {
+    "en": "Codex CLI integration: pure-C# JSON-RPC 2.0 app-server adapter, one-shot reviews, apply_patch hooks, plugin harness, and account rate limits.",
+    "ru": "Интеграция Codex CLI: чистый C# JSON-RPC 2.0 адаптер app-server, одношаговое ревью, хуки apply_patch, плагин-харнесс и лимиты аккаунта."
+  },
+  "version": "1.0.0",
+  "api": "1.8",
+  "entry": "CliCodex.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "codex",
+    "name": "Codex",
+    "abbr": "Cx",
+    "default_on": false,
+    "preamble": "preamble.md",
+    "install_hint": {
+      "en": "Install Codex CLI: npm install -g @openai/codex",
+      "ru": "Установите Codex CLI: npm install -g @openai/codex"
+    },
+    "session_hint": {
+      "en": "On Codex, approvals only trigger when leaving the workspace sandbox. The search guard does not work; write-fence and test-command rules depend on Codex running hooks.",
+      "ru": "На Codex запросы прав срабатывают только при выходе за пределы песочницы рабочей папки. Защита поиска не работает; граница записи и команды тестов зависят от выполнения хуков в Codex."
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "oneshot",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": false,
+      "default_window": 500000,
+      "agent_access": ["write"],
+      "efforts": ["minimal", "low", "medium", "high", "xhigh"],
+      "fixed_models": []
+    },
+    "co_author": {
+      "name": "Codex",
+      "email": "267193182+codex@users.noreply.github.com"
+    },
+    "hooks": {
+      "events": ["prompt", "search-guard", "inbox", "session-end"],
+      "plugin_flag": true
+    },
+    "harnesses": [
+      {
+        "id": "codex",
+        "name": "Codex",
+        "description": {
+          "en": "Installs the aiflow plugin (skills, hooks, and MCP server) into Codex via local marketplace.",
+          "ru": "Устанавливает плагин aiflow (навыки, хуки и MCP-сервер) в Codex через локальный маркетплейс."
+        },
+        "assets": "harness",
+        "plugin_install": true,
+        "plugin_update": true,
+        "mcp_install": false
+      }
+    ],
+    "limits": {
+      "provider": "codex",
+      "name": "Codex",
+      "source_label": {
+        "ru": "от Codex по его входу, раз в 5 минут",
+        "en": "from Codex by its own login, every 5 minutes"
+      },
+      "windows": ["five_hour", "week"]
+    }
+  }
+}

@@ -77,6 +77,7 @@ public sealed class CliHostHandler : ICliHost
                 "cli.limits" => await integration.LimitsAsync(PluginJson.To<CliLimitsRequest>(args), cancellation).ConfigureAwait(false) is { } lim
                     ? PluginJson.Of(lim)
                     : null,
+                "cli.check_launch" => PluginJson.Of(await integration.CheckLaunchAsync(PluginJson.To<CliLaunchCheckRequest>(args), cancellation).ConfigureAwait(false)),
                 _ => throw new PluginCallException(PluginCallException.Failed, $"unknown CLI method: {method}"),
             };
         }

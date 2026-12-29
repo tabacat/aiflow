@@ -71,22 +71,37 @@ public static class Subscriptions
     /// </summary>
     public static string? Of(string? tool, string? model, bool goKey)
     {
-        if (CliRegistry.Current.Find(tool) is { Limits: { } lim })
+        if (CliRegistry.Current.Find(tool) is { Limits: { } lim } descriptor)
         {
-            var trimmed = model?.Trim();
-            if (trimmed is { Length: > 0 } && lim.ExtraProviders is { Count: > 0 })
+            var raw = model?.Trim();
+            if (raw is { Length: > 0 } && lim.ExtraProviders is { Count: > 0 })
             {
                 foreach (var extra in lim.ExtraProviders)
                 {
-                    if (extra.ModelPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                    if (extra.ModelPrefixes.Any(p => raw.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
                     {
                         return extra.Provider;
                     }
                 }
             }
 
-            if (lim.ModelPrefixes is { Count: > 0 } && trimmed is { Length: > 0 }
-                && !lim.ModelPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            var effective = raw is { Length: > 0 }
+                && (lim.RequiresKeyFile is null || descriptor.Capabilities.ModelFormat == "alias" || !Models.IsClaudeModel(raw))
+                ? raw
+                : null;
+            if (lim.ModelPrefixes is { Count: > 0 })
+            {
+                if (effective is null)
+                {
+                    return lim.RequiresKeyFile is { Length: > 0 } ? (goKey ? lim.Provider : null) : lim.Provider;
+                }
+
+                return lim.ModelPrefixes.Any(p => effective.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                    ? lim.Provider
+                    : null;
+            }
+
+            if (lim.RequiresKeyFile is { Length: > 0 } && !goKey)
             {
                 return null;
             }

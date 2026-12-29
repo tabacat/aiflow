@@ -10,6 +10,9 @@ public sealed class CliPluginsTests
     [InlineData("CliQwen")]
     [InlineData("CliAntigravity")]
     [InlineData("CliCursor")]
+    [InlineData("CliClaude")]
+    [InlineData("CliOpencode")]
+    [InlineData("CliCodex")]
     public void BuiltPlugin_PassesPluginCheck(string pluginFolder)
     {
         var outputDir = ResolveBuiltPluginDir(pluginFolder);
@@ -95,6 +98,48 @@ public sealed class CliPluginsTests
         {
             Assert.Null(cli["harnesses"]);
         }
+    }
+
+    [Theory]
+    [InlineData("CliClaude", "cli-claude", "claude", "CC", true, "holder", false, true, true, null, true)]
+    [InlineData("CliOpencode", "cli-opencode", "opencode", "oc", true, "holder", true, false, false, "opencode-go.key", false)]
+    [InlineData("CliCodex", "cli-codex", "codex", "Cx", false, "oneshot", false, false, false, null, false)]
+    public void Part4PluginManifests_DeclareApi18AndCapabilities(
+        string pluginFolder,
+        string expectedPluginId,
+        string expectedCliId,
+        string expectedAbbr,
+        bool expectedDefaultOn,
+        string expectedReviewMode,
+        bool expectedFixedWindow,
+        bool expectedUuidThreadId,
+        bool expectedSkipAgentRules,
+        string? expectedRequiresKeyFile,
+        bool expectedPauseOnExhausted)
+    {
+        var outputDir = ResolveBuiltPluginDir(pluginFolder);
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(outputDir, "plugin.json"))) as JsonObject;
+        Assert.NotNull(root);
+        Assert.Equal("1.8", root["api"]?.GetValue<string>());
+        Assert.Equal(expectedPluginId, root["id"]?.GetValue<string>());
+
+        var cli = root["cli"] as JsonObject;
+        Assert.NotNull(cli);
+        Assert.Equal(expectedCliId, cli["id"]?.GetValue<string>());
+        Assert.Equal(expectedAbbr, cli["abbr"]?.GetValue<string>());
+        Assert.Equal(expectedDefaultOn, cli["default_on"]?.GetValue<bool>());
+
+        var caps = cli["capabilities"] as JsonObject;
+        Assert.NotNull(caps);
+        Assert.Equal(expectedReviewMode, caps["review_mode"]?.GetValue<string>());
+        Assert.Equal(expectedFixedWindow, caps["fixed_window"]?.GetValue<bool>() ?? false);
+        Assert.Equal(expectedUuidThreadId, caps["uuid_thread_id"]?.GetValue<bool>() ?? false);
+        Assert.Equal(expectedSkipAgentRules, caps["skip_agent_rules"]?.GetValue<bool>() ?? false);
+
+        var limits = cli["limits"] as JsonObject;
+        Assert.NotNull(limits);
+        Assert.Equal(expectedRequiresKeyFile, limits["requires_key_file"]?.GetValue<string>());
+        Assert.Equal(expectedPauseOnExhausted, limits["pause_on_exhausted"]?.GetValue<bool>() ?? false);
     }
 
     internal static string ResolveBuiltPluginDir(string pluginFolder)
