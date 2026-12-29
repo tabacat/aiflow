@@ -167,12 +167,11 @@ public sealed class CliCodexTests
                         ["id"] = id,
                         ["result"] = new JsonObject
                         {
+                            ["userId"] = "user-456",
                             ["account"] = new JsonObject
                             {
                                 ["type"] = "chatgpt",
                                 ["planType"] = "pro",
-                                ["accountId"] = "acct-123",
-                                ["userId"] = "user-456",
                             },
                         },
                     }.ToJsonString());
@@ -184,6 +183,7 @@ public sealed class CliCodexTests
                         ["id"] = id,
                         ["result"] = new JsonObject
                         {
+                            ["accountId"] = "acct-123",
                             ["rateLimits"] = new JsonObject
                             {
                                 ["limitId"] = "codex",
@@ -213,5 +213,97 @@ public sealed class CliCodexTests
         Assert.Equal(2, res.Windows.Count);
         Assert.Contains(res.Windows, w => w.Key == "five_hour" && w.UsedPercent == 35);
         Assert.Contains(res.Windows, w => w.Key == "week" && w.UsedPercent == 12);
+    }
+
+    [Fact]
+    public async Task CodexSessionAdapter_ReportsFailedTurnOnServerEofMidTurn()
+    {
+        using var toServer = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var serverReads = new AnonymousPipeClientStream(PipeDirection.In, toServer.GetClientHandleAsString());
+        using var fromServer = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var adapterReads = new AnonymousPipeClientStream(PipeDirection.In, fromServer.GetClientHandleAsString());
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var reader = new StreamReader(serverReads, new UTF8Encoding(false));
+            await using var writer = new StreamWriter(fromServer, new UTF8Encoding(false)) { AutoFlush = true };
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                var req = JsonNode.Parse(line)!.AsObject();
+                var method = req["method"]?.GetValue<string>();
+                var id = req["id"]?.DeepClone();
+                if (method == "initialize")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject() }.ToJsonString());
+                }
+                else if (method == "thread/start")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject { ["thread"] = new JsonObject { ["id"] = "thr-eof" } } }.ToJsonString());
+                }
+                else if (method == "turn/start")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject { ["turn"] = new JsonObject { ["id"] = "turn-eof" } } }.ToJsonString());
+                    await writer.WriteLineAsync("""{"method":"turn/started","params":{"turn":{"id":"turn-eof"}}}""");
+                    break; // simulate abrupt child exit mid-turn
+                }
+            }
+        });
+
+        var adapter = new CodexSessionAdapter(toServer, adapterReads);
+        using var hostInWrite = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var hostInRead = new AnonymousPipeClientStream(PipeDirection.In, hostInWrite.GetClientHandleAsString());
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        var loopTask = CliAdapterHost.RunLoopAsync(adapter, hostInRead, stdout, stderr);
+        await using (var hostWriter = new StreamWriter(hostInWrite, new UTF8Encoding(false)) { AutoFlush = true })
+        {
+            await hostWriter.WriteLineAsync("""{"type":"open","id":"1","cwd":"/repo","config":{"codex":{"thread":{"cwd":"/repo"},"turn":{}}}}""");
+            await hostWriter.WriteLineAsync("""{"type":"send","id":"2","text":"go","busy":false,"source":"user"}""");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+            while (!stdout.ToString().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(10);
+            }
+
+            await hostWriter.WriteLineAsync("""{"type":"close","id":"3"}""");
+        }
+
+        hostInWrite.Dispose();
+        await loopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        toServer.Dispose();
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var msgs = stdout.ToString()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => JsonNode.Parse(l)!.AsObject())
+            .ToList();
+        Assert.Contains(msgs, m => m["type"]?.GetValue<string>() == "turn_ended" && m["reason"]?.GetValue<string>() == "error");
+    }
+
+    [Fact]
+    public async Task PrepareReviewAndHarnessStatus_WorkAsExpected()
+    {
+        var plugin = new CliCodexPlugin(
+            run: (_, args, _, _, _) => Task.FromResult(args[0] == "plugin"
+                ? (0, """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.0.0"}]}""", "")
+                : (0, "0.1.0", "")),
+            which: name => name == "codex" ? "/usr/bin/codex" : null,
+            pluginFolder: "/plugins/cli-codex");
+
+        var review = await plugin.PrepareReviewAsync(new CliReviewRequest
+        {
+            WorkFolder = "/repo",
+            Model = "o3",
+            Effort = "high",
+            AiflowArgv = ["/bin/aiflow"],
+        }, CancellationToken.None);
+        Assert.Null(review.Error);
+        Assert.Equal("read-only", review.AdapterConfig?["codex"]?["thread"]?["sandbox"]?.GetValue<string>());
+        Assert.True(review.AdapterConfig?["codex"]?["thread"]?["ephemeral"]?.GetValue<bool>());
+
+        var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "codex" }, CancellationToken.None);
+        Assert.True(status.Installed);
+        Assert.Equal("1.0.0", status.InstalledVersion);
     }
 }

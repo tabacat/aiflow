@@ -397,6 +397,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
 
     private async Task ReadLoopAsync(Stream stdout, CancellationToken ct)
     {
+        string? exitError = null;
         try
         {
             using var reader = new StreamReader(stdout, new UTF8Encoding(false), leaveOpen: true);
@@ -456,11 +457,33 @@ public sealed class CodexSessionAdapter : ISessionAdapter
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            return;
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            exitError = e.Message;
+        }
+
+        if (_closed)
+        {
+            return;
+        }
+
+        var reason = exitError ?? "codex app-server exited unexpectedly";
+        foreach (var kv in _pending)
+        {
+            kv.Value.TrySetException(new InvalidOperationException(reason));
+        }
+
+        _pending.Clear();
+        CancelPendingAsks();
+        _compacting?.Done.TrySetException(new InvalidOperationException(reason));
+        if (_turnId is not null)
+        {
+            _turnId = null;
+            _sink?.TurnEnded("error", reason, turnRef: _turnRef);
         }
     }
 
@@ -1049,8 +1072,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
         }
 
         var plan = FormatPlan(ReadStr(acct["planType"]));
-        var accountId = ReadStr(acct["accountId"]) ?? ReadStr(acct["account_id"]);
-        var userId = ReadStr(acct["userId"]) ?? ReadStr(acct["user_id"]);
+        var userId = ReadStr(acctRes?["userId"]);
 
         var (limRes, limErr) = await RpcAsync("account/rateLimits/read", new JsonObject { ["excludeResetCreditDetails"] = true }).ConfigureAwait(false);
         if (limErr is not null)
@@ -1061,13 +1083,14 @@ public sealed class CodexSessionAdapter : ISessionAdapter
                 Provider = "codex",
                 State = reason == "usageUnavailable" ? "unavailable" : "unavailable",
                 Plan = plan,
-                AccountId = accountId,
+                AccountId = null,
                 UserId = userId,
                 Source = "codex_app_server",
                 Error = ReadStr(limErr["message"]),
             };
         }
 
+        var accountId = ReadStr(limRes?["accountId"]);
         var snapshot = (limRes?["rateLimitsByLimitId"] as JsonObject)?["codex"] as JsonObject
             ?? limRes?["rateLimits"] as JsonObject;
         if (snapshot is null || !IsCodexSubscriptionSnapshot(snapshot))
@@ -1082,6 +1105,8 @@ public sealed class CodexSessionAdapter : ISessionAdapter
                 Source = "codex_app_server",
             };
         }
+
+        plan ??= FormatPlan(ReadStr(snapshot["planType"]));
 
         var rawWindows = ExtractLimitWindows(snapshot);
         var windows = rawWindows.Select(w => new CliLimitWindow

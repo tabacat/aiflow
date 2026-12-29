@@ -932,17 +932,21 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         var rules = new List<(string, string)>
         {
             ("*", "deny"),
-            ("git diff *", "allow"),
-            ("git log *", "allow"),
-            ("git show *", "allow"),
-            ("gh pr view *", "allow"),
-            ("gh pr diff *", "allow"),
+        };
+        foreach (var cmd in new[] { "git diff", "git log", "git show", "gh pr view", "gh pr diff" })
+        {
+            rules.Add((cmd, "allow"));
+            rules.Add(($"{cmd} *", "allow"));
+        }
+
+        rules.AddRange(
+        [
             ("*--output*", "deny"),
             ("*>*", "deny"),
             ("*$*", "deny"),
             ("*`*", "deny"),
             ("*{*", "deny"),
-        };
+        ]);
         foreach (var start in new[] { "-", "--", "--o", "--ou", "--out", "--outp", "--outpu" })
         {
             foreach (var quote in new[] { "\"", "'", "\\" })
@@ -1095,8 +1099,13 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         return !File.Exists(json) && File.Exists(jsonc) ? jsonc : json;
     }
 
-    private static string DefaultAiflowHome() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow");
+    internal static string DefaultAiflowHome()
+    {
+        var env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        return !string.IsNullOrWhiteSpace(env)
+            ? env.Trim()
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow");
+    }
 
     private static string StagedOpencodeDir() =>
         Path.Combine(DefaultAiflowHome(), "plugins", "opencode");

@@ -27,9 +27,19 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         "CLAUDE_PID",
     ];
 
+    private static readonly string[] DeniedGit =
+    [
+        "add", "apply", "branch", "checkout", "cherry-pick", "clean", "commit", "fetch", "merge", "pull", "push", "rebase", "reset",
+        "restore", "revert", "rm", "stash", "switch", "tag", "worktree",
+    ];
+
+    private static readonly string[] DeniedPr = ["checkout", "close", "comment", "create", "edit", "merge", "ready", "reopen", "review"];
+
     private static readonly string[] ReadDenied =
     [
-        "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Task",
+        "Bash", "BashOutput", "KillShell", "PowerShell", "REPL", "Monitor", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
+        "Task", "Agent", "Skill", "Workflow", "SendMessage", "ToolSearch", "LSP", "ListMcpResourcesTool", "ReadMcpResourceTool", "EnterWorktree",
+        "ExitWorktree", "CronCreate", "CronDelete", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Artifact", "AskUserQuestion",
         "mcp__plugin_aiflow_aiflow",
     ];
 
@@ -47,7 +57,8 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
 
     private static readonly string[] ReviewerDenied =
     [
-        "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Task",
+        "Edit", "Write", "NotebookEdit", "PowerShell", "Bash(aiflow:*)", "Bash(gh api:*)", "Bash(gh workflow:*)", "Bash(git *--output*)",
+        .. DeniedGit.Select(c => $"Bash(git {c}:*)"), .. DeniedPr.Select(c => $"Bash(gh pr {c}:*)"),
     ];
 
     private readonly Func<string, IReadOnlyList<string>, string?, int, CancellationToken, Task<(int Code, string Stdout, string Stderr)>> _run;

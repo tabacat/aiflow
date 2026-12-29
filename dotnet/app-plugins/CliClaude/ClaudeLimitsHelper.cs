@@ -10,7 +10,8 @@ namespace CliClaude;
 internal sealed class ClaudeLimitsHelper(
     Func<HttpMessageHandler>? httpFactory = null,
     TimeProvider? clock = null,
-    Func<string>? claudeConfigDir = null)
+    Func<string>? claudeConfigDir = null,
+    Func<string>? claudeAccountFile = null)
 {
     public static readonly TimeSpan SameWindow = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan FetchEvery = TimeSpan.FromMinutes(5);
@@ -35,7 +36,8 @@ internal sealed class ClaudeLimitsHelper(
     {
         var now = _clock.GetUtcNow();
         var configDir = claudeConfigDir?.Invoke() ?? ResolveClaudeConfigDir();
-        var (accountUuid, orgUuid) = ReadAccountUuids(configDir);
+        var accountFile = claudeAccountFile?.Invoke() ?? (claudeConfigDir is not null ? Path.Combine(configDir, ".claude.json") : ResolveClaudeAccountFile());
+        var (accountUuid, orgUuid) = ReadAccountUuids(accountFile);
 
         var (snapWindows, snapAt) = ReadSessionSnapshot(request.Home);
 
@@ -446,17 +448,16 @@ internal sealed class ClaudeLimitsHelper(
         return result;
     }
 
-    public static (string? AccountUuid, string? OrganizationUuid) ReadAccountUuids(string configDir)
+    public static (string? AccountUuid, string? OrganizationUuid) ReadAccountUuids(string accountFile)
     {
-        var file = Path.Combine(configDir, ".claude.json");
-        if (!File.Exists(file))
+        if (!File.Exists(accountFile))
         {
             return (null, null);
         }
 
         try
         {
-            if (JsonNode.Parse(File.ReadAllText(file)) is not JsonObject root || root["oauthAccount"] is not JsonObject oauth)
+            if (JsonNode.Parse(File.ReadAllText(accountFile)) is not JsonObject root || root["oauthAccount"] is not JsonObject oauth)
             {
                 return (null, null);
             }
@@ -513,6 +514,14 @@ internal sealed class ClaudeLimitsHelper(
         return !string.IsNullOrWhiteSpace(env)
             ? env.Trim()
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+    }
+
+    internal static string ResolveClaudeAccountFile()
+    {
+        var env = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        return !string.IsNullOrWhiteSpace(env)
+            ? Path.Combine(env.Trim(), ".claude.json")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json");
     }
 
     private static DateTimeOffset? ParseIso(string? value) =>

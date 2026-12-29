@@ -102,16 +102,37 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
     private string? OfThread(string thread) =>
         HostedSessions.All(Home)
-            .FirstOrDefault(r => JsonRead.AsString(r["tool"]) == Tool && JsonRead.AsString(r["thread_id"]) == thread) is { } found
+            .Where(r => JsonRead.AsString(r["tool"]) == Tool
+                && JsonRead.AsString(r["root"]) == NormRoot
+                && JsonRead.AsString(r["thread_id"]) == thread
+                && !JsonRead.Truthy(r["launch_fixed"]))
+            .MaxBy(r => JsonRead.AsString(r["started_at"]) ?? string.Empty, StringComparer.Ordinal) is { } found
             ? JsonRead.Str(found["sid"])
             : null;
 
     private string Import(string thread, LaunchSpec spec)
     {
-        var record = NewRecord(spec, spec.Cwd ?? Root);
-        record["thread_id"] = thread;
+        var sid = HostedSessions.NewSid(Tool);
+        var record = new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = Tool,
+            ["thread_id"] = thread,
+            ["name"] = spec.Name,
+            ["agent"] = spec.Agent,
+            ["root"] = NormRoot,
+            ["cwd"] = spec.Cwd is { Length: > 0 } cwd && Directory.Exists(cwd) ? cwd : Root,
+            ["pid"] = null,
+            ["status"] = HostedSessions.Idle,
+            ["error"] = null,
+            ["started_at"] = Time.Iso(),
+            ["turn_at"] = null,
+            ["instructions"] = Instructions(spec, sid),
+            ["adapter_state"] = new JsonObject { ["started"] = true },
+        };
+        Stamp(record);
         HostedSessions.Write(record, Home);
-        return JsonRead.Str(record["sid"]);
+        return sid;
     }
 
     protected override void Stamp(JsonObject record)

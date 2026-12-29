@@ -297,7 +297,7 @@ export function contextOf(usage: unknown): Obj | null {
     let id = str(c.id || c.name);
     if (id === "compact_buffer") id = "autocompact_buffer";
     if (KnownCategories.has(id)) {
-      categories.push({ id, tokens: num(c.tokens) });
+      categories.push({ key: id, tokens: num(c.tokens) });
     }
   }
 

@@ -71,12 +71,182 @@ public sealed class CliOpencodeTests
 
             Assert.Null(review.Error);
             Assert.Equal("1", review.Env?["OPENCODE_DISABLE_PROJECT_CONFIG"]);
-            Assert.True(File.Exists(review.Env?["OPENCODE_CONFIG"]));
+            var cfgPath = review.Env?["OPENCODE_CONFIG"];
+            Assert.True(File.Exists(cfgPath));
+            var cfgJson = File.ReadAllText(cfgPath!);
+            Assert.Contains("\"git diff\"", cfgJson, StringComparison.Ordinal);
+            Assert.Contains("\"git diff *\"", cfgJson, StringComparison.Ordinal);
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task OpencodeSessionAdapter_V2OpenWaitMcpEventsFormReplyContextAndResync()
+    {
+        JsonObject? postedFormAnswer = null;
+        JsonObject? postedModel = null;
+        var adapter = new OpencodeSessionAdapter("http://127.0.0.1:19998", "secret", () => new FakeOpencodeHandler(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path.StartsWith("/api/model", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"data":[{"providerID":"opencode-go","id":"deepseek-v4","limit":{"context":200000}}]}""");
+            }
+
+            if (path.StartsWith("/api/mcp", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"data":[{"name":"aiflow_run","status":{"status":"connected"}}]}""");
+            }
+
+            if (req.Method == HttpMethod.Post && path == "/api/session")
+            {
+                var body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                postedModel = JsonNode.Parse(body)?["model"] as JsonObject;
+                return JsonResp("""{"data":{"id":"v2-sess-1"}}""");
+            }
+
+            if (path == "/api/event")
+            {
+                var sse = string.Join('\n',
+                    "data: {\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"v2-sess-1\"}}",
+                    "",
+                    "data: {\"type\":\"session.tool.input.started\",\"data\":{\"sessionID\":\"v2-sess-1\",\"id\":\"call-1\",\"name\":\"edit\"}}",
+                    "",
+                    "data: {\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"v2-sess-1\",\"id\":\"call-1\",\"input\":{\"file_path\":\"a.cs\"}}}",
+                    "",
+                    "data: {\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"v2-sess-1\",\"id\":\"call-1\",\"content\":\"ok\",\"metadata\":{\"filediff\":{\"file\":\"a.cs\",\"additions\":2,\"deletions\":1}}}}",
+                    "",
+                    "data: {\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"v2-sess-1\",\"assistantMessageID\":\"msg-1\",\"ordinal\":0,\"text\":\"All done\"}}",
+                    "",
+                    "data: {\"type\":\"form.created\",\"data\":{\"sessionID\":\"v2-sess-1\",\"form\":{\"id\":\"form-1\",\"title\":\"Choose\",\"fields\":[{\"key\":\"env\",\"title\":\"Env\",\"description\":\"Pick env\",\"options\":[{\"label\":\"prod\",\"description\":\"Production\"}]}]}}}",
+                    "",
+                    "data: {\"type\":\"session.execution.succeeded\",\"data\":{\"sessionID\":\"v2-sess-1\"}}",
+                    "",
+                    "");
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                };
+            }
+
+            if (path == "/api/session/v2-sess-1/form/form-1/reply")
+            {
+                var body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                postedFormAnswer = JsonNode.Parse(body)?["answer"] as JsonObject;
+                return JsonResp("""{}""");
+            }
+
+            if (path.StartsWith("/api/experimental/session/v2-sess-1/context/usage", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"data":{"estimatedTotal":42000,"window":{"limit":200000,"compactionTrigger":180000,"reserve":10000},"buckets":[{"id":"system","tokens":5000},{"id":"skills","tokens":2000,"items":[{"label":"deploy","tokens":2000}]}]}}""");
+            }
+
+            if (path == "/api/session/v2-sess-1/message")
+            {
+                return JsonResp("""{"data":[{"type":"idle","outcome":"completed","time":{"created":1000}},{"type":"assistant","id":"msg-missed","content":[{"type":"text","text":"Recovered text"}],"tokens":{"input":100,"output":20,"cache":{"read":0,"write":0}},"cost":0.01,"time":{"completed":999}}]}""");
+            }
+
+            return JsonResp("""{}""");
+        }));
+
+        var events = new List<JsonObject>();
+        var asks = new List<JsonObject>();
+        var sink = new RecordingSink(events, asks);
+        var opened = await adapter.OpenAsync(new AdapterOpenRequest
+        {
+            Cwd = "/repo",
+            Config = new JsonObject { ["major"] = 2, ["model"] = "opencode-go/deepseek-v4", ["variant"] = "high", ["wait_mcp"] = "aiflow_run" },
+        }, sink, CancellationToken.None);
+
+        Assert.Equal("v2-sess-1", opened.ThreadId);
+        Assert.Equal("deepseek-v4", postedModel?["id"]?.GetValue<string>());
+        Assert.Equal("opencode-go", postedModel?["providerID"]?.GetValue<string>());
+        Assert.Equal("high", postedModel?["variant"]?.GetValue<string>());
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+        while (asks.Count == 0 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        var ask = Assert.Single(asks);
+        Assert.Equal("form-1", ask["id"]?.GetValue<string>());
+        Assert.Equal("question", ask["kind"]?.GetValue<string>());
+        var q = Assert.Single((ask["questions"] as JsonArray)!.OfType<JsonObject>());
+        Assert.Equal("env", q["key"]?.GetValue<string>());
+
+        await adapter.ReplyAsync(new AdapterReplyRequest
+        {
+            AskId = "form-1",
+            AskKind = "question",
+            Reply = JsonValue.Create("prod"),
+            Ask = ask,
+        }, CancellationToken.None);
+        Assert.Equal("prod", postedFormAnswer?["env"]?.GetValue<string>());
+
+        Assert.Contains(events, e => e["kind"]?.GetValue<string>() == "tool" && e["name"]?.GetValue<string>() == "edit" && e["status"]?.GetValue<string>() == "done" && e["diff"] is JsonArray);
+        Assert.Contains(events, e => e["kind"]?.GetValue<string>() == "text" && e["id"]?.GetValue<string>() == "msg-1:t0" && e["text"]?.GetValue<string>() == "All done");
+
+        var ctx = await adapter.ContextUsageAsync(CancellationToken.None);
+        Assert.NotNull(ctx);
+        Assert.Equal(42000, ctx["used"]?.GetValue<int>());
+        Assert.Equal(200000, ctx["window"]?.GetValue<int>());
+        Assert.Equal(180000, ctx["threshold"]?.GetValue<int>());
+        var cats = ctx["categories"] as JsonArray;
+        Assert.NotNull(cats);
+        Assert.Contains(cats.OfType<JsonObject>(), c => c["key"]?.GetValue<string>() == "opencode:system" && c["tokens"]?.GetValue<int>() == 5000);
+        Assert.Contains(cats.OfType<JsonObject>(), c => c["key"]?.GetValue<string>() == "autocompact_buffer" && c["tokens"]?.GetValue<int>() == 10000);
+
+        await adapter.ResyncAsync(CancellationToken.None);
+        Assert.Contains(events, e => e["kind"]?.GetValue<string>() == "text" && e["id"]?.GetValue<string>() == "msg-missed:t0" && e["text"]?.GetValue<string>() == "Recovered text");
+
+        await adapter.CloseAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public void V1QuestionAskAndEstimatedContext_UseCanonicalSchema()
+    {
+        var ask = OpencodeSessionAdapter.BuildV1QuestionAsk(new JsonObject
+        {
+            ["id"] = "q-req-1",
+            ["questions"] = new JsonArray(new JsonObject
+            {
+                ["header"] = "Mode",
+                ["question"] = "Pick mode?",
+                ["options"] = new JsonArray(new JsonObject { ["label"] = "fast", ["description"] = "Quick" }),
+            }),
+        });
+        Assert.Equal("q-req-1", ask["id"]?.GetValue<string>());
+        var q = Assert.Single((ask["questions"] as JsonArray)!.OfType<JsonObject>());
+        Assert.Equal("q0", q["key"]?.GetValue<string>());
+        Assert.Equal("Pick mode?", q["text"]?.GetValue<string>());
+        Assert.Equal("fast", (q["options"] as JsonArray)?[0]?.GetValue<string>());
+
+        var ctx = OpencodeSessionAdapter.EstimateContext(new JsonArray(new JsonObject
+        {
+            ["info"] = new JsonObject { ["tokens"] = new JsonObject { ["input"] = 1000, ["cache"] = new JsonObject { ["read"] = 500, ["write"] = 0 } } },
+            ["parts"] = new JsonArray(new JsonObject { ["text"] = "hello world" }),
+        }), 200_000);
+        Assert.NotNull(ctx);
+        var cats = (ctx["categories"] as JsonArray)!.OfType<JsonObject>().ToList();
+        Assert.All(cats, c => Assert.NotNull(c["key"]?.GetValue<string>()));
+    }
+
+    private sealed class RecordingSink(List<JsonObject> parts, List<JsonObject> asks) : IAdapterSink
+    {
+        public void TurnStarted(string? turnRef = null) { }
+        public void Part(JsonObject partEvent) => parts.Add(partEvent);
+        public void Asked(JsonObject ask) => asks.Add(ask);
+        public void Answered(string askId, string reply) { }
+        public void TurnEnded(string reason, string? error = null, long? at = null, JsonObject? limit = null, string? turnRef = null) { }
+        public void State(JsonObject patch) { }
+        public void Delivered(string text, string source) { }
+        public Task<bool> FreeAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public void Reconnecting(string error) { }
+        public Task<bool> LoggedAsync(string eventId, CancellationToken cancellationToken = default) => Task.FromResult(false);
     }
 
     [Fact]

@@ -265,8 +265,8 @@ test("contextUsage maps SDK getContextUsage into ContextEvent", async () => {
   assert.equal(ctx?.window, 200000);
   assert.equal(ctx?.threshold, 180000);
   assert.deepEqual(ctx?.categories, [
-    { id: "system_prompt", tokens: 3000 },
-    { id: "autocompact_buffer", tokens: 10000 },
+    { key: "system_prompt", tokens: 3000 },
+    { key: "autocompact_buffer", tokens: 10000 },
   ]);
   assert.deepEqual((ctx?.groups as Record<string, unknown>).mcp_tools, [{ server: "aiflow", tools: 1, tokens: 500 }]);
   assert.deepEqual((ctx?.groups as Record<string, unknown>).mcp_deferred, [{ server: "lazy", tools: 1 }]);

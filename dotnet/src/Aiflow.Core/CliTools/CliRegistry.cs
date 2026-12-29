@@ -62,7 +62,7 @@ public sealed record CliCapabilities(
     IReadOnlyList<string> Efforts,
     IReadOnlyList<string> FixedModels,
     string? ModelFormat,
-    bool FixedWindow = false,
+    bool FixedWindow = true,
     bool UuidThreadId = false,
     bool SkipAgentRules = false);
 
@@ -501,7 +501,7 @@ public sealed partial class CliRegistry
         var efforts = ParseStringList(json["efforts"]);
         var fixedModels = ParseStringList(json["fixed_models"]);
         var modelFormat = JsonRead.AsString(json["model_format"]);
-        var fixedWindow = ReadFlag(json, "fixed_window", false);
+        var fixedWindow = ReadFlag(json, "fixed_window", true);
         var uuidThreadId = ReadFlag(json, "uuid_thread_id", false);
         var skipAgentRules = ReadFlag(json, "skip_agent_rules", false);
 

@@ -20,7 +20,7 @@ public sealed record PluginCliCapabilities(
     IReadOnlyList<string> Efforts,
     IReadOnlyList<string> FixedModels,
     string? ModelFormat,
-    bool FixedWindow = false,
+    bool FixedWindow = true,
     bool UuidThreadId = false,
     bool SkipAgentRules = false);
 
@@ -243,7 +243,7 @@ public sealed partial record PluginCli(
         var efforts = ParseStringList(json["efforts"], "cli.capabilities.efforts", 20);
         var fixedModels = ParseStringList(json["fixed_models"], "cli.capabilities.fixed_models", 100);
         var modelFormat = JsonRead.AsString(json["model_format"]);
-        var fixedWindow = ReadFlag(json, "fixed_window", false, "cli.capabilities.fixed_window");
+        var fixedWindow = ReadFlag(json, "fixed_window", true, "cli.capabilities.fixed_window");
         var uuidThreadId = ReadFlag(json, "uuid_thread_id", false, "cli.capabilities.uuid_thread_id");
         var skipAgentRules = ReadFlag(json, "skip_agent_rules", false, "cli.capabilities.skip_agent_rules");
 

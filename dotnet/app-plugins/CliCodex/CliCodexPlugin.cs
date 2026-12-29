@@ -619,8 +619,14 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         IReadOnlyList<string> program, IReadOnlyList<string> extraArgs, string? cwd, int timeoutMs, CancellationToken ct) =>
         _run(program[0], [.. program.Skip(1), .. extraArgs], cwd, timeoutMs, ct);
 
-    private static string StagedCodexRoot() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow", "plugins", "codex");
+    internal static string StagedCodexRoot()
+    {
+        var env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var home = !string.IsNullOrWhiteSpace(env)
+            ? env.Trim()
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow");
+        return Path.Combine(home, "plugins", "codex");
+    }
 
     private static void CopyDirectory(string source, string destination)
     {

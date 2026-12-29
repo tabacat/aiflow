@@ -97,6 +97,19 @@ public sealed class CliClaudeTests
             Assert.Equal("adapter", review.Harness);
             Assert.Equal("1", review.Env?["BUN_BE_BUN"]);
             Assert.Equal("5m", review.Env?["CLAUDE_CODE_PROMPT_CACHE_TTL"]);
+            var revDeny = (review.AdapterConfig?["claude"]?["settings"]?["permissions"]?["deny"] as JsonArray ?? [])
+                .Select(n => n?.GetValue<string>())
+                .ToList();
+            Assert.Contains("Bash(git *--output*)", revDeny);
+            Assert.Contains("Bash(gh api:*)", revDeny);
+            Assert.Contains("Bash(aiflow:*)", revDeny);
+            Assert.Contains("Bash(git push:*)", revDeny);
+            Assert.Contains("PowerShell", revDeny);
+
+            var readDeny = (claudeCfg["disallowedTools"] as JsonArray ?? []).Select(n => n?.GetValue<string>()).ToList();
+            Assert.Contains("BashOutput", readDeny);
+            Assert.Contains("Skill", readDeny);
+            Assert.Contains("AskUserQuestion", readDeny);
         }
         finally
         {
