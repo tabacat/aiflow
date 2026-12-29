@@ -3,7 +3,7 @@ using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
-[Collection("CliRegistry")]
+[Collection(LanguageCollection.Name)]
 public sealed class CliRegistryPart4Tests : IDisposable
 {
     private readonly CliRegistry _saved = CliRegistry.Current;
@@ -31,10 +31,10 @@ public sealed class CliRegistryPart4Tests : IDisposable
             CliId: "opencode",
             NameText: new CliText("opencode", "opencode"),
             Abbr: "oc",
-            DefaultOn: true,
+            DefaultOn: false,
             InstallHintText: null,
             SessionHintText: null,
-            Capabilities: new CliCapabilities(true, true, "holder", true, true, true, false, 200_000, ["read", "write"], ["low", "medium", "high"], [], "provider/model", FixedWindow: true),
+            Capabilities: new CliCapabilities(false, false, "none", false, false, false, false, 200_000, [], [], [], "provider/model", FixedWindow: true),
             CoAuthor: null,
             Preamble: null,
             PreamblePath: null,

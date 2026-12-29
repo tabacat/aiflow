@@ -7,7 +7,7 @@ using Aiflow.Service.Limits;
 
 namespace Aiflow.Service.Tests;
 
-[Collection("CliRegistry")]
+[Collection(ServiceCollection.Name)]
 public sealed class CliPluginPart4ServiceTests : IDisposable
 {
     private readonly CliRegistry _savedRegistry = CliRegistry.Current;
