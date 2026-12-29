@@ -29,6 +29,7 @@
   }
 
   function position(): void {
+    if (!anchor || !place) return;
     const rect = anchor.getBoundingClientRect();
     const width = place.offsetWidth;
     const height = place.offsetHeight;
@@ -38,7 +39,9 @@
     const fitsLeft = left >= EDGE;
     const x = fitsRight || (!fitsLeft && innerWidth - rect.right >= rect.left) ? right : left;
     const clamp = (value: number, size: number, limit: number) => Math.max(EDGE, Math.min(value, limit - size - EDGE));
-    at = { left: clamp(x, width, innerWidth), top: clamp(rect.top - PAD, height, innerHeight) };
+    const nextLeft = clamp(x, width, innerWidth);
+    const nextTop = clamp(rect.top - PAD, height, innerHeight);
+    if (at.left !== nextLeft || at.top !== nextTop) at = { left: nextLeft, top: nextTop };
     ready = true;
   }
 
