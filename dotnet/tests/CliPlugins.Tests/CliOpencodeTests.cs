@@ -1,4 +1,6 @@
+using System.IO.Pipes;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Plugin.Cli;
@@ -7,6 +9,7 @@ using CliOpencode;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliOpencodeTests
 {
     [Fact]
@@ -240,6 +243,10 @@ public sealed class CliOpencodeTests
     {
         JsonObject? postedPerm = null;
         JsonArray? postedAnswers = null;
+        using var sseWrite = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var sseRead = new AnonymousPipeClientStream(PipeDirection.In, sseWrite.GetClientHandleAsString());
+        var sseConnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         var adapter = new OpencodeSessionAdapter("http://127.0.0.1:19997", "secret", () => new FakeOpencodeHandler(req =>
         {
             var path = req.RequestUri!.PathAndQuery;
@@ -255,17 +262,13 @@ public sealed class CliOpencodeTests
 
             if (path.StartsWith("/event", StringComparison.Ordinal))
             {
-                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000;
-                var sse = string.Join('\n',
-                    $"data: {{\"type\":\"message.updated\",\"properties\":{{\"sessionID\":\"v1-s1\",\"info\":{{\"id\":\"u-first\",\"role\":\"user\",\"time\":{{\"created\":{now}}}}}}}}}",
-                    "",
-                    "data: {\"type\":\"permission.asked\",\"properties\":{\"sessionID\":\"v1-s1\",\"id\":\"perm-1\",\"title\":\"Run bash\"}}",
-                    "",
-                    "");
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                sseConnected.TrySetResult();
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                    Content = new StreamContent(sseRead),
                 };
+                resp.Content.Headers.ContentType = new MediaTypeHeaderValue("text/event-stream");
+                return resp;
             }
 
             if (path.StartsWith("/permission/perm-1/reply", StringComparison.Ordinal))
@@ -287,30 +290,65 @@ public sealed class CliOpencodeTests
         var asks = new List<JsonObject>();
         var sink = new RecordingSink(events, asks);
         await adapter.OpenAsync(new AdapterOpenRequest { Cwd = "/repo", Config = new JsonObject { ["major"] = 1 } }, sink, CancellationToken.None);
+        await sseConnected.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
         await adapter.SendAsync(new AdapterSendRequest { Text = "first", Busy = false, Source = "user" }, CancellationToken.None);
 
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+        var sseWriter = new StreamWriter(sseWrite, new UTF8Encoding(false)) { AutoFlush = true };
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000;
+        await sseWriter.WriteLineAsync($"data: {{\"type\":\"message.updated\",\"properties\":{{\"sessionID\":\"v1-s1\",\"info\":{{\"id\":\"u-first\",\"role\":\"user\",\"time\":{{\"created\":{now}}}}}}}}}");
+        await sseWriter.WriteLineAsync();
+        await sseWriter.WriteLineAsync("data: {\"type\":\"permission.asked\",\"properties\":{\"sessionID\":\"v1-s1\",\"id\":\"perm-1\",\"title\":\"Run bash\"}}");
+        await sseWriter.WriteLineAsync();
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
         while (asks.Count == 0 && DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(10);
         }
 
-        // Mid-turn steer (Busy = true) must not clear turnRef
+        // Mid-turn steer (Busy = true) must preserve the active turnRef
         await adapter.SendAsync(new AdapterSendRequest { Text = "steer", Busy = true, Source = "user" }, CancellationToken.None);
+        await sseWriter.WriteLineAsync("data: {\"type\":\"session.status\",\"properties\":{\"sessionID\":\"v1-s1\",\"status\":{\"type\":\"busy\"}}}");
+        await sseWriter.WriteLineAsync();
+
+        var refDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (sink.TurnStartedRefs.Count == 0 && DateTimeOffset.UtcNow < refDeadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Contains("u-first", sink.TurnStartedRefs);
 
         var permAsk = Assert.Single(asks);
         Assert.Equal("permission", permAsk["kind"]?.GetValue<string>());
         await adapter.ReplyAsync(new AdapterReplyRequest { AskId = "perm-1", AskKind = "permission", Reply = JsonValue.Create("once") }, CancellationToken.None);
         Assert.Equal("once", postedPerm?["reply"]?.GetValue<string>());
 
-        // V1 multi-question reply pads missing answers with empty arrays
+        // V1 multi-question reply splits multi-select choices and preserves custom comma text as one entry
         var multiAsk = OpencodeSessionAdapter.BuildV1QuestionAsk(new JsonObject
         {
             ["id"] = "q-multi",
             ["questions"] = new JsonArray(
-                new JsonObject { ["header"] = "Q1", ["question"] = "First?", ["options"] = new JsonArray(new JsonObject { ["label"] = "A" }) },
-                new JsonObject { ["header"] = "Q2", ["question"] = "Second?", ["options"] = new JsonArray(new JsonObject { ["label"] = "B" }) }),
+                new JsonObject { ["header"] = "Q1", ["question"] = "First?", ["multiple"] = true, ["options"] = new JsonArray(new JsonObject { ["label"] = "A" }, new JsonObject { ["label"] = "B" }) },
+                new JsonObject { ["header"] = "Q2", ["question"] = "Second?", ["multiple"] = true, ["options"] = new JsonArray(new JsonObject { ["label"] = "A" }) },
+                new JsonObject { ["header"] = "Q3", ["question"] = "Third?", ["options"] = new JsonArray(new JsonObject { ["label"] = "C" }) }),
         });
+        await adapter.ReplyAsync(new AdapterReplyRequest
+        {
+            AskId = "q-multi",
+            AskKind = "question",
+            Reply = new JsonArray("A, B", "custom A, text", string.Empty),
+            Ask = multiAsk,
+        }, CancellationToken.None);
+        Assert.NotNull(postedAnswers);
+        Assert.Equal(3, postedAnswers.Count);
+        Assert.Equal(["A", "B"], (postedAnswers[0] as JsonArray)!.Select(n => n!.GetValue<string>()).ToArray());
+        Assert.Equal(["custom A, text"], (postedAnswers[1] as JsonArray)!.Select(n => n!.GetValue<string>()).ToArray());
+        Assert.Empty((postedAnswers[2] as JsonArray)!);
+
+        // Single-answer reply to a multi-question ask pads missing answers with empty arrays
+        postedAnswers = null;
         await adapter.ReplyAsync(new AdapterReplyRequest
         {
             AskId = "q-multi",
@@ -319,9 +357,12 @@ public sealed class CliOpencodeTests
             Ask = multiAsk,
         }, CancellationToken.None);
         Assert.NotNull(postedAnswers);
-        Assert.Equal(2, postedAnswers.Count);
+        Assert.Equal(3, postedAnswers.Count);
+        Assert.Equal(["A"], (postedAnswers[0] as JsonArray)!.Select(n => n!.GetValue<string>()).ToArray());
         Assert.Empty((postedAnswers[1] as JsonArray)!);
+        Assert.Empty((postedAnswers[2] as JsonArray)!);
 
+        await sseWriter.DisposeAsync();
         await adapter.CloseAsync(CancellationToken.None);
     }
 
@@ -372,7 +413,8 @@ public sealed class CliOpencodeTests
 
     private sealed class RecordingSink(List<JsonObject> parts, List<JsonObject> asks) : IAdapterSink
     {
-        public void TurnStarted(string? turnRef = null) { }
+        public List<string?> TurnStartedRefs { get; } = [];
+        public void TurnStarted(string? turnRef = null) => TurnStartedRefs.Add(turnRef);
         public void Part(JsonObject partEvent) => parts.Add(partEvent);
         public void Asked(JsonObject ask) => asks.Add(ask);
         public void Answered(string askId, string reply) { }

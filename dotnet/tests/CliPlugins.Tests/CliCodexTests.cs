@@ -7,6 +7,7 @@ using CliCodex;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliCodexTests
 {
     [Fact]

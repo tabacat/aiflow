@@ -1638,32 +1638,29 @@ public sealed partial class OpencodeSessionAdapter : ISessionAdapter
 
     private static List<string> ChoicesOf(JsonObject question, string value)
     {
-        var known = (question["options"] as JsonArray ?? [])
+        var options = (question["options"] as JsonArray ?? [])
             .Select(ReadStr)
             .Where(s => s is { Length: > 0 })
             .OfType<string>()
             .OrderByDescending(s => s.Length)
             .ToList();
-        var picked = new List<string>();
+        var choices = new List<string>();
         var rest = value;
-        foreach (var opt in known)
+        while (rest.Length > 0)
         {
-            if (rest.Contains(opt, StringComparison.Ordinal))
+            var option = options.FirstOrDefault(o =>
+                string.Equals(rest, o, StringComparison.Ordinal) ||
+                rest.StartsWith(o + ", ", StringComparison.Ordinal));
+            if (option is null)
             {
-                picked.Add(opt);
-                rest = rest.Replace(opt, string.Empty, StringComparison.Ordinal);
+                return [value];
             }
+
+            choices.Add(option);
+            rest = rest.Length > option.Length + 2 ? rest[(option.Length + 2)..] : string.Empty;
         }
 
-        foreach (var part in rest.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (part.Length > 0 && !picked.Contains(part, StringComparer.Ordinal))
-            {
-                picked.Add(part);
-            }
-        }
-
-        return picked.Count > 0 ? picked : [value];
+        return choices;
     }
 
     private static JsonArray? DiffOf(JsonNode? metadata)

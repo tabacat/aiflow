@@ -6,6 +6,7 @@ using CliClaude;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliClaudeTests
 {
     [Fact]
