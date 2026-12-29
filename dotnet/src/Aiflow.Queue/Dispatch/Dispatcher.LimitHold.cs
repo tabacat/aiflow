@@ -40,8 +40,9 @@ public partial class Dispatcher
         }
 
         var sid = JsonRead.Str(e["id"]);
-        // a session of an older aiflow has no CLI in its id: Claude Code
-        return HeldOn(t, role, HostedSessions.ToolOf(sid) ?? Core.CliTools.CliCatalog.Claude, NextModel(t, role, e, sid));
+        // a session of an older aiflow has no CLI in its id: resolve default tool
+        var tool = HostedSessions.ToolOf(sid) ?? Core.CliTools.CliRegistry.ResolveDefaultTool(null, null, forReviewer: false);
+        return tool is not null && HeldOn(t, role, tool, NextModel(t, role, e, sid));
     }
 
     /// <summary>

@@ -70,9 +70,8 @@ describe("machine settings", () => {
     expect(toasts.text).toBe("Failed: busy");
   });
 
-  test("Claude says when it is disabled while keeping its permission thresholds", async () => {
+  test("Claude keeps its permission thresholds even when absent from live providers", async () => {
     await open({}, { state: () => { const state = fixture("board"); state.limits!.providers = state.limits!.providers.filter(({ id }) => id !== "claude"); return state; } });
-    expect(card("Limits").textContent).toContain("Claude Code is disabled; enable it in “Tools”");
     expect(within(screen.getByRole("group", { name: "Permission threshold: Claude" })).getAllByRole("combobox")).toHaveLength(2);
   });
 
@@ -87,16 +86,19 @@ describe("machine settings", () => {
       { action: "set_limits_approval", provider: "codex", window: "five_hour", percent: 80 },
       { action: "set_limits_approval", provider: "codex", window: "week", percent: 60 },
     ]);
-    expect(card("Limits").textContent).toContain("Codex is disabled or not found; enable it in “Tools”");
   });
 
   test("the limits say where the usage of Codex comes from, or why there is none", async () => {
-    await open();
+    await open({}, { state: () => {
+      const state = fixture("board");
+      Object.assign(state.limits!.providers.find(({ id }) => id === "codex")!, { source_label: "from Codex by its own login, every 5 minutes" });
+      return state;
+    } });
     expect(card("Limits").textContent).toMatch(/Plus · from Codex by its own login, every 5 minutes · fetched at/);
     cleanup();
     await open({}, { state: () => {
       const state = fixture("board");
-      Object.assign(state.limits!.providers.find(({ id }) => id === "codex")!, { status: "no_data", reason: "no_limits", note: "an API key has no limits", plan: null, windows: [] });
+      Object.assign(state.limits!.providers.find(({ id }) => id === "codex")!, { source_label: "from Codex by its own login, every 5 minutes", status: "no_data", reason: "no_limits", note: "an API key has no limits", plan: null, windows: [] });
       return state;
     } });
     expect(card("Limits").textContent).toContain("from Codex by its own login, every 5 minutes · an API key has no limits");
@@ -115,16 +117,19 @@ describe("machine settings", () => {
       { action: "set_limits_approval", provider: "antigravity", window: "five_hour", percent: 75 },
       { action: "set_limits_approval", provider: "antigravity_3p", window: "week", percent: 85 },
     ]);
-    expect(card("Limits").textContent).toContain("Antigravity CLI is disabled or not found; enable it in “Tools”");
   });
 
   test("the limits say where the usage of Antigravity comes from, or why there is none", async () => {
-    await open();
+    await open({}, { state: () => {
+      const state = fixture("board");
+      Object.assign(state.limits!.providers.find(({ id }) => id === "antigravity")!, { source_label: "from Antigravity CLI by its own login, every 5 minutes" });
+      return state;
+    } });
     expect(card("Limits").textContent).toMatch(/from Antigravity CLI by its own login, every 5 minutes · fetched at/);
     cleanup();
     await open({}, { state: () => {
       const state = fixture("board");
-      Object.assign(state.limits!.providers.find(({ id }) => id === "antigravity")!, { status: "no_data", reason: "no_limits", note: "this Antigravity account has no subscription quotas", plan: null, windows: [] });
+      Object.assign(state.limits!.providers.find(({ id }) => id === "antigravity")!, { source_label: "from Antigravity CLI by its own login, every 5 minutes", status: "no_data", reason: "no_limits", note: "this Antigravity account has no subscription quotas", plan: null, windows: [] });
       return state;
     } });
     expect(card("Limits").textContent).toContain("from Antigravity CLI by its own login, every 5 minutes · this Antigravity account has no subscription quotas");

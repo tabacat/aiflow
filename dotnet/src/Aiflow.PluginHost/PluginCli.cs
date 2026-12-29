@@ -28,7 +28,15 @@ public sealed record PluginCliCoAuthor(string Name, string Email);
 public sealed record PluginCliHooks(IReadOnlyList<string> Events, bool PluginFlag);
 
 /// <summary>One harness declared in <c>plugin.json</c> under <c>cli.harnesses</c>.</summary>
-public sealed record PluginCliHarness(string Id, PluginText Name, PluginText Description, string? Assets);
+public sealed record PluginCliHarness(
+    string Id,
+    PluginText Name,
+    PluginText Description,
+    string? Assets,
+    bool PluginInstall = false,
+    bool PluginUpdate = false,
+    bool McpInstall = false,
+    string? InstallCommand = null);
 
 /// <summary>Limits provider metadata declared in <c>plugin.json</c> under <c>cli.limits</c>.</summary>
 public sealed record PluginCliLimits(string Provider, PluginText Name, PluginText? SourceLabel, IReadOnlyList<string> Windows);
@@ -45,7 +53,8 @@ public sealed partial record PluginCli(
     string? Preamble,
     PluginCliHooks? Hooks,
     IReadOnlyList<PluginCliHarness> Harnesses,
-    PluginCliLimits? Limits)
+    PluginCliLimits? Limits,
+    PluginText? SessionHint = null)
 {
     private const int MaxWindow = 10_000_000;
     private const int MaxPreambleBytes = 64 * 1024;
@@ -104,6 +113,12 @@ public sealed partial record PluginCli(
             installHint = null;
         }
 
+        var sessionHint = json["session_hint"] is not null ? PluginText.Read(json["session_hint"], string.Empty) : null;
+        if (sessionHint is { Main.Length: 0 })
+        {
+            sessionHint = null;
+        }
+
         var capabilities = ParseCapabilities(json["capabilities"]);
         var coAuthor = ParseCoAuthor(json["co_author"]);
         var preamble = ParseOptionalPath(json["preamble"], "cli.preamble", ".md");
@@ -111,7 +126,7 @@ public sealed partial record PluginCli(
         var harnesses = ParseHarnesses(json["harnesses"]);
         var limits = ParseLimits(json["limits"], id!, name);
 
-        return new PluginCli(id!, name, abbr, defaultOn, installHint, capabilities, coAuthor, preamble, hooks, harnesses, limits);
+        return new PluginCli(id!, name, abbr, defaultOn, installHint, capabilities, coAuthor, preamble, hooks, harnesses, limits, sessionHint);
     }
 
     /// <summary>Validates files/directories referenced by <c>cli.preamble</c> and <c>cli.harnesses[].assets</c>.</summary>
@@ -317,7 +332,16 @@ public sealed partial record PluginCli(
             var name = PluginText.Read(json["name"], id!);
             var desc = PluginText.Read(json["description"], string.Empty);
             var assets = ParseOptionalPath(json["assets"], $"cli.harnesses.{id}.assets", null);
-            list.Add(new PluginCliHarness(id!, name, desc, assets));
+            var pluginInstall = ReadFlag(json, "plugin_install", false, $"cli.harnesses.{id}.plugin_install");
+            var pluginUpdate = ReadFlag(json, "plugin_update", false, $"cli.harnesses.{id}.plugin_update");
+            var mcpInstall = ReadFlag(json, "mcp_install", false, $"cli.harnesses.{id}.mcp_install");
+            var installCommand = JsonRead.AsString(json["install_command"])?.Trim();
+            if (installCommand is { Length: 0 })
+            {
+                installCommand = null;
+            }
+
+            list.Add(new PluginCliHarness(id!, name, desc, assets, pluginInstall, pluginUpdate, mcpInstall, installCommand));
         }
 
         return list;
@@ -402,12 +426,12 @@ public sealed partial record PluginCli(
         return list;
     }
 
-    private static bool ReadFlag(JsonObject json, string field, bool fallback) => json[field]?.GetValueKind() switch
+    private static bool ReadFlag(JsonObject json, string field, bool fallback, string? path = null) => json[field]?.GetValueKind() switch
     {
         null => fallback,
         JsonValueKind.True => true,
         JsonValueKind.False => false,
-        _ => throw Broken(L($"cli.{field} — true или false", $"cli.{field} must be true or false")),
+        _ => throw Broken(L($"{path ?? "cli." + field} — true или false", $"{path ?? "cli." + field} must be true or false")),
     };
 
     private static int ReadInt(JsonObject json, string field, int fallback, int min, int max)

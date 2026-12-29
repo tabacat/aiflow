@@ -69,8 +69,9 @@ public static class Coordinator
         var cfg = store.Config();
         var model = Setting(cfg, "coordinator_model");
         var effort = Setting(cfg, "coordinator_effort");
-        var tool = Setting(cfg, "coordinator_tool") ?? CliCatalog.Claude;
-        var markTool = JsonRead.AsString(JsonRead.Or(mark["tool"], null)) ?? CliCatalog.Claude;
+        var defaultTool = CliRegistry.ResolveDefaultTool(null, null, forReviewer: false);
+        var tool = Setting(cfg, "coordinator_tool") ?? defaultTool ?? throw new AiflowError(CliRegistry.MissingPluginError(null));
+        var markTool = JsonRead.AsString(JsonRead.Or(mark["tool"], null)) ?? defaultTool;
         // the model of the chat comes from the project setting, not from the agent: a setting changed, the open
         // chat is replaced by a new one
         if (fresh && mine is not null && JsonRead.AsString(sessions[mine]["state"]) == "working")
@@ -152,11 +153,8 @@ public static class Coordinator
             ["model"] = model,
             ["effort"] = effort,
             ["at"] = Time.Iso(TimeProvider.System),
+            ["tool"] = tool,
         };
-        if (tool != CliCatalog.Claude)
-        {
-            written["tool"] = tool;
-        }
 
         AiflowJson.Write(markPath, written);
         Usage.TrackCoordinator(store, sessionId, newSid);

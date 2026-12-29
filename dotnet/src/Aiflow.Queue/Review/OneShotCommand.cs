@@ -19,26 +19,60 @@ public sealed record ReviewerTool(string Id, string Name, string Exe, string Eff
 /// <summary>Which CLI the reviewer runs on, and whether it can run now.</summary>
 public static class ReviewerTools
 {
-    /// <summary>The <c>reviewer_tool</c> of a config; OpenCode when it is not set.</summary>
-    public static string Id(JsonObject cfg) => JsonRead.AsString(cfg["reviewer_tool"])?.Trim() is { Length: > 0 } id ? id : CliCatalog.Opencode;
+    /// <summary>The <c>reviewer_tool</c> of a config; else resolved via <see cref="CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliRegistry?)"/>.</summary>
+    public static string Id(JsonObject cfg, JsonObject? globalConfig = null) =>
+        JsonRead.AsString(cfg["reviewer_tool"])?.Trim() is { Length: > 0 } id
+            ? id
+            : CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true) ?? string.Empty;
 
     /// <summary>
-    /// The reviewer tool of <paramref name="cfg"/>: a known CLI or one the user added, found on this machine and enabled
-    /// in the aiflow settings; else null and the cause, which names the CLI and where to fix it. The login is checked by
-    /// <see cref="LoginError"/>; the only process here is the one-time <c>opencode run --help</c> of an OpenCode reviewer
-    /// with an effort (<see cref="Opencode.TakesVariant"/>; <paramref name="takesVariant"/> replaces it).
+    /// The reviewer tool of <paramref name="cfg"/>: an enabled CLI plugin, a known built-in CLI, or one the user added,
+    /// found on this machine and enabled in the aiflow settings; else null and the cause, which names the CLI and where
+    /// to fix it. The login is checked by <see cref="LoginError"/>; the only process here is the one-time
+    /// <c>opencode run --help</c> of an OpenCode reviewer with an effort (<see cref="Opencode.TakesVariant"/>;
+    /// <paramref name="takesVariant"/> replaces it).
     /// </summary>
     public static (ReviewerTool? Tool, string? Error) Resolve(JsonObject cfg, Func<string, string?> which, Func<string?> opencodeExe,
-        Func<string, bool>? takesVariant = null)
+        Func<string, bool>? takesVariant = null, JsonObject? globalConfig = null)
     {
-        var id = Id(cfg);
-        var tools = GlobalSettings.ReadTools();
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        var tools = global[GlobalSettings.ToolsKey] as JsonObject ?? [];
+        var id = Id(cfg, global);
+        if (string.IsNullOrEmpty(id))
+        {
+            return (null, CliRegistry.MissingPluginError(null, forReviewer: true));
+        }
+
+        if (CliRegistry.Current.Find(id) is { } plugin)
+        {
+            if (!plugin.Capabilities.Reviews)
+            {
+                return (null, Lang.L($"ревьюер: {plugin.Name} не может быть ревьюером — выберите другой инструмент ревьюера в настройках проекта",
+                    $"reviewer: {plugin.Name} cannot be the reviewer — choose another reviewer tool in the project settings"));
+            }
+
+            if (CliToolConfig.Enabled(tools, id) == false)
+            {
+                return (null, Fix(plugin.Name, Lang.L("отключён", "disabled")));
+            }
+
+            var pluginEffort = JsonRead.AsString(cfg["reviewer_effort"])?.Trim() ?? string.Empty;
+            if (plugin.Capabilities.Efforts.Count == 0 || !plugin.Capabilities.Efforts.Contains(pluginEffort, StringComparer.Ordinal))
+            {
+                pluginEffort = string.Empty;
+            }
+
+            return (new ReviewerTool(id, plugin.Name, string.Empty, pluginEffort), null);
+        }
+
         var spec = CliCatalog.Find(id);
         var custom = spec is null ? CliToolConfig.Customs(tools).FirstOrDefault(c => c.Id == id) : null;
         if (spec is null && custom is null)
         {
-            return (null, Lang.L($"ревьюер: нет такого CLI «{id}» — выберите инструмент ревьюера в настройках проекта",
-                $"reviewer: there is no such CLI “{id}” — choose the reviewer tool in the project settings"));
+            return (null, id.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
+                ? Lang.L($"ревьюер: нет такого CLI «{id}» — выберите инструмент ревьюера в настройках проекта",
+                    $"reviewer: there is no such CLI “{id}” — choose the reviewer tool in the project settings")
+                : CliRegistry.MissingPluginError(id, forReviewer: true));
         }
 
         var name = spec?.Name ?? custom!.Name;
@@ -91,6 +125,11 @@ public static class ReviewerTools
     /// <summary>The login check of the CLI (<see cref="CliToolSpec.LoginArgs"/>): the cause when it is not signed in, else null.</summary>
     public static string? LoginError(IReviewRunner r, ReviewerTool tool)
     {
+        if (CliRegistry.Current.Find(tool.Id) is not null)
+        {
+            return null;
+        }
+
         if (CliCatalog.Find(tool.Id)?.LoginArgs is not { } args)
         {
             return null;
@@ -138,6 +177,39 @@ public static class OneShotCommand
         Func<string, (string? Path, string? Error)>? holder = null)
     {
         var effort = tool.Effort;
+        if (tool.Custom is null && CliRegistry.Current.Find(tool.Id) is { } plugin)
+        {
+            var effectiveCwd = cwd ?? Directory.GetCurrentDirectory();
+            var cli = new PluginHolderCli(effectiveCwd, plugin, new HostedSeams { Home = home, Holder = holder });
+            var spec = new ReviewerSpec(HostedSessions.NewSid(plugin.CliId), "reviewer", string.Empty, [], model, effort,
+                new Dictionary<string, string>(), effectiveCwd, new Dictionary<string, string>());
+            var (pluginLaunch, serveArgv, _, pluginError) = cli.PrepareOneShotReview(spec);
+            if (pluginError is not null)
+            {
+                throw new ReviewError(pluginError);
+            }
+
+            if (serveArgv is { Count: > 0 })
+            {
+                return new Run(serveArgv, prompt, false);
+            }
+
+            if (pluginLaunch is not null)
+            {
+                var (holderExe, holderError) = (holder ?? (h => HolderInstall.Ensure(h)))(home ?? AiflowPaths.Home());
+                if (holderExe is null)
+                {
+                    throw new ReviewError(holderError ?? "aiflow-holder");
+                }
+
+                var launchDir = Path.GetDirectoryName(Path.GetFullPath(promptFile)) ?? ".";
+                var launchStem = Path.GetFileNameWithoutExtension(promptFile);
+                var pluginLaunchFile = Path.Combine(launchDir, launchStem + "-launch.json");
+                var pluginLog = Path.Combine(launchDir, launchStem + "-events.jsonl");
+                return new Run([holderExe, "once", "--launch", pluginLaunchFile, "--log", pluginLog], prompt, false, pluginLaunch, pluginLaunchFile);
+            }
+        }
+
         switch (tool.Custom is null ? tool.Id : null)
         {
             case CliCatalog.Codex:

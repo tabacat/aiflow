@@ -41,8 +41,29 @@ public static class Subscriptions
         new(Antigravity3p, "Antigravity (Claude/GPT)", ["five_hour", "week"]),
     ];
 
+    /// <summary>Built-in subscriptions merged with enabled CLI plugins that declare <c>cli.limits</c>.</summary>
+    public static IReadOnlyList<Subscription> AllProviders(CliRegistry? registry = null)
+    {
+        var reg = registry ?? CliRegistry.Current;
+        var byId = new OrderedDictionary<string, Subscription>(StringComparer.Ordinal);
+        foreach (var s in All)
+        {
+            byId[s.Id] = s;
+        }
+
+        foreach (var d in reg.Enabled)
+        {
+            if (d.Limits is { } lim)
+            {
+                byId[lim.Provider] = new Subscription(lim.Provider, lim.Name, lim.Windows);
+            }
+        }
+
+        return [.. byId.Values];
+    }
+
     /// <summary>The subscription with this id, or null.</summary>
-    public static Subscription? Find(string? id) => All.FirstOrDefault(s => s.Id == id);
+    public static Subscription? Find(string? id) => AllProviders().FirstOrDefault(s => s.Id == id);
 
     /// <summary>The name for a user; an unknown id is its own name.</summary>
     public static string Name(string id) => Find(id)?.Name ?? id;
@@ -56,6 +77,11 @@ public static class Subscriptions
     /// </summary>
     public static string? Of(string? tool, string? model, bool goKey)
     {
+        if (CliRegistry.Current.Find(tool) is { Limits: { } lim })
+        {
+            return lim.Provider;
+        }
+
         if (tool == CliCatalog.Claude)
         {
             return Claude;

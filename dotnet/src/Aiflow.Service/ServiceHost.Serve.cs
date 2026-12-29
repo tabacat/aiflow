@@ -77,7 +77,10 @@ public sealed partial class ServiceHost
             // the client of the server has its own threads: queue passes never wait for the network; without
             // node.json it only waits for a join
             _node = Seams.StartNode(this);
+            Plugins.EnsureOfficialCatalog();
             Plugins.Start();
+            Core.CliTools.CliBridge.Current = new Plugins.ServiceCliBridge(Plugins);
+            GlobalSettings.MigrateDefaultTools(home);
             // after the plugins: a session that waits for the service calls their tools at once
             runs = new Plugins.AgentRunChannel(ServiceInstance.RunPipeName(home),
                 new Plugins.AgentRunCalls(ServiceClient.RegisteredRoots, Plugins.Tools, Seams.Clock).AnswerAsync, LogLine);

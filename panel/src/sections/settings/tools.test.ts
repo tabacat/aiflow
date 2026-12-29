@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { answer, json } from "../../fixtures/index.ts";
-import { settingsRoutes } from "../../fixtures/settings.ts";
+import { enrichTool, settingsRoutes } from "../../fixtures/settings.ts";
 import { button, field, nextState, openSection, press, settle, testPage, type } from "../../fixtures/testing.ts";
 import { toasts } from "../../kit/toast.svelte.ts";
 import { setLang } from "../../lib/lang.svelte.ts";
@@ -11,7 +11,10 @@ testPage();
 let sent: Record<string, unknown>[];
 beforeEach(() => void (sent = []));
 const actions = (...names: string[]) => sent.filter(({ action }) => names.includes(String(action)));
-const states = () => answer("toolsStates") as ToolsAnswer;
+const states = (): ToolsAnswer => {
+  const raw = answer("toolsStates") as ToolsAnswer;
+  return { ...raw, tools: raw.tools.map(enrichTool) };
+};
 const change = (id: string, more: Partial<Tool>): ToolsAnswer => ({ ...states(), tools: states().tools.map((tool) => (tool.id === id ? { ...tool, ...more } : tool)) });
 const open = (handlers: Parameters<typeof settingsRoutes>[0] = {}) => openSection(SettingsPage, settingsRoutes({ get_tools: states, ...handlers }, sent), { tab: "settings" });
 const row = (name: string) => screen.getByRole("group", { name });

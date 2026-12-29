@@ -20,6 +20,14 @@ export interface MachineSettings {
   opencode_key_set: boolean;
   /** The panel on the server has the chats of this computer. An older service does not have the option. */
   remote_chats?: boolean;
+  /** Dynamic limits providers and windows from `Subscriptions.AllProviders()`. */
+  limits_providers?: LimitsProviderMeta[];
+}
+
+export interface LimitsProviderMeta {
+  id: string;
+  name: string;
+  windows: { id: string; label: string }[];
 }
 
 export type Channel = "stable" | "prerelease";
@@ -74,6 +82,25 @@ export interface ToolsAnswer extends ActionResult {
   tools: Tool[];
   /** The wizard of the first run is done. */
   setup_done?: boolean;
+  /** CLI plugins available for one-click install via PluginConsent. */
+  installable_plugins?: InstallablePlugin[];
+}
+
+export interface InstallablePlugin {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  source: string;
+}
+
+export interface ToolHarness {
+  id: string;
+  name: string;
+  plugin_install: boolean;
+  plugin_update: boolean;
+  mcp_install: boolean;
+  install_command?: string | null;
 }
 
 export interface Tool {
@@ -88,13 +115,25 @@ export interface Tool {
   version?: string | null;
   path?: string | null;
   login?: string | null;
+  /** True when `login` should be shown verbatim without a "sign-in:" prefix. */
+  login_raw?: boolean;
   /** The command that installs it. */
   install?: string | null;
+  install_hint?: string | null;
+  session_hint?: string | null;
   error?: string | null;
   models: string[];
   models_at?: string | null;
   models_error?: string | null;
+  models_fixed?: boolean;
+  model_format?: "alias" | "provider/model" | (string & {}) | null;
+  model_labels?: Record<string, string> | null;
   plugin?: ToolPlugin | null;
+  plugin_id?: string | null;
+  plugin_installed?: boolean;
+  harnesses?: ToolHarness[];
+  upgrade_prompt?: boolean;
+  catalog_plugin?: { id: string; source: string } | null;
   efforts?: string[] | null;
   /** It can run a session, not only answer once. */
   session: boolean;

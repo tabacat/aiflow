@@ -53,10 +53,10 @@ export function sessionModels(sid: string, tool = harnessOf(sid)): SessionModels
   const list = (...models: string[]) => models.map((one) => ({ value: one, label: one }));
   return tool === "opencode"
     ? {
-      tool, name: "opencode", efforts: ["low", "medium", "high"],
+      tool, name: "opencode", model_format: "provider/model", efforts: ["low", "medium", "high"],
       models: list("deepseek-v4", "deepseek-chat", "gpt-5", "gpt-5-mini", "qwen3-coder", "qwen3-max", "kimi-k2", "glm-5", "grok-code"),
     }
-    : { tool, name: "Claude Code", models: list("opus", "sonnet", "haiku", "fable"), efforts: ["low", "medium", "high", "xhigh", "max"] };
+    : { tool, name: "Claude Code", model_format: "alias", models: list("opus", "sonnet", "haiku", "fable"), efforts: ["low", "medium", "high", "xhigh", "max"] };
 }
 
 export class StoryChats {

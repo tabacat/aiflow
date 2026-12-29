@@ -225,6 +225,7 @@ public sealed partial class ServiceHost
             }
         });
         Toasts.Flush();
+        Plugins.PruneOrphanedVersions();
     }
 
     /// <summary>This computer joined a server: its node client starts to work with it at once.</summary>

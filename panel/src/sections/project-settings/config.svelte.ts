@@ -6,7 +6,7 @@ import { perPanel, type Panel } from "../../lib/panel.svelte.ts";
 import type { AnyActionRequest } from "../../lib/types.ts";
 import type { ToolsAnswer } from "../settings/index.ts";
 import { canonical, newFolder } from "./folders.ts";
-import { effortsOf, modelLabel, modelsOf, roleParts, toolName } from "./roles.ts";
+import { effortsOf, findTool, modelLabel, modelsOf, roleParts, toolName } from "./roles.ts";
 import type { ConfigAnswer, ConfigField, Control, Folder } from "./types.ts";
 
 const RELOAD_MS = 300;
@@ -96,9 +96,10 @@ export class Config {
   }
 
   // ---------- roles ----------
+  #fallbackTool = (): string => this.answer?.models?.tools?.[0]?.id ?? "";
   /** The tool of the role that a model or an effort belongs to. */
-  tool = ({ tool_key }: Control): string => String((tool_key && this.value(tool_key)) || "claude");
-  defaultTool = ({ tool_key }: Control): string => String((tool_key && this.default(tool_key)) || "claude");
+  tool = ({ tool_key }: Control): string => String((tool_key && this.value(tool_key)) || this.#fallbackTool());
+  defaultTool = ({ tool_key }: Control): string => String((tool_key && this.default(tool_key)) || this.#fallbackTool());
 
   /** Models and efforts of another tool mean nothing to this one. */
   setTool(field: ConfigField, id: string): void {
@@ -158,7 +159,7 @@ export class Config {
     if (field.kind !== "role") return field.controls.map((control) => this.#text(control, this.default(control.key))).join(" · ");
     const config = this.answer!;
     const { model, effort } = roleParts(field);
-    const id = model ? this.defaultTool(model) : "claude";
+    const id = model ? this.defaultTool(model) : this.#fallbackTool();
     const name = model && this.default(model.key) ? modelLabel(config, id, String(this.default(model.key))) : T("модель по умолчанию", "default model");
     const level = effort && effortsOf(config, id) && "effort " + (this.default(effort.key) || T("по умолчанию", "default"));
     return [toolName(config, id), name, level].filter(Boolean).join(" · ");
@@ -221,11 +222,15 @@ export class Config {
     }
   }
 
-  /** opencode lists its models: another one can be a mistake. */
+  /** A provider/model CLI lists its models: another one can be a mistake. */
   get doubtfulModel(): string | null {
     const model = this.changed.includes("reviewer_model") ? String(this.value("reviewer_model") ?? "") : "";
-    const list = this.answer?.models?.opencode ?? [];
-    return model && (this.value("reviewer_tool") ?? "opencode") === "opencode" && list.length && !list.includes(model) ? model : null;
+    if (!model || !this.answer) return null;
+    const toolId = String(this.value("reviewer_tool") ?? this.#fallbackTool());
+    const tool = findTool(this.answer, toolId);
+    if (tool?.model_format !== "provider/model") return null;
+    const list = tool.models.length ? tool.models : (this.answer.models?.opencode ?? []);
+    return list.length && !list.includes(model) ? model : null;
   }
 
   /** The result is in `outcome` and `refusals`. */

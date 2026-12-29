@@ -58,8 +58,8 @@
         {/each}
       </div>
     {:else}
-      <p>{T("aiflow не нашёл ни одного CLI для сессий. Установите хотя бы Claude Code и откройте панель снова:", "aiflow found no CLI for sessions. Install at least Claude Code and open the panel again:")}</p>
-      {#each missing as { id, name, install } (id)}<div class="install"><b>{name}</b><code>{install}</code></div>{/each}
+      <p>{T("aiflow не нашёл ни одного CLI для сессий. Установите хотя бы один CLI и откройте панель снова:", "aiflow found no CLI for sessions. Install at least one CLI and open the panel again:")}</p>
+      {#each missing as { id, name, install, install_hint } (id)}<div class="install"><b>{name}</b><code>{install_hint ?? install}</code></div>{/each}
     {/if}
   </Dialog>
 {/if}

@@ -77,6 +77,15 @@ public static class GlobalSettings
     /// <summary><c>tools_setup</c>: true once the first-run wizard of the CLIs was answered; not in <see cref="Keys"/>.</summary>
     public const string ToolsSetupKey = "tools_setup";
 
+    /// <summary><c>default_tool</c>: explicit default CLI for session roles when a project does not set <c>*_tool</c>.</summary>
+    public const string DefaultTool = "default_tool";
+
+    /// <summary><c>default_reviewer_tool</c>: explicit default CLI for the reviewer role when a project does not set <c>reviewer_tool</c>.</summary>
+    public const string DefaultReviewerTool = "default_reviewer_tool";
+
+    /// <summary><c>default_tools_migrated</c>: true once default CLI migration (or fresh wizard) has run.</summary>
+    public const string DefaultToolsMigratedKey = "default_tools_migrated";
+
     /// <summary>
     /// <c>limits_approval</c>: <c>{ provider: { window: percent } }</c>, the use of a subscription from which its agents wait
     /// for the permission of the user (<see cref="LimitHolds"/>); not in <see cref="Keys"/>.
@@ -257,6 +266,10 @@ public static class GlobalSettings
         return result is not null && (error is null || result.Groups is null) ? result : new ProjectGroups.Result(null, error);
     }
 
+    /// <summary>The raw global <c>config.json</c> object (a new empty object when missing or damaged).</summary>
+    public static JsonObject ReadConfig(string? home = null) =>
+        AiflowJson.Read(ConfigPath(home)) as JsonObject ?? [];
+
     /// <summary>The <c>tools</c> object of the machine (a copy); a missing or damaged value is an empty object.</summary>
     public static JsonObject ReadTools(string? home = null) =>
         (AiflowJson.Read(ConfigPath(home)) as JsonObject)?[ToolsKey] is JsonObject tools ? tools.DeepClone().AsObject() : [];
@@ -266,11 +279,97 @@ public static class GlobalSettings
         (AiflowJson.Read(ConfigPath(home)) as JsonObject)?[ToolsSetupKey] is JsonValue v && v.GetValueKind() == JsonValueKind.True;
 
     /// <summary>
+    /// One-time migration for upgrading installations (<c>tools_setup == true</c> and <c>!default_tools_migrated</c>):
+    /// infers <c>default_tool</c> and <c>default_reviewer_tool</c> from existing global defaults or enabled CLIs, then
+    /// marks <c>default_tools_migrated: true</c>. Never runs on fresh installs before the wizard completes.
+    /// </summary>
+    public static void MigrateDefaultTools(string? home = null, CliTools.CliRegistry? registry = null)
+    {
+        var current = ReadConfig(home);
+        if (current[ToolsSetupKey] is not JsonValue setup || setup.GetValueKind() != JsonValueKind.True)
+        {
+            return;
+        }
+
+        if (current[DefaultToolsMigratedKey] is JsonValue migrated && migrated.GetValueKind() == JsonValueKind.True)
+        {
+            return;
+        }
+
+        Edit(home, cfg =>
+        {
+            if (cfg[ToolsSetupKey] is not JsonValue s || s.GetValueKind() != JsonValueKind.True)
+            {
+                return null;
+            }
+
+            if (cfg[DefaultToolsMigratedKey] is JsonValue m && m.GetValueKind() == JsonValueKind.True)
+            {
+                return null;
+            }
+
+            var tools = cfg[ToolsKey] as JsonObject;
+            if (JsonRead.AsString(cfg[DefaultTool]) is not { Length: > 0 })
+            {
+                var inferred = ExtractTool(cfg["planner_tool"])
+                    ?? ExtractTool(cfg["worker_tool"])
+                    ?? CliTools.CliRegistry.ResolveDefaultTool(null, tools, forReviewer: false, registry);
+                if (inferred is { Length: > 0 })
+                {
+                    cfg[DefaultTool] = inferred;
+                }
+            }
+
+            if (JsonRead.AsString(cfg[DefaultReviewerTool]) is not { Length: > 0 })
+            {
+                var inferredReviewer = ExtractTool(cfg["reviewer_tool"])
+                    ?? CliTools.CliRegistry.ResolveDefaultTool(null, tools, forReviewer: true, registry);
+                if (inferredReviewer is { Length: > 0 })
+                {
+                    cfg[DefaultReviewerTool] = inferredReviewer;
+                }
+            }
+
+            cfg[DefaultToolsMigratedKey] = true;
+            return null;
+        });
+
+        static string? ExtractTool(JsonNode? node)
+        {
+            if (JsonRead.AsString(node) is { Length: > 0 } str)
+            {
+                return str.Trim();
+            }
+
+            if (node is JsonObject obj)
+            {
+                foreach (var key in new[] { "complex", "simple", "trivial" })
+                {
+                    if (JsonRead.AsString(obj[key]) is { Length: > 0 } sub)
+                    {
+                        return sub.Trim();
+                    }
+                }
+
+                foreach (var (_, val) in obj)
+                {
+                    if (JsonRead.AsString(val) is { Length: > 0 } sub)
+                    {
+                        return sub.Trim();
+                    }
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Changes <c>tools</c> in one locked write (<paramref name="change"/> gets the object, a damaged value as an empty
     /// one; null to write, an error text to write nothing); <paramref name="setupDone"/> also sets <c>tools_setup</c>.
     /// Every other key of the file stays. → the error text and nothing written, or null.
     /// </summary>
-    public static string? EditTools(Func<JsonObject, string?> change, bool setupDone = false, string? home = null) =>
+    public static string? EditTools(Func<JsonObject, string?> change, bool setupDone = false, string? home = null, Action<JsonObject>? editConfig = null) =>
         Edit(home, cfg =>
         {
             if (cfg[ToolsKey] is not JsonObject tools)
@@ -289,6 +388,7 @@ public static class GlobalSettings
                 cfg[ToolsSetupKey] = true;
             }
 
+            editConfig?.Invoke(cfg);
             return null;
         });
 
@@ -300,7 +400,7 @@ public static class GlobalSettings
     {
         var given = (AiflowJson.Read(ConfigPath(home)) as JsonObject)?[LimitsApprovalKey] as JsonObject;
         var output = new JsonObject();
-        foreach (var s in Subscriptions.All)
+        foreach (var s in Subscriptions.AllProviders())
         {
             var windows = new JsonObject();
             foreach (var window in s.Windows)

@@ -29,9 +29,11 @@ public sealed partial class PanelActions
 
     private static string ToolId(JsonObject body) => JsonRead.AsString(body["id"])?.Trim() ?? string.Empty;
 
-    // a known CLI or one the user added
+    // a known CLI (enabled plugin, built-in catalogue, or one the user added)
     private static bool KnownTool(string id) =>
-        CliCatalog.Find(id) is not null || CliToolConfig.Customs(GlobalSettings.ReadTools()).Any(c => c.Id == id);
+        CliRegistry.Current.Find(id) is not null
+        || CliCatalog.Find(id) is not null
+        || CliToolConfig.Customs(GlobalSettings.ReadTools()).Any(c => c.Id == id);
 
     private static (int, JsonObject) NoSuchTool() => Error(400, L("такого CLI нет", "there is no such CLI"));
 
@@ -51,17 +53,112 @@ public sealed partial class PanelActions
         return ToolUsage.Scan(configs);
     }
 
-    /// <summary>The answer of <c>get_tools</c> with <c>used_by</c> of every row filled from <see cref="ToolUses"/>.</summary>
+    /// <summary>
+    /// The answer of <c>get_tools</c> with <c>used_by</c> of every row filled from <see cref="ToolUses"/>, synthetic
+    /// <c>upgrade_prompt</c> rows for configured-but-uninstalled CLI IDs, and <c>installable_plugins</c>.
+    /// </summary>
     private JsonObject Used(JsonObject output)
     {
         var uses = ToolUses();
-        foreach (var row in (output["tools"] as JsonArray ?? []).OfType<JsonObject>())
+        var toolsArr = output["tools"] as JsonArray ?? [];
+        var present = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in toolsArr.OfType<JsonObject>())
         {
             var id = JsonRead.AsString(row["id"]);
+            if (id is not null)
+            {
+                present.Add(id);
+            }
+
             row["used_by"] = ToolUsage.Json(uses.Where(u => u.Tool == id));
         }
 
+        var offered = OfferedPlugins();
+        foreach (var missingId in uses.Select(u => u.Tool).Where(id => id.Length > 0 && !present.Contains(id)).Distinct(StringComparer.Ordinal))
+        {
+            var abbr = missingId.Length >= 2 ? missingId[..2].ToUpperInvariant() : missingId.ToUpperInvariant();
+            var missingRow = new JsonObject
+            {
+                ["id"] = missingId,
+                ["name"] = missingId,
+                ["abbr"] = abbr,
+                ["custom"] = false,
+                ["enabled"] = false,
+                ["state"] = CliStates.Missing,
+                ["why"] = L("плагин не установлен", "plugin not installed"),
+                ["upgrade_prompt"] = true,
+                ["plugin_id"] = null,
+                ["plugin_installed"] = false,
+                ["harnesses"] = new JsonArray(),
+                ["models"] = new JsonArray(),
+                ["models_fixed"] = false,
+                ["model_format"] = null,
+                ["model_labels"] = null,
+                ["login_raw"] = false,
+                ["install_hint"] = null,
+                ["session_hint"] = null,
+                ["efforts"] = null,
+                ["session"] = false,
+                ["reviews"] = false,
+                ["used_by"] = ToolUsage.Json(uses.Where(u => u.Tool == missingId)),
+            };
+            if (offered.FirstOrDefault(o =>
+                    string.Equals(o.Id, $"cli-{missingId}", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(o.Id, missingId, StringComparison.OrdinalIgnoreCase)) is { } catalogMatch)
+            {
+                missingRow["catalog_plugin"] = new JsonObject { ["id"] = catalogMatch.Id, ["source"] = catalogMatch.Source };
+            }
+
+            toolsArr.Add(missingRow);
+        }
+
+        output["installable_plugins"] = new JsonArray([.. offered
+            .Where(o => o.Id.StartsWith("cli-", StringComparison.OrdinalIgnoreCase))
+            .Select(o => (JsonNode)new JsonObject
+            {
+                ["id"] = o.Id,
+                ["name"] = o.Name,
+                ["description"] = o.Description,
+                ["version"] = o.Version,
+                ["source"] = o.Source,
+            })]);
         return output;
+    }
+
+    private sealed record OfferedPluginInfo(string Id, string Name, string Description, string Version, string Source);
+
+    private List<OfferedPluginInfo> OfferedPlugins()
+    {
+        var list = new List<OfferedPluginInfo>();
+        if (_c.Host?.Plugins is not { } plugins)
+        {
+            return list;
+        }
+
+        try
+        {
+            var state = plugins.List(TimeSpan.Zero);
+            foreach (var item in (state["offered"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var id = JsonRead.AsString(item["id"]);
+                var source = JsonRead.AsString(item["source"]);
+                if (id is { Length: > 0 } && source is { Length: > 0 })
+                {
+                    list.Add(new OfferedPluginInfo(
+                        id,
+                        JsonRead.AsString(item["name"]) ?? id,
+                        JsonRead.AsString(item["description"]) ?? string.Empty,
+                        JsonRead.AsString(item["version"]) ?? string.Empty,
+                        source));
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // offered catalog list is best-effort
+        }
+
+        return list;
     }
 
     /// <summary><c>check_tool {id}</c>: that CLI is probed again now (with its models).</summary>
@@ -91,7 +188,9 @@ public sealed partial class PanelActions
         var enabled = v.GetValueKind() == System.Text.Json.JsonValueKind.True;
         if (!enabled && ToolUses().Where(u => u.Tool == id).ToList() is { Count: > 0 } uses)
         {
-            var name = CliCatalog.Find(id)?.Name ?? CliToolConfig.Customs(GlobalSettings.ReadTools()).First(c => c.Id == id).Name;
+            var name = CliRegistry.Current.Find(id)?.Name
+                ?? CliCatalog.Find(id)?.Name
+                ?? CliToolConfig.Customs(GlobalSettings.ReadTools()).First(c => c.Id == id).Name;
             return Error(409, ToolUsage.Refusal(name, uses));
         }
 
@@ -137,6 +236,7 @@ public sealed partial class PanelActions
 
         var id = CliToolConfig.IdOf(name);
         if (CliToolConfig.Customs(GlobalSettings.ReadTools()).Any(c => c.Id == id)
+            || CliRegistry.Current.All.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase) || t.CliId == name.ToLowerInvariant())
             || CliCatalog.All.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase) || t.Id == name.ToLowerInvariant()))
         {
             return FieldError("name", L("такой CLI уже есть", "this CLI is already there"));
@@ -203,9 +303,11 @@ public sealed partial class PanelActions
         var id = ToolId(body);
         if (!CliToolConfig.Customs(GlobalSettings.ReadTools()).Any(c => c.Id == id))
         {
-            return Error(400, CliCatalog.Find(id) is not null
-                ? L("CLI из каталога не удаляется — его можно отключить", "a CLI of the catalogue is not removed: disable it")
-                : L("такого CLI нет", "there is no such CLI"));
+            return Error(400, CliRegistry.Current.Find(id) is not null
+                ? L("плагин CLI удаляется в разделе «Плагины»", "a CLI plugin is removed in Plugins")
+                : CliCatalog.Find(id) is not null
+                    ? L("CLI из каталога не удаляется — его можно отключить", "a CLI of the catalogue is not removed: disable it")
+                    : L("такого CLI нет", "there is no such CLI"));
         }
 
         var error = GlobalSettings.EditTools(tools =>
@@ -241,7 +343,54 @@ public sealed partial class PanelActions
     /// </summary>
     private (int, JsonObject) ToolLogin(JsonObject body)
     {
-        var spec = CliCatalog.Find(ToolId(body));
+        var id = ToolId(body);
+        if (CliRegistry.Current.Find(id) is { } plugin)
+        {
+            var bridge = CliBridge.Current;
+            if (bridge is null)
+            {
+                return Error(400, CliRegistry.MissingPluginError(id));
+            }
+
+            JsonObject? res;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                res = bridge.CallAsync(plugin.PluginId, "cli.login", [], cts.Token).GetAwaiter().GetResult();
+            }
+            catch (Exception e)
+            {
+                return Error(400, e.Message);
+            }
+
+            if (res is null)
+            {
+                return Error(400, CliRegistry.MissingPluginError(id));
+            }
+
+            if (JsonRead.AsString(res["error"]) is { Length: > 0 } err)
+            {
+                return Error(400, err);
+            }
+
+            var cmdArr = (res["command"] as JsonArray ?? []).Select(JsonRead.AsString).OfType<string>().ToList();
+            if (cmdArr.Count > 0)
+            {
+                var homeDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var opened = _c.Tabs.OpenCommand(homeDir.Length > 0 ? homeDir : AiflowPaths.Home(), cmdArr, L($"{plugin.Name}: вход", $"{plugin.Name}: sign-in"));
+                return Ok(new JsonObject
+                {
+                    ["where"] = opened,
+                    ["command"] = string.Join(' ', cmdArr),
+                });
+            }
+
+            var reply = res.DeepClone().AsObject();
+            reply["ok"] = true;
+            return Ok(reply);
+        }
+
+        var spec = CliCatalog.Find(id);
         if (spec is null)
         {
             return Error(400, L("вход есть только у CLI из каталога", "only a CLI of the catalogue has a login"));
@@ -263,16 +412,19 @@ public sealed partial class PanelActions
 
     /// <summary>
     /// <c>finish_tools_setup {enable}</c>: the answer of the first-run wizard. «Later» sends no <c>enable</c>: only
-    /// <c>tools_setup</c> is set. With <c>enable</c> the found CLIs of the catalogue in it are enabled and the other found
-    /// ones disabled, except those a role runs.
+    /// <c>tools_setup</c> and <c>default_tools_migrated</c> are set. With <c>enable</c> the found CLIs in it are
+    /// enabled and the other found ones disabled, except those a role runs, and <c>default_tool</c>/<c>default_reviewer_tool</c>
+    /// are derived from the enabled list.
     /// </summary>
     private (int, JsonObject) FinishToolsSetup(JsonObject body)
     {
+        List<string>? enableList = null;
         HashSet<string>? enable = null;
         if (body["enable"] is JsonArray list)
         {
-            enable = [.. list.Select(x => JsonRead.AsString(x) ?? string.Empty)];
-            if (enable.FirstOrDefault(id => CliCatalog.Find(id) is null) is { } unknown)
+            enableList = [.. list.Select(x => JsonRead.AsString(x) ?? string.Empty)];
+            enable = [.. enableList];
+            if (enable.FirstOrDefault(id => CliRegistry.Current.Find(id) is null && CliCatalog.Find(id) is null) is { } unknown)
             {
                 return Error(400, L($"неизвестный CLI: {unknown}", $"unknown CLI: {unknown}"));
             }
@@ -297,7 +449,32 @@ public sealed partial class PanelActions
             }
 
             return null;
-        }, setupDone: true);
+        }, setupDone: true, editConfig: cfg =>
+        {
+            cfg[GlobalSettings.DefaultToolsMigratedKey] = true;
+            if (enableList is { Count: > 0 })
+            {
+                var sessionDefault = enableList.FirstOrDefault(CanSession);
+                if (sessionDefault is not null)
+                {
+                    cfg[GlobalSettings.DefaultTool] = sessionDefault;
+                }
+
+                var reviewerDefault = enableList.Contains(CliCatalog.Opencode, StringComparer.Ordinal)
+                    ? CliCatalog.Opencode
+                    : enableList.FirstOrDefault(CanReview);
+                if (reviewerDefault is not null)
+                {
+                    cfg[GlobalSettings.DefaultReviewerTool] = reviewerDefault;
+                }
+            }
+        });
+
+        static bool CanSession(string id) =>
+            CliRegistry.Current.Find(id) is { } p ? p.Capabilities.Session : CliCatalog.Find(id)?.Session == true;
+
+        static bool CanReview(string id) =>
+            CliRegistry.Current.Find(id) is { } p ? p.Capabilities.Reviews : CliCatalog.Find(id)?.Reviews == true;
         if (error is not null)
         {
             return Error(400, error);

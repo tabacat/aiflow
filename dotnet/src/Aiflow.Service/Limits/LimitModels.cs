@@ -23,7 +23,8 @@ public sealed record LimitWindowData(string Id, double UsedPercent, DateTimeOffs
 /// <param name="Complete">The windows are all that the plan has: an absent one is left out, it is not <c>no_data</c>.</param>
 /// <param name="Account">The fingerprint of the subscription (<see cref="SubscriptionAccount"/>), null when it is not known.</param>
 public sealed record ProviderData(string Id, string Name, string? Plan, string Source, string Status, string? Reason,
-    DateTimeOffset? FetchedAt, IReadOnlyList<LimitWindowData> Windows, bool Complete = false, string? Account = null);
+    DateTimeOffset? FetchedAt, IReadOnlyList<LimitWindowData> Windows, bool Complete = false, string? Account = null,
+    string? SourceLabel = null);
 
 /// <summary>The <c>reason</c> values of a provider.</summary>
 public static class LimitReasons

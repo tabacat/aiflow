@@ -21,6 +21,20 @@ public static class AgentAccess
             return L($"неизвестный уровень прав агента: {access}", $"unknown access level of the agent: {access}");
         }
 
+        if (CliRegistry.Current.Find(tool) is { } plugin)
+        {
+            if (plugin.Capabilities.AgentAccess.Contains(access, StringComparer.Ordinal))
+            {
+                return null;
+            }
+
+            return access == Read
+                ? L($"{plugin.Name} не подходит агенту, который только читает: нет подтверждения, что командная строка у него закрыта",
+                    $"{plugin.Name} does not fit an agent that only reads: it is not confirmed that its shell is closed")
+                : L($"{plugin.Name} не подходит агенту с правами {access}",
+                    $"{plugin.Name} does not fit an agent with {access} access");
+        }
+
         if (CliCatalog.Find(tool) is not { } spec)
         {
             return tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)

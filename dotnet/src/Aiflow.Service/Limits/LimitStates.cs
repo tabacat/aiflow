@@ -57,6 +57,7 @@ public static class LimitStates
             ["name"] = p.Name,
             ["plan"] = p.Plan,
             ["source"] = p.Source,
+            ["source_label"] = p.SourceLabel ?? SourceLabelOf(p.Source),
             ["status"] = p.Status,
             ["reason"] = p.Reason,
             ["account"] = p.Account,
@@ -71,6 +72,16 @@ public static class LimitStates
             ["windows"] = new JsonArray([.. windows]),
         };
     }
+
+    private static string SourceLabelOf(string source) => source switch
+    {
+        "claude_code" => "Claude Code",
+        "claude_api" => "Claude API",
+        "opencode_api" => "opencode Go",
+        "codex_app_server" => "Codex",
+        "antigravity_cli" => "Antigravity CLI",
+        _ => source,
+    };
 
     /// <summary>The length of a window: 5 h, 7 days, or the billing month that ends at <paramref name="resetsAt"/>.</summary>
     public static TimeSpan Length(string id, DateTimeOffset? resetsAt) => id switch

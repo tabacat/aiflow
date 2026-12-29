@@ -191,6 +191,11 @@ internal static class ProjectConfigSave
         /// </summary>
         public bool TakesEffort(string id)
         {
+            if (CliRegistry.Current.Find(id) is { } plugin)
+            {
+                return plugin.Capabilities.Efforts.Count > 0;
+            }
+
             // only the installed opencode can lack the levels of its catalogue entry: the others need no detection
             if (id != CliCatalog.Opencode)
             {
@@ -206,31 +211,33 @@ internal static class ProjectConfigSave
         }
 
         /// <summary>The name of a CLI for a refusal; null for an unknown id.</summary>
-        public string? Name(string id) => CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
+        public string? Name(string id) =>
+            CliRegistry.Current.Find(id)?.Name ?? CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
 
         /// <summary>A new tool of a row: known, can run the role, connected.</summary>
         public string? ToolError(ProjectOption option, string id)
         {
-            var spec = CliCatalog.Find(id);
-            if (spec is null && _customs.All(c => c.Id != id))
+            var plugin = CliRegistry.Current.Find(id);
+            var spec = plugin is null ? CliCatalog.Find(id) : null;
+            var custom = plugin is null && spec is null ? _customs.FirstOrDefault(c => c.Id == id) : null;
+            if (plugin is null && spec is null && custom is null)
             {
                 return L($"нет такого CLI: {id}", $"there is no such CLI: {id}");
             }
 
             var name = Name(id)!;
-            var custom = _customs.FirstOrDefault(c => c.Id == id);
             if (option.Session && custom is not null && !custom.Session)
             {
                 return L($"у CLI «{name}» нет команды продолжения — добавьте её в «Инструменты»",
                     $"the CLI “{name}” has no continuation command — add it in “Tools”");
             }
 
-            if (option.Session && custom is null && spec?.Session != true)
+            if (option.Session && custom is null && (plugin is not null ? !plugin.Capabilities.Session : spec?.Session != true))
             {
                 return L($"{name}: появится с запуском сессий на других CLI", $"{name}: comes with sessions on other CLIs");
             }
 
-            if (option.Key == "reviewer_tool" && spec is { Reviews: false })
+            if (option.Key == "reviewer_tool" && (plugin is not null ? !plugin.Capabilities.Reviews : spec is { Reviews: false }))
             {
                 return L($"{name} не может быть ревьюером: выберите другой инструмент", $"{name} cannot be the reviewer: choose another tool");
             }

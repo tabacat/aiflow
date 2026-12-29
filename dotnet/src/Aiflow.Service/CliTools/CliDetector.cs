@@ -63,9 +63,26 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 _plugins.Remove(only);
             }
 
+            var pluginDescs = CliRegistry.Current.Enabled;
+            var pluginIds = new HashSet<string>(pluginDescs.Select(d => d.CliId), StringComparer.Ordinal);
+
             var stale = new List<Action>();
+            foreach (var desc in pluginDescs)
+            {
+                if (refresh || !_probes.TryGetValue(desc.CliId, out var p) || now - p.At >= CacheFor)
+                {
+                    _models.Remove(desc.CliId);
+                    stale.Add(() => Keep(desc.CliId, ProbePlugin(desc)));
+                }
+            }
+
             foreach (var spec in CliCatalog.All)
             {
+                if (pluginIds.Contains(spec.Id))
+                {
+                    continue;
+                }
+
                 if (refresh || !_probes.TryGetValue(spec.Id, out var p) || now - p.At >= CacheFor)
                 {
                     _models.Remove(spec.Id);
@@ -84,8 +101,29 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             // the plugin of every CLI with a plugin harness, as that harness reads it, when the CLI is found
             var harnesses = new Harnesses(Harness());
+            foreach (var desc in pluginDescs)
+            {
+                if (desc.Harnesses.Count > 0 && (refresh || !_plugins.TryGetValue(desc.CliId, out var plugin) || now - plugin.At >= CacheFor))
+                {
+                    var firstHarness = desc.Harnesses[0].Id;
+                    stale.Add(() =>
+                    {
+                        var entry = harnesses.All.FirstOrDefault(h => h.Name == firstHarness)?.InstalledPlugin();
+                        lock (_probes)
+                        {
+                            _plugins[desc.CliId] = (entry, seams.Clock.GetUtcNow());
+                        }
+                    });
+                }
+            }
+
             foreach (var (id, name) in PluginHarness)
             {
+                if (pluginIds.Contains(id))
+                {
+                    continue;
+                }
+
                 if (refresh || !_plugins.TryGetValue(id, out var plugin) || now - plugin.At >= CacheFor)
                 {
                     stale.Add(() =>
@@ -103,7 +141,12 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             // the models of what was found and has none yet: a second round, after the versions
             var lists = new List<Action>();
-            foreach (var spec in CliCatalog.All.Where(Unlisted))
+            foreach (var desc in pluginDescs.Where(UnlistedPlugin))
+            {
+                lists.Add(() => ReadPluginModels(desc));
+            }
+
+            foreach (var spec in CliCatalog.All.Where(s => !pluginIds.Contains(s.Id) && Unlisted(s)))
             {
                 lists.Add(() => ReadModels(spec));
             }
@@ -118,9 +161,17 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             RunAll(lists);
             var items = new JsonArray();
+            foreach (var desc in pluginDescs)
+            {
+                items.Add(Item(desc, config));
+            }
+
             foreach (var spec in CliCatalog.All)
             {
-                items.Add(Item(spec, config));
+                if (!pluginIds.Contains(spec.Id))
+                {
+                    items.Add(Item(spec, config, harnesses));
+                }
             }
 
             foreach (var cli in customs)
@@ -130,6 +181,32 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
             return new JsonObject { ["tools"] = items, ["setup_done"] = GlobalSettings.ToolsSetupDone() };
         }
+    }
+
+    /// <summary>The row of <see cref="Tools"/> for any CLI id (plugin or built-in), or null when unknown.</summary>
+    public JsonObject? Row(string id, bool models)
+    {
+        if (CliRegistry.Current.Find(id) is { } desc)
+        {
+            var config = GlobalSettings.ReadTools();
+            lock (_gate)
+            {
+                if (!_probes.TryGetValue(desc.CliId, out var p) || seams.Clock.GetUtcNow() - p.At >= CacheFor)
+                {
+                    _models.Remove(desc.CliId);
+                    Keep(desc.CliId, ProbePlugin(desc));
+                }
+
+                if (models && UnlistedPlugin(desc))
+                {
+                    ReadPluginModels(desc);
+                }
+
+                return Item(desc, config);
+            }
+        }
+
+        return CliCatalog.Find(id) is { } spec ? Row(spec, models) : null;
     }
 
     /// <summary>
@@ -153,7 +230,56 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 ReadModels(spec);
             }
 
-            return Item(spec, config);
+            return Item(spec, config, new Harnesses(Harness()));
+        }
+    }
+
+    /// <summary>
+    /// The CLIs (enabled plugins and built-in catalogue) on which a session can start now: enabled, installed, signed in.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Name)> ReadyTools()
+    {
+        var config = GlobalSettings.ReadTools();
+        lock (_gate)
+        {
+            var now = seams.Clock.GetUtcNow();
+            var plugins = CliRegistry.Current.Enabled.Where(d => d.Capabilities.Session).ToList();
+            var pluginIds = new HashSet<string>(plugins.Select(d => d.CliId), StringComparer.Ordinal);
+            var specs = CliCatalog.All.Where(s => s.Session && !pluginIds.Contains(s.Id)).ToList();
+
+            var stale = new List<Action>();
+            foreach (var d in plugins.Where(d => !_probes.TryGetValue(d.CliId, out var p) || now - p.At >= CacheFor))
+            {
+                _models.Remove(d.CliId);
+                stale.Add(() => Keep(d.CliId, ProbePlugin(d)));
+            }
+
+            foreach (var s in specs.Where(s => !_probes.TryGetValue(s.Id, out var p) || now - p.At >= CacheFor))
+            {
+                _models.Remove(s.Id);
+                stale.Add(() => Keep(s.Id, Probe(s)));
+            }
+
+            RunAll(stale);
+            var harnesses = new Harnesses(Harness());
+            var result = new List<(string Id, string Name)>();
+            foreach (var d in plugins)
+            {
+                if (JsonRead.AsString(Item(d, config)["state"]) == CliStates.Ok)
+                {
+                    result.Add((d.CliId, d.Name));
+                }
+            }
+
+            foreach (var s in specs)
+            {
+                if (JsonRead.AsString(Item(s, config, harnesses)["state"]) == CliStates.Ok)
+                {
+                    result.Add((s.Id, s.Name));
+                }
+            }
+
+            return result;
         }
     }
 
@@ -171,9 +297,105 @@ public sealed partial class CliDetector(ServiceSeams seams)
             var stale = specs.Where(s => !_probes.TryGetValue(s.Id, out var p) || now - p.At >= CacheFor).ToList();
             stale.ForEach(s => _models.Remove(s.Id));
             RunAll([.. stale.Select(s => (Action)(() => Keep(s.Id, Probe(s))))]);
-            return [.. specs.Where(s => JsonRead.AsString(Item(s, config)["state"]) == CliStates.Ok)];
+            var harnesses = new Harnesses(Harness());
+            return [.. specs.Where(s => JsonRead.AsString(Item(s, config, harnesses)["state"]) == CliStates.Ok)];
         }
     }
+
+    private bool UnlistedPlugin(CliDescriptor desc) =>
+        desc.Capabilities.FixedModels.Count == 0
+        && !_models.ContainsKey(desc.CliId)
+        && _probes.TryGetValue(desc.CliId, out var p)
+        && p.Probe is { Path: not null, Error: null };
+
+    private CliProbe ProbePlugin(CliDescriptor desc)
+    {
+        var bridge = CliBridge.Current;
+        if (bridge is null)
+        {
+            return new CliProbe(null, null, null, null);
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(ProbeTimeout));
+            var res = bridge.CallAsync(desc.PluginId, "cli.detect", new JsonObject { ["home"] = AiflowPaths.Home() }, cts.Token).GetAwaiter().GetResult();
+            if (res is null)
+            {
+                return new CliProbe(null, null, null, null);
+            }
+
+            var installed = JsonRead.Truthy(res["installed"]);
+            if (!installed)
+            {
+                return new CliProbe(null, null, null, JsonRead.AsString(res["error"]));
+            }
+
+            var path = JsonRead.AsString(res["executable"]) ?? desc.CliId;
+            var version = JsonRead.AsString(res["version"]);
+            var signedIn = JsonRead.Truthy(res["signed_in"]);
+            var error = JsonRead.AsString(res["error"]);
+            return new CliProbe(path, version, signedIn, error);
+        }
+        catch (Exception e)
+        {
+            return new CliProbe(desc.CliId, null, null, e.Message);
+        }
+    }
+
+    private void ReadPluginModels(CliDescriptor desc)
+    {
+        var bridge = CliBridge.Current;
+        if (bridge is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(ProbeTimeout));
+            var res = bridge.CallAsync(desc.PluginId, "cli.models", new JsonObject { ["refresh"] = false }, cts.Token).GetAwaiter().GetResult();
+            if (res is null)
+            {
+                return;
+            }
+
+            var items = new List<string>();
+            var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var m in (res["models"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                if (JsonRead.AsString(m["id"]) is { Length: > 0 } mId)
+                {
+                    items.Add(mId);
+                    if (JsonRead.AsString(m["name"]) is { Length: > 0 } mName && mName != mId)
+                    {
+                        labels[mId] = mName;
+                    }
+                }
+            }
+
+            lock (_probes)
+            {
+                if (labels.Count > 0)
+                {
+                    _modelLabels[desc.CliId] = labels;
+                }
+                else
+                {
+                    _modelLabels.Remove(desc.CliId);
+                }
+            }
+
+            var err = JsonRead.AsString(res["error"]);
+            StoreModels(desc.CliId, new ModelList(items.Take(MaxModels).ToList(), Time.Iso(seams.Clock), err));
+        }
+        catch (Exception e)
+        {
+            StoreModels(desc.CliId, new ModelList([], Time.Iso(seams.Clock), e.Message));
+        }
+    }
+
+    private readonly Dictionary<string, Dictionary<string, string>> _modelLabels = new(StringComparer.Ordinal);
 
     // the CLI was found, but its models were not asked for yet
     private bool Unlisted(CliToolSpec spec) =>
@@ -204,15 +426,21 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
         try
         {
-            var ids = CliCatalog.All.Select(s => s.Id).Concat(customs.Select(c => c.Id)).ToList();
-            if (ids.Any(id => !_probes.ContainsKey(id)) || CliCatalog.All.Any(Unlisted))
+            var pluginDescs = CliRegistry.Current.Enabled;
+            var pluginIds = new HashSet<string>(pluginDescs.Select(d => d.CliId), StringComparer.Ordinal);
+            var builtins = CliCatalog.All.Where(s => !pluginIds.Contains(s.Id)).ToList();
+            var ids = pluginDescs.Select(d => d.CliId).Concat(builtins.Select(s => s.Id)).Concat(customs.Select(c => c.Id)).ToList();
+            if (ids.Any(id => !_probes.ContainsKey(id)) || builtins.Any(Unlisted) || pluginDescs.Any(UnlistedPlugin))
             {
                 return ([], true);
             }
 
             var now = seams.Clock.GetUtcNow();
-            var rows = CliCatalog.All.Select(s => Item(s, config)).Concat(customs.Select(Item));
-            string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews"];
+            var harnesses = new Harnesses(Harness());
+            var rows = pluginDescs.Select(d => Item(d, config))
+                .Concat(builtins.Select(s => Item(s, config, harnesses)))
+                .Concat(customs.Select(Item));
+            string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews", "model_format", "models_fixed", "model_labels", "session_hint", "plugin_id", "plugin_installed", "harnesses"];
             return (new JsonArray([.. rows.Select(r => (JsonNode?)new JsonObject(keep.Select(k =>
                 KeyValuePair.Create(k, r[k]?.DeepClone()))))]), ids.Any(id => now - _probes[id].At >= CacheFor));
         }
@@ -431,7 +659,93 @@ public sealed partial class CliDetector(ServiceSeams seams)
         return AntigravityEffortSuffix().Replace(slug, string.Empty);
     }
 
-    private JsonObject Item(CliToolSpec spec, JsonObject config)
+    private JsonObject Item(CliDescriptor desc, JsonObject config)
+    {
+        var probe = _probes[desc.CliId].Probe;
+        var found = probe.Path is not null;
+        var enabled = CliToolConfig.Enabled(config, desc.CliId) ?? (desc.DefaultOn && found);
+        var state = !found ? CliStates.Missing
+            : !enabled ? CliStates.Off
+            : probe.Error is not null ? CliStates.Error
+            : probe.SignedIn == false ? CliStates.Login
+            : CliStates.Ok;
+        var modelsFixed = desc.Capabilities.FixedModels.Count > 0;
+        var models = modelsFixed
+            ? new ModelList(desc.Capabilities.FixedModels, null, null)
+            : _models.TryGetValue(desc.CliId, out var list) ? list : new ModelList([], null, null);
+        JsonNode? plugin = null;
+        if (found && _plugins.TryGetValue(desc.CliId, out var p) && p.Entry is { } entry)
+        {
+            plugin = new JsonObject { ["installed"] = entry.Installed, ["version"] = entry.Version, ["latest"] = entry.Latest };
+        }
+
+        JsonObject? modelLabels = null;
+        lock (_probes)
+        {
+            if (_modelLabels.TryGetValue(desc.CliId, out var map) && map.Count > 0)
+            {
+                modelLabels = new JsonObject();
+                foreach (var (k, v) in map)
+                {
+                    modelLabels[k] = v;
+                }
+            }
+        }
+
+        var harnessRows = new JsonArray([.. desc.Harnesses.Select(h =>
+        {
+            var obj = new JsonObject
+            {
+                ["id"] = h.Id,
+                ["name"] = h.Name,
+                ["plugin_install"] = h.PluginInstall,
+                ["plugin_update"] = h.PluginUpdate,
+                ["mcp_install"] = h.McpInstall,
+            };
+            if (h.InstallCommand is { Length: > 0 } cmd)
+            {
+                obj["install_command"] = cmd;
+            }
+
+            return (JsonNode?)obj;
+        })]);
+
+        return new JsonObject
+        {
+            ["id"] = desc.CliId,
+            ["name"] = desc.Name,
+            ["abbr"] = desc.Abbr,
+            ["custom"] = false,
+            ["enabled"] = enabled,
+            ["state"] = state,
+            ["why"] = Why(state),
+            ["version"] = probe.Version,
+            ["path"] = probe.Path,
+            ["login"] = found ? (probe.SignedIn == true ? L("выполнен", "signed in") : probe.SignedIn == false ? L("нужен вход", "sign-in needed") : L("не проверяется", "not checked")) : null,
+            ["login_raw"] = false,
+            ["install"] = desc.InstallHint,
+            ["install_hint"] = desc.InstallHint,
+            ["session_hint"] = desc.SessionHint,
+            ["error"] = probe.Error,
+            ["models"] = new JsonArray([.. models.Items.Select(m => (JsonNode?)m)]),
+            ["models_at"] = models.At,
+            ["models_error"] = models.Error,
+            ["models_fixed"] = modelsFixed,
+            ["model_format"] = desc.Capabilities.ModelFormat,
+            ["model_labels"] = modelLabels,
+            ["plugin"] = plugin,
+            ["plugin_id"] = desc.PluginId,
+            ["plugin_installed"] = true,
+            ["harnesses"] = harnessRows,
+            ["efforts"] = desc.Capabilities.Efforts.Count > 0 ? new JsonArray([.. desc.Capabilities.Efforts.Select(e => (JsonNode?)e)]) : null,
+            ["session"] = desc.Capabilities.Session,
+            ["reviews"] = desc.Capabilities.Reviews,
+            ["agents"] = AgentRefusals(desc.CliId),
+            ["used_by"] = new JsonArray(),
+        };
+    }
+
+    private JsonObject Item(CliToolSpec spec, JsonObject config, Harnesses? harnesses = null)
     {
         var probe = _probes[spec.Id].Probe;
         var found = probe.Path is not null;
@@ -441,6 +755,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             : probe.Error is not null ? CliStates.Error
             : probe.SignedIn == false ? CliStates.Login
             : CliStates.Ok;
+        var modelsFixed = spec.ModelsArgs is null && spec.FixedModels.Count > 0;
         var models = spec.ModelsArgs is null ? new ModelList(spec.FixedModels, null, null)
             : _models.TryGetValue(spec.Id, out var list) ? list : new ModelList([], null, null);
         JsonNode? plugin = null;
@@ -448,6 +763,31 @@ public sealed partial class CliDetector(ServiceSeams seams)
         {
             plugin = new JsonObject { ["installed"] = entry.Installed, ["version"] = entry.Version, ["latest"] = entry.Latest };
         }
+
+        var harnessRows = new JsonArray();
+        if (PluginHarness.TryGetValue(spec.Id, out var hName) && (harnesses ?? new Harnesses(Harness())).All.FirstOrDefault(h => h.Name == hName) is { } h)
+        {
+            var hObj = new JsonObject
+            {
+                ["id"] = h.Name,
+                ["name"] = h.Title,
+                ["plugin_install"] = h.SupportsPluginInstall,
+                ["plugin_update"] = h.SupportsPluginUpdate,
+                ["mcp_install"] = h.SupportsMcpInstall,
+            };
+            if (spec.Id == CliCatalog.Claude)
+            {
+                hObj["install_command"] = "claude plugin install aiflow@aiflow-local";
+            }
+
+            harnessRows.Add(hObj);
+        }
+
+        var modelFormat = spec.Id == CliCatalog.Claude ? "alias" : spec.Id == CliCatalog.Opencode ? "provider/model" : null;
+        JsonObject? modelLabels = spec.Id == CliCatalog.Claude
+            ? new JsonObject { ["opus"] = "Opus", ["sonnet"] = "Sonnet", ["haiku"] = "Haiku", ["fable"] = "Fable" }
+            : null;
+        var install = spec.InstallFor(seams.Platform);
 
         return new JsonObject
         {
@@ -461,12 +801,21 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["version"] = probe.Version,
             ["path"] = probe.Path,
             ["login"] = found ? LoginText(spec, probe) : null,
-            ["install"] = spec.InstallFor(seams.Platform),
+            ["login_raw"] = spec.Id == CliCatalog.Opencode,
+            ["install"] = install,
+            ["install_hint"] = install,
+            ["session_hint"] = null,
             ["error"] = probe.Error,
             ["models"] = new JsonArray([.. models.Items.Select(m => (JsonNode?)m)]),
             ["models_at"] = models.At,
             ["models_error"] = models.Error,
+            ["models_fixed"] = modelsFixed,
+            ["model_format"] = modelFormat,
+            ["model_labels"] = modelLabels,
             ["plugin"] = plugin,
+            ["plugin_id"] = null,
+            ["plugin_installed"] = true,
+            ["harnesses"] = harnessRows,
             ["efforts"] = spec.Efforts is { } efforts && !probe.NoEffort ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
             ["session"] = spec.Session,
             ["reviews"] = spec.Reviews,
@@ -507,7 +856,16 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["models"] = new JsonArray([.. models.Items.Select(m => (JsonNode?)m)]),
             ["models_at"] = models.At,
             ["models_error"] = models.Error,
+            ["models_fixed"] = false,
+            ["model_format"] = null,
+            ["model_labels"] = null,
+            ["login_raw"] = false,
+            ["install_hint"] = null,
+            ["session_hint"] = null,
             ["plugin"] = null,
+            ["plugin_id"] = null,
+            ["plugin_installed"] = true,
+            ["harnesses"] = new JsonArray(),
             ["efforts"] = null,
             ["session"] = cli.Session,
             ["resume"] = cli.Resume,

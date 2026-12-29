@@ -63,6 +63,26 @@ public sealed partial class ServiceHost
                 }
 
                 return new JsonObject { ["ok"] = true, ["hurried"] = known };
+            case "cli_call":
+                var pluginId = JsonRead.AsString(request["plugin_id"]) ?? JsonRead.AsString(request["plugin"]) ?? string.Empty;
+                var method = JsonRead.AsString(request["method"]) ?? string.Empty;
+                if (pluginId.Length == 0 || method.Length == 0)
+                {
+                    return ServiceChannel.Error("cli_call needs plugin_id and method");
+                }
+
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    var cliResult = Plugins.CallCliAsync(pluginId, method, request["payload"] as JsonObject, cts.Token).GetAwaiter().GetResult();
+                    return cliResult is null
+                        ? ServiceChannel.Error($"CLI plugin \"{pluginId}\" is not running")
+                        : new JsonObject { ["ok"] = true, ["result"] = cliResult.DeepClone() };
+                }
+                catch (Exception e)
+                {
+                    return ServiceChannel.Error(e.Message);
+                }
             case "stop":
                 LogLine("служба aiflow: команда stop");
                 RequestStop();

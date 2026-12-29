@@ -99,7 +99,8 @@ export class Tools {
     if (this.plugins.get(id)?.kind === "busy") return;
     this.plugins.set(id, { kind: "busy" });
     try {
-      await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness: id === "claude" ? "claude-code" : id });
+      const harness = this.list?.find((tool) => tool.id === id)?.harnesses?.[0]?.id ?? id;
+      await this.#api.action<{ output?: string }>({ action: update ? "update_plugin" : "install_plugin", harness });
     } catch (error) {
       if (isSilent(error)) this.plugins.delete(id);
       else this.plugins.set(id, { kind: "error", message: message(error) });

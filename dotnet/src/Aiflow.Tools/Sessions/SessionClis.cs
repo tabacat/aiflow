@@ -25,19 +25,36 @@ public sealed class SessionClis
     public static SessionClis ForRoot(string root, HostedSeams? seams = null) => new(HostedOf(root, seams));
 
     /// <summary>
-    /// The CLIs of the project <paramref name="root"/>: the known ones, one for each CLI the user added, and one for each
-    /// such CLI that is gone from "Tools" but still has sessions (they stay readable and removable; a turn on them says why
-    /// it cannot run).
+    /// The CLIs of the project <paramref name="root"/>: enabled CLI plugins (which take precedence over built-ins on
+    /// matching IDs), the built-in ones, one for each CLI the user added, and one for each such CLI that is gone from
+    /// "Tools" but still has sessions (they stay readable and removable; a turn on them says why it cannot run).
     /// </summary>
     public static IReadOnlyList<HostedCli> HostedOf(string root, HostedSeams? seams = null)
     {
-        List<HostedCli> clis =
+        List<HostedCli> clis = [];
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var descriptor in CliRegistry.Current.Enabled)
+        {
+            if ((descriptor.Capabilities.Session || descriptor.Capabilities.Reviews) && ids.Add(descriptor.CliId))
+            {
+                clis.Add(new PluginHolderCli(root, descriptor, seams));
+            }
+        }
+
+        HostedCli[] builtins =
         [
             new ClaudeHolderCli(root, seams), new CodexCli(root, seams), new QwenCli(root, seams), new AntigravityCli(root, seams),
             new OpencodeCli(root, seams), new CursorCli(root, seams),
         ];
+        foreach (var builtin in builtins)
+        {
+            if (ids.Add(builtin.Tool))
+            {
+                clis.Add(builtin);
+            }
+        }
+
         var customs = seams?.Customs?.Invoke() ?? Customs(seams?.Home);
-        var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var custom in customs)
         {
             if (ids.Add(custom.Id))
@@ -104,22 +121,34 @@ public sealed class SessionClis
     public static HostedCli? OwnerOf(string? sid, string root, HostedSeams? seams = null) =>
         HostedSessions.ToolOf(sid) is { } tool ? HostedFor(tool, root, seams) : null;
 
-    /// <summary>The tool of a session entry of a task: its <c>tool</c>, absent: Claude Code.</summary>
-    public static string EntryTool(JsonObject? entry) =>
-        JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool ? tool : CliCatalog.Claude;
+    /// <summary>The tool of a session entry of a task: its <c>tool</c>, else <see cref="CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliRegistry?)"/>.</summary>
+    public static string EntryTool(JsonObject? entry, JsonObject? globalConfig = null) =>
+        JsonRead.AsString(entry?["tool"]) is { Length: > 0 } tool
+            ? tool
+            : CliRegistry.ResolveDefaultTool(globalConfig, globalConfig?[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false) ?? string.Empty;
 
-    /// <summary>The CLI of <paramref name="tool"/> (null or empty: Claude Code); an unknown one is an error.</summary>
-    public IAgentCli For(string? tool) =>
-        _clis.TryGetValue(string.IsNullOrEmpty(tool) ? CliCatalog.Claude : tool, out var cli)
+    /// <summary>The CLI of <paramref name="tool"/> (null or empty: resolved default tool); an unknown or missing one is an error.</summary>
+    public IAgentCli For(string? tool)
+    {
+        var resolved = string.IsNullOrEmpty(tool)
+            ? CliRegistry.ResolveDefaultTool(null, null, forReviewer: false)
+            : tool;
+        if (string.IsNullOrEmpty(resolved))
+        {
+            throw new AiflowError(CliRegistry.MissingPluginError(null));
+        }
+
+        return _clis.TryGetValue(resolved, out var cli)
             ? cli
-            : throw new AiflowError(Lang.L($"сессии на «{tool}» не поддерживаются", $"sessions on “{tool}” are not supported"));
+            : throw new AiflowError(CliRegistry.MissingPluginError(resolved));
+    }
 
     /// <summary>
-    /// The CLI that owns the session <paramref name="sid"/>: the one of its prefix; Claude Code for an id without one (a
+    /// The CLI that owns the session <paramref name="sid"/>: the one of its prefix; default CLI for an id without one (a
     /// background session of an older aiflow) and for a prefix that no CLI has.
     /// </summary>
     public IAgentCli Of(string? sid) =>
-        HostedSessions.ToolOf(sid) is { } tool && _clis.TryGetValue(tool, out var cli) ? cli : For(CliCatalog.Claude);
+        HostedSessions.ToolOf(sid) is { } tool && _clis.TryGetValue(tool, out var cli) ? cli : For(null);
 
     /// <summary>The sessions of the project, keyed by the short id.</summary>
     public IReadOnlyDictionary<string, JsonObject> Sessions()
