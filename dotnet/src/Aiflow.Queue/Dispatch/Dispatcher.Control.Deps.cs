@@ -230,8 +230,10 @@ public partial class Dispatcher
                 var sid = SessionUuid(entry);
                 if (sid is not null && SidPattern().IsMatch(sid))
                 {
-                    var root = JsonRead.AsString(JsonRead.Or(entry?["cwd"], JsonRead.Or(Sess(entry)?["cwd"], null))) ?? mine;
+                    var sess = Sess(entry);
+                    var root = JsonRead.AsString(JsonRead.Or(entry?["cwd"], JsonRead.Or(sess?["cwd"], null))) ?? mine;
                     var cli = Aiflow.Tools.Sessions.SessionClis.EntryTool(entry);
+                    var guardedCli = cli is Aiflow.Core.CliTools.CliCatalog.Claude or Aiflow.Core.CliTools.CliCatalog.Antigravity;
                     var info = new JsonObject
                     {
                         ["project"] = mine,
@@ -239,13 +241,18 @@ public partial class Dispatcher
                         ["role"] = role,
                         // a CLI without LSP and subagents, or a plugin agent without them, searches itself: only the write
                         // fence and the test command
-                        ["mode"] = cli == Aiflow.Core.CliTools.CliCatalog.Claude && role != Agent ? mode : "off",
+                        ["mode"] = guardedCli && role != Agent ? mode : "off",
                         ["explorer"] = P.ExplorerMode(Cfg),
                         ["root"] = root,
                     };
                     if (cli != Aiflow.Core.CliTools.CliCatalog.Claude)
                     {
                         info["cli"] = cli;
+                    }
+
+                    if (cli == Aiflow.Core.CliTools.CliCatalog.Antigravity && JsonRead.AsString(sess?["sessionId"]) is { Length: > 0 } threadId)
+                    {
+                        info["thread_id"] = threadId;
                     }
 
                     if (!string.IsNullOrEmpty(tests))
@@ -277,6 +284,11 @@ public partial class Dispatcher
             {
                 foreach (var p in Directory.EnumerateFiles(folder, "*.json"))
                 {
+                    if (p.EndsWith(".reads.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     JsonObject info;
                     try
                     {
@@ -297,6 +309,7 @@ public partial class Dispatcher
                 {
                     File.Delete(Path.Combine(folder, $"{sid}.json"));
                     File.Delete(Path.Combine(folder, $"{sid}.count"));
+                    File.Delete(Path.Combine(folder, $"{sid}.reads.json"));
                 }
             }
 

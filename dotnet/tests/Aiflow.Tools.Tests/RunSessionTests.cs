@@ -237,6 +237,7 @@ public sealed class RunSessionTests : IDisposable
                 break;
             case CliCatalog.Antigravity:
                 Assert.False(System.IO.File.Exists(Path.Combine(_root, ".agents", "mcp_config.json")));
+                Assert.False(Directory.Exists(Path.Combine(_root, ".agents", "plugins", LspMcp.WorkspacePlugin)));
                 Assert.True(System.IO.File.Exists(Path.Combine(_root, ".agents", "hooks.json")));
                 break;
             default:

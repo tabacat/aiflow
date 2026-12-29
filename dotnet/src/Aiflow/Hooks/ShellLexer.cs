@@ -23,8 +23,11 @@ public static class ShellLexer
     private const string Whitespace = " \t\r\n";
     private const string Quotes = "'\"";
 
-    /// <summary>All tokens of <paramref name="text"/>.</summary>
-    public static List<string> Split(string text, string punctuation)
+    /// <summary>
+    /// All tokens of <paramref name="text"/>. When <paramref name="literalBackslash"/> is true, backslashes are
+    /// treated as ordinary characters (needed for PowerShell paths and regexes).
+    /// </summary>
+    public static List<string> Split(string text, string punctuation, bool literalBackslash = false)
     {
         var tokens = new List<string>();
         var pos = 0;
@@ -68,7 +71,7 @@ public static class ShellLexer
                         continue;
                     }
 
-                    if (c == '\\')
+                    if (c == '\\' && !literalBackslash)
                     {
                         escapedState = 'a';
                         state = c;
@@ -100,7 +103,7 @@ public static class ShellLexer
                     {
                         state = 'a';
                     }
-                    else if (c == '\\' && state == '"')
+                    else if (c == '\\' && state == '"' && !literalBackslash)
                     {
                         escapedState = state;
                         state = c;
@@ -163,7 +166,7 @@ public static class ShellLexer
                     {
                         state = c;
                     }
-                    else if (c == '\\')
+                    else if (c == '\\' && !literalBackslash)
                     {
                         escapedState = 'a';
                         state = c;

@@ -14,17 +14,21 @@ namespace Aiflow.Tools.Sessions;
 /// effort are settings of the session that the holder sets; the job folder and the attached folders are added
 /// (<c>--add-dir</c>). The rules of the agent open the first prompt of a conversation (<c>launch.preface</c>; the
 /// conversation keeps them), or, when they are too long, the prompt names their file
-/// <c>&lt;sid&gt;.job/aiflow-rules.md</c>. The aiflow hooks and MCP server are the group <c>aiflow</c> of
-/// <c>&lt;cwd&gt;/.agents/hooks.json</c> and <c>mcp_config.json</c>, merged into the files (other groups kept) and kept out
-/// of the commits of the task through <c>info/exclude</c>. agy takes a message in the middle of a turn.
+/// <c>&lt;sid&gt;.job/aiflow-rules.md</c>. The aiflow hooks live in group <c>aiflow</c> of
+/// <c>&lt;cwd&gt;/.agents/hooks.json</c> (other groups kept), and the managed MCP servers live in the workspace plugin
+/// <c>&lt;cwd&gt;/.agents/plugins/aiflow-session/</c> (<c>plugin.json</c> and <c>mcp_config.json</c>); untracked staged
+/// files are kept out of task commits through <c>info/exclude</c>. agy takes a message in the middle of a turn.
 /// </summary>
 public sealed partial class AntigravityCli(string root, HostedSeams? seams = null) : HolderCli(root, seams)
 {
     /// <summary>The name of the group of aiflow in the hooks and MCP files of the project.</summary>
     public const string Group = "aiflow";
 
-    /// <summary>The tools of Antigravity the search guard and the write fence see: the shell and the file writes.</summary>
-    public const string GuardedTools = "run_command|write_file|edit_file";
+    /// <summary>The tools of Antigravity guarded on <c>PreToolUse</c>: shell, file writes, and file reads.</summary>
+    public const string GuardedTools = "run_command|write_file|edit_file|read_file";
+
+    /// <summary>The tools of Antigravity guarded on <c>PostToolUse</c>: shell and file writes.</summary>
+    public const string PostGuardedTools = "run_command|write_file|edit_file";
 
     /// <summary>The longest rules put into the first message; longer ones are read from their file.</summary>
     public const int InlineRules = 28_000;
@@ -198,49 +202,106 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
         var folder = Path.Combine(cwd, ".agents");
         Directory.CreateDirectory(folder);
         Merge(Path.Combine(folder, "hooks.json"), file => file[Group] = Hooks(aiflow));
-        var config = Path.Combine(folder, "mcp_config.json");
+        CleanLegacyMcpConfig(Path.Combine(folder, "mcp_config.json"));
         if (SessionRun.Of(record) is not null)
         {
             // the server of the run comes with the session (`launch.mcp_servers`): its secret must not be in the working copy
-            if (File.Exists(config))
-            {
-                Merge(config, file =>
-                {
-                    if (file["mcpServers"] is JsonObject servers)
-                    {
-                        servers.Remove(Group);
-                        servers.Remove(LspMcp.ManagedServer);
-                    }
-                });
-            }
-
+            RemoveWorkspacePlugin(cwd, folder);
             Exclude(cwd, ".agents/hooks.json");
             return;
         }
 
-        Merge(config, file =>
-        {
-            if (file["mcpServers"] is not JsonObject servers)
-            {
-                file["mcpServers"] = servers = [];
-            }
-
-            servers[Group] = new JsonObject
-            {
-                ["command"] = aiflow[0],
-                ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
-            };
-            servers[LspMcp.ManagedServer] = new JsonObject
-            {
-                ["command"] = aiflow[0],
-                ["args"] = new JsonArray([.. aiflow.Skip(1).Concat([LspMcp.Command, "--cwd", cwd]).Select(a => (JsonNode?)a)]),
-                ["cwd"] = cwd,
-                ["tools"] = LspMcp.EagerTools(),
-            };
-        });
+        StageWorkspacePlugin(cwd, folder, aiflow);
         Exclude(cwd, ".agents/hooks.json");
-        Exclude(cwd, ".agents/mcp_config.json");
         StageAgents(cwd, folder);
+    }
+
+    // removes legacy managed MCP server keys from .agents/mcp_config.json while preserving any user entries
+    private static void CleanLegacyMcpConfig(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        Merge(path, file =>
+        {
+            if (file["mcpServers"] is JsonObject servers)
+            {
+                servers.Remove(Group);
+                servers.Remove(LspMcp.ManagedServer);
+            }
+        });
+    }
+
+    // stages .agents/plugins/aiflow-session/{plugin.json,mcp_config.json} without overwriting or excluding tracked files
+    private void StageWorkspacePlugin(string cwd, string agentsRoot, IReadOnlyList<string> aiflow)
+    {
+        var pluginDir = Path.Combine(agentsRoot, "plugins", LspMcp.WorkspacePlugin);
+        var manifestRel = $".agents/plugins/{LspMcp.WorkspacePlugin}/plugin.json";
+        if (!Tracked(cwd, manifestRel))
+        {
+            Directory.CreateDirectory(pluginDir);
+            Merge(Path.Combine(pluginDir, "plugin.json"), file =>
+            {
+                file["name"] = LspMcp.WorkspacePlugin;
+                file["version"] = "0.0.0";
+                file["description"] = "Managed aiflow session MCP servers";
+            });
+            Exclude(cwd, manifestRel);
+        }
+
+        var mcpRel = $".agents/plugins/{LspMcp.WorkspacePlugin}/mcp_config.json";
+        if (!Tracked(cwd, mcpRel))
+        {
+            Directory.CreateDirectory(pluginDir);
+            Merge(Path.Combine(pluginDir, "mcp_config.json"), file =>
+            {
+                if (file["mcpServers"] is not JsonObject servers)
+                {
+                    file["mcpServers"] = servers = [];
+                }
+
+                servers[Group] = new JsonObject
+                {
+                    ["command"] = aiflow[0],
+                    ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
+                };
+                servers[LspMcp.ManagedServer] = new JsonObject
+                {
+                    ["command"] = aiflow[0],
+                    ["args"] = new JsonArray([.. aiflow.Skip(1).Concat([LspMcp.Command, "--cwd", cwd]).Select(a => (JsonNode?)a)]),
+                    ["cwd"] = cwd,
+                    ["tools"] = LspMcp.EagerTools(),
+                };
+            });
+            Exclude(cwd, mcpRel);
+        }
+    }
+
+    // removes untracked workspace plugin files staged for regular sessions when launching a scoped SessionRun
+    private void RemoveWorkspacePlugin(string cwd, string agentsRoot)
+    {
+        var pluginDir = Path.Combine(agentsRoot, "plugins", LspMcp.WorkspacePlugin);
+        if (!Directory.Exists(pluginDir))
+        {
+            return;
+        }
+
+        foreach (var name in new[] { "plugin.json", "mcp_config.json" })
+        {
+            var rel = $".agents/plugins/{LspMcp.WorkspacePlugin}/{name}";
+            var path = Path.Combine(pluginDir, name);
+            if (File.Exists(path) && !Tracked(cwd, rel))
+            {
+                File.Delete(path);
+            }
+        }
+
+        if (!Directory.EnumerateFileSystemEntries(pluginDir).Any())
+        {
+            Directory.Delete(pluginDir);
+        }
     }
 
     // stages built-in Antigravity subagents into .agents/agents/ without overwriting or excluding tracked project files
@@ -268,9 +329,10 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
     }
 
     /// <summary>
-    /// The group of aiflow in <c>.agents/hooks.json</c>: the search guard before and after the shell and the file writes,
-    /// the amendments inbox after a tool and at the end of a turn, the prompts of the user (<c>PreInvocation</c>). Each
-    /// runs <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session. Per the
+    /// The group of aiflow in <c>.agents/hooks.json</c>: the search guard before shell, file writes, and file reads
+    /// (<c>PreToolUse</c>) and after shell and file writes (<c>PostToolUse</c>), the amendments inbox after a tool and
+    /// at the end of a turn, the prompts of the user (<c>PreInvocation</c>). Each runs
+    /// <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session. Per the
     /// Antigravity hooks schema, <c>PreToolUse</c> and <c>PostToolUse</c> use <c>{matcher, hooks}</c> groups, while
     /// <c>PreInvocation</c> and <c>Stop</c> list handler objects directly.
     /// </summary>
@@ -292,7 +354,7 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
         return new JsonObject
         {
             ["PreToolUse"] = new JsonArray(Group(GuardedTools, "search-guard")),
-            ["PostToolUse"] = new JsonArray(Group(string.Empty, "inbox"), Group(GuardedTools, "search-guard")),
+            ["PostToolUse"] = new JsonArray(Group(string.Empty, "inbox"), Group(PostGuardedTools, "search-guard")),
             ["PreInvocation"] = new JsonArray(Handler("prompt")),
             ["Stop"] = new JsonArray(Handler("inbox")),
         };

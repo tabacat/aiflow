@@ -80,8 +80,8 @@
   (`Aiflow.Service/Lsp/`: `LspConfig`, `LspProcess`, `LspClient`, `LspPool`, `LspMcpServer`): ленивый LRU-пул языковых
   серверов (TS/JS, C#, Python, Go, Rust + опциональный `lsp.json`) с резолвом подпроектов монорепо, Win32 Job Object для
   очистки дерева процессов и шагом в сторону при `--plugin` в управляемой сессии (`AIFLOW_SESSION`); в управляемых
-  сессиях `AntigravityCli.Prepare` мержит `aiflow-lsp` в `.agents/mcp_config.json` и раскладывает неотслеживаемые
-  `.agents/agents/{explorer,researcher}.md` через `info/exclude`. Строка плагина в «Инструментах» — `CliDetector.PluginHarness`, действия
+  сессиях `AntigravityCli.Prepare` раскладывает неотслеживаемый плагин `.agents/plugins/aiflow-session/`
+  (`plugin.json` и `mcp_config.json` с `aiflow` и `aiflow-lsp`) и `.agents/agents/{explorer,researcher}.md` через `info/exclude`. Строка плагина в «Инструментах» — `CliDetector.PluginHarness`, действия
   `install_plugin`/`update_plugin`.
 - `desktop/` — окно aiflow для Windows: оболочка Electron над локальной панелью (TypeScript, `npm test`,
   `npm run package`). Окно без рамки, заголовок — шапка панели (`titleBarOverlay`), один экземпляр, страница
