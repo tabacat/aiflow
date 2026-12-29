@@ -30,29 +30,7 @@ public sealed class Harnesses
 
     public Harnesses(HarnessEnv env)
     {
-        var list = new List<IHarness>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var cli in Core.CliTools.CliRegistry.Current.Enabled)
-        {
-            foreach (var h in cli.Harnesses)
-            {
-                if (seen.Add(h.Id))
-                {
-                    list.Add(new PluginHarness(cli, h));
-                }
-            }
-        }
-
-        foreach (var make in Registered)
-        {
-            var h = make(env);
-            if (seen.Add(h.Name))
-            {
-                list.Add(h);
-            }
-        }
-
-        All = list;
+        All = [.. Registered.Select(make => make(env))];
     }
 
     /// <summary>Every harness, in registration order.</summary>

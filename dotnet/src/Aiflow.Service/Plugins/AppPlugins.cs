@@ -80,43 +80,14 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             cliState ?? (spec => JsonRead.Str(detector.Row(spec, models: false)["state"]))), seams.Clock);
     }
 
-    /// <summary>The official aiflow plugin catalog seeded once on first service startup.</summary>
-    public const string OfficialCatalog = "github:tabacat/claude-plugins@app-plugins";
-
     /// <summary>The calls of the tools that the plugins give to agents.</summary>
     public PluginToolCalls Tools { get; }
 
     /// <summary>The checks of the runs of the plugins' agents.</summary>
     public PluginCheckCalls Checks { get; }
 
-    /// <summary>The registry of installed CLI plugins.</summary>
-    public CliRegistry CliRegistry { get; } = new();
-
     /// <summary>What a source gave at its last reading: a catalog, or why there is none.</summary>
     private sealed record SourceRead(string Kind, PluginCatalog? Catalog, string? Error);
-
-    /// <summary>Seeds the official plugin catalog once (if not previously seeded); never re-adds it if removed.</summary>
-    public void EnsureOfficialCatalog()
-    {
-        lock (_change)
-        {
-            var file = _store.Read();
-            if (file.CatalogSeeded)
-            {
-                return;
-            }
-
-            _store.Change(f => f.CatalogSeeded
-                ? f
-                : f with
-                {
-                    CatalogSeeded = true,
-                    Sources = f.Sources.Contains(OfficialCatalog, StringComparer.Ordinal)
-                        ? f.Sources
-                        : [.. f.Sources, OfficialCatalog],
-                });
-        }
-    }
 
     /// <summary>Starts the enabled plugins and reads the sources in the background. It never throws.</summary>
     public void Start()
@@ -124,14 +95,11 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         try
         {
             PluginPackages.Delete(_store.Prepared);
-            SyncCliRegistry();
             StartEnabled();
             foreach (var plugin in _store.Read().Plugins)
             {
                 DropOldVersions(plugin);
             }
-
-            PruneOrphanedVersions();
         }
         catch (AiflowError e)
         {
@@ -317,18 +285,6 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 throw new AiflowError(L($"на право «{right}» нужно отдельное согласие", $"the right \"{right}\" needs a consent of its own"));
             }
 
-            if (manifest.Cli is not null && (installed?.Enabled ?? true))
-            {
-                var candidate = CliRegistry.ParseDescriptorFromManifest(Path.Combine(package.Folder, PluginManifest.FileName),
-                    _store.Package(new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
-                        $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, true, manifest.Rights, installed?.TaskLimit)),
-                    manifest.Id, manifest.Version, true);
-                if (candidate is not null && CliRegistry.CollisionWith(candidate) is { } collision)
-                {
-                    throw new AiflowError(collision);
-                }
-            }
-
             var plugin = new InstalledPlugin(manifest.Id, manifest.Name, manifest.Description, manifest.Version, manifest.Api, manifest.Entry,
                 $"{manifest.Version}-{package.Sha256[..8]}", package.Source, package.Sha256, installed?.Enabled ?? true, manifest.Rights, installed?.TaskLimit)
             {
@@ -348,7 +304,6 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             // before plugins.json: after a crash between the two an installed plugin has its starting point
             SyncJournal(_store.Read().With(plugin), installed?.Rights.Contains(PluginRights.Events) == true ? null : plugin.Id);
             _store.Change(f => f.With(plugin));
-            SyncCliRegistry();
             _prepared.TryRemove(KeyValuePair.Create(plugin.Id, package));
             Drop(package);
             StartRunner(plugin);
@@ -363,19 +318,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         lock (_change)
         {
             var plugin = Installed(id) with { Enabled = enabled };
-            if (enabled)
-            {
-                var manifestPath = Path.Combine(_store.Package(plugin), PluginManifest.FileName);
-                if (File.Exists(manifestPath)
-                    && CliRegistry.ParseDescriptorFromManifest(manifestPath, _store.Package(plugin), plugin.Id, plugin.Version, true) is { } candidate
-                    && CliRegistry.CollisionWith(candidate) is { } collision)
-                {
-                    throw new AiflowError(collision);
-                }
-            }
-
             _store.Change(f => f.With(plugin));
-            SyncCliRegistry();
             StopRunner(id);
             StartRunner(plugin);
         }
@@ -478,8 +421,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             Installed(id);
             StopRunner(id);
             SyncJournal(_store.Change(f => f with { Plugins = [.. f.Plugins.Where(p => p.Id != id)] }));
-            SyncCliRegistry();
-            DeletePluginFiles(id, data);
+            PluginPackages.Delete(data ? _store.Of(id) : _store.Versions(id));
             if (_prepared.TryRemove(id, out var package))
             {
                 Drop(package);
@@ -837,171 +779,16 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         }
     }
 
-    /// <summary>Calls a <c>cli.*</c> RPC method on the running plugin that provides <paramref name="cliId"/>.</summary>
-    public async Task<JsonObject?> CallCliAsync(string cliId, string method, JsonObject args, CancellationToken cancellationToken = default)
-    {
-        var desc = CliRegistry.FindEnabled(cliId) ?? throw new AiflowError(CliRegistry.MissingPluginError(cliId));
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
-        while (true)
-        {
-            if (_runners.TryGetValue(desc.PluginId, out var runner))
-            {
-                if (runner.Cli is { } cli)
-                {
-                    return await cli.CallAsync(method, args, cancellationToken).ConfigureAwait(false);
-                }
-
-                if (runner.State == PluginRunner.Failed)
-                {
-                    throw new AiflowError(L($"плагин {desc.PluginId} не работает: {runner.Error}",
-                        $"plugin {desc.PluginId} failed: {runner.Error}"));
-                }
-            }
-
-            if (DateTimeOffset.UtcNow >= deadline)
-            {
-                throw new AiflowError(L($"плагин {desc.PluginId} не успел запуститься",
-                    $"plugin {desc.PluginId} did not start in time"));
-            }
-
-            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Reloads <see cref="CliRegistry"/> from the installed plugins in <c>plugins.json</c>.</summary>
-    public void SyncCliRegistry()
-    {
-        var loaded = new List<CliDescriptor>();
-        foreach (var plugin in _store.Read().Plugins)
-        {
-            if (!plugin.Rights.Contains(PluginRights.Cli))
-            {
-                continue;
-            }
-
-            var folder = _store.Package(plugin);
-            var manifestPath = Path.Combine(folder, PluginManifest.FileName);
-            if (!File.Exists(manifestPath))
-            {
-                continue;
-            }
-
-            try
-            {
-                if (CliRegistry.ParseDescriptorFromManifest(manifestPath, folder, plugin.Id, plugin.Version, plugin.Enabled) is { } desc)
-                {
-                    loaded.Add(desc);
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or AiflowError)
-            {
-                _log($"cli registry ({plugin.Id}): {e.Message}");
-            }
-        }
-
-        CliRegistry.ReplaceAll(loaded);
-    }
-
-    /// <summary>Removes old version directories that are no longer referenced by any active session.</summary>
-    public void DropOldVersions(InstalledPlugin plugin)
+    private void DropOldVersions(InstalledPlugin plugin)
     {
         if (!Directory.Exists(_store.Versions(plugin.Id)))
         {
             return;
         }
 
-        var active = PluginStore.ActivePluginFolders(_home);
         foreach (var folder in Directory.GetDirectories(_store.Versions(plugin.Id)).Where(f => Path.GetFileName(f) != plugin.Folder))
         {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-            if (active.Contains(full))
-            {
-                continue;
-            }
-
             PluginPackages.Delete(folder);
-        }
-    }
-
-    private void DeletePluginFiles(string id, bool data)
-    {
-        var active = PluginStore.ActivePluginFolders(_home);
-        var versionsDir = _store.Versions(id);
-        var retained = false;
-        if (Directory.Exists(versionsDir))
-        {
-            foreach (var folder in Directory.GetDirectories(versionsDir))
-            {
-                var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-                if (active.Contains(full))
-                {
-                    retained = true;
-                    continue;
-                }
-
-                PluginPackages.Delete(folder);
-            }
-        }
-
-        if (!retained)
-        {
-            PluginPackages.Delete(data ? _store.Of(id) : versionsDir);
-        }
-        else if (data)
-        {
-            PluginPackages.Delete(_store.Data(id));
-            if (File.Exists(_store.Secrets(id)))
-            {
-                File.Delete(_store.Secrets(id));
-            }
-
-            if (File.Exists(_store.Log(id)))
-            {
-                File.Delete(_store.Log(id));
-            }
-        }
-    }
-
-    /// <summary>Cleans up retained version folders of uninstalled plugins once their sessions have exited.</summary>
-    public void PruneOrphanedVersions()
-    {
-        if (!Directory.Exists(_store.Root))
-        {
-            return;
-        }
-
-        var installedIds = new HashSet<string>(_store.Read().Plugins.Select(p => p.Id), StringComparer.Ordinal);
-        var active = PluginStore.ActivePluginFolders(_home);
-        foreach (var dir in Directory.GetDirectories(_store.Root))
-        {
-            var id = Path.GetFileName(dir);
-            if (id.StartsWith('.') || installedIds.Contains(id))
-            {
-                continue;
-            }
-
-            var versionsDir = Path.Combine(dir, "versions");
-            if (!Directory.Exists(versionsDir))
-            {
-                continue;
-            }
-
-            var anyActive = false;
-            foreach (var ver in Directory.GetDirectories(versionsDir))
-            {
-                if (active.Contains(Path.TrimEndingDirectorySeparator(Path.GetFullPath(ver))))
-                {
-                    anyActive = true;
-                    continue;
-                }
-
-                PluginPackages.Delete(ver);
-            }
-
-            if (!anyActive)
-            {
-                PluginPackages.Delete(versionsDir);
-            }
         }
     }
 

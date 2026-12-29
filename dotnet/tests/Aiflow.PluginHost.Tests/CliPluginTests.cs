@@ -120,6 +120,47 @@ public sealed class CliPluginTests
     }
 
     [Fact]
+    public void PackageInspector_ValidatesCliPreambleAndHarnessAssets()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"aiflow-cli-inspect-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "Sample.dll"), string.Empty);
+            var manifest = PluginManifest.Parse("""
+                {
+                  "id": "cli-sample",
+                  "version": "1.0.0",
+                  "api": "1.6",
+                  "entry": "Sample.dll",
+                  "rights": ["cli"],
+                  "cli": {
+                    "id": "sample",
+                    "abbr": "SM",
+                    "capabilities": { "session": true },
+                    "preamble": "preamble.md",
+                    "harnesses": [{ "id": "sample", "name": "Sample", "assets": "harness" }]
+                  }
+                }
+                """);
+
+            var missing = PackageInspector.Inspect(dir, manifest, PluginRights.App);
+            Assert.Contains(missing.Problems, p => p.Contains("preamble.md", StringComparison.Ordinal));
+            Assert.Contains(missing.Problems, p => p.Contains("harness", StringComparison.Ordinal));
+
+            File.WriteAllText(Path.Combine(dir, "preamble.md"), "# Preamble\n");
+            Directory.CreateDirectory(Path.Combine(dir, "harness"));
+            var present = PackageInspector.Inspect(dir, manifest, PluginRights.App);
+            Assert.DoesNotContain(present.Problems, p => p.Contains("preamble.md", StringComparison.Ordinal));
+            Assert.DoesNotContain(present.Problems, p => p.Contains("harness", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CliAdapterHost_RoundTrip()
     {
         var adapter = new FakeAdapter();

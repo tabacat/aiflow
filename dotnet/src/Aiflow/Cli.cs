@@ -198,13 +198,6 @@ public static class Cli
             return PluginHost.CliAdapterHost.Run([.. args.Skip(1)], stdin, stdout, stderr);
         }
 
-        if (Core.CliTools.CliBridge.Current is null)
-        {
-            var bridge = new CliChannelBridge();
-            Core.CliTools.CliRegistry.Current = bridge.Registry;
-            Core.CliTools.CliBridge.Current = bridge;
-        }
-
         if (args.Count == 0)
         {
             // no command: open the panel, as `aiflow up --open` (it starts the service and works outside a repository)

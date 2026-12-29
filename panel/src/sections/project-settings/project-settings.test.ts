@@ -326,7 +326,7 @@ describe("the role row", () => {
     await open({ get_project_config: () => config({}, { opencode: [], tools: [] }) }, "n1/shop-api", "server");
     await section("Models");
     const tools = within(row("Worker")).getByRole("radiogroup", { name: /tool/ });
-    expect(within(tools).getAllByRole("radio").map((one) => one.textContent!.trim())).toEqual(["claude"]);
+    expect(within(tools).getAllByRole("radio").map((one) => one.textContent!.trim())).toEqual(["Claude Code"]);
     await fireEvent.click(within(row("Worker")).getByRole("radio", { name: "low" }));
     await save();
     expect(sent.map(({ action, project }) => [action, project])).toEqual([["get_project_config", "n1/shop-api"], ["set_project_config", "n1/shop-api"]]);

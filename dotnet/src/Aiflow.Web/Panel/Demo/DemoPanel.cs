@@ -231,7 +231,7 @@ public sealed class DemoPanel(string scenario, TimeProvider time) : IActionTarge
                 return Json(DemoFixture.ChatModels(body.TryGetProperty("value", out var asked) ? Str(asked, "tool") : null));
             // no session of the demo can take the chat over: a move is an action that the demo does not run
             case "session_model" when console && body.TryGetProperty("value", out var picked) && Str(picked, "sid") == DemoFixture.ChatSid
-                && Str(picked, "tool") is null or "opencode":
+                && Str(picked, "tool") is null or CliCatalog.Opencode:
                 var choice = new DemoFixture.ChatChoice(Str(picked, "model") ?? string.Empty, Str(picked, "effort") ?? string.Empty);
                 chatModel = choice;
                 return Json(new JsonObject { ["ok"] = true, ["sid"] = DemoFixture.ChatSid, ["model"] = choice.Model, ["effort"] = choice.Effort });

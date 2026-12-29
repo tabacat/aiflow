@@ -90,14 +90,6 @@ export interface Tool {
   login?: string | null;
   /** The command that installs it. */
   install?: string | null;
-  install_hint?: string | null;
-  plugin_id?: string | null;
-  plugin_installed?: boolean;
-  upgrade_prompt?: boolean;
-  model_format?: string | null;
-  harnesses?: string[];
-  plugin_install_command?: string | null;
-  login_raw?: boolean;
   error?: string | null;
   models: string[];
   models_at?: string | null;

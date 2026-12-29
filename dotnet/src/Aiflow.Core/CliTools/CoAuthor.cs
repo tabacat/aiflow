@@ -33,22 +33,7 @@ public static partial class CoAuthor
     /// </summary>
     public static string? Format(string? toolId, string? model = null)
     {
-        if (string.IsNullOrEmpty(toolId))
-        {
-            return null;
-        }
-
-        Identity? identity = null;
-        if (CliRegistry.Current.Find(toolId) is { CoAuthorName.Length: > 0, CoAuthorEmail.Length: > 0 } desc)
-        {
-            identity = new Identity(desc.CoAuthorName, desc.CoAuthorEmail);
-        }
-        else if (Identities.TryGetValue(toolId, out var fallback))
-        {
-            identity = fallback;
-        }
-
-        if (identity is null)
+        if (string.IsNullOrEmpty(toolId) || !Identities.TryGetValue(toolId, out var identity))
         {
             return null;
         }

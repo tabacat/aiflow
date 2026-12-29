@@ -55,35 +55,10 @@ public sealed partial class PanelActions
     private JsonObject Used(JsonObject output)
     {
         var uses = ToolUses();
-        var tools = output["tools"] as JsonArray ?? [];
-        var knownIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in tools.OfType<JsonObject>())
+        foreach (var row in (output["tools"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var id = JsonRead.AsString(row["id"]);
-            if (id is not null)
-            {
-                knownIds.Add(id);
-            }
-
             row["used_by"] = ToolUsage.Json(uses.Where(u => u.Tool == id));
-        }
-
-        // Upgrade prompt: configured CLI IDs whose plugin is not installed appear as missing-plugin prompts (never silently installed)
-        foreach (var missingId in uses.Select(u => u.Tool).Distinct(StringComparer.Ordinal)
-            .Where(id => !string.IsNullOrEmpty(id) && !knownIds.Contains(id) && !id.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)))
-        {
-            tools.Add(new JsonObject
-            {
-                ["id"] = missingId,
-                ["name"] = missingId,
-                ["abbr"] = missingId[..Math.Min(2, missingId.Length)].ToUpperInvariant(),
-                ["state"] = CliStates.Missing,
-                ["why"] = L("CLI-плагин не установлен", "CLI plugin not installed"),
-                ["enabled"] = false,
-                ["plugin_installed"] = false,
-                ["upgrade_prompt"] = true,
-                ["used_by"] = ToolUsage.Json(uses.Where(u => u.Tool == missingId)),
-            });
         }
 
         return output;

@@ -366,6 +366,9 @@ public sealed record CliHookInRequest
 
     /// <summary>Session identifier, if known.</summary>
     public string? SessionId { get; init; }
+
+    /// <summary>True when invoked via <c>--plugin</c> (manual CLI plugin hook).</summary>
+    public bool Plugin { get; init; }
 }
 
 /// <summary>Result of translating an incoming CLI hook payload.</summary>
@@ -401,6 +404,9 @@ public sealed record CliHookOutRequest
 
     /// <summary>Session identifier, if known.</summary>
     public string? SessionId { get; init; }
+
+    /// <summary>True when invoked via <c>--plugin</c> (manual CLI plugin hook).</summary>
+    public bool Plugin { get; init; }
 }
 
 /// <summary>CLI-native hook output.</summary>

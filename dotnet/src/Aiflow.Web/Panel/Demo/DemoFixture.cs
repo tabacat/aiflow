@@ -175,10 +175,10 @@ public static class DemoFixture
                     "off" => Lang.L("отключён", "disabled"),
                     _ => string.Empty,
                 },
-                ["efforts"] = DemoEfforts(id) is { } efforts
+                ["efforts"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Efforts is { } efforts
                     ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
-                ["session"] = id is not "custom-aider",
-                ["reviews"] = id is not ("antigravity" or "cursor"),
+                ["session"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Session ?? false,
+                ["reviews"] = Aiflow.Core.CliTools.CliCatalog.Find(id)?.Reviews ?? true,
                 ["version"] = version,
                 ["path"] = path,
                 ["login"] = login,
@@ -732,42 +732,26 @@ public static class DemoFixture
     /// <summary>A model and an effort chosen in the page; empty: the default of the CLI.</summary>
     public sealed record ChatChoice(string Model, string Effort);
 
-    private static string[]? DemoEfforts(string id) => id switch
-    {
-        "claude" => ["low", "medium", "high", "max"],
-        "opencode" => ["low", "medium", "high"],
-        "codex" => ["minimal", "low", "medium", "high", "xhigh"],
-        "antigravity" => ["low", "medium", "high", "xhigh", "max"],
-        _ => null,
-    };
-
-    private static string DemoToolName(string id) => id switch
-    {
-        "claude" => "Claude Code",
-        "opencode" => "opencode",
-        _ => id,
-    };
-
     /// <summary>What the action <c>session_tools</c> answers for <see cref="ChatSid"/>.</summary>
     public static JsonObject ChatTools() => new()
     {
         ["ok"] = true,
-        ["tool"] = "opencode",
-        ["tools"] = new JsonArray([.. ((string[])["opencode", "claude"])
-            .Select(t => (JsonNode?)new JsonObject { ["id"] = t, ["name"] = DemoToolName(t) })]),
+        ["tool"] = CliCatalog.Opencode,
+        ["tools"] = new JsonArray([.. ((string[])[CliCatalog.Opencode, CliCatalog.Claude])
+            .Select(t => (JsonNode?)new JsonObject { ["id"] = t, ["name"] = CliCatalog.Find(t)!.Name })]),
     };
 
     /// <summary>What the action <c>session_models</c> answers for <see cref="ChatSid"/> and <paramref name="tool"/>.</summary>
     public static JsonObject ChatModels(string? tool = null)
     {
-        var claude = tool == "claude";
+        var claude = tool == CliCatalog.Claude;
         var models = claude ? ProjectOptions.ClaudeModels
             : ((string[])[ChatModel, "deepseek/deepseek-v4-lite", "openai/gpt-5"]).Select(m => (Id: m, Label: m));
         return new JsonObject
         {
             ["ok"] = true,
-            ["tool"] = claude ? "claude" : "opencode",
-            ["name"] = DemoToolName(claude ? "claude" : "opencode"),
+            ["tool"] = claude ? CliCatalog.Claude : CliCatalog.Opencode,
+            ["name"] = CliCatalog.Find(claude ? CliCatalog.Claude : CliCatalog.Opencode)!.Name,
             ["models"] = new JsonArray([.. models.Select(m => (JsonNode?)new JsonObject { ["value"] = m.Id, ["label"] = m.Label })]),
             ["efforts"] = new JsonArray([.. (claude ? Models.Efforts : ["low", "medium", "high"]).Select(e => (JsonNode?)e)]),
         };
