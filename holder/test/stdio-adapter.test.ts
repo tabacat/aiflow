@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server, Sink } from "../src/adapter";
@@ -290,18 +290,22 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
     const dir = mkdtempSync(join(tmpdir(), "aiflow-holder-adapter-"));
     try {
       const store = new RecordStore(dir, "s-adapter");
-      store.write({
-        sid: "s-adapter",
-        status: "running",
-        launch: {
-          harness: "adapter",
-          adapter_argv: ["fake-adapter"],
-          cwd: dir,
-          version: "1.0.0",
-        } as unknown as Launch,
-        pending: [],
-        queued: [],
-      });
+      mkdirSync(store.dir, { recursive: true });
+      writeFileSync(
+        store.path,
+        JSON.stringify({
+          sid: "s-adapter",
+          status: "running",
+          launch: {
+            harness: "adapter",
+            adapter_argv: ["fake-adapter"],
+            cwd: dir,
+            version: "1.0.0",
+          },
+          pending: [],
+          queued: [],
+        }),
+      );
       const fake = makeFakeServer();
       let exitCode: number | null = null;
       const holder = new Holder(store, {

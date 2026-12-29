@@ -116,7 +116,7 @@ public sealed class CliOpencodeTests
                 return JsonResp("""[{"info":{"id":"m1"}}]""");
             }
 
-            if (path.StartsWith("/session/sess-1/summarize", StringComparison.Ordinal))
+            if (path.Contains("/summarize?", StringComparison.Ordinal))
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
