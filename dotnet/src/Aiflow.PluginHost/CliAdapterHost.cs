@@ -118,9 +118,25 @@ public static class CliAdapterHost
                 }
 
                 var id = JsonRead.AsString(msg["id"]);
+                if (type == "open")
+                {
+                    await HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (type == "close")
                 {
                     closed = true;
+                    try
+                    {
+                        await Task.WhenAll(tasks).ConfigureAwait(false);
+                    }
+#pragma warning disable CA1031
+                    catch (Exception)
+#pragma warning restore CA1031
+                    {
+                    }
+
                     await HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token).ConfigureAwait(false);
                     break;
                 }

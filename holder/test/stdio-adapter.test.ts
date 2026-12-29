@@ -201,7 +201,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
       if (closeReq) fake.emit({ type: "exited", id: closeReq.id });
 
       const result = await promise;
-      expect(result).toEqual({ text: "LGTM" });
+      expect(result).toEqual({ text: "LGTM", error: null });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

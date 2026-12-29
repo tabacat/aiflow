@@ -22,7 +22,12 @@ public sealed class CliPluginsTests
     public void BuiltPlugin_PassesPluginCheck(string projectName)
     {
         var repoRoot = FindRepoRoot();
-        var binDir = Path.Combine(repoRoot, "dotnet", "app-plugins", projectName, "bin", "Debug", "net10.0");
+#if DEBUG
+        const string config = "Debug";
+#else
+        const string config = "Release";
+#endif
+        var binDir = Path.Combine(repoRoot, "dotnet", "app-plugins", projectName, "bin", config, "net10.0");
         Assert.True(Directory.Exists(binDir), $"Expected build output at {binDir}");
 
         using var stdout = new StringWriter();
