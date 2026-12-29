@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone CLI app plugin for Pi (@earendil-works/pi-coding-agent). -->
+  <Import Project="..\Contracts.props" />
+  <ItemGroup>
+    <None Update="plugin.json;preamble.md;adapter\**;harness\**" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="CliPlugins.Tests" />
+  </ItemGroup>
+</Project>
