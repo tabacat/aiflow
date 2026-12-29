@@ -20,6 +20,9 @@ public sealed partial record PluginManifest(string Id, PluginText Name, PluginTe
     /// <summary>The checks of the runs of <see cref="Agents"/>.</summary>
     public IReadOnlyList<PluginAgentCheck> Checks { get; init; } = [];
 
+    /// <summary>The CLI integration declared by this plugin; only with the right <c>cli</c>.</summary>
+    public PluginCli? Cli { get; init; }
+
     /// <summary>
     /// An id: lowercase letters, digits and hyphens. It is also a folder name, so the device names of Windows are no ids.
     /// </summary>
@@ -95,19 +98,22 @@ public sealed partial record PluginManifest(string Id, PluginText Name, PluginTe
         }
 
         var (tools, checks) = (PluginTool.Parse(json["tools"], rights), PluginAgentCheck.Parse(json["checks"], rights));
+        var cli = PluginCli.Parse(json["cli"], rights);
         return new PluginManifest(id!, PluginText.Read(json["name"], id!), PluginText.Read(json["description"], string.Empty), version!, api,
             entry, rights)
         {
             Tools = tools,
             Checks = checks,
             Agents = PluginAgent.Parse(json["agents"], id!, rights, tools, checks),
+            Cli = cli,
         };
     }
 
-    /// <summary>What is wrong with the files that the tools, the checks and the agents name.</summary>
+    /// <summary>What is wrong with the files that the tools, the checks, the agents and the CLI name.</summary>
     internal IEnumerable<string> FileProblems(string folder) => Tools.SelectMany(t => t.FileProblems(folder))
         .Concat(Checks.SelectMany(c => c.FileProblems(folder)))
-        .Concat(Agents.SelectMany(a => a.FileProblems(folder)));
+        .Concat(Agents.SelectMany(a => a.FileProblems(folder)))
+        .Concat(Cli?.FileProblems(folder) ?? []);
 
     private static AiflowError Broken(string what) => new($"{FileName}: {what}");
 

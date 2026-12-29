@@ -1,0 +1,435 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Aiflow.Core;
+using static Aiflow.Core.Lang;
+
+namespace Aiflow.PluginHost;
+
+/// <summary>Capabilities declared in <c>plugin.json</c> under <c>cli.capabilities</c>.</summary>
+public sealed record PluginCliCapabilities(
+    bool Session,
+    bool Reviews,
+    string ReviewMode,
+    bool SteersMidTurn,
+    bool Compact,
+    bool Rewind,
+    bool ResumesCrashed,
+    int DefaultWindow,
+    IReadOnlyList<string> AgentAccess,
+    IReadOnlyList<string> Efforts,
+    IReadOnlyList<string> FixedModels,
+    string? ModelFormat);
+
+/// <summary>Co-author identity declared in <c>plugin.json</c> under <c>cli.co_author</c>.</summary>
+public sealed record PluginCliCoAuthor(string Name, string Email);
+
+/// <summary>Hook declaration in <c>plugin.json</c> under <c>cli.hooks</c>.</summary>
+public sealed record PluginCliHooks(IReadOnlyList<string> Events, bool PluginFlag);
+
+/// <summary>One harness declared in <c>plugin.json</c> under <c>cli.harnesses</c>.</summary>
+public sealed record PluginCliHarness(string Id, PluginText Name, PluginText Description, string? Assets);
+
+/// <summary>Limits provider metadata declared in <c>plugin.json</c> under <c>cli.limits</c>.</summary>
+public sealed record PluginCliLimits(string Provider, PluginText Name, PluginText? SourceLabel, IReadOnlyList<string> Windows);
+
+/// <summary>The <c>cli</c> section of <c>plugin.json</c> (requires right <c>cli</c>, API 1.6).</summary>
+public sealed partial record PluginCli(
+    string Id,
+    PluginText Name,
+    string Abbr,
+    bool DefaultOn,
+    PluginText? InstallHint,
+    PluginCliCapabilities Capabilities,
+    PluginCliCoAuthor? CoAuthor,
+    string? Preamble,
+    PluginCliHooks? Hooks,
+    IReadOnlyList<PluginCliHarness> Harnesses,
+    PluginCliLimits? Limits)
+{
+    private const int MaxWindow = 10_000_000;
+    private const int MaxPreambleBytes = 64 * 1024;
+    private const int MaxHarnesses = 10;
+
+    /// <summary>Validates a CLI identifier: 1–32 lowercase alphanumeric/hyphen chars, excluding reserved names.</summary>
+    public static bool IsCliId(string? text) =>
+        text is not null
+        && CliIdText().IsMatch(text)
+        && !text.StartsWith("custom-", StringComparison.Ordinal)
+        && text is not ("all" or "default")
+        && !DeviceName().IsMatch(text);
+
+    /// <summary>Parses <c>cli</c> from <c>plugin.json</c>.</summary>
+    public static PluginCli? Parse(JsonNode? node, IReadOnlyList<string> rights)
+    {
+        var hasRight = rights.Contains(PluginRights.Cli);
+        if (node is null)
+        {
+            if (hasRight)
+            {
+                throw Broken(L("есть право «cli», но нет раздела cli", "rights has \"cli\", but cli section is missing"));
+            }
+
+            return null;
+        }
+
+        if (!hasRight)
+        {
+            throw Broken(L("есть cli, но нет права «cli» в rights", "there is cli, but rights has no \"cli\""));
+        }
+
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli — объект JSON", "cli must be a JSON object"));
+        }
+
+        var id = JsonRead.AsString(json["id"]);
+        if (!IsCliId(id))
+        {
+            throw Broken(L("cli.id — от 1 до 32 строчных латинских букв, цифр и дефисов (не custom-*, all, default)",
+                "cli.id has 1 to 32 lowercase letters, digits and hyphens (not custom-*, all, default)"));
+        }
+
+        var name = PluginText.Read(json["name"], id!);
+        var abbr = (JsonRead.AsString(json["abbr"]) ?? string.Empty).Trim();
+        if (abbr.Length is < 1 or > 3 || abbr.Any(char.IsWhiteSpace))
+        {
+            throw Broken(L("cli.abbr — от 1 до 3 символов без пробелов", "cli.abbr must be 1 to 3 non-whitespace characters"));
+        }
+
+        var defaultOn = ReadFlag(json, "default_on", false);
+        var installHint = json["install_hint"] is not null ? PluginText.Read(json["install_hint"], string.Empty) : null;
+        if (installHint is { Main.Length: 0 })
+        {
+            installHint = null;
+        }
+
+        var capabilities = ParseCapabilities(json["capabilities"]);
+        var coAuthor = ParseCoAuthor(json["co_author"]);
+        var preamble = ParseOptionalPath(json["preamble"], "cli.preamble", ".md");
+        var hooks = ParseHooks(json["hooks"]);
+        var harnesses = ParseHarnesses(json["harnesses"]);
+        var limits = ParseLimits(json["limits"], id!, name);
+
+        return new PluginCli(id!, name, abbr, defaultOn, installHint, capabilities, coAuthor, preamble, hooks, harnesses, limits);
+    }
+
+    /// <summary>Validates files/directories referenced by <c>cli.preamble</c> and <c>cli.harnesses[].assets</c>.</summary>
+    internal IEnumerable<string> FileProblems(string folder)
+    {
+        if (Preamble is not null)
+        {
+            string? problem = null;
+            try
+            {
+                var path = PackagePaths.FileOf("cli.preamble", Preamble, folder);
+                if (new FileInfo(path).Length > MaxPreambleBytes)
+                {
+                    problem = L($"cli.preamble: файл больше {MaxPreambleBytes / 1024} КБ: {Preamble}",
+                        $"cli.preamble: file exceeds {MaxPreambleBytes / 1024} KB: {Preamble}");
+                }
+            }
+            catch (AiflowError e)
+            {
+                problem = e.Message;
+            }
+
+            if (problem is not null)
+            {
+                yield return problem;
+            }
+        }
+
+        foreach (var harness in Harnesses)
+        {
+            if (harness.Assets is null)
+            {
+                continue;
+            }
+
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, harness.Assets.Replace('\\', '/'))));
+            if (full != root && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                yield return L($"cli.harnesses.{harness.Id}.assets: путь ведёт из пакета наружу: {harness.Assets}",
+                    $"cli.harnesses.{harness.Id}.assets: path leads out of the package: {harness.Assets}");
+            }
+            else if (!Directory.Exists(full))
+            {
+                yield return L($"cli.harnesses.{harness.Id}.assets: в пакете нет папки {harness.Assets}",
+                    $"cli.harnesses.{harness.Id}.assets: package has no folder {harness.Assets}");
+            }
+        }
+    }
+
+    private static PluginCliCapabilities ParseCapabilities(JsonNode? node)
+    {
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli.capabilities — обязательный объект", "cli.capabilities is a required object"));
+        }
+
+        var session = ReadFlag(json, "session", true);
+        var reviews = ReadFlag(json, "reviews", false);
+        var reviewMode = JsonRead.AsString(json["review_mode"]) ?? (reviews ? "holder" : "none");
+        if (reviewMode is not ("holder" or "oneshot" or "none"))
+        {
+            throw Broken(L("cli.capabilities.review_mode — holder, oneshot или none",
+                "cli.capabilities.review_mode must be holder, oneshot or none"));
+        }
+
+        if (reviews && reviewMode == "none")
+        {
+            throw Broken(L("cli.capabilities: при reviews=true укажите review_mode (holder или oneshot)",
+                "cli.capabilities: reviews=true requires review_mode holder or oneshot"));
+        }
+
+        var steers = ReadFlag(json, "steers_mid_turn", false);
+        var compact = ReadFlag(json, "compact", false);
+        var rewind = ReadFlag(json, "rewind", false);
+        var resumes = ReadFlag(json, "resumes_crashed", false);
+        var defaultWindow = ReadInt(json, "default_window", 200_000, 1024, MaxWindow);
+        var agentAccess = ParseAgentAccess(json["agent_access"]);
+        var efforts = ParseStringList(json["efforts"], "cli.capabilities.efforts", 20);
+        var fixedModels = ParseStringList(json["fixed_models"], "cli.capabilities.fixed_models", 100);
+        var modelFormat = JsonRead.AsString(json["model_format"]);
+
+        return new PluginCliCapabilities(session, reviews, reviewMode, steers, compact, rewind, resumes, defaultWindow,
+            agentAccess, efforts, fixedModels, modelFormat);
+    }
+
+    private static IReadOnlyList<string> ParseAgentAccess(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (JsonRead.AsString(node) is { } single)
+        {
+            return single switch
+            {
+                "none" => [],
+                "read" => ["read"],
+                "write" => ["write"],
+                "both" => ["read", "write"],
+                _ => throw Broken(L("cli.capabilities.agent_access — none, read, write, both или список [read, write]",
+                    "cli.capabilities.agent_access must be none, read, write, both or a list [read, write]")),
+            };
+        }
+
+        if (node is JsonArray arr)
+        {
+            var list = new List<string>();
+            foreach (var item in arr)
+            {
+                var s = JsonRead.AsString(item);
+                if (s is not ("read" or "write"))
+                {
+                    throw Broken(L("cli.capabilities.agent_access — только read и write",
+                        "cli.capabilities.agent_access only allows read and write"));
+                }
+
+                if (!list.Contains(s, StringComparer.Ordinal))
+                {
+                    list.Add(s);
+                }
+            }
+
+            return list;
+        }
+
+        throw Broken(L("cli.capabilities.agent_access — строка или список", "cli.capabilities.agent_access must be a string or list"));
+    }
+
+    private static PluginCliCoAuthor? ParseCoAuthor(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli.co_author — объект {name, email}", "cli.co_author must be an object {name, email}"));
+        }
+
+        var name = (JsonRead.AsString(json["name"]) ?? string.Empty).Trim();
+        var email = (JsonRead.AsString(json["email"]) ?? string.Empty).Trim();
+        if (name.Length == 0 || email.Length == 0)
+        {
+            throw Broken(L("cli.co_author: нужны name и email", "cli.co_author requires name and email"));
+        }
+
+        return new PluginCliCoAuthor(name, email);
+    }
+
+    private static PluginCliHooks? ParseHooks(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli.hooks — объект", "cli.hooks must be an object"));
+        }
+
+        var events = ParseStringList(json["events"], "cli.hooks.events", 50);
+        var pluginFlag = ReadFlag(json, "plugin_flag", false);
+        return new PluginCliHooks(events, pluginFlag);
+    }
+
+    private static IReadOnlyList<PluginCliHarness> ParseHarnesses(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (node is not JsonArray arr || arr.Count > MaxHarnesses)
+        {
+            throw Broken(L($"cli.harnesses — список не более {MaxHarnesses} объектов",
+                $"cli.harnesses must be a list of at most {MaxHarnesses} objects"));
+        }
+
+        var list = new List<PluginCliHarness>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject json)
+            {
+                throw Broken(L("cli.harnesses: элемент должен быть объектом", "cli.harnesses: entry must be an object"));
+            }
+
+            var id = JsonRead.AsString(json["id"]);
+            if (!IsCliId(id))
+            {
+                throw Broken(L("cli.harnesses: неверный id", "cli.harnesses: invalid id"));
+            }
+
+            if (!seen.Add(id!))
+            {
+                throw Broken(L($"cli.harnesses: id {id} встречается дважды", $"cli.harnesses: duplicate id {id}"));
+            }
+
+            var name = PluginText.Read(json["name"], id!);
+            var desc = PluginText.Read(json["description"], string.Empty);
+            var assets = ParseOptionalPath(json["assets"], $"cli.harnesses.{id}.assets", null);
+            list.Add(new PluginCliHarness(id!, name, desc, assets));
+        }
+
+        return list;
+    }
+
+    private static PluginCliLimits? ParseLimits(JsonNode? node, string cliId, PluginText cliName)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject json)
+        {
+            throw Broken(L("cli.limits — объект", "cli.limits must be an object"));
+        }
+
+        var provider = JsonRead.AsString(json["provider"]) ?? cliId;
+        if (!IsCliId(provider))
+        {
+            throw Broken(L("cli.limits.provider — неверный id провайдера", "cli.limits.provider is not a valid provider id"));
+        }
+
+        var name = json["name"] is not null ? PluginText.Read(json["name"], provider) : cliName;
+        var sourceLabel = json["source_label"] is not null ? PluginText.Read(json["source_label"], string.Empty) : null;
+        if (sourceLabel is { Main.Length: 0 })
+        {
+            sourceLabel = null;
+        }
+
+        var windows = ParseStringList(json["windows"], "cli.limits.windows", 10);
+        return new PluginCliLimits(provider, name, sourceLabel, windows);
+    }
+
+    private static string? ParseOptionalPath(JsonNode? node, string field, string? requiredExtension)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        var path = (JsonRead.AsString(node) ?? string.Empty).Trim();
+        if (path.Length == 0 || Path.IsPathRooted(path) || path.Contains("..", StringComparison.Ordinal))
+        {
+            throw Broken(L($"{field} — относительный путь внутри пакета", $"{field} must be a relative path inside the package"));
+        }
+
+        if (requiredExtension is not null && !path.EndsWith(requiredExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            throw Broken(L($"{field} должен быть файлом {requiredExtension}", $"{field} must be a {requiredExtension} file"));
+        }
+
+        return path;
+    }
+
+    private static IReadOnlyList<string> ParseStringList(JsonNode? node, string field, int max)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (node is not JsonArray arr || arr.Count > max)
+        {
+            throw Broken(L($"{field} — список строк, не больше {max}", $"{field} must be a list of at most {max} strings"));
+        }
+
+        var list = new List<string>(arr.Count);
+        foreach (var item in arr)
+        {
+            if (JsonRead.AsString(item) is not { Length: > 0 } s)
+            {
+                throw Broken(L($"{field} — список непустых строк", $"{field} must be a list of non-empty strings"));
+            }
+
+            if (!list.Contains(s, StringComparer.Ordinal))
+            {
+                list.Add(s);
+            }
+        }
+
+        return list;
+    }
+
+    private static bool ReadFlag(JsonObject json, string field, bool fallback) => json[field]?.GetValueKind() switch
+    {
+        null => fallback,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => throw Broken(L($"cli.{field} — true или false", $"cli.{field} must be true or false")),
+    };
+
+    private static int ReadInt(JsonObject json, string field, int fallback, int min, int max)
+    {
+        if (json[field] is not { } node)
+        {
+            return fallback;
+        }
+
+        if (node is JsonValue val && node.GetValueKind() == JsonValueKind.Number && val.TryGetValue(out int n) && n >= min && n <= max)
+        {
+            return n;
+        }
+
+        throw Broken(L($"cli.{field} — целое число от {min} до {max}", $"cli.{field} must be an integer from {min} to {max}"));
+    }
+
+    private static AiflowError Broken(string what) => new($"{PluginManifest.FileName}: {what}");
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9-]{0,31}\z")]
+    private static partial Regex CliIdText();
+
+    [GeneratedRegex(@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z")]
+    private static partial Regex DeviceName();
+}
