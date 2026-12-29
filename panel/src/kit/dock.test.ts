@@ -453,17 +453,50 @@ describe("the component", () => {
       expect(at("a")).toEqual([1240, HEAD, 560]);
     });
 
-    test("the menu has their own items first, and the way back only for one with a place of its own", async () => {
+    test("the menu has their own items first, moves inside Move, and the way back only for one with a place of its own", async () => {
       openInner();
       await fireEvent.contextMenu(inner("a"));
-      expect(screen.getAllByRole("menuitem")[0]!.textContent).toBe("Pin");
+      expect(screen.getAllByRole("menuitem").map(({ textContent }) => textContent!.trim())).toEqual(["Pin", "Move"]);
+      expect(screen.queryByRole("menuitem", { name: "Dock left" })).toBeNull();
+      await fireEvent.click(item("Move"));
+      await tick();
       expect(screen.queryByRole("menuitem", { name: "Back into “Tabs”" })).toBeNull();
+      expect(item("Default layout")).toBeTruthy();
       await fireEvent.click(item("Dock left"));
       expect(at("a")).toEqual([312, HEAD, 560]);
+
       await fireEvent.contextMenu(title("Chat a"));
+      expect(screen.getAllByRole("menuitem").map(({ textContent }) => textContent!.trim())).toEqual(["Pin", "Move"]);
+      await fireEvent.click(item("Move"));
+      await tick();
       await fireEvent.click(item("Back into “Tabs”"));
       expect(onhome).toHaveBeenCalledExactlyOnceWith(["a"], undefined);
       expect(at("a")).toEqual([1240, HEAD + BAR, 560]);
+    });
+
+    test("the Move submenu shows the preview on hover and keyboard, and clears it when closed", async () => {
+      openInner();
+      await fireEvent.contextMenu(inner("a"));
+      await fireEvent.pointerMove(item("Move"));
+      await tick();
+      expect(area()).toBeNull();
+      await fireEvent.pointerMove(item("Dock left"));
+      expect(area()).toEqual([312, 0, 560]);
+      await fireEvent.keyDown(screen.getByRole("menu", { name: "Move" }), { key: "Escape" });
+      await tick();
+      expect(screen.queryByRole("menu", { name: "Move" })).toBeNull();
+      expect(screen.getByRole("menu", { name: "Chat a" })).toBeTruthy();
+      expect(area()).toBeNull();
+
+      await fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+      await tick();
+      await fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(item("Dock right"));
+      expect(area()).toEqual([1240 - 560, 0, 560]);
+      await fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+      await tick();
+      expect(document.activeElement).toBe(item("Move"));
+      expect(area()).toBeNull();
     });
 
     test("one that goes away ends its drag and its menu, and nothing moves", async () => {
@@ -477,6 +510,8 @@ describe("the component", () => {
       expect([at("projects"), at("a")]).toEqual([[0, HEAD, 312], [1240, HEAD + BAR, 560]]);
 
       await fireEvent.contextMenu(inner("a"));
+      await fireEvent.click(item("Move"));
+      await tick();
       await fireEvent.pointerMove(item("Dock left"));
       expect(area()).not.toBeNull();
       await without("a");

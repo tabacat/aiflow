@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type { MenuItem } from "./MenuList.svelte";
+  export type { MenuAction, MenuGroup, MenuItem } from "./MenuList.svelte";
 </script>
 
 <script lang="ts">

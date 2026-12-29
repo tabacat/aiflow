@@ -154,6 +154,8 @@ describe("the console on the page", () => {
     const onScreen = () => [CART, CSV, DARK].filter((task) => !bodyOf(task).hidden);
     const dock = async (task: string, where = "Dock at the bottom") => {
       await fireEvent.contextMenu(inStrip(task));
+      await menuItem("Move");
+      await tick();
       await menuItem(where);
       await settle(20);
     };
@@ -176,15 +178,17 @@ describe("the console on the page", () => {
       expect(document.querySelector("[data-dock-panel=tabs]")!.textContent).toContain("2");
 
       await fireEvent.contextMenu(titleOf(CSV)!);
-      expect(items().slice(0, 2)).toEqual(["Pin", "Back into “Tabs”"]);
-      expect(items()).not.toContain("Close other tabs");
+      expect(items()).toEqual(["Pin", "Move"]);
+      await menuItem("Move");
+      await tick();
+      expect(screen.getByRole("menuitem", { name: "Back into “Tabs”" })).toBeTruthy();
       await menuItem("Back into “Tabs”");
       await settle(20);
       expect(titleOf(CSV)).toBeNull();
       expect(names()).toEqual([CART, DARK, CSV]);
       expect(inStrip(CSV).getAttribute("aria-selected")).toBe("true");
       await fireEvent.contextMenu(inStrip(CSV));
-      expect(items().slice(0, 2)).toEqual(["Close other tabs", "Pin"]);
+      expect(items()).toEqual(["Close other tabs", "Pin", "Move"]);
       await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       expect(left()).toBe(false);
 
@@ -212,6 +216,8 @@ describe("the console on the page", () => {
       expect(screen.queryByRole("tablist", { name: "Consoles" })).toBeNull();
       expect(screen.getByText("All open sessions are in their own panels")).toBeTruthy();
       await fireEvent.contextMenu(titleOf(CSV)!);
+      await menuItem("Move");
+      await tick();
       await menuItem("Default layout");
       await settle(20);
       expect(names()).toEqual([CART, CSV, DARK]);
