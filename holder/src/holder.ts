@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Acp, type AcpDialect } from "./acp";
 import { antigravity } from "./acp-antigravity";
 import { cursor } from "./acp-cursor";
+import { declarativeAcp } from "./acp-declarative";
 import { qwen } from "./acp-qwen";
 import { type Adapter, type Ask, type Rewound, type Server, type Sink, type Source, type UsageLimit, Withdrawn } from "./adapter";
 import { Channel, ChannelProtocol, type Command, type Reply, channelPath } from "./channel";
@@ -28,6 +29,7 @@ import {
 } from "./record";
 import { startServer } from "./server";
 import { startLines, startStdio } from "./stdio";
+import { StdioAdapter } from "./stdio-adapter";
 
 /** What the holder needs from the world; tests put fakes in. */
 export interface HolderDeps {
@@ -42,12 +44,15 @@ export interface HolderDeps {
 }
 
 function unknownHarness(launch: Launch): Error {
-  return new Error(`the harness "${launch.harness}" is not supported by this aiflow-holder (supported: opencode, codex, acp, claude)`);
+  return new Error(`the harness "${launch.harness}" is not supported by this aiflow-holder (supported: opencode, codex, acp, claude, adapter)`);
 }
 
 const AcpDialects: Record<string, () => AcpDialect> = { antigravity, cursor, qwen };
 
 function acpDialect(launch: Launch): AcpDialect {
+  if (launch.acp) {
+    return declarativeAcp(launch.acp);
+  }
   const make = AcpDialects[launch.dialect ?? ""];
   if (!make) {
     throw new Error(`the ACP dialect "${launch.dialect}" is not supported by this aiflow-holder (supported: ${Object.keys(AcpDialects).join(", ")})`);
@@ -58,6 +63,8 @@ function acpDialect(launch: Launch): AcpDialect {
 /** The adapter for `launch.harness` and `launch.major`; an unknown harness or major is a clear launch error. */
 export function adapterFor(launch: Launch, server: Server, state: Record<string, unknown> = {}): Adapter {
   switch (harnessOf(launch)) {
+    case "adapter":
+      return new StdioAdapter(launch, server, state);
     case "codex":
       return new Codex(launch, server, undefined, state);
     case "acp":
@@ -79,10 +86,12 @@ export function adapterFor(launch: Launch, server: Server, state: Record<string,
   }
 }
 
-/** Starts the agent's server: codex app-server and the ACP agents speak on stdio, opencode serves HTTP; the
+/** Starts the agent's server: codex app-server, ACP agents and stdio adapters speak on stdio, opencode serves HTTP; the
  * Claude Agent SDK starts its CLI itself when the adapter opens. */
 export async function serverFor(launch: Launch): Promise<Server> {
   switch (harnessOf(launch)) {
+    case "adapter":
+      return startLines(launch.adapter_argv?.length ? launch.adapter_argv : launch.serve_argv, launch.cwd, launch.env);
     case "codex":
       return startStdio(launch.serve_argv, launch.cwd, launch.env);
     case "acp":
