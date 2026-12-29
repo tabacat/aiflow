@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Hooks;
 
@@ -24,6 +25,34 @@ public static partial class SearchGuard
         "-e", "-f", "-A", "-B", "-C", "-m", "-g", "-t", "-T", "--max-depth", "--max-count", "--glob", "--type",
         "--include", "--exclude", "--exclude-dir", "--color", "--threads",
     };
+
+    // PowerShell Select-String flags that take a value other than Pattern or Path
+    private static readonly HashSet<string> SelectStringValueFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "-Include", "-Exclude", "-Context", "-Encoding", "-Culture", "-InputObject",
+    };
+
+    // PowerShell Get-ChildItem flags that take a value other than Path
+    private static readonly HashSet<string> ChildItemValueFlags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "-Filter", "-Include", "-Exclude", "-Depth", "-Attributes", "-ErrorAction", "-ea",
+    };
+
+    // non-code file extensions exempt from Antigravity's soft Read guard
+    private static readonly HashSet<string> ReadGuardExemptExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".md", ".txt", ".json", ".jsonc", ".yml", ".yaml", ".toml", ".xml",
+        ".props", ".targets", ".config", ".csproj", ".sln", ".slnx", ".lock",
+    };
+
+    // exact filenames exempt from Antigravity's soft Read guard
+    private static readonly HashSet<string> ReadGuardExemptNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".editorconfig", ".gitignore", ".gitattributes", "Makefile",
+    };
+
+    private const int ReadGuardBudgetDefault = 3;
+    private const int ReadGuardBudgetWorker = 6;
 
     // the test runner is the first word of the command (after wrappers such as timeout and npx) and, for some, the next
     private static readonly HashSet<string> Wrappers = new(StringComparer.Ordinal)
@@ -99,12 +128,12 @@ public static partial class SearchGuard
     /// <summary>
     /// The commands of a shell line, and whether each gets its input from a pipe; empty when the line cannot be parsed.
     /// </summary>
-    public static List<(List<string> Words, bool Piped)> Commands(string line)
+    public static List<(List<string> Words, bool Piped)> Commands(string line, bool literalBackslash = false)
     {
         // the redirections go before the division: the target of one may be an operator (`> (…)` in PowerShell)
         var tokens = new List<string>();
         var skip = false;
-        foreach (var tok in ShellCommands.Tokens(line, ShellLexer.AllPunctuation))
+        foreach (var tok in ShellCommands.Tokens(line, ShellLexer.AllPunctuation, literalBackslash))
         {
             if (skip)
             {
@@ -272,11 +301,240 @@ public static partial class SearchGuard
                 (patterns, var rgPaths) = SplitArgs(args);
                 tree = OverTree(rgPaths, true, cwd);
                 break;
+            case "select-string" or "sls":
+                (patterns, var psPaths) = ParseSelectStringArgs(args);
+                tree = OverTree(psPaths, false, cwd);
+                break;
             default:
                 return false;
         }
 
         return tree && patterns.Any(SymbolLike);
+    }
+
+    // parses PowerShell Select-String / sls arguments into (patterns, normalized paths)
+    private static (List<string> Patterns, List<string> Paths) ParseSelectStringArgs(List<string> args)
+    {
+        var patterns = new List<string>();
+        var paths = new List<string>();
+        var free = new List<string>();
+        var hasNamedPattern = false;
+        var hasNamedPath = false;
+
+        static void AddSplit(List<string> target, string raw, bool normalizeSlash)
+        {
+            foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (part.Length > 0)
+                {
+                    target.Add(normalizeSlash ? part.Replace('\\', '/') : part);
+                }
+            }
+        }
+
+        int ConsumeList(int index, List<string> target, bool normalizeSlash)
+        {
+            while (index < args.Count)
+            {
+                var token = args[index];
+                AddSplit(target, token, normalizeSlash);
+                index++;
+                if (!token.EndsWith(',') && (index >= args.Count || !args[index].StartsWith(',')))
+                {
+                    break;
+                }
+            }
+
+            return index;
+        }
+
+        for (var i = 0; i < args.Count;)
+        {
+            var a = args[i];
+            if (a.StartsWith('-'))
+            {
+                var colon = a.IndexOf(':');
+                var flag = colon >= 0 ? a[..colon] : a;
+                var inline = colon >= 0 ? a[(colon + 1)..] : null;
+
+                if (flag.Equals("-Pattern", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasNamedPattern = true;
+                    if (inline is not null)
+                    {
+                        AddSplit(patterns, inline, false);
+                        i++;
+                    }
+                    else
+                    {
+                        i = ConsumeList(i + 1, patterns, false);
+                    }
+                }
+                else if (flag.Equals("-Path", StringComparison.OrdinalIgnoreCase)
+                    || flag.Equals("-LiteralPath", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasNamedPath = true;
+                    if (inline is not null)
+                    {
+                        AddSplit(paths, inline, true);
+                        i++;
+                    }
+                    else
+                    {
+                        i = ConsumeList(i + 1, paths, true);
+                    }
+                }
+                else if (SelectStringValueFlags.Contains(flag))
+                {
+                    i += inline is not null ? 1 : 2;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                free.Add(a);
+                i++;
+            }
+        }
+
+        if (!hasNamedPattern && free.Count > 0)
+        {
+            AddSplit(patterns, free[0], false);
+            free = free[1..];
+        }
+
+        if (!hasNamedPath && free.Count > 0)
+        {
+            foreach (var f in free)
+            {
+                AddSplit(paths, f, true);
+            }
+        }
+
+        return (patterns, paths);
+    }
+
+    private static bool IsSelectString(List<string> words, out List<string> args)
+    {
+        var i = 0;
+        while (i < words.Count && (Assignment().IsMatch(words[i]) || words[i] is "command" or "time" or "env" or "nice" or "&"))
+        {
+            i++;
+        }
+
+        if (i < words.Count)
+        {
+            var name = Basename(words[i]).ToLowerInvariant();
+            name = name.EndsWith(".exe", StringComparison.Ordinal) ? name[..^4] : name;
+            if (name is "select-string" or "sls")
+            {
+                args = words[(i + 1)..];
+                return true;
+            }
+        }
+
+        args = [];
+        return false;
+    }
+
+    // checks whether the preceding command in a pipeline enumerates repository files over a directory/tree
+    private static bool IsTreeFileProducer(List<string> words, string? cwd)
+    {
+        var i = 0;
+        while (i < words.Count && (Assignment().IsMatch(words[i]) || words[i] is "command" or "time" or "env" or "nice" or "&"))
+        {
+            i++;
+        }
+
+        if (i >= words.Count)
+        {
+            return false;
+        }
+
+        var name = Basename(words[i]).ToLowerInvariant();
+        name = name.EndsWith(".exe", StringComparison.Ordinal) ? name[..^4] : name;
+        var args = words[(i + 1)..];
+
+        if (name == "git")
+        {
+            while (args.Count > 0 && args[0].StartsWith('-'))
+            {
+                args = args[0] is "-C" or "-c" ? args[Math.Min(2, args.Count)..] : args[1..];
+            }
+
+            if (args.Count == 0 || !args[0].Equals("ls-files", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var paths = args.Skip(1).Where(a => !a.StartsWith('-')).Select(a => a.Replace('\\', '/')).ToList();
+            return OverTree(paths, true, cwd);
+        }
+
+        if (name is not ("get-childitem" or "gci" or "dir" or "ls"))
+        {
+            return false;
+        }
+
+        var recursive = false;
+        var targetPaths = new List<string>();
+        for (var j = 0; j < args.Count;)
+        {
+            var a = args[j];
+            if (a.StartsWith('-'))
+            {
+                var colon = a.IndexOf(':');
+                var flag = colon >= 0 ? a[..colon] : a;
+                var inline = colon >= 0 ? a[(colon + 1)..] : null;
+                if (flag.Equals("-Recurse", StringComparison.OrdinalIgnoreCase)
+                    || flag.Equals("-r", StringComparison.OrdinalIgnoreCase))
+                {
+                    recursive = true;
+                    j++;
+                }
+                else if (flag.Equals("-Path", StringComparison.OrdinalIgnoreCase)
+                    || flag.Equals("-LiteralPath", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (inline is not null)
+                    {
+                        targetPaths.Add(inline.Replace('\\', '/'));
+                        j++;
+                    }
+                    else if (j + 1 < args.Count)
+                    {
+                        targetPaths.Add(args[j + 1].Replace('\\', '/'));
+                        j += 2;
+                    }
+                    else
+                    {
+                        j++;
+                    }
+                }
+                else if (ChildItemValueFlags.Contains(flag))
+                {
+                    j += inline is not null ? 1 : 2;
+                }
+                else
+                {
+                    j++;
+                }
+            }
+            else
+            {
+                targetPaths.Add(a.Replace('\\', '/'));
+                j++;
+            }
+        }
+
+        if (recursive)
+        {
+            return !targetPaths.Any(p => Scratch().IsMatch(p));
+        }
+
+        return OverTree(targetPaths, true, cwd);
     }
 
     /// <summary>The text of a search for a symbol over the code tree in this call; null when there is none.</summary>
@@ -302,9 +560,38 @@ public static partial class SearchGuard
 
         foreach (var (words, piped) in Commands(line))
         {
-            if (!piped && TreeSearch(words, cwd))
+            if (!piped && !IsSelectString(words, out _) && TreeSearch(words, cwd))
             {
                 return Shown(words);
+            }
+        }
+
+        // PowerShell Select-String / sls needs literal-backslash tokenization so Windows paths and regexes survive
+        var psCommands = Commands(line, literalBackslash: true);
+        for (var i = 0; i < psCommands.Count; i++)
+        {
+            var (words, piped) = psCommands[i];
+            if (!IsSelectString(words, out var psArgs))
+            {
+                continue;
+            }
+
+            var (patterns, paths) = ParseSelectStringArgs(psArgs);
+            if (!patterns.Any(SymbolLike))
+            {
+                continue;
+            }
+
+            if (!piped)
+            {
+                if (OverTree(paths, false, cwd))
+                {
+                    return Shown(words);
+                }
+            }
+            else if (i > 0 && IsTreeFileProducer(psCommands[i - 1].Words, cwd))
+            {
+                return Shown([.. psCommands[i - 1].Words, "|", .. words]);
             }
         }
 
@@ -442,8 +729,22 @@ public static partial class SearchGuard
     }
 
     /// <summary>The text of the refusal of a search.</summary>
-    public static string Reason(string found, string explorer)
+    public static string Reason(string found, string explorer, string? cli = null)
     {
+        if (string.Equals(cli, CliCatalog.Antigravity, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: "
+                + "the output stays in your context and is paid for in each later request, and a text match mixes up "
+                + "same-named things. One symbol (where it is declared, its signature, who calls or implements it, every "
+                + "usage): use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`, "
+                + "`lsp_diagnostics`). Several symbols or a bigger question: call `invoke_subagent` with "
+                + "`TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one message, or reuse an "
+                + "existing `explorer` via `send_message`). These still work here: `read_file` for a file you edit; a "
+                + "search limited to named files (`git grep -n X -- path/File.cs`); a filter on the output of another "
+                + "command; a search for a literal string (a message, a route, a config key); a search in logs and in "
+                + $"$CLAUDE_JOB_DIR/tmp. If LSP and `explorer` could not answer, repeat the command with the comment `# {Mark}: <why>` at its end.";
+        }
+
         var who = Subagent(explorer);
         return $"aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: the "
             + "output stays in your context and is paid for in each later request, and a text match mixes up same-named "
@@ -457,6 +758,14 @@ public static partial class SearchGuard
             + $"If LSP and the subagent could not answer, repeat the command with the comment `# {Mark}: <why>` at its end.";
     }
 
+    /// <summary>The text of the soft refusal when an Antigravity main session exceeds its direct code-read budget.</summary>
+    public static string ReadReason(string relativePath, int count, int budget) =>
+        $"aiflow: `{relativePath}` is code file #{count + 1} read directly in this session (budget: {budget}). "
+        + "Delegate code reading and tracing to `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; "
+        + "launch parallel calls in one turn and wait for their reply, or reuse an existing `explorer` via `send_message`). "
+        + "For a single symbol, use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`). "
+        + $"If you genuinely need this file directly (for example, to edit it), repeat `read_file` on `{relativePath}` once and it will be allowed.";
+
     /// <summary>
     /// The answer of the hook to one call, or null when it says nothing. <paramref name="home"/> is the aiflow home
     /// (<c>AIFLOW_HOME</c>), where <c>guard/&lt;session&gt;.json</c> marks the sessions of tasks.
@@ -464,7 +773,7 @@ public static partial class SearchGuard
     public static JsonObject? Answer(JsonObject data, string home)
     {
         var tool = HookIO.Get(data, "tool_name") is JsonValue tv && JsonRead.AsString(tv) is { } t ? t : null;
-        if (tool is null || (!IsShell(tool) && tool != "Grep" && !WriteFence.WriteTools.ContainsKey(tool)))
+        if (tool is null || (!IsShell(tool) && tool is not ("Grep" or "Read") && !WriteFence.WriteTools.ContainsKey(tool)))
         {
             return null;
         }
@@ -493,7 +802,7 @@ public static partial class SearchGuard
 
         var evt = HookIO.StrOr(data, "hook_event_name", "PreToolUse");
         var toolInput = HookIO.Get(data, "tool_input") as JsonObject ?? [];
-        if (evt == "PreToolUse" && tool != "Grep")
+        if (evt == "PreToolUse" && tool is not ("Grep" or "Read"))
         {
             // writes only inside the worktree, for subagents too
             var cwd = HookIO.StrOr(data, "cwd");
@@ -516,13 +825,13 @@ public static partial class SearchGuard
             }
         }
 
-        if (!IsShell(tool) && tool != "Grep")
+        if (!IsShell(tool) && tool is not ("Grep" or "Read"))
         {
             return null;
         }
 
         var tests = HookIO.StrOr(info, "test_command");
-        if (tests.Length > 0 && evt == "PreToolUse" && !RunsTestsHere(tests))
+        if (IsShell(tool) && tests.Length > 0 && evt == "PreToolUse" && !RunsTestsHere(tests))
         {
             // tests only with the project's command, for subagents too
             if (TestOffending(tool, toolInput) is { } run)
@@ -536,7 +845,21 @@ public static partial class SearchGuard
             return null; // a subagent searches itself: the ban is for the main session only
         }
 
+        var cli = HookIO.StrOr(info, "cli");
+        var isAntigravity = string.Equals(cli, CliCatalog.Antigravity, StringComparison.OrdinalIgnoreCase);
+        if (isAntigravity && ShouldBypassAntigravityGuard(data, info, home, sid))
+        {
+            return null;
+        }
+
         var mode = HookIO.StrOr(info, "mode", "deny");
+        if (tool == "Read")
+        {
+            return isAntigravity && evt == "PreToolUse" && mode == "deny"
+                ? CheckReadGuard(data, info, toolInput, Path.Combine(guard, $"{sid}.reads.json"))
+                : null;
+        }
+
         if (!(evt == "PreToolUse" && mode == "deny") && !(evt == "PostToolUse" && mode == "note"))
         {
             return null;
@@ -552,7 +875,7 @@ public static partial class SearchGuard
         var explorer = HookIO.StrOr(info, "explorer", "aiflow");
         if (mode == "deny")
         {
-            return Deny(Reason(found, explorer));
+            return Deny(Reason(found, explorer, cli));
         }
 
         return new JsonObject
@@ -563,6 +886,192 @@ public static partial class SearchGuard
                 ["additionalContext"] = Note(found, explorer, Count(Path.Combine(guard, $"{sid}.count"))),
             },
         };
+    }
+
+    // Antigravity subagents run in their own conversationId != main session thread_id; if thread_id is unknown, fail open
+    private static bool ShouldBypassAntigravityGuard(JsonObject data, JsonObject info, string home, string sid)
+    {
+        var threadId = HookIO.StrOr(info, "thread_id");
+        if (threadId.Length == 0)
+        {
+            try
+            {
+                var hostedPath = Path.Combine(home, "sessions", "hosted", $"{sid}.json");
+                if (HookIO.ReadJson(hostedPath) is JsonObject hosted)
+                {
+                    threadId = HookIO.StrOr(hosted, "thread_id");
+                }
+            }
+            catch (Exception e) when (IsReadError(e))
+            {
+            }
+        }
+
+        if (threadId.Length == 0)
+        {
+            return true; // fail open so subagents are never blocked when thread_id cannot be resolved
+        }
+
+        var conversationId = HookIO.StrOr(data, "conversation_id");
+        if (conversationId.Length == 0)
+        {
+            return false; // thread_id is known; missing conversation_id is treated as the main session
+        }
+
+        return !string.Equals(conversationId, threadId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // soft Read guard for Antigravity main sessions: allows docs/configs/outside-root/budget, nudges once per extra code file
+    private static JsonObject? CheckReadGuard(JsonObject data, JsonObject info, JsonObject toolInput, string statePath)
+    {
+        var filePath = HookIO.StrOr(toolInput, "file_path");
+        if (filePath.Length == 0)
+        {
+            return null;
+        }
+
+        var cwd = HookIO.StrOr(data, "cwd");
+        var root = HookIO.StrOr(info, "root", cwd);
+        if (root.Length == 0)
+        {
+            return null;
+        }
+
+        string rel;
+        try
+        {
+            var rootFull = Path.GetFullPath(root);
+            var targetFull = Path.GetFullPath(HookIO.Join(cwd.Length > 0 ? cwd : rootFull, filePath));
+            var rawRel = Path.GetRelativePath(rootFull, targetFull);
+            if (Path.IsPathRooted(rawRel) || rawRel == ".."
+                || rawRel.StartsWith("../", StringComparison.Ordinal)
+                || rawRel.StartsWith("..\\", StringComparison.Ordinal))
+            {
+                return null; // outside the worktree (job dir, app files, transcripts)
+            }
+
+            rel = rawRel.Replace('\\', '/');
+            if (rel == ".")
+            {
+                return null;
+            }
+
+            while (rel.StartsWith("./", StringComparison.Ordinal))
+            {
+                rel = rel[2..];
+            }
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+
+        if (rel.Length == 0 || IsExemptFromReadGuard(rel))
+        {
+            return null;
+        }
+
+        var key = OperatingSystem.IsWindows() ? rel.ToLowerInvariant() : rel;
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var (allowed, warned) = ReadGuardState(statePath, comparer);
+
+        if (allowed.Contains(key))
+        {
+            return null;
+        }
+
+        if (warned.Remove(key))
+        {
+            allowed.Add(key);
+            WriteGuardState(statePath, allowed, warned);
+            return null;
+        }
+
+        var role = HookIO.StrOr(info, "role");
+        var budget = string.Equals(role, "worker", StringComparison.OrdinalIgnoreCase)
+            ? ReadGuardBudgetWorker
+            : ReadGuardBudgetDefault;
+        if (allowed.Count < budget)
+        {
+            allowed.Add(key);
+            WriteGuardState(statePath, allowed, warned);
+            return null;
+        }
+
+        warned.Add(key);
+        WriteGuardState(statePath, allowed, warned);
+        return Deny(ReadReason(rel, allowed.Count, budget));
+    }
+
+    private static bool IsExemptFromReadGuard(string normalizedRelPath)
+    {
+        if (normalizedRelPath.StartsWith(".aiflow/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var name = Path.GetFileName(normalizedRelPath);
+        if (name.Length == 0)
+        {
+            return true;
+        }
+
+        if (ReadGuardExemptNames.Contains(name))
+        {
+            return true;
+        }
+
+        if (name.StartsWith(".env", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Dockerfile", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("LICENSE", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(name);
+        return ext.Length > 0 && ReadGuardExemptExtensions.Contains(ext);
+    }
+
+    private static (HashSet<string> Allowed, HashSet<string> Warned) ReadGuardState(string path, StringComparer comparer)
+    {
+        var allowed = new HashSet<string>(comparer);
+        var warned = new HashSet<string>(comparer);
+        try
+        {
+            if (HookIO.ReadJson(path) is JsonObject obj)
+            {
+                foreach (var a in (obj["allowed"] as JsonArray ?? []).Select(JsonRead.AsString).OfType<string>().Where(x => x.Length > 0))
+                {
+                    allowed.Add(a);
+                }
+
+                foreach (var w in (obj["warned"] as JsonArray ?? []).Select(JsonRead.AsString).OfType<string>().Where(x => x.Length > 0))
+                {
+                    warned.Add(w);
+                }
+            }
+        }
+        catch (Exception e) when (IsReadError(e))
+        {
+        }
+
+        return (allowed, warned);
+    }
+
+    private static void WriteGuardState(string path, HashSet<string> allowed, HashSet<string> warned)
+    {
+        try
+        {
+            var obj = new JsonObject
+            {
+                ["allowed"] = new JsonArray([.. allowed.Order(StringComparer.Ordinal).Select(x => (JsonNode?)x)]),
+                ["warned"] = new JsonArray([.. warned.Order(StringComparer.Ordinal).Select(x => (JsonNode?)x)]),
+            };
+            AiflowJson.Write(path, obj);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>Which such search of the session this is: the first reminder is full, the later ones short.</summary>

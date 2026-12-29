@@ -67,8 +67,9 @@ public static class QwenHook
 /// <summary>
 /// The payload of an Antigravity CLI hook (<c>--cli antigravity</c>): camelCase (<c>conversationId</c>, <c>cwd</c>,
 /// <c>hookEventName</c>, <c>toolCall{name,args}</c>). <c>run_command</c> (<c>CommandLine</c>) becomes <c>Bash</c>,
-/// <c>write_file</c> and <c>edit_file</c> (<c>Path</c>) <c>Write</c> and <c>Edit</c>, <c>PreInvocation</c> the
-/// <c>UserPromptSubmit</c> of the prompt hook (at <c>invocationNum == 0</c>). The project's <c>.agents/hooks.json</c>
+/// <c>write_file</c>, <c>edit_file</c>, and <c>read_file</c> (<c>Path</c>) become <c>Write</c>, <c>Edit</c>, and
+/// <c>Read</c>, <c>PreInvocation</c> becomes <c>UserPromptSubmit</c> (at <c>invocationNum == 0</c>), and
+/// <c>conversationId</c> is forwarded as <c>conversation_id</c>. The project's <c>.agents/hooks.json</c>
 /// (<c>plugin: false</c>) has no opinion outside an aiflow session (<c>AIFLOW_SESSION</c>); the installed plugin
 /// (<c>--plugin</c>) handles manual sessions using <c>conversationId</c>.
 /// </summary>
@@ -101,6 +102,11 @@ public static class AntigravityHook
                 _ => evt,
             },
         };
+        if (First(data, "conversationId", "conversation_id") is { } conversationId)
+        {
+            payload["conversation_id"] = conversationId;
+        }
+
         if (First(data, "lastUserInput", "prompt", "userPrompt", "input") is { } prompt)
         {
             payload["prompt"] = prompt;
@@ -115,6 +121,7 @@ public static class AntigravityHook
                 "run_command" => ((JsonNode?)"Bash", (JsonNode?)new JsonObject { ["command"] = First(args, "CommandLine", "commandLine", "command") ?? string.Empty }),
                 "write_file" => ("Write", new JsonObject { ["file_path"] = First(args, "Path", "path", "TargetFile") ?? string.Empty }),
                 "edit_file" => ("Edit", new JsonObject { ["file_path"] = First(args, "Path", "path", "TargetFile") ?? string.Empty }),
+                "read_file" => ("Read", new JsonObject { ["file_path"] = First(args, "Path", "path", "AbsolutePath") ?? string.Empty }),
                 _ => (name, args.DeepClone()),
             };
         }
@@ -127,17 +134,27 @@ public static class AntigravityHook
 
     /// <summary>
     /// The answer for Antigravity: a refusal (<c>permissionDecision: deny</c>) becomes <c>{"decision":"deny","reason"}</c>
-    /// (the CLI blocks only on exit 0 with that answer); the others go as they are.
+    /// (the CLI blocks only on exit 0 with that answer), Claude-only <c>PostToolUse</c> <c>additionalContext</c>
+    /// envelopes are omitted (Antigravity's strict protojson parser rejects <c>hookSpecificOutput</c>), and other
+    /// answers pass through unchanged.
     /// </summary>
     public static JsonObject? Answer(JsonObject? answer)
     {
-        if (answer?["hookSpecificOutput"] is JsonObject specific && JsonRead.AsString(specific["permissionDecision"]) == "deny")
+        if (answer?["hookSpecificOutput"] is JsonObject specific)
         {
-            return new JsonObject
+            if (JsonRead.AsString(specific["permissionDecision"]) == "deny")
             {
-                ["decision"] = "deny",
-                ["reason"] = specific["permissionDecisionReason"]?.DeepClone() ?? "aiflow",
-            };
+                return new JsonObject
+                {
+                    ["decision"] = "deny",
+                    ["reason"] = specific["permissionDecisionReason"]?.DeepClone() ?? "aiflow",
+                };
+            }
+
+            if (JsonRead.AsString(specific["hookEventName"]) == "PostToolUse" && specific.ContainsKey("additionalContext"))
+            {
+                return null;
+            }
         }
 
         return answer;

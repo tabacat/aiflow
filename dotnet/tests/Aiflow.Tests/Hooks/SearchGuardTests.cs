@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Hooks;
 
 namespace Aiflow.Tests.Hooks;
@@ -165,6 +166,46 @@ public sealed class SearchGuardRulesTests
     {
         Assert.Equal("timeout 5m dotnet test --filter A", Tests("git status; timeout 5m dotnet test --filter A"));
         Assert.Equal("git grep -n IImageShrinker -- src", SearchGuard.Offending("Bash", Bash("git status && git grep -n IImageShrinker -- src")));
+    }
+
+    [Theory]
+    [InlineData(@"Select-String -Pattern IImageShrinker -Path src\")]
+    [InlineData(@"Select-String -Pattern '\bIImageShrinker\b' -Path src\*.cs")]
+    [InlineData(@"sls -LiteralPath src\Acme.Api -Pattern IAboutService")]
+    [InlineData(@"Select-String -Pattern FooBar -Path src\A,src\B")]
+    [InlineData(@"Select-String IImageShrinker src\*.cs")]
+    [InlineData(@"sls FooBar src\")]
+    [InlineData(@"Get-ChildItem -Recurse | Select-String -Pattern IImageShrinker")]
+    [InlineData(@"gci src\ -r | sls FooBar")]
+    [InlineData(@"dir src\*.cs | Select-String FooBar")]
+    [InlineData(@"git ls-files | Select-String -Pattern IImageShrinker")]
+    public void PowerShellSelectStringTreeSearchIsRefused(string command)
+    {
+        Assert.NotNull(SearchGuard.Offending("Bash", Bash(command)));
+        Assert.NotNull(SearchGuard.Offending("PowerShell", Bash(command)));
+    }
+
+    [Theory]
+    [InlineData(@"Select-String -Pattern IImageShrinker -Path src\Foo\Bar.cs")]
+    [InlineData(@"sls -Pattern 'no checks reported' -Path src\*.cs")]
+    [InlineData(@"gh run view 123 --log | Select-String -Pattern IImageShrinker")]
+    [InlineData(@"git log --oneline -5 | sls FooBar")]
+    [InlineData(@"Get-ChildItem -Recurse $env:TEMP | Select-String FooBar")]
+    [InlineData(@"Get-Content src\Foo\Bar.cs | Select-String FooBar")]
+    public void PowerShellSelectStringSingleFileLiteralAndNonTreePipePass(string command)
+    {
+        Assert.Null(SearchGuard.Offending("Bash", Bash(command)));
+        Assert.Null(SearchGuard.Offending("PowerShell", Bash(command)));
+    }
+
+    [Fact]
+    public void AntigravityReasonNamesLspMcpAndExplorerSubagent()
+    {
+        var reason = SearchGuard.Reason("git grep -n FooBar -- src", "aiflow", CliCatalog.Antigravity);
+        Assert.Contains("aiflow-lsp", reason);
+        Assert.Contains("invoke_subagent", reason);
+        Assert.Contains("TypeName: \"explorer\"", reason);
+        Assert.DoesNotContain("ToolSearch", reason);
     }
 }
 
@@ -384,6 +425,185 @@ public sealed class SearchGuardHookTests : HookCase
         Patch("a", new JsonObject { ["state"] = "merged" });
         Tick();
         Assert.Equal(["uuid-of-another-project"], Files().Keys);
+    }
+
+    [Fact]
+    public void AntigravitySubagentBypassesSearchAndReadGuardsWhileKeepingWriteFenceAndTests()
+    {
+        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "deny",
+            ["cli"] = CliCatalog.Antigravity,
+            ["thread_id"] = "main-conv-1",
+            ["root"] = wt,
+            ["test_command"] = "docker run --rm t {args}",
+        });
+
+        // main session is blocked on symbol search with Antigravity-specific message
+        var mainSearch = Specific(Before(new JsonObject { ["conversation_id"] = "main-conv-1", ["cwd"] = wt }));
+        Assert.Equal("deny", JsonRead.Str(mainSearch["permissionDecision"]));
+        Assert.Contains("aiflow-lsp", JsonRead.Str(mainSearch["permissionDecisionReason"]));
+
+        // subagent (different conversation_id) bypasses symbol search and Read guard
+        Assert.Null(Before(new JsonObject { ["conversation_id"] = "sub-conv-2", ["cwd"] = wt }));
+        for (var i = 1; i <= 5; i++)
+        {
+            Assert.Null(Before(new JsonObject
+            {
+                ["conversation_id"] = "sub-conv-2",
+                ["cwd"] = wt,
+                ["tool_name"] = "Read",
+                ["tool_input"] = new JsonObject { ["file_path"] = Path.Combine(wt, $"src/F{i}.cs") },
+            }));
+        }
+
+        // WriteFence and test_command still deny the subagent
+        var subWrite = Specific(Before(new JsonObject
+        {
+            ["conversation_id"] = "sub-conv-2",
+            ["cwd"] = wt,
+            ["tool_name"] = "Write",
+            ["tool_input"] = new JsonObject { ["file_path"] = Path.Combine(Root, "README.md") },
+        }));
+        Assert.Equal("deny", JsonRead.Str(subWrite["permissionDecision"]));
+
+        var subTest = Specific(Before(new JsonObject
+        {
+            ["conversation_id"] = "sub-conv-2",
+            ["cwd"] = wt,
+            ["tool_name"] = "Bash",
+            ["tool_input"] = new JsonObject { ["command"] = "dotnet test" },
+        }));
+        Assert.Equal("deny", JsonRead.Str(subTest["permissionDecision"]));
+    }
+
+    [Fact]
+    public void AntigravityThreadIdFallsBackToHostedSessionAndHandlesMissingIds()
+    {
+        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "deny",
+            ["cli"] = CliCatalog.Antigravity,
+            ["root"] = wt,
+            ["test_command"] = "docker run --rm t {args}",
+        });
+
+        // without thread_id anywhere: fail open on search/Read guard, keep test_command active
+        Assert.Null(Before(new JsonObject { ["conversation_id"] = "any-conv", ["cwd"] = wt }));
+        Assert.Equal("deny", JsonRead.Str(Specific(Before(new JsonObject
+        {
+            ["conversation_id"] = "any-conv",
+            ["cwd"] = wt,
+            ["tool_name"] = "Bash",
+            ["tool_input"] = new JsonObject { ["command"] = "dotnet test" },
+        }))["permissionDecision"]));
+
+        // once holder writes thread_id to hosted/<sid>.json, SearchGuard picks it up
+        var hostedDir = Path.Combine(Home, "sessions", "hosted");
+        Directory.CreateDirectory(hostedDir);
+        AiflowJson.Write(Path.Combine(hostedDir, $"{SessionId}.json"), new JsonObject { ["thread_id"] = "hosted-main-1" });
+
+        Assert.Null(Before(new JsonObject { ["conversation_id"] = "hosted-sub-2", ["cwd"] = wt }));
+        Assert.Equal("deny", JsonRead.Str(Specific(Before(new JsonObject { ["conversation_id"] = "hosted-main-1", ["cwd"] = wt }))["permissionDecision"]));
+        // missing conversation_id when thread_id is known -> treated as main session
+        Assert.Equal("deny", JsonRead.Str(Specific(Before(new JsonObject { ["cwd"] = wt }))["permissionDecision"]));
+    }
+
+    [Fact]
+    public void AntigravitySoftReadGuardEnforcesRoleBudgetExemptionsPaginationAndRetry()
+    {
+        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "deny",
+            ["cli"] = CliCatalog.Antigravity,
+            ["thread_id"] = "main-conv",
+            ["root"] = wt,
+        });
+
+        JsonObject? Read(string path) => Before(new JsonObject
+        {
+            ["conversation_id"] = "main-conv",
+            ["cwd"] = wt,
+            ["tool_name"] = "Read",
+            ["tool_input"] = new JsonObject { ["file_path"] = path },
+        });
+
+        // docs, configs, and paths outside worktree never count or get nudged
+        foreach (var exempt in new[]
+        {
+            "README.md", "appsettings.json", "App.csproj", ".editorconfig", "Dockerfile.dev",
+            ".env.local", ".aiflow/notes.cs", Path.Combine(Root, "outside.cs"),
+        })
+        {
+            Assert.Null(Read(exempt));
+        }
+
+        // first 3 distinct code files pass; paginated re-reads of allowed files pass
+        Assert.Null(Read("src/One.cs"));
+        Assert.Null(Read("src/One.cs"));
+        Assert.Null(Read("src/Two.cs"));
+        Assert.Null(Read("src/Three.cs"));
+
+        // 4th distinct code file is denied once with soft nudge, then allowed on retry
+        var fourth = Specific(Read("src/Four.cs"));
+        Assert.Equal("deny", JsonRead.Str(fourth["permissionDecision"]));
+        Assert.Contains("explorer", JsonRead.Str(fourth["permissionDecisionReason"]));
+        Assert.Null(Read("src/Four.cs")); // retry escape hatch
+        Assert.Null(Read("src/Four.cs")); // stays allowed on subsequent reads
+
+        // worker role gets budget of 6 distinct code files
+        var workerSid = "antigravity-worker01";
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "worker",
+            ["mode"] = "deny",
+            ["cli"] = CliCatalog.Antigravity,
+            ["thread_id"] = "worker-conv",
+            ["root"] = wt,
+        }, workerSid);
+
+        JsonObject? WorkerRead(string path) => Before(new JsonObject
+        {
+            ["session_id"] = workerSid,
+            ["conversation_id"] = "worker-conv",
+            ["cwd"] = wt,
+            ["tool_name"] = "Read",
+            ["tool_input"] = new JsonObject { ["file_path"] = path },
+        });
+
+        for (var i = 1; i <= 6; i++)
+        {
+            Assert.Null(WorkerRead($"src/W{i}.cs"));
+        }
+
+        Assert.Equal("deny", JsonRead.Str(Specific(WorkerRead("src/W7.cs"))["permissionDecision"]));
+
+        // mode: off disables soft Read guard
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "off",
+            ["cli"] = CliCatalog.Antigravity,
+            ["thread_id"] = "main-conv",
+            ["root"] = wt,
+        });
+        Assert.Null(Read("src/Five.cs"));
     }
 
     private void GuardOf(string explorer = "project", string mode = "note", string? tests = null)

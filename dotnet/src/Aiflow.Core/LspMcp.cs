@@ -10,7 +10,10 @@ public static class LspMcp
     /// <summary>Hidden CLI verb that serves the LSP MCP server over stdio.</summary>
     public const string Command = "lsp-mcp";
 
-    /// <summary>MCP server key written to <c>.agents/mcp_config.json</c> for managed Antigravity sessions.</summary>
+    /// <summary>Managed Antigravity workspace plugin directory name under <c>.agents/plugins/</c>.</summary>
+    public const string WorkspacePlugin = "aiflow-session";
+
+    /// <summary>MCP server key written to <c>.agents/plugins/aiflow-session/mcp_config.json</c> for managed Antigravity sessions.</summary>
     public const string ManagedServer = "aiflow-lsp";
 
     /// <summary>MCP server key in the Antigravity plugin <c>mcp_config.json</c> for manual sessions.</summary>

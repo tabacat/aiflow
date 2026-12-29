@@ -1060,13 +1060,16 @@ CLI itself: when it is missing, the session fails with the command that logs you
   that agy offers, else the session fails and names what it offers. A session of an older aiflow goes on by its id;
   when agy does not know it, a new conversation starts and the chat says so. Without a login the session fails: run
   `agy acp --login` once. When agy does not trust the folder, open the folder once in `agy` and confirm it. The rules
-  open the first message (long rules: the message names their file). The aiflow hooks and MCP server are the group `aiflow` of `.agents/hooks.json` and
-  `.agents/mcp_config.json` in the working folder: aiflow merges the group (your groups stay), adds both files to
-  `.git/info/exclude` unless the project tracks them, and the hooks have no opinion outside an aiflow session.
+  open the first message (long rules: the message names their file). The aiflow hooks are the group `aiflow` of
+  `.agents/hooks.json` (your groups stay), and the managed MCP servers (`aiflow` and `aiflow-lsp`) are staged as a
+  workspace plugin in `.agents/plugins/aiflow-session/` (`plugin.json` and `mcp_config.json`); untracked staged files
+  are added to `.git/info/exclude`, and the hooks have no opinion outside an aiflow session.
   Antigravity CLI (it has no read-only one-shot run) and Cursor CLI (its read-only run is not verified) cannot be
   the reviewer; the panel and the settings refuse them.
-- On Qwen Code and Antigravity CLI the search guard is off; the write boundary, the test command and the amendments inbox run through
-  `aiflow hook … --cli qwen|antigravity`.
+- On Qwen Code the search guard is off; the write boundary, the test command and the amendments inbox run through
+  `aiflow hook … --cli qwen`. On Antigravity CLI, `aiflow hook … --cli antigravity` enforces the search guard and a soft
+  direct-read guard in the main session (subagents such as `explorer` are exempt) in addition to the write boundary,
+  test command and amendments inbox.
 
 opencode and added CLIs run without hooks: no search guard, no write boundary. An added CLI runs in aiflow's own host,
 one process for each turn, and gets amendments with the next turn.

@@ -322,8 +322,15 @@ public sealed class AgentCliSessionsTests : IDisposable
     {
         var folder = Directory.CreateDirectory(Path.Combine(_root, ".agents")).FullName;
         AiflowJson.Write(Path.Combine(folder, "hooks.json"), new JsonObject { ["mine"] = new JsonObject { ["Stop"] = new JsonArray() } });
-        AiflowJson.Write(Path.Combine(folder, "mcp_config.json"),
-            new JsonObject { ["mcpServers"] = new JsonObject { ["db"] = new JsonObject { ["command"] = "db-mcp" } } });
+        AiflowJson.Write(Path.Combine(folder, "mcp_config.json"), new JsonObject
+        {
+            ["mcpServers"] = new JsonObject
+            {
+                ["db"] = new JsonObject { ["command"] = "db-mcp" },
+                [AntigravityCli.Group] = new JsonObject { ["command"] = "old-aiflow" },
+                [LspMcp.ManagedServer] = new JsonObject { ["command"] = "old-lsp" },
+            },
+        });
         Directory.CreateDirectory(Path.Combine(_root, ".git"));
         var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = false, GitDir = ".git" };
 
@@ -336,10 +343,21 @@ public sealed class AgentCliSessionsTests : IDisposable
         Assert.Equal(["PreToolUse", "PostToolUse", "PreInvocation", "Stop"], group.Select(p => p.Key));
         Assert.Equal(AntigravityCli.GuardedTools, JsonRead.Str(group["PreToolUse"]![0]!["matcher"]));
         Assert.Equal(string.Empty, JsonRead.Str(group["PostToolUse"]![0]!["matcher"]));
+        Assert.Equal(AntigravityCli.PostGuardedTools, JsonRead.Str(group["PostToolUse"]![1]!["matcher"]));
         Assert.Equal("aiflow hook prompt --cli antigravity", JsonRead.Str(group["PreInvocation"]![0]!["command"]));
         Assert.Equal("aiflow hook inbox --cli antigravity", JsonRead.Str(group["Stop"]![0]!["command"]));
-        var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
-        Assert.Equal(["db", AntigravityCli.Group, LspMcp.ManagedServer], servers.Select(p => p.Key));
+
+        // legacy .agents/mcp_config.json strips managed keys while preserving user servers
+        var legacyServers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
+        Assert.Equal(["db"], legacyServers.Select(p => p.Key));
+
+        // managed MCP servers live in the workspace plugin .agents/plugins/aiflow-session/
+        var pluginDir = Path.Combine(folder, "plugins", LspMcp.WorkspacePlugin);
+        var manifest = (JsonObject)AiflowJson.Read(Path.Combine(pluginDir, "plugin.json"))!;
+        Assert.Equal((LspMcp.WorkspacePlugin, "0.0.0"), (JsonRead.Str(manifest["name"]), JsonRead.Str(manifest["version"])));
+        Assert.False(string.IsNullOrEmpty(JsonRead.Str(manifest["description"])));
+        var servers = (JsonObject)AiflowJson.Read(Path.Combine(pluginDir, "mcp_config.json"))!["mcpServers"]!;
+        Assert.Equal([AntigravityCli.Group, LspMcp.ManagedServer], servers.Select(p => p.Key));
         Assert.Equal(["mcp"], servers[AntigravityCli.Group]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));
         var lsp = (JsonObject)servers[LspMcp.ManagedServer]!;
         Assert.Equal([LspMcp.Command, "--cwd", _root], lsp["args"]!.AsArray().Select(a => JsonRead.Str(a)));
@@ -350,7 +368,13 @@ public sealed class AgentCliSessionsTests : IDisposable
 
         var exclude = File.ReadAllLines(Path.Combine(_root, ".git", "info", "exclude"));
         Assert.Equal(
-            ["/.agents/hooks.json", "/.agents/mcp_config.json", "/.agents/agents/explorer.md", "/.agents/agents/researcher.md"],
+            [
+                $"/.agents/plugins/{LspMcp.WorkspacePlugin}/plugin.json",
+                $"/.agents/plugins/{LspMcp.WorkspacePlugin}/mcp_config.json",
+                "/.agents/hooks.json",
+                "/.agents/agents/explorer.md",
+                "/.agents/agents/researcher.md",
+            ],
             exclude); // once, after two turns
     }
 
@@ -360,6 +384,9 @@ public sealed class AgentCliSessionsTests : IDisposable
         var agentsDir = Directory.CreateDirectory(Path.Combine(_root, ".agents", "agents")).FullName;
         var customExplorer = Path.Combine(agentsDir, "explorer.md");
         File.WriteAllText(customExplorer, "custom explorer");
+        var pluginDir = Directory.CreateDirectory(Path.Combine(_root, ".agents", "plugins", LspMcp.WorkspacePlugin)).FullName;
+        var customManifest = Path.Combine(pluginDir, "plugin.json");
+        File.WriteAllText(customManifest, "{\"name\":\"custom\"}");
         Directory.CreateDirectory(Path.Combine(_root, ".git"));
         var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = true, GitDir = ".git" };
 
@@ -367,6 +394,8 @@ public sealed class AgentCliSessionsTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(_root, ".agents", "hooks.json")));
         Assert.Equal("custom explorer", File.ReadAllText(customExplorer));
+        Assert.Equal("{\"name\":\"custom\"}", File.ReadAllText(customManifest));
+        Assert.False(File.Exists(Path.Combine(pluginDir, "mcp_config.json")));
         Assert.False(File.Exists(Path.Combine(agentsDir, "researcher.md")));
         Assert.False(File.Exists(Path.Combine(_root, ".git", "info", "exclude")));
     }
@@ -384,6 +413,9 @@ public sealed class AgentCliSessionsTests : IDisposable
                 [LspMcp.ManagedServer] = new JsonObject { ["command"] = "aiflow" },
             },
         });
+        var pluginDir = Directory.CreateDirectory(Path.Combine(folder, "plugins", LspMcp.WorkspacePlugin)).FullName;
+        File.WriteAllText(Path.Combine(pluginDir, "plugin.json"), "{}");
+        File.WriteAllText(Path.Combine(pluginDir, "mcp_config.json"), "{}");
         Directory.CreateDirectory(Path.Combine(_root, ".git"));
         var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = false, GitDir = ".git" };
 
@@ -391,6 +423,7 @@ public sealed class AgentCliSessionsTests : IDisposable
 
         var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
         Assert.Equal(["db"], servers.Select(p => p.Key));
+        Assert.False(Directory.Exists(pluginDir));
         Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
     }
 

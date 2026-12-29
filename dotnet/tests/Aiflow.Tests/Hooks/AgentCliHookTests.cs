@@ -40,8 +40,9 @@ public sealed class AgentCliHookRulesTests
             ["toolCall"] = new JsonObject { ["name"] = "run_command", ["args"] = new JsonObject { ["CommandLine"] = "dotnet test" } },
         };
         var one = Assert.Single(AgentCliHooks.Payloads("antigravity", call, "antigravity-1a2b3c4d"));
-        Assert.Equal(("antigravity-1a2b3c4d", "/r", "PreToolUse", "Bash", "dotnet test"),
-            (JsonRead.AsString(one["session_id"]), JsonRead.AsString(one["cwd"]), JsonRead.AsString(one["hook_event_name"]), JsonRead.AsString(one["tool_name"]),
+        Assert.Equal(("antigravity-1a2b3c4d", "c-1", "/r", "PreToolUse", "Bash", "dotnet test"),
+            (JsonRead.AsString(one["session_id"]), JsonRead.AsString(one["conversation_id"]), JsonRead.AsString(one["cwd"]),
+                JsonRead.AsString(one["hook_event_name"]), JsonRead.AsString(one["tool_name"]),
                 JsonRead.AsString(one["tool_input"]!["command"])));
 
         var edit = Assert.Single(AntigravityHook.Payloads(new JsonObject
@@ -50,6 +51,15 @@ public sealed class AgentCliHookRulesTests
             ["toolCall"] = new JsonObject { ["name"] = "edit_file", ["args"] = new JsonObject { ["Path"] = "/r/a.cs" } },
         }, "antigravity-1a2b3c4d"));
         Assert.Equal(("Edit", "/r/a.cs"), (JsonRead.AsString(edit["tool_name"]), JsonRead.AsString(edit["tool_input"]!["file_path"])));
+
+        var read = Assert.Single(AntigravityHook.Payloads(new JsonObject
+        {
+            ["conversationId"] = "c-2",
+            ["hookEventName"] = "PreToolUse",
+            ["toolCall"] = new JsonObject { ["name"] = "read_file", ["args"] = new JsonObject { ["AbsolutePath"] = "/r/b.cs" } },
+        }, "antigravity-1a2b3c4d"));
+        Assert.Equal(("Read", "/r/b.cs", "c-2"),
+            (JsonRead.AsString(read["tool_name"]), JsonRead.AsString(read["tool_input"]!["file_path"]), JsonRead.AsString(read["conversation_id"])));
 
         var prompt = Assert.Single(AntigravityHook.Payloads(
             new JsonObject { ["hookEventName"] = "PreInvocation", ["prompt"] = "сделай" }, "antigravity-1a2b3c4d"));
@@ -127,6 +137,17 @@ public sealed class AgentCliHookRulesTests
         var block = new JsonObject { ["decision"] = "block", ["reason"] = "amendment" };
         Assert.Same(block, AgentCliHooks.Answer("antigravity", block));
         Assert.Null(AgentCliHooks.Answer("antigravity", null));
+
+        var postNote = new JsonObject
+        {
+            ["hookSpecificOutput"] = new JsonObject
+            {
+                ["hookEventName"] = "PostToolUse",
+                ["additionalContext"] = "[aiflow] note",
+            },
+        };
+        Assert.Null(AgentCliHooks.Answer("antigravity", postNote));
+        Assert.Same(postNote, AgentCliHooks.Answer("qwen", postNote));
     }
 }
 
@@ -276,5 +297,56 @@ public sealed class AgentCliHookCommandTests : HookCase
         Environment.SetEnvironmentVariable(CodexHook.SessionVariable, SessionId);
         var skipped = RunWithInput(AiflowJson.Line(payload), "hook", "search-guard", "--cli", "antigravity", "--plugin");
         Assert.Equal((0, string.Empty, string.Empty), skipped);
+    }
+
+    [Fact]
+    public void An_antigravity_read_file_and_post_note_use_antigravity_hook_protocol()
+    {
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "deny",
+            ["cli"] = "antigravity",
+            ["thread_id"] = "main-conv",
+            ["root"] = Wt,
+        }, AgySid);
+
+        JsonObject ReadCall(string file, string conv = "main-conv") => new()
+        {
+            ["conversationId"] = conv,
+            ["cwd"] = Wt,
+            ["hookEventName"] = "PreToolUse",
+            ["toolCall"] = new JsonObject { ["name"] = "read_file", ["args"] = new JsonObject { ["Path"] = Path.Combine(Wt, file) } },
+        };
+
+        // first 3 code files pass; 4th is denied in Antigravity's {decision, reason} shape; retry passes
+        Assert.Null(Run("antigravity", AgySid, "search-guard", ReadCall("src/A.cs")));
+        Assert.Null(Run("antigravity", AgySid, "search-guard", ReadCall("src/B.cs")));
+        Assert.Null(Run("antigravity", AgySid, "search-guard", ReadCall("src/C.cs")));
+        var denied = Run("antigravity", AgySid, "search-guard", ReadCall("src/D.cs"))!;
+        Assert.Equal("deny", JsonRead.Str(denied["decision"]));
+        Assert.Contains("explorer", JsonRead.Str(denied["reason"]));
+        Assert.Null(Run("antigravity", AgySid, "search-guard", ReadCall("src/D.cs")));
+
+        // PostToolUse note mode produces no output for Antigravity (unsupported additionalContext suppressed)
+        Guard(new JsonObject
+        {
+            ["project"] = Root,
+            ["task"] = "a",
+            ["role"] = "planner",
+            ["mode"] = "note",
+            ["cli"] = "antigravity",
+            ["thread_id"] = "main-conv",
+            ["root"] = Wt,
+        }, AgySid);
+        Assert.Null(Run("antigravity", AgySid, "search-guard", new JsonObject
+        {
+            ["conversationId"] = "main-conv",
+            ["cwd"] = Wt,
+            ["hookEventName"] = "PostToolUse",
+            ["toolCall"] = new JsonObject { ["name"] = "run_command", ["args"] = new JsonObject { ["CommandLine"] = "git grep -n IImageShrinker -- src" } },
+        }));
     }
 }

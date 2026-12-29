@@ -10,12 +10,12 @@ internal static class ShellCommands
     /// The tokens of a line: heredoc bodies dropped (they are data), newlines as <c>;</c>; empty when the line cannot be
     /// parsed.
     /// </summary>
-    public static List<string> Tokens(string line, string punctuation)
+    public static List<string> Tokens(string line, string punctuation, bool literalBackslash = false)
     {
         var text = Heredocs.Strip(line).Replace("\n", " ; ", StringComparison.Ordinal);
         try
         {
-            return ShellLexer.Split(text, punctuation);
+            return ShellLexer.Split(text, punctuation, literalBackslash);
         }
         catch (ShellSyntaxError)
         {

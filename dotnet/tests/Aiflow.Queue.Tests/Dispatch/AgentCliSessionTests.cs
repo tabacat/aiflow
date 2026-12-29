@@ -233,4 +233,30 @@ public sealed class AgentCliSessionTests : ProjectCase
         Assert.Empty(Qwen.Turns);
         Assert.Empty(Agy.Turns);
     }
+
+    [Fact]
+    public void SyncSearchGuard_enables_mode_records_thread_id_and_cleans_up_reads_for_antigravity()
+    {
+        SetConfig(new JsonObject { ["worker_tool"] = "antigravity", ["search_guard"] = "deny" });
+        Add("live", new JsonObject { ["kind"] = "session" });
+        Tick();
+        var sid = JsonRead.Str(Entry("live", "worker")["id"]);
+        HostedSessions.Update(sid, r => r["thread_id"] = "agy-thread-42");
+        Tick();
+
+        var guardDir = Path.Combine(AiflowPaths.Home(), "guard");
+        var guardPath = Path.Combine(guardDir, $"{sid}.json");
+        var readsPath = Path.Combine(guardDir, $"{sid}.reads.json");
+        var guard = (JsonObject)AiflowJson.Read(guardPath)!;
+        Assert.Equal("deny", JsonRead.Str(guard["mode"]));
+        Assert.Equal("antigravity", JsonRead.Str(guard["cli"]));
+        Assert.Equal("agy-thread-42", JsonRead.Str(guard["thread_id"]));
+
+        AiflowJson.Write(readsPath, new JsonObject { ["allowed"] = new JsonArray("src/A.cs"), ["warned"] = new JsonArray() });
+        Patch("live", new JsonObject { ["state"] = "done" });
+        Tick();
+
+        Assert.False(File.Exists(guardPath));
+        Assert.False(File.Exists(readsPath));
+    }
 }
