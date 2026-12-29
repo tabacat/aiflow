@@ -107,12 +107,18 @@ internal static class ProjectConfigSave
         var resets = resetKeys.ToHashSet(StringComparer.Ordinal);
         JsonNode? After(string key) => set.ContainsKey(key) ? set[key]
             : resets.Contains(key) ? ProjectOptions.Get(layers.Fallback, key) : ProjectOptions.Get(layers.Current, key);
-        string ToolAfter(string toolKey) => (JsonRead.AsString(After(toolKey)) ?? string.Empty).Trim();
+        var globalConfig = GlobalSettings.ReadConfig();
+        var globalTools = globalConfig[GlobalSettings.ToolsKey] as JsonObject;
+        string ResolveTool(string toolKey, JsonNode? node) =>
+            JsonRead.AsString(node)?.Trim() is { Length: > 0 } explicitTool
+                ? explicitTool
+                : CliRegistry.ResolveDefaultTool(globalConfig, globalTools, forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
+        string ToolAfter(string toolKey) => ResolveTool(toolKey, After(toolKey));
 
         // the model and effort of a row whose tool changes are checked against the new tool, also when unchanged
         var keys = set.Select(kv => kv.Key).ToList();
         var changedTools = ProjectOptions.All.Where(o => o.Kind == OptionKind.Tool && (set.ContainsKey(o.Key) || resets.Contains(o.Key))
-            && ToolAfter(o.Key) != (JsonRead.AsString(ProjectOptions.Get(layers.Current, o.Key)) ?? string.Empty).Trim()).Select(o => o.Key).ToHashSet();
+            && ToolAfter(o.Key) != ResolveTool(o.Key, ProjectOptions.Get(layers.Current, o.Key))).Select(o => o.Key).ToHashSet();
         keys.AddRange(ProjectOptions.All.Where(o => changedTools.Contains(o.ToolKey) && !set.ContainsKey(o.Key)).Select(o => o.Key));
         keys.AddRange(changedTools.Where(k => !set.ContainsKey(k))); // a reset tool key: the tool it falls back to is checked too
 
@@ -134,7 +140,7 @@ internal static class ProjectConfigSave
                 if (error is null && changedTools.Contains(key))
                 {
                     registry ??= new Registry(tools.Detector(), probe: true);
-                    error = registry.ToolError(option, JsonRead.Str(normalized));
+                    error = registry.ToolError(option, ResolveTool(option.Key, normalized));
                 }
             }
             else if (option.ToolKey.Length > 0)
@@ -142,9 +148,24 @@ internal static class ProjectConfigSave
                 var tool = ToolAfter(option.ToolKey);
                 registry ??= new Registry(tools.Detector(), probe: changedTools.Count > 0);
                 error = ProjectOptions.Check(option, value, out normalized, tool, registry.Name(tool));
-                if (error is null && option.Kind == OptionKind.Model && tool == CliCatalog.Opencode)
+                if (error is null && option.Kind == OptionKind.Model)
                 {
-                    error = ReviewerModelError(tools.Models(), JsonRead.Str(normalized));
+                    var modelVal = JsonRead.Str(normalized);
+                    if (CliRegistry.Current.Find(tool) is { } pluginCli)
+                    {
+                        if (modelVal.Length > 0 && pluginCli.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(modelVal))
+                        {
+                            error = L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+                        }
+                        else if (modelVal.Length > 0 && pluginCli.Capabilities.FixedModels.Count > 0 && !pluginCli.Capabilities.FixedModels.Contains(modelVal, StringComparer.Ordinal))
+                        {
+                            error = L($"модель: одна из {string.Join(", ", pluginCli.Capabilities.FixedModels)}", $"model: one of {string.Join(", ", pluginCli.Capabilities.FixedModels)}");
+                        }
+                    }
+                    else if (tool == CliCatalog.Opencode)
+                    {
+                        error = ReviewerModelError(tools.Models(), modelVal);
+                    }
                 }
 
                 // the levels of the catalogue hold only when the installed CLI takes them (an opencode without --variant)
@@ -191,6 +212,11 @@ internal static class ProjectConfigSave
         /// </summary>
         public bool TakesEffort(string id)
         {
+            if (CliRegistry.Current.Find(id) is { } plugin)
+            {
+                return plugin.Capabilities.Efforts.Count > 0;
+            }
+
             // only the installed opencode can lack the levels of its catalogue entry: the others need no detection
             if (id != CliCatalog.Opencode)
             {
@@ -206,31 +232,33 @@ internal static class ProjectConfigSave
         }
 
         /// <summary>The name of a CLI for a refusal; null for an unknown id.</summary>
-        public string? Name(string id) => CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
+        public string? Name(string id) =>
+            CliRegistry.Current.Find(id)?.Name ?? CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
 
         /// <summary>A new tool of a row: known, can run the role, connected.</summary>
         public string? ToolError(ProjectOption option, string id)
         {
-            var spec = CliCatalog.Find(id);
-            if (spec is null && _customs.All(c => c.Id != id))
+            var plugin = CliRegistry.Current.Find(id);
+            var spec = plugin is null ? CliCatalog.Find(id) : null;
+            var custom = plugin is null && spec is null ? _customs.FirstOrDefault(c => c.Id == id) : null;
+            if (plugin is null && spec is null && custom is null)
             {
                 return L($"нет такого CLI: {id}", $"there is no such CLI: {id}");
             }
 
             var name = Name(id)!;
-            var custom = _customs.FirstOrDefault(c => c.Id == id);
             if (option.Session && custom is not null && !custom.Session)
             {
                 return L($"у CLI «{name}» нет команды продолжения — добавьте её в «Инструменты»",
                     $"the CLI “{name}” has no continuation command — add it in “Tools”");
             }
 
-            if (option.Session && custom is null && spec?.Session != true)
+            if (option.Session && custom is null && (plugin is not null ? !plugin.Capabilities.Session : spec?.Session != true))
             {
                 return L($"{name}: появится с запуском сессий на других CLI", $"{name}: comes with sessions on other CLIs");
             }
 
-            if (option.Key == "reviewer_tool" && spec is { Reviews: false })
+            if (option.Key == "reviewer_tool" && (plugin is not null ? !plugin.Capabilities.Reviews : spec is { Reviews: false }))
             {
                 return L($"{name} не может быть ревьюером: выберите другой инструмент", $"{name} cannot be the reviewer: choose another tool");
             }

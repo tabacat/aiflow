@@ -22,11 +22,45 @@ export const pluginsAnswer = (): PluginsAnswer => ({
   sources: [{ address: SOURCE, kind: "github", count: 2 }],
 });
 
+const DEFAULT_LIMITS_PROVIDERS = [
+  { id: "claude", name: "Claude", windows: [{ id: "five_hour", label: "5 hours" }, { id: "week", label: "week" }] },
+  { id: "opencode", name: "opencode", windows: [{ id: "five_hour", label: "5 hours" }, { id: "week", label: "week" }, { id: "month", label: "month" }] },
+  { id: "codex", name: "Codex", windows: [{ id: "five_hour", label: "5 hours" }, { id: "week", label: "week" }] },
+  { id: "antigravity", name: "Antigravity (Gemini)", windows: [{ id: "five_hour", label: "5 hours" }, { id: "week", label: "week" }] },
+  { id: "antigravity_3p", name: "Antigravity (Claude/GPT)", windows: [{ id: "five_hour", label: "5 hours" }, { id: "week", label: "week" }] },
+];
+
+export const enrichTool = (tool: ToolsAnswer["tools"][number]): ToolsAnswer["tools"][number] => {
+  if (tool.harnesses !== undefined) return tool;
+  if (tool.id === "claude") {
+    return {
+      ...tool,
+      model_format: "alias",
+      models_fixed: true,
+      model_labels: { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" },
+      harnesses: [{ id: "claude-code", name: "Claude Code", plugin_install: false, plugin_update: true, mcp_install: false, install_command: "claude plugin install aiflow@aiflow-local" }],
+    };
+  }
+  if (tool.id === "opencode") {
+    return {
+      ...tool,
+      model_format: "provider/model",
+      login_raw: true,
+      harnesses: [{ id: "opencode", name: "opencode", plugin_install: true, plugin_update: true, mcp_install: false }],
+    };
+  }
+  if (!tool.custom && ["codex", "qwen", "antigravity"].includes(tool.id)) {
+    return { ...tool, harnesses: [{ id: tool.id, name: tool.name, plugin_install: true, plugin_update: true, mcp_install: false }] };
+  }
+  return { ...tool, harnesses: [] };
+};
+
 /** Every change is accepted and shown in the next answer. */
 export function settingsActions(): Handlers {
-  const machine: Record<string, unknown> = { ...answer("machine") };
+  const machine: Record<string, unknown> = { limits_providers: DEFAULT_LIMITS_PROVIDERS, ...answer("machine") };
   const set = (key: string) => ({ value }: Record<string, unknown>) => ((machine[key] = value), { ok: true });
-  let tools = answer("tools") as ToolsAnswer;
+  const rawTools = answer("tools") as ToolsAnswer;
+  let tools: ToolsAnswer = { ...rawTools, tools: rawTools.tools.map(enrichTool) };
   const change = (id: unknown, changes: object) => (tools = { ...tools, tools: tools.tools.map((tool) => (tool.id === id ? { ...tool, ...changes } : tool)) });
   let plugins = pluginsAnswer();
   const plugin = (id: unknown, changes: Partial<AppPlugin>) => (plugins = { ...plugins, plugins: plugins.plugins.map((one) => (one.id === id ? { ...one, ...changes } : one)) });

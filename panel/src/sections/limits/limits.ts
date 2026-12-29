@@ -105,9 +105,8 @@ export function tone(window: LimitWindow, warnAt: number): "ok" | "pace" | "out"
 
 export type ShownProvider = Pick<LimitProvider, "id" | "windows"> & Partial<LimitProvider>;
 
-/** Null: the service could not get the limits. Then both providers have no data. */
-export const providers = (limits: Limits | null): ShownProvider[] =>
-  limits?.providers ?? [{ id: "claude", name: "Claude", windows: [] }, { id: "opencode", name: "opencode", windows: [] }];
+/** Null: the service could not get the limits. */
+export const providers = (limits: Limits | null): ShownProvider[] => limits?.providers ?? [];
 
 /** A window that has not started is data too. */
 export const hasData = (provider: ShownProvider): boolean => provider.windows.some((window) => window.state !== "no_data");

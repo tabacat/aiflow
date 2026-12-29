@@ -32,16 +32,35 @@ public static class HookCommand
         // payload gets no answer.
         var at = args.ToList().IndexOf("--cli");
         var cli = at > 0 && at + 1 < args.Count ? args[at + 1] : null;
+        var evAt = args.ToList().IndexOf("--event");
+        var hookEvent = evAt > 0 && evAt + 1 < args.Count ? args[evAt + 1] : name;
         var plugin = args.Contains("--plugin");
-        var skip = (plugin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(CodexHook.SessionVariable)))
-            || (cli is not null && !Adapted.Contains(cli));
+        var sessionVar = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
+        var pluginSkip = plugin && !string.IsNullOrEmpty(sessionVar);
 
-        // Fast exit: most calls of a hook have nothing to do. Claude Code still waits for the input to be read, so the
-        // input is drained, and nothing else (no JSON, no settings) is touched.
-        if (skip || NothingToDo(name, AiflowPaths.Home()))
+        // Fast exit (<1ms): runs BEFORE touching CliRegistry or plugins.json. Claude Code still waits for stdin to be
+        // read, so input is drained and nothing else is touched.
+        if (pluginSkip || NothingToDo(name, AiflowPaths.Home()))
         {
             Drain(stdin);
             return 0;
+        }
+
+        if (cli is not null)
+        {
+            var registry = Core.CliTools.CliRegistry.Current.All.Count > 0
+                ? Core.CliTools.CliRegistry.Current
+                : Core.CliTools.CliRegistry.Load();
+            if (registry.Find(cli) is { } pluginDesc)
+            {
+                return RunPluginHook(pluginDesc, name, hookEvent, plugin, sessionVar, stdin, stdout, seams);
+            }
+
+            if (!Adapted.Contains(cli))
+            {
+                Drain(stdin);
+                return 0;
+            }
         }
 
         JsonObject data;
@@ -123,6 +142,136 @@ public static class HookCommand
         {
             return false; // cannot tell: the full hook decides
         }
+    }
+
+    private static int RunPluginHook(
+        Core.CliTools.CliDescriptor desc,
+        string name,
+        string hookEvent,
+        bool plugin,
+        string? sessionVar,
+        Stream stdin,
+        TextWriter stdout,
+        CliSeams seams)
+    {
+        if (desc.Hooks is null
+            || (plugin && !desc.Hooks.PluginFlag)
+            || (desc.Hooks.Events.Count > 0 && !desc.Hooks.Events.Contains(hookEvent, StringComparer.Ordinal)))
+        {
+            Drain(stdin);
+            return 0;
+        }
+
+        string rawJson;
+        try
+        {
+            using var buffer = new MemoryStream();
+            stdin.CopyTo(buffer);
+            rawJson = HookIO.Utf8Text(buffer.ToArray());
+        }
+        catch (Exception e) when (SearchGuard.IsReadError(e))
+        {
+            return 0;
+        }
+
+        var bridge = Core.CliTools.CliBridge.Current ??= new CliChannelBridge();
+        JsonObject? hookIn;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            hookIn = bridge.CallAsync(desc.PluginId, "cli.hook_in", new JsonObject
+            {
+                ["event"] = hookEvent,
+                ["payload_json"] = rawJson,
+                ["work_folder"] = Directory.GetCurrentDirectory(),
+                ["session_id"] = sessionVar,
+                ["plugin"] = plugin,
+            }, cts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            return 0; // RPC errors pass through (exit 0)
+        }
+
+        if (hookIn is null || JsonRead.Truthy(hookIn["pass_through"]))
+        {
+            return 0;
+        }
+
+        if (JsonRead.AsString(hookIn["direct_output_json"]) is { Length: > 0 } directOut)
+        {
+            stdout.Write(directOut);
+            stdout.Flush();
+            return (int)(JsonRead.Int(hookIn["exit_code"]) ?? 0);
+        }
+
+        var canonicalEvent = JsonRead.AsString(hookIn["canonical_event"]) ?? name;
+        var canonicalPayloads = new List<JsonObject>();
+        if (JsonRead.AsString(hookIn["canonical_json"]) is { Length: > 0 } canonicalText)
+        {
+            var parsed = HookIO.ParseText(canonicalText);
+            if (parsed is JsonObject single)
+            {
+                canonicalPayloads.Add(single);
+            }
+            else if (parsed is JsonArray arr)
+            {
+                canonicalPayloads.AddRange(arr.OfType<JsonObject>());
+            }
+        }
+
+        JsonObject? answer = null;
+        try
+        {
+            foreach (var one in canonicalPayloads)
+            {
+                answer = canonicalEvent switch
+                {
+                    "search-guard" => SearchGuard.Answer(one, AiflowPaths.Home()),
+                    "message-guard" => MessageGuard.Answer(one, AiflowPaths.Home()),
+                    "prompt" => PromptHook.Record(one, seams.Time),
+                    "session-end" => SessionEndHook.Poke(one, seams),
+                    _ => InboxHook.Deliver(one, AiflowPaths.Home(), seams.Time),
+                };
+                if (answer is not null || canonicalEvent != "search-guard")
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            answer = null;
+        }
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var hookOut = bridge.CallAsync(desc.PluginId, "cli.hook_out", new JsonObject
+            {
+                ["event"] = hookEvent,
+                ["canonical_result_json"] = answer is not null ? AiflowJson.Line(answer) : "null",
+                ["work_folder"] = Directory.GetCurrentDirectory(),
+                ["session_id"] = sessionVar,
+                ["plugin"] = plugin,
+            }, cts.Token).GetAwaiter().GetResult();
+            if (hookOut is not null)
+            {
+                if (JsonRead.AsString(hookOut["output_json"]) is { Length: > 0 } outJson)
+                {
+                    stdout.Write(outJson);
+                    stdout.Flush();
+                }
+
+                return (int)(JsonRead.Int(hookOut["exit_code"]) ?? 0);
+            }
+        }
+        catch (Exception)
+        {
+            // RPC errors pass through (exit 0)
+        }
+
+        return 0;
     }
 
     private static void Drain(Stream stdin)

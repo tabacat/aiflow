@@ -41,7 +41,7 @@
     return own ? "" : T("Агенту сейчас не на чем работать. ", "The agent has nothing to run on now. ") + runsOn.map(({ cli }) => refusal(tools, cli, level)).join("; ");
   });
   /** The CLI does not list its models. */
-  const typed = $derived(!!tool && !tool.models.length && tool.id !== "claude" && tool.id !== "opencode");
+  const typed = $derived(!!tool && !tool.models.length && !tool.models_fixed && tool.model_format !== "provider/model");
 
   async function set(next: CliChoice | null): Promise<void> {
     value = next;
@@ -77,8 +77,8 @@
               aria-label="{title} — {T('модель', 'model')}" onchange={(event) => set({ ...value!, model: event.currentTarget.value.trim() })} />
           {:else}
             {#key tool.id}
-              <ListBox label="{title} — {T('модель', 'model')}" options={modelOptions(tool, value.model)} value={value.model} mono={tool.id !== "claude"}
-                search={tool.models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={tool.id !== "claude"}
+              <ListBox label="{title} — {T('модель', 'model')}" options={modelOptions(tool, value.model)} value={value.model} mono={tool.model_format !== "alias"}
+                search={tool.models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={!tool.models_fixed}
                 note={tool.models_error ? T("Список моделей недоступен: ", "Model list unavailable: ") + tool.models_error : ""}
                 empty={(query) => T(`Нет моделей по запросу «${query}»`, `No models match “${query}”`)} onchange={(model) => set({ ...value!, model })} />
             {/key}

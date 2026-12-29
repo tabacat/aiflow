@@ -102,9 +102,9 @@ describe("on the page", () => {
     expect(text).toMatch(/Claude\s*5h 40%\s*opencode\s*5h 40%\s*Codex\s*wk 28%/);
   });
 
-  test("limits that could not be got are no data; a service without limits has no card", async () => {
+  test("limits that could not be got have no hardcoded providers; a service without limits has no card", async () => {
     await openSection(LimitsCard, {}, { state: state(null) });
-    expect(screen.getAllByText("no data")).toHaveLength(2);
+    expect(screen.queryAllByText("no data")).toHaveLength(0);
     cleanup();
     await openSection(LimitsCard, {}, { state: state(undefined) });
     expect(screen.queryByText("Limits")).toBeNull();

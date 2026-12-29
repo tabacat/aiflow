@@ -197,16 +197,32 @@ public static partial class ProjectOptions
     /// does not set it (for a project: built-in ← service file; for the defaults: built-in). <paramref name="defaultsMode"/>:
     /// the window edits the defaults for all projects, without the <see cref="OptionField.ProjectOnly"/> fields.
     /// </summary>
-    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false)
+    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false, JsonObject? globalConfig = null)
     {
         var options = new JsonArray();
         foreach (var o in All.Where(o => (local || !o.LocalOnly) && !(defaultsMode && IsProjectOnly(o.Key))))
         {
+            var rawVal = Get(cfg, o.Key);
+            var rawDef = Get(defaults, o.Key);
+            if (o.Kind == OptionKind.Tool)
+            {
+                var resolved = DefaultTool(o, globalConfig ?? []);
+                if (rawVal is null && resolved.Length > 0)
+                {
+                    rawVal = JsonValue.Create(resolved);
+                }
+
+                if (rawDef is null && resolved.Length > 0)
+                {
+                    rawDef = JsonValue.Create(resolved);
+                }
+            }
+
             options.Add(new JsonObject
             {
                 ["key"] = o.Key,
-                ["value"] = Get(cfg, o.Key)?.DeepClone(),
-                ["default"] = Get(defaults, o.Key)?.DeepClone(),
+                ["value"] = rawVal?.DeepClone(),
+                ["default"] = rawDef?.DeepClone(),
                 ["is_set"] = IsSet(user, o.Key),
             });
         }
@@ -349,9 +365,21 @@ public static partial class ProjectOptions
         return c;
     }
 
-    /// <summary>The built-in tool of the row of a model or effort option (<c>claude</c> for the session roles).</summary>
-    public static string DefaultTool(ProjectOption option) =>
-        JsonRead.Str(JsonRead.Or(Get(Settings.DefaultConfig(), option.ToolKey), JsonValue.Create(CliTools.CliCatalog.Claude)));
+    /// <summary>The default tool of the row of a model or effort option, resolved via <see cref="CliTools.CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliTools.CliRegistry?)"/>.</summary>
+    public static string DefaultTool(ProjectOption option, JsonObject? globalConfig = null)
+    {
+        var toolKey = option.ToolKey.Length > 0 ? option.ToolKey : option.Key;
+        if (JsonRead.AsString(Get(Settings.DefaultConfig(), toolKey)) is { Length: > 0 } configured)
+        {
+            return configured;
+        }
+
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliTools.CliRegistry.ResolveDefaultTool(
+            global,
+            global[GlobalSettings.ToolsKey] as JsonObject,
+            forReviewer: toolKey == "reviewer_tool") ?? string.Empty;
+    }
 
     /// <summary>
     /// Checks a new value of <paramref name="option"/>: the error text, or null and the value to write (text trimmed,
@@ -363,6 +391,7 @@ public static partial class ProjectOptions
     {
         normalized = null;
         tool ??= DefaultTool(option);
+        var plugin = CliTools.CliRegistry.Current.Find(tool);
         var spec = CliTools.CliCatalog.Find(tool);
         switch (option.Kind)
         {
@@ -458,15 +487,18 @@ public static partial class ProjectOptions
                     return Lang.L("нужна строка", "a string is needed");
                 }
 
-                if (effort.Length > 0 && spec?.Efforts is null)
+                var allowedEfforts = plugin is not null
+                    ? (plugin.Capabilities.Efforts.Count > 0 ? plugin.Capabilities.Efforts : null)
+                    : spec?.Efforts;
+                if (effort.Length > 0 && allowedEfforts is null)
                 {
-                    var name = toolName ?? spec?.Name ?? tool;
+                    var name = toolName ?? plugin?.Name ?? spec?.Name ?? tool;
                     return Lang.L($"effort у {name} не настраивается", $"{name} has no effort setting");
                 }
 
-                if (effort.Length > 0 && !spec!.Efforts!.Contains(effort))
+                if (effort.Length > 0 && !allowedEfforts!.Contains(effort))
                 {
-                    var all = string.Join(", ", spec.Efforts!);
+                    var all = string.Join(", ", allowedEfforts!);
                     return Lang.L($"effort: пусто или одно из {all}", $"effort: empty or one of {all}");
                 }
 
@@ -474,6 +506,12 @@ public static partial class ProjectOptions
                 return null;
 
             case OptionKind.Tool:
+                if (value is null)
+                {
+                    normalized = null;
+                    return null;
+                }
+
                 if (Line(option with { MaxLength = 80 }, value, out var id) is { } toolError)
                 {
                     return toolError;
@@ -496,9 +534,12 @@ public static partial class ProjectOptions
                     return modelError;
                 }
 
-                if (tool != CliTools.CliCatalog.Claude)
+                var aliasModel = plugin is not null
+                    ? plugin.Capabilities.ModelFormat == "alias"
+                    : tool == CliTools.CliCatalog.Claude;
+                if (!aliasModel)
                 {
-                    normalized = model; // empty: the tool's default; opencode's provider/model is checked by the service
+                    normalized = model; // empty: the tool's default; provider/model is checked by the service
                     return null;
                 }
 

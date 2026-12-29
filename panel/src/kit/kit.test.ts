@@ -3,9 +3,10 @@ import { flushSync, tick } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { setLang } from "../lib/lang.svelte.ts";
 import Choices from "./Choices.svelte";
+import ContextMenu from "./ContextMenu.svelte";
 import Dialog from "./Dialog.svelte";
 import ListBox from "./ListBox.svelte";
-import Menu from "./Menu.svelte";
+import Menu, { type MenuItem } from "./Menu.svelte";
 import OptionCards from "./OptionCards.svelte";
 import Segments from "./Segments.svelte";
 import Toast from "./Toast.svelte";
@@ -57,6 +58,138 @@ describe("menu", () => {
     await fireEvent.click(screen.getByRole("menuitem", { name: "Last" }));
     expect(run).toHaveBeenCalledOnce();
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("submenu", () => {
+  const leaf = vi.fn();
+  const onclose = vi.fn();
+  const onpoint = vi.fn();
+  const subFirst: MenuItem = { label: "Dock left", run: leaf };
+  const subSecond: MenuItem = { label: "Dock right", run: leaf };
+  const subItems: MenuItem[] = [subFirst, { label: "Disabled sub", disabled: true, run: leaf }, "separator", subSecond];
+
+  const open = (extra: MenuItem[] = []) => {
+    leaf.mockClear();
+    onclose.mockClear();
+    onpoint.mockClear();
+    return render(ContextMenu, {
+      label: "Tab", x: 100, y: 100, onclose, onpoint,
+      items: [{ label: "Pin", run: leaf }, "separator", { label: "Move", items: subItems }, ...extra],
+    });
+  };
+  const focused = () => document.activeElement?.textContent?.trim();
+
+  test("opens with ArrowRight, Enter, and Space; navigates inside; ArrowLeft and Escape close only the submenu; Tab closes all", async () => {
+    open();
+    const trigger = screen.getByRole("menuitem", { name: "Move" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(trigger);
+
+    for (const key of ["ArrowRight", "Enter", " "] as const) {
+      await press(key);
+      await tick();
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("menu", { name: "Move" })).toBeTruthy();
+      expect(focused()).toBe("Dock left");
+
+      await press("ArrowDown");
+      expect(focused()).toBe("Dock right");
+      expect(onpoint).toHaveBeenLastCalledWith(subSecond);
+      await press("ArrowUp");
+      expect(focused()).toBe("Dock left");
+      await press("End");
+      expect(focused()).toBe("Dock right");
+      await press("Home");
+      expect(focused()).toBe("Dock left");
+
+      await press(key === "ArrowRight" ? "ArrowLeft" : "Escape");
+      await tick();
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("menu", { name: "Move" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(onclose).not.toHaveBeenCalled();
+      expect(onpoint).toHaveBeenLastCalledWith(null);
+    }
+
+    await press("ArrowRight");
+    await tick();
+    await press("Tab");
+    expect(onclose).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  test("opens on hover after pointer movement, respects grace delay, forwards onpoint, and runs leaf action", async () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      const trigger = screen.getByRole("menuitem", { name: "Move" });
+      await fireEvent.pointerEnter(trigger); // stationary pointer on open
+      expect(screen.queryByRole("menu", { name: "Move" })).toBeNull();
+
+      await fireEvent.pointerMove(trigger);
+      await tick();
+      const sub = screen.getByRole("menu", { name: "Move" });
+      expect(sub).toBeTruthy();
+
+      await fireEvent.pointerLeave(trigger);
+      vi.advanceTimersByTime(50);
+      await fireEvent.pointerEnter(sub.parentElement!);
+      vi.advanceTimersByTime(200);
+      expect(screen.getByRole("menu", { name: "Move" })).toBeTruthy();
+
+      await fireEvent.pointerMove(screen.getByRole("menuitem", { name: "Dock left" }));
+      expect(onpoint).toHaveBeenLastCalledWith(subFirst);
+
+      await fireEvent.pointerLeave(sub.parentElement!);
+      vi.advanceTimersByTime(200);
+      await tick();
+      expect(screen.queryByRole("menu", { name: "Move" })).toBeNull();
+      expect(onpoint).toHaveBeenLastCalledWith(null);
+
+      await fireEvent.click(trigger);
+      await tick();
+      await fireEvent.click(screen.getByRole("menuitem", { name: "Dock right" }));
+      expect(leaf).toHaveBeenCalledOnce();
+      expect(onclose).toHaveBeenCalledExactlyOnceWith(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("ignores disabled submenu triggers on hover, click, and keyboard", async () => {
+    open([{ label: "Locked", disabled: true, items: subItems }]);
+    const locked = screen.getByRole("menuitem", { name: "Locked" });
+    expect(locked.getAttribute("aria-haspopup")).toBe("menu");
+    expect(locked.getAttribute("aria-expanded")).toBe("false");
+    await fireEvent.pointerMove(locked);
+    await fireEvent.click(locked);
+    await fireEvent.keyDown(locked, { key: "ArrowRight" });
+    expect(screen.queryByRole("menu", { name: "Locked" })).toBeNull();
+  });
+
+  test("flips to the left when the right viewport edge lacks space", async () => {
+    vi.stubGlobal("innerWidth", 1000);
+    vi.stubGlobal("innerHeight", 800);
+    const widthSpy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(230);
+    const heightSpy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    try {
+      open();
+      const trigger = screen.getByRole("menuitem", { name: "Move" });
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+        left: 760, right: 990, top: 100, bottom: 136, width: 230, height: 36, x: 760, y: 100, toJSON: () => ({}),
+      });
+      await fireEvent.click(trigger);
+      await tick();
+      const place = screen.getByRole("menu", { name: "Move" }).parentElement!;
+      expect(place.style.left).toBe("532px");
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Snippet } from "svelte";
-  import type { MenuItem } from "./MenuList.svelte";
+  import type { MenuAction, MenuItem } from "./MenuList.svelte";
 
   export interface DockPanel {
     title: string;
@@ -327,9 +327,12 @@
   $effect.pre(() => {
     void panels;
     if (pressed?.panels.some(isGone)) stop();
-    if (menu && isGone(menu.id)) menu = null;
+    if (menu && isGone(menu.id)) {
+      menu = null;
+      pointed = null;
+    }
   });
-  type Move = Exclude<MenuItem, string> & { next: DockNode };
+  type Move = MenuAction & { next: DockNode };
   function openMenu(event: MouseEvent & { currentTarget: HTMLElement }, { expanded }: Shown, id: string): void {
     const moves = !fixed && !expanded;
     if (!moves && !panels[id]!.items?.length) return;
@@ -344,7 +347,8 @@
   }
   function menuItems(id: string, moves: boolean): MenuItem[] {
     const first = panels[id]!.items ?? [];
-    return !moves ? first : first.length ? [...first, "separator", ...moveItems(id)] : moveItems(id);
+    if (!moves) return first;
+    return first.length ? [...first, "separator", { label: T("Переместить", "Move"), items: moveItems(id) }] : moveItems(id);
   }
   function moveItems(id: string): MenuItem[] {
     const item = (label: string, next: DockNode, done?: () => void): Move => ({ label, next, run: () => { change(next, id); done?.(); } });
@@ -374,6 +378,7 @@
   function closeMenu(back: boolean): void {
     const id = menu?.id;
     menu = null;
+    pointed = null;
     if (back && id) focusTitle(id);
   }
 </script>

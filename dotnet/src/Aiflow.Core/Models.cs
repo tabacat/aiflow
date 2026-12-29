@@ -125,12 +125,14 @@ public static partial class Models
             JsonRead.Or(t["designer_effort"], JsonRead.Or(cfg["designer_effort"], null)));
 
     /// <summary>The worker's model and effort: the task's, then the Opus effort, then by complexity.</summary>
-    public static (JsonNode? Model, JsonNode? Effort) WorkerChoice(JsonObject cfg, JsonObject t)
+    public static (JsonNode? Model, JsonNode? Effort) WorkerChoice(JsonObject cfg, JsonObject t, JsonObject? globalConfig = null)
     {
         var cx = JsonRead.Str(JsonRead.Or(t["complexity"], JsonValue.Create("simple")));
         var model = JsonRead.Or(t["worker_model"], ByComplexity(cfg["worker_model"], cx));
         var effort = t["worker_effort"];
-        var tool = JsonRead.Str(JsonRead.Or(ByComplexity(cfg["worker_tool"], cx), JsonValue.Create(CliTools.CliCatalog.Claude)));
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        var tool = JsonRead.AsString(ByComplexity(cfg["worker_tool"], cx))
+            ?? CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
         if (!JsonRead.Truthy(effort) && tool == CliTools.CliCatalog.Claude && JsonRead.Str(JsonRead.Or(model, JsonValue.Create(string.Empty))).ToLowerInvariant().Contains("opus", StringComparison.Ordinal))
         {
             effort = JsonRead.Or(cfg["worker_opus_effort"], null);
@@ -143,9 +145,9 @@ public static partial class Models
     /// The CLI a new session of the role runs on: the worker by complexity (<c>worker_tool</c>), the designer by
     /// <c>designer_tool</c>, a goal, a question and a discussion by their own row (<c>goal_tool</c>, <c>ask_tool</c>,
     /// <c>discuss_tool</c>), the planner by its level (<c>planner_tool</c>), the agent of a plugin by its run; absent:
-    /// Claude Code.
+    /// resolved via <see cref="CliTools.CliRegistry.ResolveDefaultTool(JsonObject?, JsonObject?, bool, CliTools.CliRegistry?)"/>.
     /// </summary>
-    public static string ToolChoice(JsonObject cfg, JsonObject t, string role)
+    public static string ToolChoice(JsonObject cfg, JsonObject t, string role, JsonObject? globalConfig = null)
     {
         var value = (role, JsonRead.AsString(t["kind"])) switch
         {
@@ -157,7 +159,15 @@ public static partial class Models
             (_, "discuss") => cfg["discuss_tool"],
             _ => ByComplexity(cfg["planner_tool"], PlannerLevel(t)),
         };
-        return JsonRead.AsString(value) is { Length: > 0 } tool ? tool : CliTools.CliCatalog.Claude;
+        if (JsonRead.AsString(value) is { Length: > 0 } tool)
+        {
+            return tool;
+        }
+
+        var forReviewer = role == CliTools.CliCatalog.Reviewer;
+        var global = globalConfig ?? GlobalSettings.ReadConfig();
+        return CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer)
+            ?? throw new AiflowError(CliTools.CliRegistry.MissingPluginError(null, forReviewer));
     }
 
     /// <summary>

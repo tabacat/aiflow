@@ -20,6 +20,8 @@
     effort: string;
     /** Null: the lists are not here yet. An empty list: the CLI does not list its models, so the user types one. */
     models: ListOption[] | null;
+    /** Model format metadata (`"alias"`, `"provider/model"`, or null). */
+    modelFormat?: string | null;
     /** Null: the CLI has no effort setting. */
     efforts: string[] | null;
     /** Why there are no lists. */
@@ -37,7 +39,7 @@
     /** `back`: the focus returns to the button. */
     onclose: (back: boolean) => void;
   }
-  let { tools, tool, picked, model, effort, models, efforts, error = "", tokens, busy = false, saving = false, button, onpick, onapply, onretry, onclose }: Props = $props();
+  let { tools, tool, picked, model, effort, models, modelFormat = null, efforts, error = "", tokens, busy = false, saving = false, button, onpick, onapply, onretry, onclose }: Props = $props();
   const FEW = 8;
 
   let box: HTMLElement;
@@ -112,7 +114,7 @@
       {#if models.length}
         <!-- Another CLI has another list. -->
         {#key picked}
-          <ListBox up fill mono={picked !== "claude"} label={modelTitle} {options} value={nextModel} search={models.length > FEW ? T("Найти модель", "Find a model") : undefined}
+          <ListBox up fill mono={modelFormat !== "alias"} label={modelTitle} {options} value={nextModel} search={models.length > FEW ? T("Найти модель", "Find a model") : undefined}
             empty={(query) => T(`Нет моделей по запросу «${query}»`, `No models match “${query}”`)} onchange={(value) => (pickedModel = value)} />
         {/key}
       {:else}

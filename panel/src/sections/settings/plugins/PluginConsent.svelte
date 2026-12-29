@@ -8,7 +8,7 @@
 
   /** What the user agrees to before a package is installed or an update gets new rights or more for its agents. */
   let { plugin, onclose, onagree }: { plugin: PluginPackage; onclose: () => void; onagree: () => Promise<void | string> | void } = $props();
-  const { name, version, from, source, rights, critical = [], added = [], tools = [], agents, checks, touches } = $derived(plugin);
+  const { name, version, from, source, rights, critical = [], added = [], tools = [], agents, checks, cli, touches } = $derived(plugin);
   const usual = $derived(rights.filter((right) => !critical.includes(right)));
   let understood = $state(false);
 </script>
@@ -39,6 +39,22 @@
     </div>
   {/if}
   <PluginAgents {agents} {checks} />
+  {#if cli}
+    <div>
+      <h3>{T("Интеграция CLI", "CLI integration")}</h3>
+      <ul>
+        <li>
+          <b class="tool">{cli.name}</b> ({cli.id}):
+          {[
+            cli.capabilities.session && T("сессии", "sessions"),
+            cli.capabilities.reviews && T("ревью", "reviews"),
+            cli.capabilities.compact && T("сжатие", "compact"),
+            cli.capabilities.rewind && T("откат", "rewind"),
+          ].filter(Boolean).join(", ") || T("базовые команды", "basic commands")}
+        </li>
+      </ul>
+    </div>
+  {/if}
   {#if critical.length}
     <div class="critical">
       <b>{T("Плагин сможет решать за вас", "The plugin will be able to decide for you")}</b>

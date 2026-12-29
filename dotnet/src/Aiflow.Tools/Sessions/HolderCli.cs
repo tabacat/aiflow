@@ -498,7 +498,8 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             return (null, early);
         }
 
-        var rewind = HolderStart.Edit(record)!.Ref is not null;
+        var canRewind = record["rewind"] is null || JsonRead.Truthy(record["rewind"]);
+        var rewind = canRewind && HolderStart.Edit(record)!.Ref is not null;
         if (!rewind && Live(record))
         {
             var reply = Call(record, new JsonObject
@@ -538,7 +539,8 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
                 }
 
                 var edits = HolderStart.Edit(r)!;
-                message = new PendingMessage(HolderStart.NewId(), text, "panel", edits.Ref is null ? null : note, edits);
+                var effectiveEdits = canRewind ? edits : edits with { Ref = null };
+                message = new PendingMessage(HolderStart.NewId(), text, "panel", effectiveEdits.Ref is null ? null : note, effectiveEdits);
                 // only earlier edits of this turn wait here (`EditError`), left by a start or a holder that has failed
                 r["queued"] = new JsonArray();
                 HolderStart.SetPending(r, []);
@@ -872,7 +874,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
                 Prepare(current);
                 PrepareGhShim(current);
                 launch = LaunchOf(current);
-                if (JsonRead.AsString(launch["harness"]) == "acp" && ServerOf(current) is { } server)
+                if (JsonRead.AsString(launch["harness"]) == "acp" && ServerOf(current) is { } server && launch["mcp_servers"] is null)
                 {
                     launch["mcp_servers"] = AcpServers(server);
                 }

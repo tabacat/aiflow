@@ -290,11 +290,9 @@ public sealed class LspMcpTests : IDisposable
 
         using var pipeServer = new AnonymousPipeServerStream(PipeDirection.Out);
         using var pipeClient = new AnonymousPipeClientStream(PipeDirection.In, pipeServer.ClientSafePipeHandle);
-        var received = new List<JsonObject>();
-        var gotRoots = new ManualResetEventSlim(false);
-        var gotDef = new ManualResetEventSlim(false);
+        var rootsReqId = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var defRespTask = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sw = new StreamWriter(pipeServer, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-        var writeLock = new Lock();
 
         using var writer = new CallbackTextWriter(line =>
         {
@@ -303,79 +301,62 @@ public sealed class LspMcpTests : IDisposable
                 return;
             }
 
-            // Answer server-initiated roots/list request asynchronously (never write back to the pipe on the reader thread)
             if (JsonRead.AsString(obj["method"]) == "roots/list" && obj["id"] is { } reqId)
             {
-                var idClone = reqId.DeepClone();
-                _ = Task.Run(() =>
-                {
-                    var reply = new JsonObject
-                    {
-                        ["jsonrpc"] = "2.0",
-                        ["id"] = idClone,
-                        ["result"] = new JsonObject
-                        {
-                            ["roots"] = new JsonArray(new JsonObject
-                            {
-                                ["uri"] = LspClient.PathToUri(workspaceDir),
-                                ["name"] = "user-workspace",
-                            }),
-                        },
-                    };
-                    lock (writeLock)
-                    {
-                        sw.WriteLine(AiflowJson.Line(reply));
-                    }
-
-                    gotRoots.Set();
-                });
+                rootsReqId.TrySetResult(reqId.DeepClone());
                 return;
             }
 
-            lock (received)
+            if (JsonRead.Int(obj["id"]) == 2)
             {
-                received.Add(obj);
-                if (JsonRead.Int(obj["id"]) == 2)
-                {
-                    gotDef.Set();
-                }
+                defRespTask.TrySetResult(obj);
             }
         });
 
-        var serveTask = Task.Run(() => server.Serve(pipeClient, writer));
-        lock (writeLock)
+        var serveTask = Task.Factory.StartNew(
+            () => server.Serve(pipeClient, writer),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        sw.WriteLine(AiflowJson.Line(new JsonObject
         {
-            sw.WriteLine(AiflowJson.Line(new JsonObject
-            {
-                ["jsonrpc"] = "2.0",
-                ["id"] = 1,
-                ["method"] = "initialize",
-                ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
-            }));
-        }
+            ["jsonrpc"] = "2.0",
+            ["id"] = 1,
+            ["method"] = "initialize",
+            ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
+        }));
 
-        Assert.True(gotRoots.Wait(TimeSpan.FromSeconds(10)));
-        lock (writeLock)
+        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        sw.WriteLine(AiflowJson.Line(new JsonObject
         {
-            sw.WriteLine(AiflowJson.Line(new JsonObject
+            ["jsonrpc"] = "2.0",
+            ["id"] = reqId,
+            ["result"] = new JsonObject
             {
-                ["jsonrpc"] = "2.0",
-                ["id"] = 2,
-                ["method"] = "tools/call",
-                ["params"] = new JsonObject
+                ["roots"] = new JsonArray(new JsonObject
                 {
-                    ["name"] = LspMcp.Definition,
-                    ["arguments"] = new JsonObject { ["file"] = "demo.cs", ["line"] = 1, ["symbol"] = "Hello" },
-                },
-            }));
-        }
+                    ["uri"] = LspClient.PathToUri(workspaceDir),
+                    ["name"] = "user-workspace",
+                }),
+            },
+        }));
+        sw.WriteLine(AiflowJson.Line(new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = 2,
+            ["method"] = "tools/call",
+            ["params"] = new JsonObject
+            {
+                ["name"] = LspMcp.Definition,
+                ["arguments"] = new JsonObject { ["file"] = "demo.cs", ["line"] = 1, ["symbol"] = "Hello" },
+            },
+        }));
 
-        Assert.True(gotDef.Wait(TimeSpan.FromSeconds(10)));
+        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(15));
         sw.Dispose();
         pipeServer.Dispose();
         await serveTask.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var defResp = received.Single(r => JsonRead.Int(r["id"]) == 2);
         var text = JsonRead.Str(defResp["result"]!["content"]![0]!["text"]);
         Assert.StartsWith("demo.cs:2:", text, StringComparison.Ordinal);
         Assert.DoesNotContain("..", text, StringComparison.Ordinal);
@@ -394,11 +375,9 @@ public sealed class LspMcpTests : IDisposable
 
         using var pipeServer = new AnonymousPipeServerStream(PipeDirection.Out);
         using var pipeClient = new AnonymousPipeClientStream(PipeDirection.In, pipeServer.ClientSafePipeHandle);
-        var received = new List<JsonObject>();
-        var gotRoots = new ManualResetEventSlim(false);
-        var gotDef = new ManualResetEventSlim(false);
+        var rootsReqId = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var defRespTask = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sw = new StreamWriter(pipeServer, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-        var writeLock = new Lock();
 
         using var writer = new CallbackTextWriter(line =>
         {
@@ -409,69 +388,53 @@ public sealed class LspMcpTests : IDisposable
 
             if (JsonRead.AsString(obj["method"]) == "roots/list" && obj["id"] is { } reqId)
             {
-                var idClone = reqId.DeepClone();
-                _ = Task.Run(() =>
-                {
-                    var reply = new JsonObject
-                    {
-                        ["jsonrpc"] = "2.0",
-                        ["id"] = idClone,
-                        ["result"] = new JsonArray(), // malformed: non-object result
-                    };
-                    lock (writeLock)
-                    {
-                        sw.WriteLine(AiflowJson.Line(reply));
-                    }
-
-                    gotRoots.Set();
-                });
+                rootsReqId.TrySetResult(reqId.DeepClone());
                 return;
             }
 
-            lock (received)
+            if (JsonRead.Int(obj["id"]) == 2)
             {
-                received.Add(obj);
-                if (JsonRead.Int(obj["id"]) == 2)
-                {
-                    gotDef.Set();
-                }
+                defRespTask.TrySetResult(obj);
             }
         });
 
-        var serveTask = Task.Run(() => server.Serve(pipeClient, writer));
-        lock (writeLock)
+        var serveTask = Task.Factory.StartNew(
+            () => server.Serve(pipeClient, writer),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        sw.WriteLine(AiflowJson.Line(new JsonObject
         {
-            sw.WriteLine(AiflowJson.Line(new JsonObject
-            {
-                ["jsonrpc"] = "2.0",
-                ["id"] = 1,
-                ["method"] = "initialize",
-                ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
-            }));
-        }
+            ["jsonrpc"] = "2.0",
+            ["id"] = 1,
+            ["method"] = "initialize",
+            ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
+        }));
 
-        Assert.True(gotRoots.Wait(TimeSpan.FromSeconds(10)));
-        lock (writeLock)
+        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        sw.WriteLine(AiflowJson.Line(new JsonObject
         {
-            sw.WriteLine(AiflowJson.Line(new JsonObject
+            ["jsonrpc"] = "2.0",
+            ["id"] = reqId,
+            ["result"] = new JsonArray(), // malformed: non-object result
+        }));
+        sw.WriteLine(AiflowJson.Line(new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = 2,
+            ["method"] = "tools/call",
+            ["params"] = new JsonObject
             {
-                ["jsonrpc"] = "2.0",
-                ["id"] = 2,
-                ["method"] = "tools/call",
-                ["params"] = new JsonObject
-                {
-                    ["name"] = LspMcp.Definition,
-                    ["arguments"] = new JsonObject { ["file"] = "demo.cs", ["line"] = 1, ["symbol"] = "Hello" },
-                },
-            }));
-        }
+                ["name"] = LspMcp.Definition,
+                ["arguments"] = new JsonObject { ["file"] = "demo.cs", ["line"] = 1, ["symbol"] = "Hello" },
+            },
+        }));
 
-        Assert.True(gotDef.Wait(TimeSpan.FromSeconds(10)));
+        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(15));
         sw.Dispose();
         pipeServer.Dispose();
         await serveTask.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var defResp = received.Single(r => JsonRead.Int(r["id"]) == 2);
         Assert.False(JsonRead.Truthy(defResp["result"]!["isError"]));
         Assert.StartsWith("demo.cs:2:", JsonRead.Str(defResp["result"]!["content"]![0]!["text"]), StringComparison.Ordinal);
     }
@@ -511,7 +474,11 @@ public sealed class LspMcpTests : IDisposable
             }
         });
 
-        var serveTask = Task.Run(() => server.Serve(pipeClient, writer));
+        var serveTask = Task.Factory.StartNew(
+            () => server.Serve(pipeClient, writer),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
         using (var sw = new StreamWriter(pipeServer, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true })
         {
             foreach (var req in requests)

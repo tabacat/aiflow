@@ -480,9 +480,15 @@ public sealed class AppPluginsTests : IDisposable
 
         // the tools have places of their own: all of them are taken
         var data = Path.Combine(Folder, "data");
+        var waiting = Path.Combine(data, "waiting");
+        int Waiting() => File.Exists(waiting) ? AiflowJson.ReadShared(waiting).Count(b => b == (byte)'\n') : 0;
         var tools = Enumerable.Range(0, PluginTool.Parallel).Select(_ => CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "wait" })).ToList();
-        Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(data, "waiting")) && File.ReadAllText(Path.Combine(data, "waiting")).Count(c => c == '\n') == PluginTool.Parallel,
-            TimeSpan.FromSeconds(30)));
+        var watch = Stopwatch.StartNew();
+        while (Waiting() != PluginTool.Parallel)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"waiting: {Waiting()}, log: {_plugins.Log(Id)}");
+            await Task.Delay(20);
+        }
         Assert.Equal(passed, Outcome(project, checks, "beside", "all", Good));
         File.WriteAllText(Path.Combine(data, "go"), "yes");
         Assert.All(await Task.WhenAll(tools), t => Assert.False(t.IsError, t.Text));

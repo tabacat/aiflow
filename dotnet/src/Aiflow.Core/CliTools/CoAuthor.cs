@@ -33,7 +33,15 @@ public static partial class CoAuthor
     /// </summary>
     public static string? Format(string? toolId, string? model = null)
     {
-        if (string.IsNullOrEmpty(toolId) || !Identities.TryGetValue(toolId, out var identity))
+        if (string.IsNullOrEmpty(toolId))
+        {
+            return null;
+        }
+
+        Identity? identity = CliRegistry.Current.Find(toolId)?.CoAuthor is { } pluginCoAuthor
+            ? new Identity(pluginCoAuthor.Name, pluginCoAuthor.Email)
+            : Identities.TryGetValue(toolId, out var builtIn) ? builtIn : null;
+        if (identity is null)
         {
             return null;
         }

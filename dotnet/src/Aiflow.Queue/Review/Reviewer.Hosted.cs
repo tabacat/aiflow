@@ -35,7 +35,14 @@ public static partial class Reviewer
             seams = seams with { OpencodeExe = () => r.Opencode };
         }
 
-        var (tool, root) = (ctx.Tool?.Id ?? CliCatalog.Opencode, ctx.Root ?? r.Cwd);
+        var global = GlobalSettings.ReadConfig();
+        var tool = ctx.Tool?.Id ?? CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true);
+        if (string.IsNullOrEmpty(tool))
+        {
+            return null;
+        }
+
+        var root = ctx.Root ?? r.Cwd;
         return SessionClis.HostedFor(tool, root, seams) as HolderCli;
     }
 

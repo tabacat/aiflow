@@ -116,6 +116,23 @@ internal sealed class MachineSettingsActions(PanelContext context)
         output[GlobalSettings.UpdateChannel] = global.UpdateChannel;
         output[GlobalSettings.RemoteChatsKey] = global.RemoteChats;
         output["opencode_key_set"] = GlobalSettings.KeySet();
+        output["limits_providers"] = new JsonArray([.. Subscriptions.AllProviders().Select(s => (JsonNode)new JsonObject
+        {
+            ["id"] = s.Id,
+            ["name"] = s.Name,
+            ["windows"] = new JsonArray([.. s.Windows.Select(w => (JsonNode)new JsonObject
+            {
+                ["id"] = w,
+                ["label"] = w switch
+                {
+                    "five_hour" => L("5 часов", "5 hours"),
+                    "week" => L("неделя", "week"),
+                    "month" => L("месяц", "month"),
+                    "day" => L("день", "day"),
+                    _ => w,
+                },
+            })]),
+        })]);
         return output;
     }
 }

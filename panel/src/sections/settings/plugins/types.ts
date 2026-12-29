@@ -26,8 +26,23 @@ export interface AppPlugin {
   tools?: PluginTool[];
   agents?: PluginAgent[];
   checks?: PluginCheck[];
+  cli?: PluginCliMeta;
   /** A newer version in the source that this aiflow can run. */
   latest?: string;
+}
+
+export interface PluginCliMeta {
+  id: string;
+  name: string;
+  capabilities: {
+    session: boolean;
+    reviews: boolean;
+    review_mode: string;
+    steers_mid_turn: boolean;
+    compact: boolean;
+    rewind: boolean;
+    resumes_crashed: boolean;
+  };
 }
 
 /** A tool that a plugin gives to agents. */
@@ -103,6 +118,7 @@ export interface PluginPackage {
   tools?: PluginTool[];
   agents?: PluginAgent[];
   checks?: PluginCheck[];
+  cli?: PluginCliMeta;
   /** What its code reaches by itself, without the API of aiflow. */
   touches: ("network" | "files" | "processes" | "native")[];
   /** The installed version. Only for an update. */

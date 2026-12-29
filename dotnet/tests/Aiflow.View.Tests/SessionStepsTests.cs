@@ -102,7 +102,7 @@ public sealed class SessionStepsTests : ViewCase
         Assert.Equal(["1 done", "2 run"], rounds.Select(r => $"{N(r["n"])} {r["review"]!["state"]}"));
         Assert.Equal("ses_r#r2", (string?)rounds[1]["review"]!["key"]);
         Assert.Equal("reviewer", (string?)row["session_now"]!["role"]);
-        Assert.Equal("ревьюер opencode", (string?)row["session_now"]!["label"]);
+        Assert.Equal("ревьюер", (string?)row["session_now"]!["label"]);
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public sealed class SessionStepsTests : ViewCase
         WriteRuns(Run("ses_r", 1, 50), byDefault);
         LivePhase(new JsonObject { ["phase"] = "reviewer", ["session"] = "ses_live", ["hosted_sid"] = LiveReviewer, ["round"] = 3 });
 
-        Assert.Equal(["p1 claude - -", "w1 claude sonnet low", $"{Changed} opencode large high", "ses_r#r1 opencode flash -", "ses_d#r2 qwen - -",
+        Assert.Equal(["p1 claude - -", "w1 claude sonnet low", $"{Changed} opencode large high", "ses_r#r1  flash -", "ses_d#r2 qwen - -",
                 "ses_live#r3 codex critic xhigh"],
             Items().Select(i => $"{i["key"]} {i["tool"]} {(string?)i["model"] ?? "-"} {(string?)i["effort"] ?? "-"}"));
     }

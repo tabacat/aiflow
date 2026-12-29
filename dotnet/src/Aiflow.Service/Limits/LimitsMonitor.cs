@@ -134,6 +134,7 @@ public sealed class LimitsMonitor : IPanelLimits
         Poll(settings, force: false, inline: false);
         AskCodex(force: false, inline: false);
         AskAntigravity(force: false, inline: false);
+        AskPlugins(force: false);
         var limits = Compute(settings);
         var held = Hold(limits);
         bool unlimited;
@@ -242,7 +243,7 @@ public sealed class LimitsMonitor : IPanelLimits
             waiting = Waiting();
         }
 
-        foreach (var provider in Subscriptions.All.Select(s => s.Id).Where(file.ContainsKey))
+        foreach (var provider in Subscriptions.AllProviders().Select(s => s.Id).Where(file.ContainsKey))
         {
             var windows = (JsonObject)file[provider]!["windows"]!;
             holds.Add(new JsonObject
@@ -850,7 +851,120 @@ public sealed class LimitsMonitor : IPanelLimits
             providers.Add(agy3p);
         }
 
+        MergePluginProviders(providers);
         return LimitStates.Limits(providers, Now, settings.WarnPercent);
+    }
+
+    private readonly Dictionary<string, (ProviderData Data, DateTimeOffset At)> _pluginLimits = new(StringComparer.Ordinal);
+
+    private void AskPlugins(bool force)
+    {
+        var bridge = Core.CliTools.CliBridge.Current;
+        if (bridge is null)
+        {
+            return;
+        }
+
+        var toolsConfig = GlobalSettings.ReadTools(_home);
+        var activeIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var d in Core.CliTools.CliRegistry.Current.Enabled)
+        {
+            if (d.Limits is not { } lim || Core.CliTools.CliToolConfig.Enabled(toolsConfig, d.CliId) == false)
+            {
+                continue;
+            }
+
+            activeIds.Add(lim.Provider);
+            lock (_lock)
+            {
+                if (!force && _pluginLimits.TryGetValue(lim.Provider, out var cached) && Now - cached.At < TimeSpan.FromMinutes(5))
+                {
+                    continue;
+                }
+            }
+
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                var res = bridge.CallAsync(d.PluginId, "cli.limits", [], cts.Token).GetAwaiter().GetResult();
+                if (res is null)
+                {
+                    continue;
+                }
+
+                var state = JsonRead.AsString(res["state"]) ?? "unavailable";
+                var status = state == "ok" ? "ok" : state == "unavailable" ? "error" : "no_data";
+                var reason = state == "ok" ? null : state;
+                var windows = new List<LimitWindowData>();
+                foreach (var w in (res["windows"] as JsonArray ?? []).OfType<JsonObject>())
+                {
+                    if (JsonRead.AsString(w["key"]) is not { Length: > 0 } wKey)
+                    {
+                        continue;
+                    }
+
+                    var used = JsonRead.Float(w["used_percent"]) ?? JsonRead.Int(w["used_percent"]) ?? 0;
+                    var resetsAt = Time.ParseIso(JsonRead.AsString(w["resets_at"]));
+                    var durationMinutes = JsonRead.Int(w["duration_minutes"]) is { } dm and > 0 ? (int)dm : (int?)null;
+                    windows.Add(new LimitWindowData(wKey, used, resetsAt, DurationMinutes: durationMinutes));
+                }
+
+                var data = new ProviderData(
+                    lim.Provider,
+                    lim.Name,
+                    JsonRead.AsString(res["plan"]),
+                    $"plugin:{d.PluginId}",
+                    status,
+                    reason,
+                    Now,
+                    windows,
+                    Account: JsonRead.AsString(res["account_id"]),
+                    SourceLabel: lim.SourceLabel ?? d.Name);
+                lock (_lock)
+                {
+                    _pluginLimits[lim.Provider] = (data, Now);
+                }
+            }
+            catch (Exception)
+            {
+                // transient plugin RPC failure: keep previous snapshot
+            }
+        }
+
+        lock (_lock)
+        {
+            foreach (var stale in _pluginLimits.Keys.Where(k => !activeIds.Contains(k)).ToList())
+            {
+                _pluginLimits.Remove(stale);
+            }
+        }
+    }
+
+    private void MergePluginProviders(List<ProviderData> providers)
+    {
+        List<ProviderData> pluginData;
+        lock (_lock)
+        {
+            if (_pluginLimits.Count == 0)
+            {
+                return;
+            }
+
+            pluginData = [.. _pluginLimits.Values.Select(v => v.Data)];
+        }
+
+        foreach (var p in pluginData)
+        {
+            var idx = providers.FindIndex(existing => existing.Id == p.Id);
+            if (idx >= 0)
+            {
+                providers[idx] = p;
+            }
+            else
+            {
+                providers.Add(p);
+            }
+        }
     }
 
     // the file is large and the panel asks every few seconds: read again only when it changed or gave
