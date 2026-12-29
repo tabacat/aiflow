@@ -154,15 +154,7 @@ public sealed class OneShotReviewerTests : RussianTests
 
         (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "qwen" }, which, oc);
         Assert.Null(tool);
-        Assert.Equal("ревьюер: Qwen Code не установлен — подключите его: Настройки → Инструменты", error);
-
-        // a CLI that cannot review is refused before it is looked for
-        foreach (var (id, name) in new[] { ("antigravity", "Antigravity CLI"), ("cursor", "Cursor CLI") })
-        {
-            (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = id }, _ => "/usr/bin/" + id, oc);
-            Assert.Null(tool);
-            Assert.Equal($"ревьюер: {name} не может быть ревьюером — выберите другой инструмент ревьюера в настройках проекта", error);
-        }
+        Assert.Equal(CliRegistry.MissingPluginError("qwen", forReviewer: true), error);
 
         // found, but disabled by default
         (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex" }, which, oc);

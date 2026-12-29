@@ -61,10 +61,9 @@ public static class LimitStates
             ["status"] = p.Status,
             ["reason"] = p.Reason,
             ["account"] = p.Account,
-            ["note"] = p.Id switch
+            ["note"] = p.Note ?? p.Id switch
             {
                 Subscriptions.Codex => CodexNote(p),
-                Subscriptions.Antigravity or Subscriptions.Antigravity3p => AntigravityNote(p),
                 _ => Note(p.Reason),
             },
             ["fetched_at"] = p.FetchedAt is { } at ? Time.Iso(at) : null,
@@ -79,7 +78,6 @@ public static class LimitStates
         "claude_api" => Lang.L("от Claude по входу Claude Code, раз в 5 минут", "from Claude by the Claude Code login, every 5 minutes"),
         "opencode_api" => Lang.L("по ключу opencode", "by the opencode key"),
         "codex_app_server" => Lang.L("от Codex по его входу, раз в 5 минут", "from Codex by its own login, every 5 minutes"),
-        "antigravity_cli" => Lang.L("от Antigravity CLI по его входу, раз в 5 минут", "from Antigravity CLI by its own login, every 5 minutes"),
         _ => source,
     };
 
@@ -196,23 +194,6 @@ public static class LimitStates
         LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count == 0 => L("Codex не сообщил расход", "Codex did not tell the usage"),
         LimitReasons.Network or LimitReasons.BadResponse => L("Codex не сообщил новый расход; показаны последние данные",
             "Codex did not tell the new usage; the last data are shown"),
-        null when p.Complete && p.Windows.Count == 0 => L("у этого плана нет лимитов на 5 часов и на неделю",
-            "this plan has no limits of 5 hours and of a week"),
-        _ => null,
-    };
-
-    private static string? AntigravityNote(ProviderData p) => p.Reason switch
-    {
-        LimitReasons.NoLogin => L("нет входа Google в Antigravity CLI на этом компьютере: выполните agy login",
-            "Antigravity CLI has no Google login on this computer: run agy login"),
-        LimitReasons.NoLimits => L("у этого аккаунта Antigravity нет квот подписки",
-            "this Antigravity account has no subscription quotas"),
-        LimitReasons.Unavailable => L("эта версия Antigravity CLI не поддерживает agy usage: обновите agy",
-            "this Antigravity CLI version does not support agy usage: update agy"),
-        LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count == 0 => L("Antigravity CLI не сообщил расход",
-            "Antigravity CLI did not tell the usage"),
-        LimitReasons.Network or LimitReasons.BadResponse => L("Antigravity CLI не сообщил новый расход; показаны последние данные",
-            "Antigravity CLI did not tell the new usage; the last data are shown"),
         null when p.Complete && p.Windows.Count == 0 => L("у этого плана нет лимитов на 5 часов и на неделю",
             "this plan has no limits of 5 hours and of a week"),
         _ => null,

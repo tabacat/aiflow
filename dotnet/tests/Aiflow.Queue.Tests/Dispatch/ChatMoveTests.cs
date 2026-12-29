@@ -20,7 +20,7 @@ public sealed class ChatMoveTests : ProjectCase
     {
         Env.Trust(Store.Root);
         Opencode.ForgetMajors();
-        _fakes = new[] { CliCatalog.Claude, CliCatalog.Opencode, CliCatalog.Qwen, CliCatalog.Antigravity, CliCatalog.Cursor }
+        _fakes = new[] { CliCatalog.Claude, CliCatalog.Opencode }
             .ToDictionary(t => t, t => new FakeAgentCli(t, Store.Root) { Tracked = false });
         _codex = new FakeCodex(Store.Root);
     }
@@ -55,9 +55,6 @@ public sealed class ChatMoveTests : ProjectCase
     [Theory]
     [InlineData(CliCatalog.Claude, CliCatalog.Opencode)]
     [InlineData(CliCatalog.Claude, CliCatalog.Codex)]
-    [InlineData(CliCatalog.Claude, CliCatalog.Qwen)]
-    [InlineData(CliCatalog.Claude, CliCatalog.Antigravity)]
-    [InlineData(CliCatalog.Claude, CliCatalog.Cursor)]
     [InlineData(CliCatalog.Opencode, CliCatalog.Claude)]
     [InlineData(CliCatalog.Codex, CliCatalog.Claude)]
     public void The_queue_goes_on_with_the_new_session_on_its_cli_and_model(string from, string to)
@@ -123,7 +120,7 @@ public sealed class ChatMoveTests : ProjectCase
             r["window_source"] = "session";
         });
 
-        var record = Record(Move(old, _fakes[CliCatalog.Qwen], model: null)); // an opencode has a window of its own
+        var record = Record(Move(old, _fakes[CliCatalog.Claude], model: null)); // a claude has a window of its own
 
         Assert.Equal((250_000L, 250_000L, "planner_context"),
             (JsonRead.Int(record["window"]), JsonRead.Int(record["window_default"]), JsonRead.Str(record["window_setting"])));
@@ -182,8 +179,8 @@ public sealed class ChatMoveTests : ProjectCase
         var before = Usage.TaskTokens(Task("a"));
         Assert.True(before > 0);
 
-        var qwen = Cli(_fakes[CliCatalog.Qwen]);
-        qwen.Send(ChatMove.Project(Store, Cli(Next), qwen, first, null, null), "and on", "panel");
+        var opencode = Cli(_fakes[CliCatalog.Opencode]);
+        opencode.Send(ChatMove.Project(Store, Cli(Next), opencode, first, null, null), "and on", "panel");
         Tick();
 
         Assert.Equal(2 * before, Usage.TaskTokens(Task("a"))); // each turn of the fakes costs the same
@@ -315,9 +312,9 @@ public sealed class ChatMoveTests : ProjectCase
 
         // both chats count for the project, also when nobody opened the chat after the move
         Cli(Next).Send(sid, "and the logout", "panel");
-        var qwen = Cli(_fakes[CliCatalog.Qwen]);
-        var third = ChatMove.Project(Store, Cli(Next), qwen, sid, null, null);
-        qwen.Send(third, "and the menu", "panel");
+        var opencode = Cli(_fakes[CliCatalog.Opencode]);
+        var third = ChatMove.Project(Store, Cli(Next), opencode, sid, null, null);
+        opencode.Send(third, "and the menu", "panel");
         Tick();
         var chats = Usage.CoordinatorSessions(Store);
         Assert.All(new[] { sid, third }, id => Assert.Contains(chats, c => JsonRead.AsString(c.Value?["sid"]) == id && JsonRead.Truthy(c.Value?["usage"])));
@@ -344,10 +341,10 @@ public sealed class ChatMoveTests : ProjectCase
         var home = Env.AiflowHome;
         Env.Trust(home);
         var claude = new FakeAgentCli(CliCatalog.Claude, home);
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, home);
-        var clis = new SessionClis([claude.Cli, qwen.Cli]);
+        var opencode = new FakeAgentCli(CliCatalog.Opencode, home);
+        var clis = new SessionClis([claude.Cli, opencode.Cli]);
         JsonObject HomeMark() => (JsonObject)AiflowJson.Read(Path.Combine(home, HomeCoordinator.MarkFile))!;
-        string MoveHome(string from) => ChatMove.Home(home, Cli(claude), Cli(qwen), from, null, null, waitSeconds: 0.2);
+        string MoveHome(string from) => ChatMove.Home(home, Cli(claude), Cli(opencode), from, null, null, waitSeconds: 0.2);
         var (old, _) = HomeCoordinator.Open(home, clis);
         Cli(claude).Send(old, "why did the queue stop?", "panel");
 
@@ -361,7 +358,7 @@ public sealed class ChatMoveTests : ProjectCase
         Assert.Throws<AiflowError>(() => MoveHome(old));
         gate.Release();
         Assert.Equal((before, HostedSessions.Idle), (HomeMark().ToJsonString(), Status(old)));
-        Assert.Empty(qwen.Cli.Sessions());
+        Assert.Empty(opencode.Cli.Sessions());
 
         var sid = MoveHome(old);
 
@@ -369,12 +366,12 @@ public sealed class ChatMoveTests : ProjectCase
         Assert.Contains(AppFiles.Text(AppFiles.HomeSkill).Trim(), JsonRead.Str(Record(sid)["instructions"]), StringComparison.Ordinal);
         Assert.Throws<AiflowError>(() => MoveHome(old)); // it is not the chat any more
         Assert.Equal((sid, false), HomeCoordinator.Open(home, clis));
-        qwen.Cli.Stop(sid);
+        opencode.Cli.Stop(sid);
         Assert.Equal((sid, true), HomeCoordinator.Open(home, clis)); // the same chat, on its CLI
         Assert.Equal((sid, false), HomeCoordinator.Open(home, clis));
-        Assert.Empty(qwen.Turns); // the first message still has to bring the conversation
+        Assert.Empty(opencode.Turns); // the first message still has to bring the conversation
 
-        AiflowJson.Write(Path.Combine(home, "config.json"), new JsonObject { ["coordinator_tool"] = "qwen" });
+        AiflowJson.Write(Path.Combine(home, "config.json"), new JsonObject { ["coordinator_tool"] = "opencode" });
         var (fresh, _) = HomeCoordinator.Open(home, clis);
         Assert.NotEqual(sid, fresh);
         Assert.Equal((fresh, false), HomeCoordinator.Open(home, clis));

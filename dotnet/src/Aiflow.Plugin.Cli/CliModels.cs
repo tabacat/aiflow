@@ -160,6 +160,9 @@ public sealed record CliSessionRequest
     /// <summary>Requested access level (<c>read</c> or <c>write</c>).</summary>
     public string? Access { get; init; }
 
+    /// <summary>Requested permission mode (<c>default</c>, <c>acceptEdits</c>, <c>plan</c>, <c>bypassPermissions</c>, <c>auto</c>).</summary>
+    public string? PermissionMode { get; init; }
+
     /// <summary>System prompt or instructions appended/supplied to the CLI.</summary>
     public string? SystemPrompt { get; init; }
 
@@ -174,6 +177,9 @@ public sealed record CliSessionRequest
 
     /// <summary>Path to the current <c>aiflow</c> executable.</summary>
     public string? AiflowExe { get; init; }
+
+    /// <summary>Full command argv to invoke the current <c>aiflow</c> (for example <c>[dotnet, Aiflow.dll]</c> or <c>[aiflow]</c>).</summary>
+    public IReadOnlyList<string>? AiflowArgv { get; init; }
 
     /// <summary>User-configured CLI executable override, if any.</summary>
     public string? ExecutableOverride { get; init; }
@@ -236,11 +242,17 @@ public sealed record CliReviewRequest
     /// <summary>Path to the current <c>aiflow</c> executable.</summary>
     public string? AiflowExe { get; init; }
 
+    /// <summary>Full command argv to invoke the current <c>aiflow</c> (for example <c>[dotnet, Aiflow.dll]</c> or <c>[aiflow]</c>).</summary>
+    public IReadOnlyList<string>? AiflowArgv { get; init; }
+
     /// <summary>User-configured CLI executable override, if any.</summary>
     public string? ExecutableOverride { get; init; }
 
     /// <summary>MCP servers to attach to the review session.</summary>
     public IReadOnlyList<CliMcpServer>? McpServers { get; init; }
+
+    /// <summary>Additional readable directories for the review session.</summary>
+    public IReadOnlyList<string>? AdditionalDirs { get; init; }
 
     /// <summary>Extra environment variables.</summary>
     public IReadOnlyDictionary<string, string>? ExtraEnv { get; init; }
@@ -261,6 +273,15 @@ public sealed record CliAcpLaunch
 {
     /// <summary>Preferred ACP authentication method ID, or null to skip auth.</summary>
     public string? AuthMethod { get; init; }
+
+    /// <summary>Display name for the ACP agent in holder diagnostics.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Hint shown when ACP authentication is required.</summary>
+    public string? LoginHint { get; init; }
+
+    /// <summary>Whether the holder should apply mode/model/effort settings via ACP session configuration.</summary>
+    public bool ApplySettings { get; init; }
 
     /// <summary>Whether the ACP server accepts mid-turn steering prompts.</summary>
     public bool Steers { get; init; }
@@ -475,6 +496,9 @@ public sealed record CliHarnessActionRequest
     /// <summary>Path to the current <c>aiflow</c> executable.</summary>
     public string? AiflowExe { get; init; }
 
+    /// <summary>Full command argv to invoke the current <c>aiflow</c>.</summary>
+    public IReadOnlyList<string>? AiflowArgv { get; init; }
+
     /// <summary>Shared aiflow assets directory (skills, agents, AIFLOW.md).</summary>
     public string? SharedAssetsDir { get; init; }
 }
@@ -555,6 +579,9 @@ public sealed record CliLimitWindow
 
     /// <summary>Window duration in minutes, if known.</summary>
     public int? DurationMinutes { get; init; }
+
+    /// <summary>True when the window has not started yet (idle).</summary>
+    public bool NotStarted { get; init; }
 }
 
 /// <summary>Current usage limits returned by a CLI plugin.</summary>
@@ -580,4 +607,13 @@ public sealed record CliLimitsResult
 
     /// <summary>Diagnostic error when <see cref="State"/> is <c>unavailable</c>.</summary>
     public string? Error { get; init; }
+
+    /// <summary>Optional localized note shown to the user.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>True when <see cref="Windows"/> is the complete set of windows for this plan.</summary>
+    public bool Complete { get; init; }
+
+    /// <summary>Additional quota-group providers returned alongside the primary provider.</summary>
+    public IReadOnlyList<CliLimitsResult>? AdditionalProviders { get; init; }
 }

@@ -58,13 +58,24 @@ public sealed class PluginHarness(CliDescriptor descriptor, CliHarnessDescriptor
         ["aiflow_exe"] = AiflowExe.Command()?.FirstOrDefault(),
     });
 
-    private JsonObject ActionPayload() => new()
+    private JsonObject ActionPayload()
     {
-        ["harness_id"] = harness.Id,
-        ["scope"] = "user",
-        ["aiflow_exe"] = AiflowExe.Command()?.FirstOrDefault(),
-        ["shared_assets_dir"] = Path.Combine(env.AiflowHome(), "app", env.AppVersion, "plugin"),
-    };
+        var sharedDir = PluginStage.StageShared(env.AiflowHome(), env.AppVersion);
+        var argv = AiflowExe.Command();
+        var payload = new JsonObject
+        {
+            ["harness_id"] = harness.Id,
+            ["scope"] = "user",
+            ["aiflow_exe"] = argv?.FirstOrDefault(),
+            ["shared_assets_dir"] = sharedDir,
+        };
+        if (argv is { Count: > 0 })
+        {
+            payload["aiflow_argv"] = new JsonArray([.. argv.Select(a => (JsonNode?)a)]);
+        }
+
+        return payload;
+    }
 
     private HarnessStep RunAction(string method, JsonObject payload)
     {

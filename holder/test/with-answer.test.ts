@@ -223,14 +223,25 @@ describe("an amendment stays in the record", () => {
 });
 
 test("an agent that takes nothing in mid-turn gets the amendment after the answer in its next turn", async () => {
-  const r: AcpRig = acpRig({ dialect: "cursor" });
+  const r: AcpRig = acpRig({ acp: { name: "ACP agent", steers: false } });
   holders.push(r);
   let end = () => {};
   const ended = new Promise<void>((resolve) => (end = resolve));
   let result: unknown;
   r.fake.turn = async (agent, prompt) => {
     if (prompt === "go") {
-      result = (await agent.request("cursor/ask_question", { questions: [{ id: "db", prompt: "Which?", options: [{ id: "pg", label: "Postgres" }] }] })).result;
+      result = (
+        await agent.request("elicitation/create", {
+          mode: "form",
+          message: "Which?",
+          requestedSchema: {
+            type: "object",
+            properties: {
+              db: { type: "string", description: "Which?", enum: ["pg"], enumNames: ["Postgres"] },
+            },
+          },
+        })
+      ).result;
       await ended;
     }
     return "end_turn";
@@ -242,7 +253,7 @@ test("an agent that takes nothing in mid-turn gets the amendment after the answe
   await answer(r, ["Postgres"]);
   await until(() => result !== undefined);
   expect(await amend(r, "am2")).toEqual({ ok: true, held: true }); // the turn runs: it waits as well
-  expect(result).toMatchObject({ outcome: { outcome: "answered" } });
+  expect(result).toMatchObject({ action: "accept", content: { db: "pg" } });
   expect(queued(r)).toEqual(["am1", "am2"]);
   expect(r.fake.prompts()).toEqual(["go"]);
   end();

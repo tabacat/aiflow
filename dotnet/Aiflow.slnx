@@ -27,7 +27,10 @@
     <Project Path="src/Aiflow/Aiflow.csproj" />
   </Folder>
   <Folder Name="/app-plugins/">
+    <Project Path="app-plugins/CliAntigravity/CliAntigravity.csproj" />
+    <Project Path="app-plugins/CliCursor/CliCursor.csproj" />
     <Project Path="app-plugins/CliPi/CliPi.csproj" />
+    <Project Path="app-plugins/CliQwen/CliQwen.csproj" />
     <Project Path="app-plugins/RecurringTasks/RecurringTasks.csproj" />
   </Folder>
   <Folder Name="/tests/">

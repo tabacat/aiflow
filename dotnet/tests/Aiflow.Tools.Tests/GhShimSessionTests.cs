@@ -25,10 +25,7 @@ public sealed class GhShimSessionTests : IDisposable
     public void Dispose() => _env.Dispose();
 
     [Theory]
-    [InlineData(CliCatalog.Antigravity)]
     [InlineData(CliCatalog.Opencode)]
-    [InlineData(CliCatalog.Qwen)]
-    [InlineData(CliCatalog.Cursor)]
     [InlineData(CliCatalog.Claude)]
     public void HolderCliPreparesShimAndPrependsPathWithoutWritingToken(string tool)
     {

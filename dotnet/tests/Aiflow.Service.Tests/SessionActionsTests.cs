@@ -666,13 +666,12 @@ public sealed class SessionActionsTests : PanelCase
         WithVariant();
         Assert.Equal(["low", "medium", "high"], Efforts(Offered(Sid)));
 
-        // a CLI that lists no models and has no effort, and is not installed
-        var qwen = Offered("qwen-0000abcd");
-        Assert.Empty(Values(qwen));
-        Assert.Null(qwen["efforts"]);
-        Assert.NotEmpty(JsonRead.Str(qwen["error"]));
-        Programs.Add("qwen");
-        Assert.False(Offered("qwen-0000abcd").ContainsKey("error"));
+        // a CLI that lists no models and is not installed
+        var codex = Offered("codex-0000abcd");
+        Assert.Empty(Values(codex));
+        Assert.NotEmpty(JsonRead.Str(codex["error"]));
+        Programs.Add("codex");
+        Assert.False(Offered("codex-0000abcd").ContainsKey("error"));
     }
 
     private string[] Tools(string sid)
@@ -693,27 +692,25 @@ public sealed class SessionActionsTests : PanelCase
     public void A_chat_can_go_to_every_harness_that_can_start_a_session_now()
     {
         Session(HostedSessions.Idle);
-        Programs.UnionWith(["claude", "qwen", "codex", "mycli"]);
-        Enable("qwen");
+        Programs.UnionWith(["claude", "codex", "mycli"]);
         Enable("codex");
         GlobalSettings.EditTools(tools =>
         {
             tools["custom-mycli"] = CliToolConfig.Entry(new CustomCli("custom-mycli", "MyCli", "mycli --message-file {prompt}", null, true));
             return null;
         });
-        Assert.Equal(["opencode", "claude", "codex", "qwen"], Tools(Sid));
+        Assert.Equal(["opencode", "claude", "codex"], Tools(Sid));
 
         // not signed in, disabled, not installed
         Seams = Seams with
         {
             Run = (cmd, _, _, _) => new ProcessResult(cmd, cmd[0] == "codex" && cmd.Contains("status") ? 1 : 0, ModelsOutput, string.Empty),
         };
-        Enable("qwen", false);
         Programs.Remove("claude");
         Assert.Equal(["opencode"], Tools(Sid));
 
         // the harness of the chat stays in the list in each of these states
-        foreach (var sid in new[] { "claude-0000abcd", "qwen-0000abcd", "codex-0000abcd" })
+        foreach (var sid in new[] { "claude-0000abcd", "codex-0000abcd" })
         {
             Offered(sid);
             Assert.Equal([HostedSessions.ToolOf(sid)!, "opencode"], Tools(sid));
@@ -741,7 +738,7 @@ public sealed class SessionActionsTests : PanelCase
     }
 
     // the chat of the worker of the task "a", or the coordinator of the project
-    private (int Status, JsonObject Body) Go(string tool = "qwen", string model = "", string effort = "") =>
+    private (int Status, JsonObject Body) Go(string tool = "codex", string model = "", string effort = "") =>
         Call("session_model", new JsonObject { ["sid"] = Sid, ["tool"] = tool, ["model"] = model, ["effort"] = effort, ["task"] = "a" }, Key);
 
     [Fact]
@@ -750,15 +747,15 @@ public sealed class SessionActionsTests : PanelCase
         Session(HostedSessions.Idle);
         HostedSessions.Update(Sid, r => (r["root"], r["cwd"], r["agent"]) = (Root, Root, "aiflow:worker"));
         Add("a", new JsonObject { ["sessions"] = JsonNode.Parse($$"""{"worker": [{"id": "{{Sid}}", "name": "worker: a"}]}""") });
-        Programs.Add("qwen");
-        Enable("qwen");
+        Programs.Add("codex");
+        Enable("codex");
 
         var (status, body) = Go();
 
         Assert.Equal(200, status);
         var sid = JsonRead.Str(body["sid"]);
-        Assert.Equal((Sid, "qwen", "", ""), (JsonRead.Str(body["moved"]), JsonRead.Str(body["tool"]), JsonRead.Str(body["model"]), JsonRead.Str(body["effort"])));
-        Assert.Equal("qwen", HostedSessions.ToolOf(sid));
+        Assert.Equal((Sid, "codex", "", ""), (JsonRead.Str(body["moved"]), JsonRead.Str(body["tool"]), JsonRead.Str(body["model"]), JsonRead.Str(body["effort"])));
+        Assert.Equal("codex", HostedSessions.ToolOf(sid));
         Assert.Equal(sid, JsonRead.Str(Store.Task("a")!["sessions"]!["worker"]![1]!["id"]));
         Assert.Equal(HostedSessions.Stopped, JsonRead.Str(HostedSessions.Read(Sid)!["status"]));
         Assert.Equal(["close"], _channel.Select(c => JsonRead.Str(c["cmd"])));
@@ -774,7 +771,7 @@ public sealed class SessionActionsTests : PanelCase
         var mark = Path.Combine(Store.Runs, "orchestrator_chat.json");
         AiflowJson.Write(mark, new JsonObject { ["sid"] = Sid });
         Add("a", new JsonObject { ["sessions"] = JsonNode.Parse($$"""{"worker": [{"id": "{{Sid}}"}]}""") });
-        Programs.UnionWith(["claude", "qwen"]);
+        Programs.UnionWith(["claude", "codex"]);
         Session(HostedSessions.Idle);
         string Now() => string.Concat(new[] { mark, Store.TaskPath("a"), HostedSessions.RecordPath(Sid) }.Select(File.ReadAllText));
         void Refused(int code, string tool, string model = "", string effort = "")
@@ -788,27 +785,26 @@ public sealed class SessionActionsTests : PanelCase
 
         Refused(400, "nothing");
         Refused(400, "custom-mycli");
-        Refused(400, "codex"); // not installed
-        Refused(400, "qwen"); // not enabled
+        Refused(400, "codex"); // not enabled
         Refused(400, "claude", "openai/gpt-5"); // a model of the old harness
         Refused(400, "claude", "sonnet", "minimal");
-        Enable("qwen");
-        Refused(400, "qwen", effort: "low"); // it has no effort setting
+        Enable("codex");
+        Refused(400, "codex", effort: "max"); // not an effort of codex
         Assert.Empty(_channel);
 
         foreach (var busy in new[] { HostedSessions.Running, HostedSessions.Waiting })
         {
             Session(busy);
-            Refused(409, "qwen");
+            Refused(409, "codex");
         }
 
         Session(HostedSessions.Idle);
         HostedSessions.Update(Sid, r => r["pending"] = new JsonArray(Message("m1")));
-        Refused(409, "qwen");
+        Refused(409, "codex");
 
         Session(HostedSessions.Idle);
         _onClose = () => new JsonObject { ["ok"] = false, ["busy"] = true, ["error"] = "the agent is working" };
-        Refused(409, "qwen");
+        Refused(409, "codex");
     }
 
     [Fact]
@@ -848,9 +844,9 @@ public sealed class SessionActionsTests : PanelCase
     public void The_aiflow_coordinator_moves_without_a_project()
     {
         Session(HostedSessions.Idle);
-        Programs.Add("qwen");
-        Enable("qwen");
-        JsonObject Value() => new() { ["sid"] = Sid, ["tool"] = "qwen", ["model"] = "", ["effort"] = "" };
+        Programs.Add("codex");
+        Enable("codex");
+        JsonObject Value() => new() { ["sid"] = Sid, ["tool"] = "codex", ["model"] = "", ["effort"] = "" };
         Assert.Equal(409, Call("session_model", Value()).Status); // no mark: it is not the chat of the home folder
 
         var mark = Path.Combine(AiflowPaths.Home(), Aiflow.Queue.HomeCoordinator.MarkFile);

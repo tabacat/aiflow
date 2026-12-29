@@ -1,0 +1,65 @@
+{
+  "id": "cli-qwen",
+  "name": {
+    "en": "Qwen Code CLI",
+    "ru": "Qwen Code CLI"
+  },
+  "description": {
+    "en": "Qwen Code integration: ACP sessions, holder reviews, hooks, and extension installation.",
+    "ru": "Интеграция Qwen Code: сессии по ACP, ревью, хуки и установка расширения."
+  },
+  "version": "1.0.0",
+  "api": "1.7",
+  "entry": "CliQwen.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "qwen",
+    "name": "Qwen Code",
+    "abbr": "Qw",
+    "default_on": false,
+    "preamble": "preamble.md",
+    "install_hint": {
+      "en": "Install Qwen Code: npm install -g @qwen-code/qwen-code@latest",
+      "ru": "Установите Qwen Code: npm install -g @qwen-code/qwen-code@latest"
+    },
+    "session_hint": {
+      "en": "On Qwen Code the session never asks in any mode and there is no write sandbox: only the write fence hook guards files outside the task. The search guard does not work.",
+      "ru": "На Qwen Code сессия не спрашивает разрешений ни в одном режиме, песочницы записи нет: файлы вне задачи охраняет только хук границы записи. Защита поиска не работает."
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": false,
+      "compact": false,
+      "rewind": false,
+      "resumes_crashed": false,
+      "default_window": 500000,
+      "agent_access": ["write"],
+      "efforts": [],
+      "fixed_models": []
+    },
+    "co_author": {
+      "name": "Qwen Code",
+      "email": "214976079+qwen-coder[bot]@users.noreply.github.com"
+    },
+    "hooks": {
+      "events": ["search-guard", "prompt", "inbox", "session-end"],
+      "plugin_flag": true
+    },
+    "harnesses": [
+      {
+        "id": "qwen",
+        "name": "Qwen Code",
+        "description": {
+          "en": "Installs the aiflow extension (skills, hooks, and MCP server) into Qwen Code.",
+          "ru": "Устанавливает расширение aiflow (навыки, хуки и MCP-сервер) в Qwen Code."
+        },
+        "assets": "harness",
+        "plugin_install": true,
+        "plugin_update": true,
+        "mcp_install": false
+      }
+    ]
+  }
+}

@@ -146,7 +146,7 @@ test("a finished turn ends the wait", async () => {
 });
 
 test("a message that the adapter keeps for the next turn goes back too", async () => {
-  const r = acpRig({ dialect: "cursor" });
+  const r = acpRig({ acp: { name: "ACP agent", steers: false } });
   let refuse = (_: Error) => {};
   r.fake.turn = () => new Promise<string>((_, reject) => (refuse = reject));
   await r.holder.start();
