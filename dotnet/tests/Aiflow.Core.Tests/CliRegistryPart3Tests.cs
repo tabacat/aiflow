@@ -2,7 +2,7 @@ using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
-[Collection("CliRegistry")]
+[Collection(LanguageCollection.Name)]
 public sealed class CliRegistryPart3Tests : IDisposable
 {
     private readonly CliRegistry _prev = CliRegistry.Current;

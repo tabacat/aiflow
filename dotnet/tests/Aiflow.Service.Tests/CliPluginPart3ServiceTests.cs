@@ -7,7 +7,7 @@ using Aiflow.Testing;
 
 namespace Aiflow.Service.Tests;
 
-[Collection("CliRegistry")]
+[Collection(ServiceCollection.Name)]
 public sealed class CliPluginPart3ServiceTests : IDisposable
 {
     private readonly TempEnv _env = new();
