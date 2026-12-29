@@ -35,7 +35,7 @@
 
   const hint = $derived.by(() => {
     if (progress?.installing)
-      return T("Устанавливаю: aiflow закроется и откроется сам, это секунд десять.", "Installing: aiflow closes and opens again by itself, in about ten seconds.");
+      return T("Устанавливаю: Takt закроется и откроется сам, это секунд десять.", "Installing: Takt closes and opens again by itself, in about ten seconds.");
     if (progress?.preparing)
       return T(`Собираю ${progress.version} из скачанных изменений`, `Putting ${progress.version} together from the downloaded changes`) + (unmeasured ? "…" : `: ${progress.percent}%`) + left;
     if (progress)
@@ -61,7 +61,7 @@
 </script>
 
 <div class="line">
-  <span class="version"><b>aiflow
+  <span class="version"><b>Takt
     {#if info?.release_url}<a href={info.release_url} target="_blank" rel="noopener">{info.build}</a>
     {:else if info}{info.build}
     {:else if release.failed}<span class="muted">{T("не удалось узнать", "unknown")}</span>
@@ -79,7 +79,7 @@
   </div>
 {/if}
 {#if updating}
-  <div class={["bar", { unmeasured, installing: progress?.installing }]} role="progressbar" aria-label={T("Обновление aiflow", "Update of aiflow")} aria-valuemin="0" aria-valuemax="100"
+  <div class={["bar", { unmeasured, installing: progress?.installing }]} role="progressbar" aria-label={T("Обновление Takt", "Update of Takt")} aria-valuemin="0" aria-valuemax="100"
     aria-valuenow={unmeasured || progress?.installing ? undefined : progress?.percent}><i style:width={unmeasured || !progress ? undefined : `${progress.installing ? 100 : progress.percent}%`}></i></div>
 {/if}
 <span class={["hint", outcome?.kind === "error" && !busy && "error"]} role="status">

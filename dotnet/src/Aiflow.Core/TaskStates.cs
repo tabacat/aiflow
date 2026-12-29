@@ -103,9 +103,9 @@ public static partial class TaskStates
         { "github_outage", "ревью и мерж продолжатся сами, когда GitHub устранит сбой (githubstatus.com)",
             "review and merge resume on their own when GitHub ends the outage (githubstatus.com)" },
         { "base_missing", "пауза снимется сама, когда базовая ветка появится на origin: создайте её или поправьте "
-            + "base_branch в .aiflow/config.json",
+            + "base_branch в .takt/config.json",
             "the pause lifts on its own when the base branch appears on origin: create it or fix "
-            + "base_branch in .aiflow/config.json" },
+            + "base_branch in .takt/config.json" },
     };
 
     /// <summary>The names of those pauses for a person.</summary>

@@ -28,7 +28,7 @@ public sealed record PluginAccess(Func<IReadOnlyList<PluginProject>> Projects, A
     /// <exception cref="PluginCallException">There is no such project.</exception>
     internal PluginProject Project(string? id) =>
         Projects().FirstOrDefault(p => p.Id == id)
-        ?? throw Failed(L($"проекта {id} нет в aiflow", $"aiflow has no project {id}"));
+        ?? throw Failed(L($"проекта {id} нет в Takt", $"Takt has no project {id}"));
 
     internal static PluginCallException Failed(string message) => new(PluginCallException.Failed, message);
 }
@@ -122,7 +122,7 @@ internal sealed class PluginTasks(PluginAccess access, TimeProvider clock)
             var store = new Store(at.Root, clock);
             if (!store.Initialized)
             {
-                throw PluginAccess.Failed(L($"в проекте {at.Name} нет aiflow", $"the project {at.Name} has no aiflow"));
+                throw PluginAccess.Failed(L($"в проекте {at.Name} нет Takt", $"the project {at.Name} has no Takt"));
             }
 
             var (make, run) = work(store);
@@ -210,8 +210,8 @@ internal sealed class PluginNotices(PluginAccess access, string home, TimeProvid
         var link = project is not null && notification.Task is not null && panel.Url.Length > 0
             ? PanelLinks.TaskOpenUrl(project.Id, notification.Task, panel.Url.TrimEnd('/') + "/", panel.AppLinks)
             : ToastTexts.Link(panel);
-        // no tag: the notifications of aiflow about the task have it, and a new one takes the place of the old one
-        access.Toasts.Add([new ToastItem($"aiflow · {name}", EventText.Short($"{title}: {text}"), link, [], Loud: false, Tag: null)]);
+        // no tag: the notifications of Takt about the task have it, and a new one takes the place of the old one
+        access.Toasts.Add([new ToastItem($"Takt · {name}", EventText.Short($"{title}: {text}"), link, [], Loud: false, Tag: null)]);
     }
 
     // one line, so that a text of a plugin is cut only by its length

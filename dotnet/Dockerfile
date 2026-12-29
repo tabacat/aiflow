@@ -40,9 +40,9 @@ COPY dotnet/src/Aiflow.PluginHost/Aiflow.PluginHost.csproj src/Aiflow.PluginHost
 RUN dotnet restore src/Aiflow/Aiflow.csproj
 
 COPY dotnet/src/ src/
-COPY plugins/aiflow/agents/ /src/plugins/aiflow/agents/
-COPY plugins/aiflow/skills/ /src/plugins/aiflow/skills/
-COPY plugins/aiflow/cli/ /src/plugins/aiflow/cli/
+COPY plugins/takt/agents/ /src/plugins/takt/agents/
+COPY plugins/takt/skills/ /src/plugins/takt/skills/
+COPY plugins/takt/cli/ /src/plugins/takt/cli/
 COPY --from=panel /panel/dist/ /panel-dist/
 # No runtime identifier: the image gets the framework-dependent build, the runtime is in the base image.
 RUN dotnet publish src/Aiflow/Aiflow.csproj -c Release --no-restore -p:PanelDist=/panel-dist -o /app
@@ -54,8 +54,8 @@ RUN mkdir -p /data/keys
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS runtime
 
 # OCI metadata for local builds. The hub-image workflow sets the same keys and adds version, revision and created.
-LABEL org.opencontainers.image.title="aiflow" \
-      org.opencontainers.image.description="Server for aiflow nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)" \
+LABEL org.opencontainers.image.title="takt" \
+      org.opencontainers.image.description="Server for Takt nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)" \
       org.opencontainers.image.source="https://github.com/tabacat/claude-plugins" \
       org.opencontainers.image.url="https://github.com/tabacat/claude-plugins" \
       org.opencontainers.image.documentation="https://github.com/tabacat/claude-plugins/blob/master/dotnet/README.md" \
@@ -66,9 +66,9 @@ COPY --from=build /app .
 COPY --from=build --chown=1654:1654 /data /data
 
 ENV ASPNETCORE_URLS=http://+:8080 \
-    Aiflow__DataDir=/data
+    Takt__DataDir=/data
 
 USER 1654
 EXPOSE 8080
 VOLUME /data
-ENTRYPOINT ["dotnet", "aiflow.dll", "up", "--foreground", "--hub"]
+ENTRYPOINT ["dotnet", "takt.dll", "up", "--foreground", "--hub"]

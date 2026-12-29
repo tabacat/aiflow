@@ -2,7 +2,19 @@ namespace Aiflow.Server.Options;
 
 public sealed class AiflowOptions
 {
-    public const string SectionName = "Aiflow";
+    public const string SectionName = "Takt";
+
+    /// <summary>Legacy configuration section name accepted as fallback beneath <see cref="SectionName"/>.</summary>
+    public const string LegacySectionName = "Aiflow";
+
+    /// <summary>Binds options from <c>Aiflow</c> first, then overlays <c>Takt</c> so <c>Takt__*</c> takes precedence.</summary>
+    public static AiflowOptions Bind(IConfiguration configuration)
+    {
+        var options = new AiflowOptions();
+        configuration.GetSection(LegacySectionName).Bind(options);
+        configuration.GetSection(SectionName).Bind(options);
+        return options;
+    }
 
     /// <summary>Public origin, <c>https://host</c> without path or trailing slash.</summary>
     public string? PublicOrigin { get; set; }
@@ -36,7 +48,7 @@ public sealed class AiflowOptions
         var effective = EffectiveLang(lang);
         if (effective is not ("ru" or "en"))
         {
-            throw new InvalidOperationException($"Aiflow:Lang '{lang}' must be 'ru' or 'en'.");
+            throw new InvalidOperationException($"Takt:Lang '{lang}' must be 'ru' or 'en'.");
         }
     }
 
@@ -54,7 +66,7 @@ public sealed class AiflowOptions
             || !string.IsNullOrEmpty(uri.Fragment))
         {
             throw new InvalidOperationException(
-                $"Aiflow:PublicOrigin '{origin}' must be an absolute http(s) URI without path or trailing '/'.");
+                $"Takt:PublicOrigin '{origin}' must be an absolute http(s) URI without path or trailing '/'.");
         }
     }
 }

@@ -111,15 +111,18 @@ internal static partial class AiflowCommandAllowlist
     public static bool IsAllowed(JsonNode? input, JsonObject? launch)
     {
         var cfg = launch?["adapter_config"] as JsonObject;
-        var autoApprove = launch?["auto_approve_aiflow"]?.GetValueKind() == JsonValueKind.True
+        var autoApprove = launch?["auto_approve_takt"]?.GetValueKind() == JsonValueKind.True
+            || cfg?["auto_approve_takt"]?.GetValueKind() == JsonValueKind.True
+            || launch?["auto_approve_aiflow"]?.GetValueKind() == JsonValueKind.True
             || cfg?["auto_approve_aiflow"]?.GetValueKind() == JsonValueKind.True;
         if (!autoApprove)
         {
             return false;
         }
 
-        var aiflowExe = AsString(cfg?["aiflow_exe"]) ?? AsString(launch?["aiflow_exe"]);
-        return IsAllowedCommand(CommandOf(input), aiflowExe);
+        var taktExe = AsString(cfg?["takt_exe"]) ?? AsString(launch?["takt_exe"])
+            ?? AsString(cfg?["aiflow_exe"]) ?? AsString(launch?["aiflow_exe"]);
+        return IsAllowedCommand(CommandOf(input), taktExe);
     }
 
     internal static bool IsAllowedCommand(string? command, string? aiflowExe)
@@ -313,7 +316,7 @@ internal static partial class AiflowCommandAllowlist
         if (!token.Quoted)
         {
             var lower = token.Value.ToLowerInvariant();
-            if (lower is "aiflow" or "aiflow.exe")
+            if (lower is "takt" or "takt.exe" or "aiflow" or "aiflow.exe")
             {
                 return true;
             }

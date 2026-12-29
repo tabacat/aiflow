@@ -10,7 +10,7 @@ public sealed class CliTests() : CliCase("en")
     {
         var (code, stdout, stderr) = Run("--version");
         Assert.Equal(0, code);
-        Assert.Equal($"aiflow {BuildInfo.Current}\n", stdout);
+        Assert.Equal($"takt {BuildInfo.Current}\n", stdout);
         Assert.Equal(string.Empty, stderr);
         Assert.Empty(HubRuns);
     }
@@ -48,8 +48,8 @@ public sealed class CliTests() : CliCase("en")
     {
         var (code, stdout, stderr) = Run("review");
         Assert.Equal(2, code);
-        Assert.StartsWith("Usage: aiflow review --pr PR [options]\n", stderr);
-        Assert.Contains("aiflow review: error: the following arguments are required: --pr", stderr);
+        Assert.StartsWith("Usage: takt review --pr PR [options]\n", stderr);
+        Assert.Contains("takt review: error: the following arguments are required: --pr", stderr);
         Assert.Equal(string.Empty, stdout);
     }
 
@@ -58,19 +58,19 @@ public sealed class CliTests() : CliCase("en")
     {
         var drop = Run("drop-worktree", "--id", "a");
         Assert.Equal(2, drop.Code);
-        Assert.StartsWith("Usage: aiflow drop-worktree --id ID --dir DIR [options]\n", drop.Err);
-        Assert.Contains("aiflow drop-worktree: error: the following arguments are required: --dir", drop.Err);
+        Assert.StartsWith("Usage: takt drop-worktree --id ID --dir DIR [options]\n", drop.Err);
+        Assert.Contains("takt drop-worktree: error: the following arguments are required: --dir", drop.Err);
         var merge = Run("after-merge", "--id", "a", "--from", "x");
         Assert.Equal(2, merge.Code);
-        Assert.Contains("aiflow after-merge: error: argument --from: invalid int value: 'x'", merge.Err);
+        Assert.Contains("takt after-merge: error: argument --from: invalid int value: 'x'", merge.Err);
         var setup = Run("setup-worktree");
         Assert.Equal(2, setup.Code);
         Assert.Contains("the following arguments are required: --id, --dir", setup.Err);
         var extra = Run("drop-worktree", "--id", "a", "--dir", "b", "--force", "x");
         Assert.Equal(2, extra.Code);
         // unknown arguments of a command are reported with the usage of aiflow, not of the command
-        Assert.StartsWith("Usage: aiflow <command> [options]\n", extra.Err);
-        Assert.EndsWith("\naiflow: error: unrecognized arguments: --force x\n", extra.Err);
+        Assert.StartsWith("Usage: takt <command> [options]\n", extra.Err);
+        Assert.EndsWith("\ntakt: error: unrecognized arguments: --force x\n", extra.Err);
         Assert.Equal(string.Empty, extra.Out);
     }
 
@@ -80,7 +80,7 @@ public sealed class CliTests() : CliCase("en")
         var (code, stdout, stderr) = Run("after-merge", "--help");
         Assert.Equal(0, code);
         Assert.Equal(string.Join("\n",
-            "Usage: aiflow after-merge --id ID [options]",
+            "Usage: takt after-merge --id ID [options]",
             "",
             "Options:",
             "  -h, --help         show this help message and exit",

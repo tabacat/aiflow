@@ -19,7 +19,7 @@ public static class NodeFiles
 
     private static readonly Lock StatusLock = new();
 
-    /// <summary>The folder <c>node/</c> of the aiflow home.</summary>
+    /// <summary>The folder <c>node/</c> of the Takt home.</summary>
     public static string Dir() => Path.Combine(ServiceClient.Home(), "node");
 
     /// <summary>The private key of the node.</summary>
@@ -111,9 +111,14 @@ public static class NodeFiles
     /// An interval of the node from the environment in seconds (the tests shorten them), at least 0.05, at most
     /// <paramref name="cap"/>; empty or not a number: <paramref name="defaultValue"/>.
     /// </summary>
-    public static double EnvSeconds(string name, double defaultValue, double? cap = null)
+    public static double EnvSeconds(string name, double defaultValue, double? cap = null, string? fallback = null)
     {
         var text = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrEmpty(text) && fallback is not null)
+        {
+            text = Environment.GetEnvironmentVariable(fallback);
+        }
+
         var value = string.IsNullOrEmpty(text) ? defaultValue
             : double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && !double.IsNaN(v) ? v
             : defaultValue;
@@ -122,20 +127,20 @@ public static class NodeFiles
     }
 
     /// <summary>An unchanged snapshot is sent again after this many seconds.</summary>
-    public static double Heartbeat() => EnvSeconds("AIFLOW_NODE_HEARTBEAT", 60);
+    public static double Heartbeat() => EnvSeconds("TAKT_NODE_HEARTBEAT", 60, fallback: "AIFLOW_NODE_HEARTBEAT");
 
     /// <summary>The <c>wait</c> of the long poll of the commands, whole seconds up to 30.</summary>
-    public static int PollWait() => Math.Max(0, (int)EnvSeconds("AIFLOW_NODE_WAIT", 25, cap: 30));
+    public static int PollWait() => Math.Max(0, (int)EnvSeconds("TAKT_NODE_WAIT", 25, cap: 30, fallback: "AIFLOW_NODE_WAIT"));
 
     /// <summary>The first pause after a failure; it doubles up to 60 s.</summary>
-    public static double RetryStart() => EnvSeconds("AIFLOW_NODE_RETRY", 5);
+    public static double RetryStart() => EnvSeconds("TAKT_NODE_RETRY", 5, fallback: "AIFLOW_NODE_RETRY");
 
     /// <summary>
     /// The pause before the chat socket is tried again: 1, 2, 5, then 30 s; an hour (<paramref name="slow"/>) for a
-    /// server that does not have it. <c>AIFLOW_NODE_CHAT_RETRY</c> replaces all of them.
+    /// server that does not have it. <c>TAKT_NODE_CHAT_RETRY</c> (fallback <c>AIFLOW_NODE_CHAT_RETRY</c>) replaces all of them.
     /// </summary>
     public static TimeSpan ChatRetry(int attempt, bool slow) =>
-        TimeSpan.FromSeconds(EnvSeconds("AIFLOW_NODE_CHAT_RETRY", slow ? 3600 : attempt switch { 0 => 1, 1 => 2, 2 => 5, _ => 30 }));
+        TimeSpan.FromSeconds(EnvSeconds("TAKT_NODE_CHAT_RETRY", slow ? 3600 : attempt switch { 0 => 1, 1 => 2, 2 => 5, _ => 30 }, fallback: "AIFLOW_NODE_CHAT_RETRY"));
 
     /// <summary>The first <paramref name="max"/> code points of the text (not UTF-16 units).</summary>
     public static string Cut(string text, int max)

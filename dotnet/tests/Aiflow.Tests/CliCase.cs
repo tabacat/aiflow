@@ -63,7 +63,7 @@ public sealed class FakePanel : HttpMessageHandler
 
         var body = AiflowJson.Parse(request.Content!.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult()) as JsonObject ?? [];
         var path = request.RequestUri!.AbsolutePath;
-        Requests.Add((path, request.Headers.TryGetValues("X-Aiflow-Token", out var tokens) ? tokens.Single() : null,
+        Requests.Add((path, request.Headers.TryGetValues("X-Takt-Token", out var tokens) ? tokens.Single() : null,
             request.Content.Headers.ContentType?.MediaType, body));
         if (path == "/api/notify")
         {

@@ -1,9 +1,9 @@
 {
-  "name": "aiflow-panel",
+  "name": "takt-panel",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The aiflow panel (Svelte)",
+  "description": "The Takt panel (Svelte)",
   "scripts": {
     "dev": "vite",
     "dev:service": "vite --mode service",

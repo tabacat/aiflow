@@ -6,14 +6,14 @@ import { NONCE } from "./dev/page.ts";
 import { backendPage, backendProxy } from "./dev/plugin.ts";
 import { licenses } from "./scripts/licenses.ts";
 
-/** `npm run dev`: the demo panel of this repository. `npm run dev:service`: the running aiflow service. */
+/** `npm run dev`: the demo panel of this repository. `npm run dev:service`: the running Takt service. */
 const BACKENDS: Record<string, string> = {
   development: "http://127.0.0.1:8766",
   service: "http://127.0.0.1:8765",
 };
 
 export default defineConfig(({ mode }) => {
-  const backend = process.env.AIFLOW_PANEL_URL || BACKENDS[mode] || BACKENDS.development!;
+  const backend = process.env.TAKT_PANEL_URL || process.env.AIFLOW_PANEL_URL || BACKENDS[mode] || BACKENDS.development!;
   return {
     plugins: [svelte({ configFile: false }), svelteTesting(), backendPage(backend), licenses(path.join(import.meta.dirname, "src/fonts"))],
     // No folder of files copied as they are: the backend serves the manifest and the icons.

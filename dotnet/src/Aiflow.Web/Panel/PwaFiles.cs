@@ -9,13 +9,13 @@ public static class PwaFiles
 {
     /// <summary>Navigations go to the network first; when the service does not answer, the cached offline page.</summary>
     public const string ServiceWorker = """
-        const CACHE = "aiflow-v2";
+        const CACHE = "takt-v1";
         self.addEventListener("install", (e) => {
           e.waitUntil(caches.open(CACHE).then((c) => c.add("/offline.html")));
           self.skipWaiting();
         });
         self.addEventListener("activate", (e) => e.waitUntil(caches.keys()
-          .then((names) => Promise.all(names.filter((n) => n.startsWith("aiflow-") && n !== CACHE).map((n) => caches.delete(n))))
+          .then((names) => Promise.all(names.filter((n) => (n.startsWith("aiflow-") || n.startsWith("takt-")) && n !== CACHE).map((n) => caches.delete(n))))
           .then(() => self.clients.claim())));
         self.addEventListener("fetch", (e) => {
           if (e.request.mode !== "navigate") return;
@@ -31,7 +31,9 @@ public static class PwaFiles
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>aiflow</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+        <title>Takt</title>
         <style>
           body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #EDF0EC; color: #18211C;
                  font: 15px/1.5 "Mona Sans VF", "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"; }
@@ -51,10 +53,10 @@ public static class PwaFiles
 
         """;
 
-    // the language the panel remembered in localStorage (aiflow.lang) in place of the one the page was served in
+    // the language the panel remembered in localStorage (takt.lang, fallback aiflow.lang) in place of the one the page was served in
     private const string LangScript = """
           let lang = null;
-          try { lang = localStorage.getItem("aiflow.lang"); } catch (e) {}
+          try { lang = localStorage.getItem("takt.lang") || localStorage.getItem("aiflow.lang"); } catch (e) {}
           if (lang === "en" || lang === "ru") {
             document.documentElement.lang = lang;
             for (const m of document.querySelectorAll("main")) m.hidden = m.lang !== lang;
@@ -67,16 +69,16 @@ public static class PwaFiles
     // signed in gets here when it followed a link of another site (the cookie is SameSite=Strict): then it goes on.
     private const string SignInTemplate = Head + """
         <main lang="ru"__HIDE_RU__>
-          <h1>Вход в панель aiflow</h1>
-          <p>Выполните <code>aiflow ui</code> в терминале и откройте ссылку, которую он напечатает, или вставьте её сюда.</p>
+          <h1>Вход в панель Takt</h1>
+          <p>Выполните <code>takt ui</code> в терминале и откройте ссылку, которую он напечатает, или вставьте её сюда.</p>
           __STALE_RU__<form action="/signin" method="get">
             <input name="code" type="text" required autocomplete="off" spellcheck="false" aria-label="Ссылка или код входа" placeholder="Ссылка или код">
             <button type="submit">Войти</button>
           </form>
         </main>
         <main lang="en"__HIDE_EN__>
-          <h1>Sign in to the aiflow panel</h1>
-          <p>Run <code>aiflow ui</code> in a terminal and open the link it prints, or paste it here.</p>
+          <h1>Sign in to the Takt panel</h1>
+          <p>Run <code>takt ui</code> in a terminal and open the link it prints, or paste it here.</p>
           __STALE_EN__<form action="/signin" method="get">
             <input name="code" type="text" required autocomplete="off" spellcheck="false" aria-label="Sign-in link or code" placeholder="Link or code">
             <button type="submit">Sign in</button>
@@ -95,9 +97,9 @@ public static class PwaFiles
           });
           (async () => {
             try {
-              if (Date.now() - Number(sessionStorage.getItem("aiflow.signin")) < 10000) return;  // once, not in a loop
+              if (Date.now() - Number(sessionStorage.getItem("takt.signin")) < 10000) return;  // once, not in a loop
               if (!(await fetch("/api/tray", { cache: "no-store" })).ok) return;
-              sessionStorage.setItem("aiflow.signin", String(Date.now()));
+              sessionStorage.setItem("takt.signin", String(Date.now()));
               const own = location.pathname === "/preview" || location.pathname.startsWith("/terminal/");  // a page of its own window
               location.replace(own ? location.pathname + location.search : "/signin" + location.hash);
             } catch (e) {}
@@ -122,16 +124,16 @@ public static class PwaFiles
     // service runs: "/" then shows the panel or the sign-in page.
     private const string OfflineTemplate = Head + """
         <main lang="ru"__HIDE_RU__>
-          <h1>Служба aiflow не запущена</h1>
-          <p>Очередь задач и панель ведёт служба. Запустите её командой <code>aiflow up</code> в любом терминале —
+          <h1>Служба Takt не запущена</h1>
+          <p>Очередь задач и панель ведёт служба. Запустите её командой <code>takt up</code> в любом терминале —
           эта страница откроет панель сама, как только служба ответит.</p>
-          <p>Чтобы служба запускалась при входе в систему: <code>aiflow app</code>.</p>
+          <p>Чтобы служба запускалась при входе в систему: <code>takt app</code>.</p>
         </main>
         <main lang="en"__HIDE_EN__>
-          <h1>The aiflow service is not running</h1>
-          <p>The service runs the task queue and the panel. Start it with <code>aiflow up</code> in any terminal —
+          <h1>The Takt service is not running</h1>
+          <p>The service runs the task queue and the panel. Start it with <code>takt up</code> in any terminal —
           this page opens the panel by itself as soon as the service answers.</p>
-          <p>To start the service when you sign in: <code>aiflow app</code>.</p>
+          <p>To start the service when you sign in: <code>takt app</code>.</p>
         </main>
         <script>
 

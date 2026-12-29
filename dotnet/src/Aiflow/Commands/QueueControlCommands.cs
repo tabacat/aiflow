@@ -55,8 +55,8 @@ public static class QueueControlCommands
             c.Print(L("Очередь возобновлена.", "The queue continues.")
                 + (held.Count > 0 ? L(" Ревью и мерж ждут: ", " The review and the merge wait: ") + TaskStates.KeptPauseText(held) + "." : string.Empty)
                 + (held.Contains("integration_red")
-                    ? L(" Продолжить их при красной ветке: aiflow resume --red; поставить задачу на починку: aiflow fix-base.",
-                        " To continue them with the red branch: aiflow resume --red; to add a task that fixes it: aiflow fix-base.")
+                    ? L(" Продолжить их при красной ветке: takt resume --red; поставить задачу на починку: takt fix-base.",
+                        " To continue them with the red branch: takt resume --red; to add a task that fixes it: takt fix-base.")
                     : string.Empty));
         }
 
@@ -64,8 +64,8 @@ public static class QueueControlCommands
         if (waits.Count > 0)
         {
             var names = string.Join(", ", waits);
-            c.Print(L($"Шаги на подписке ждут вашего разрешения по лимиту: {names}. Эта команда его не даёт: нажмите «Разрешить работу» в панели aiflow.",
-                $"The steps on a subscription wait for your permission at its limit: {names}. This command does not give it: press \"Allow the work\" in the aiflow panel."));
+            c.Print(L($"Шаги на подписке ждут вашего разрешения по лимиту: {names}. Эта команда его не даёт: нажмите «Разрешить работу» в панели Takt.",
+                $"The steps on a subscription wait for your permission at its limit: {names}. This command does not give it: press \"Allow the work\" in the Takt panel."));
         }
 
         return 0;
@@ -109,8 +109,8 @@ public static class QueueControlCommands
             ["reason"] = on ? c.Args.Str("reason") ?? string.Empty : string.Empty,
         });
         c.Print(on
-            ? L($"{id}: на паузе — очередь её не двигает, идущий ход сессии доработает. Снять: aiflow unhold {id}",
-                $"{id}: paused — the queue does not move it, a running session turn finishes. Lift: aiflow unhold {id}")
+            ? L($"{id}: на паузе — очередь её не двигает, идущий ход сессии доработает. Снять: takt unhold {id}",
+                $"{id}: paused — the queue does not move it, a running session turn finishes. Lift: takt unhold {id}")
             : L($"{id}: продолжает работу", $"{id}: resumed"));
         return 0;
     }

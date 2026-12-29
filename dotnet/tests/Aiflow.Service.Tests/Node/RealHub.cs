@@ -41,9 +41,9 @@ internal sealed class RealHub : IAsyncDisposable
     {
         var hub = new RealHub();
         await hub.UpAsync();
-        await hub.SendAsync(HttpMethod.Post, "/e2e/login", new JsonObject { ["user"] = "alice", ["groups"] = new JsonArray("aiflow") });
+        await hub.SendAsync(HttpMethod.Post, "/e2e/login", new JsonObject { ["user"] = "alice", ["groups"] = new JsonArray("takt") });
         var session = await hub.GetAsync("/api/session");
-        hub._http.DefaultRequestHeaders.Add("X-Aiflow-Token", JsonRead.Str(session.Body!["token"]));
+        hub._http.DefaultRequestHeaders.Add("X-Takt-Token", JsonRead.Str(session.Body!["token"]));
         return hub;
     }
 
@@ -51,8 +51,8 @@ internal sealed class RealHub : IAsyncDisposable
     {
         var builder = WebHost.CreateBuilder(
         [
-            "--environment=E2E", "--urls=" + Origin, "--contentRoot=" + AppContext.BaseDirectory, "--Aiflow:TestAuth=true",
-            "--Aiflow:PublicOrigin=" + Origin, "--Aiflow:KnownProxies=127.0.0.1", "--Aiflow:DataDir=" + _data,
+            "--environment=E2E", "--urls=" + Origin, "--contentRoot=" + AppContext.BaseDirectory, "--Takt:TestAuth=true",
+            "--Takt:PublicOrigin=" + Origin, "--Takt:KnownProxies=127.0.0.1", "--Takt:DataDir=" + _data,
         ]);
         builder.Logging.ClearProviders();
         _app = WebHost.Build(builder, AuthMode.Oidc(builder));
@@ -91,7 +91,7 @@ internal sealed class RealHub : IAsyncDisposable
         }
 
         _http.Dispose();
-        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_data, "aiflow.db")}"))
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_data, "takt.db")}"))
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
         }

@@ -96,7 +96,7 @@ test("a CLI that exits at the start fails the session with its stderr", async ()
 
 test("the options of the launch go to the SDK, with the user's settings and without a second copy of the plugins", async () => {
   const claude = {
-    agent: "aiflow:worker",
+    agent: "takt:worker",
     systemPrompt: { type: "preset", preset: "claude_code", append: "Rules" } as const,
     permissionMode: "dontAsk" as const,
     allowedTools: ["Read", "Bash(git diff:*)"],
@@ -123,11 +123,11 @@ test("the rights of a run replace the settings of the user: tools, server, no se
   const claude = {
     permissionMode: "dontAsk" as const,
     tools: ["Read", "Grep", "Glob"],
-    allowedTools: ["mcp__aiflow_run"],
+    allowedTools: ["mcp__takt_run"],
     disallowedTools: ["Bash", "Write"],
     settingSources: [],
     strictMcpConfig: true,
-    mcpServers: { aiflow_run: { type: "stdio" as const, command: "aiflow", args: ["agent-mcp"], env: { AIFLOW_RUN_TASK: "paint" }, timeout: 125_000 } },
+    mcpServers: { takt_run: { type: "stdio" as const, command: "takt", args: ["agent-mcp"], env: { TAKT_RUN_TASK: "paint" }, timeout: 125_000 } },
   };
   const r = rig({ claude });
   await r.holder.start();
@@ -204,18 +204,18 @@ test("without options the prompt is still the one of Claude Code, and a small au
 });
 
 test("an agent that the CLI does not have fails the launch", async () => {
-  const r = rig({ claude: { agent: "aiflow:absent" } });
+  const r = rig({ claude: { agent: "takt:absent" } });
   await r.holder.start();
   expect(r.record().status).toBe("failed");
-  expect(r.record().error).toContain('no agent "aiflow:absent"');
-  expect(r.record().error).toContain("aiflow:worker");
+  expect(r.record().error).toContain('no agent "takt:absent"');
+  expect(r.record().error).toContain("takt:worker");
 });
 
 test("an agent that is missing in init ends the turn with that reason", async () => {
-  const r = await play((cli) => cli.init({ agents: ["Explore"] }), { claude: { agent: "aiflow:worker" } });
+  const r = await play((cli) => cli.init({ agents: ["Explore"] }), { claude: { agent: "takt:worker" } });
   await ended(r);
   expect(r.of("turn_end")[0].reason).toBe("error");
-  expect(r.of("turn_end")[0].error).toContain('no agent "aiflow:worker"');
+  expect(r.of("turn_end")[0].error).toContain('no agent "takt:worker"');
 });
 
 test("the environment: the launch adds to the holder's, an empty value removes the variable", () => {
@@ -471,7 +471,7 @@ test("after a turn the log has what fills the context, by the ids of the CLI", a
       { name: "b", serverName: "s1", tokens: 20 },
       { name: "c", serverName: "s2", tokens: 900, isLoaded: false },
     ],
-    agents: [{ agentType: "aiflow:worker", source: "plugin", tokens: 60 }],
+    agents: [{ agentType: "takt:worker", source: "plugin", tokens: 60 }],
     skills: { skillFrontmatter: [{ name: "ui", source: "plugin", tokens: 12 }] },
   };
   await r.holder.start();
@@ -490,7 +490,7 @@ test("after a turn the log has what fills the context, by the ids of the CLI", a
     groups: {
       mcp_tools: [{ server: "s1", tools: 2, tokens: 30 }],
       memory_files: [{ path: "CLAUDE.md", tokens: 40 }],
-      agents: [{ name: "aiflow:worker", tokens: 60 }],
+      agents: [{ name: "takt:worker", tokens: 60 }],
       skills: [{ name: "ui", tokens: 12 }],
       mcp_deferred: [{ server: "s2", tools: 1 }],
     },

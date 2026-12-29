@@ -29,7 +29,7 @@ describe("codex session", () => {
     const r = codexRig({}, { pending_prompt: "do the task", pending_source: "queue" });
     await r.holder.start();
     const init = r.fake.calls("initialize")[0];
-    expect(init.clientInfo).toMatchObject({ name: "aiflow-holder" });
+    expect(init.clientInfo).toMatchObject({ name: "takt-holder" });
     expect(init.capabilities).toMatchObject({ experimentalApi: true });
     expect(r.fake.seen.map((s) => s.method).slice(0, 3)).toEqual(["initialize", "initialized", "thread/start"]);
     expect(r.fake.calls("thread/start")[0]).toEqual({ cwd: ".", model: "gpt-5.5", sandbox: "workspace-write", approvalPolicy: "on-request" });
@@ -409,7 +409,7 @@ describe("the once command", () => {
   test("without its files it exits with 2 and the usage", async () => {
     const r = await run("", false);
     expect({ code: r.code, stdout: r.stdout }).toEqual({ code: 2, stdout: "" });
-    expect(r.stderr).toContain("usage: aiflow-holder once");
+    expect(r.stderr).toContain("usage: takt-holder once");
   }, 20_000);
 });
 

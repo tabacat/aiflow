@@ -22,7 +22,7 @@ public static class HookCommand
         var name = args.Count > 0 ? args[0] : string.Empty;
         if (!Names.Contains(name))
         {
-            stderr.Write($"aiflow hook: unknown hook `{name}`; known: {string.Join(", ", Names)}\n");
+            stderr.Write($"takt hook: unknown hook `{name}`; known: {string.Join(", ", Names)}\n");
             return 0;
         }
 
@@ -35,7 +35,7 @@ public static class HookCommand
         var evAt = args.ToList().IndexOf("--event");
         var hookEvent = evAt > 0 && evAt + 1 < args.Count ? args[evAt + 1] : name;
         var plugin = args.Contains("--plugin");
-        var sessionVar = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
+        var sessionVar = CodexHook.ReadSessionVariable();
         var pluginSkip = plugin && !string.IsNullOrEmpty(sessionVar);
 
         // Fast exit (<1ms): runs BEFORE touching CliRegistry or plugins.json. Claude Code still waits for stdin to be
@@ -82,7 +82,7 @@ public static class HookCommand
 
         // a hook of another CLI (`--cli codex|qwen|antigravity`): its payload in the shape of Claude Code, the answer in
         // the shape of the CLI; the first refusal wins
-        var payloads = AgentCliHooks.Payloads(cli, data, Environment.GetEnvironmentVariable(CodexHook.SessionVariable), plugin);
+        var payloads = AgentCliHooks.Payloads(cli, data, CodexHook.ReadSessionVariable(), plugin);
         JsonObject? answer = null;
         try
         {

@@ -41,7 +41,7 @@ const agentOf = ({ agent }) => state.agents.find((one) => one.plugin === agent?.
 
 const agentId = ({ plugin, name }) => `${plugin}/${name}`;
 
-const taskLink = ({ project, task }, key) => el("button", { type: "button", className: "link", "data-key": key, onclick: () => aiflow.openTask(project, task) }, task);
+const taskLink = ({ project, task }, key) => el("button", { type: "button", className: "link", "data-key": key, onclick: () => takt.openTask(project, task) }, task);
 
 async function refresh() {
   try {
@@ -98,7 +98,7 @@ function content() {
     parts.push(el("p", { className: "notice", role: "alert" }, notice.text, " ", notice.task && taskLink(notice.task, "notice")));
   }
   if (!state) return silent ? parts : [...parts, el("p", { className: "empty" }, T("Загружается…", "Loading…"))];
-  if (!canAdd) parts.push(el("p", { className: "notice" }, T("В aiflow нет ни одного проекта: сначала добавьте проект на вкладке «Задачи».", "aiflow has no projects: add one on the tab \"Tasks\" first.")));
+  if (!canAdd) parts.push(el("p", { className: "notice" }, T("В Takt нет ни одного проекта: сначала добавьте проект на вкладке «Задачи».", "Takt has no projects: add one on the tab \"Tasks\" first.")));
   if (state.records.length > 0) parts.push(el("ul", { className: "records" }, state.records.map(row)));
   else if (canAdd) {
     parts.push(el("div", { className: "empty" },
@@ -119,7 +119,7 @@ function row(record) {
       el("div", { className: "what" },
         el("button", { type: "button", className: "name", "aria-expanded": String(opened === id), "data-key": `name ${id}`, onclick: () => toggle(id) }, el("span", {}, name)),
         el("div", { className: "facts" },
-          el("span", { className: project ? "" : "bad" }, project ?? T(`${record.project}: нет в aiflow`, `${record.project}: not in aiflow`)),
+          el("span", { className: project ? "" : "bad" }, project ?? T(`${record.project}: нет в Takt`, `${record.project}: not in Takt`)),
           record.agent && el("span", {}, agent ? `${agent.title} (${agent.pluginName})` : agentId(record.agent)),
           record.problem && el("span", { className: "bad" }, record.problem),
           el("span", {}, scheduleWords(record.schedule)),
@@ -237,7 +237,7 @@ function openForm(old) {
 
   const gone = record && !projectName(record.project);
   const project = el("select", {},
-    gone && el("option", { value: record.project }, T(`${record.project}: нет в aiflow`, `${record.project}: not in aiflow`)),
+    gone && el("option", { value: record.project }, T(`${record.project}: нет в Takt`, `${record.project}: not in Takt`)),
     state.projects.map(({ id, name }) => el("option", { value: id }, state.projects.some((one) => one.id !== id && one.name === name) ? `${name} (${id})` : name)));
   if (record) project.value = record.project;
   const name = el("input", { type: "text", value: record?.name ?? "", maxLength: 200 });
@@ -372,7 +372,7 @@ function openForm(old) {
   form.showModal();
 }
 
-addEventListener("aiflow:look", render);
+addEventListener("takt:look", render);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void refresh(); });
 setInterval(() => { if (!document.hidden) void refresh(); }, REFRESH_MS);
 await refresh();

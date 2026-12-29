@@ -190,7 +190,7 @@ public static class NodeEndpoints
 
     private static IResult? NotConfigured(IOptions<AiflowOptions> options) =>
         string.IsNullOrWhiteSpace(options.Value.PublicOrigin)
-            ? NodeProtocol.Error(StatusCodes.Status503ServiceUnavailable, "not_configured", "Aiflow:PublicOrigin is not set on the server.")
+            ? NodeProtocol.Error(StatusCodes.Status503ServiceUnavailable, "not_configured", "Takt:PublicOrigin is not set on the server.")
             : null;
 
     private static IResult BadRequest(string? message) =>

@@ -37,13 +37,13 @@ public sealed class PluginHarnessTests : CliCase
         var (code, stdout, stderr) = Run("mcp", "install", "--harness", tool);
 
         Assert.Equal((1, string.Empty), (code, stdout));
-        Assert.Contains($"aiflow plugin install --harness {tool}", stderr);
+        Assert.Contains($"takt plugin install --harness {tool}", stderr);
         Assert.Empty(Runner.Calls);
     }
 
     [Theory]
-    [InlineData("claude-code", "claude plugin install aiflow@")]
-    [InlineData("claude-desktop", "aiflow mcp install --harness claude-desktop")]
+    [InlineData("claude-code", "claude plugin install takt@")]
+    [InlineData("claude-desktop", "takt mcp install --harness claude-desktop")]
     public void Plugin_install_of_a_claude_harness_is_refused_with_what_to_use(string harness, string hint)
     {
         Tools["claude"] = "/usr/bin/claude";
@@ -64,7 +64,7 @@ public sealed class PluginHarnessTests : CliCase
         var (code, stdout, stderr) = Run("plugin", "install", "--harness", "codex");
 
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Equal([$"plugin marketplace add {PluginStage.Root(Env.AiflowHome, "codex")}", "plugin add aiflow@aiflow-local --json"],
+        Assert.Equal([$"plugin marketplace add {PluginStage.Root(Env.AiflowHome, "codex")}", "plugin add takt@takt-local --json"],
             Runner.Args.Select(Line));
         Assert.All(Runner.Calls, c => Assert.Equal("/usr/bin/codex", c.Cmd[0]));
         Assert.StartsWith("codex: ", stdout, StringComparison.Ordinal);
@@ -73,9 +73,9 @@ public sealed class PluginHarnessTests : CliCase
         var plugin = Staged("codex");
         Assert.Equal(Version, PluginStage.Version(plugin));
         Assert.Equal(Version, JsonRead.Str(Json(Path.Combine(plugin, ".codex-plugin", "plugin.json"))["version"]));
-        Assert.Equal(Binary, JsonRead.Str(Json(Path.Combine(plugin, "mcp.json"))["mcpServers"]!["aiflow"]!["command"]));
+        Assert.Equal(Binary, JsonRead.Str(Json(Path.Combine(plugin, "mcp.json"))["mcpServers"]!["takt"]!["command"]));
         Assert.True(File.Exists(Path.Combine(plugin, "skills", "intake", "SKILL.md")));
-        Assert.True(File.Exists(Path.Combine(plugin, "AIFLOW.md")));
+        Assert.True(File.Exists(Path.Combine(plugin, "TAKT.md")));
         Assert.True(File.Exists(Path.Combine(PluginStage.Root(Env.AiflowHome, "codex"), ".agents", "plugins", "marketplace.json")));
     }
 
@@ -108,7 +108,7 @@ public sealed class PluginHarnessTests : CliCase
         Assert.Equal(1, code);
         Assert.Contains("Codex не найден", stderr);
         Assert.Contains("codex plugin marketplace add ", stderr);
-        Assert.Contains("codex plugin add aiflow@aiflow-local --json", stderr);
+        Assert.Contains("codex plugin add takt@takt-local --json", stderr);
         Assert.Equal(Version, PluginStage.Version(Staged("codex")));
         Assert.Empty(Runner.Calls);
     }
@@ -123,7 +123,7 @@ public sealed class PluginHarnessTests : CliCase
 
         Assert.Equal(1, code);
         Assert.Contains("bad marketplace", stderr);
-        Assert.Contains("codex plugin add aiflow@aiflow-local --json", stderr);
+        Assert.Contains("codex plugin add takt@takt-local --json", stderr);
         Assert.Single(Runner.Calls);
     }
 
@@ -132,12 +132,12 @@ public sealed class PluginHarnessTests : CliCase
     {
         Tools["codex"] = "/usr/bin/codex";
         Runner.Answer = call => RecordingRunner.Result(call, stdout:
-            """{"installed":[{"name":"other","marketplaceName":"x","version":"9"},{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
+            """{"installed":[{"name":"other","marketplaceName":"x","version":"9"},{"name":"takt","marketplaceName":"takt-local","version":"1.2.0"}]}""");
 
         var entry = new Harnesses(HarnessEnv).Get("codex").InstalledPlugin();
 
         Assert.Equal(new PluginEntry(true, "1.2.0", Version), entry);
-        Assert.Equal(["plugin list --marketplace aiflow-local --json"], Runner.Args.Select(Line));
+        Assert.Equal(["plugin list --marketplace takt-local --json"], Runner.Args.Select(Line));
     }
 
     [Theory]
@@ -168,17 +168,17 @@ public sealed class PluginHarnessTests : CliCase
         var staged = Staged(tool);
         Assert.Equal([$"extensions install {staged}{consent}"], Runner.Args.Select(Line));
         var json = Json(Path.Combine(staged, manifest));
-        Assert.Equal((Version, "AIFLOW.md"), (JsonRead.Str(json["version"]), JsonRead.Str(json["contextFileName"])));
-        Assert.Equal(Binary, JsonRead.Str(json["mcpServers"]!["aiflow"]!["command"]));
+        Assert.Equal((Version, "TAKT.md"), (JsonRead.Str(json["version"]), JsonRead.Str(json["contextFileName"])));
+        Assert.Equal(Binary, JsonRead.Str(json["mcpServers"]!["takt"]!["command"]));
         Assert.True(File.Exists(Path.Combine(staged, "hooks", "hooks.json")));
 
         // the CLI copied it: the next run updates the copy, and the row reads its stamp
-        var installed = Path.Combine(Tmp, "user", home, "extensions", "aiflow");
+        var installed = Path.Combine(Tmp, "user", home, "extensions", "takt");
         Directory.CreateDirectory(installed);
         File.Copy(Path.Combine(staged, manifest), Path.Combine(installed, manifest));
         File.WriteAllText(Path.Combine(installed, PluginStage.Stamp), "1.2.2\n");
         Assert.Equal(0, Run("plugin", "update", "--harness", tool).Code);
-        Assert.Equal("extensions update aiflow", Line(Runner.Args[^1]));
+        Assert.Equal("extensions update takt", Line(Runner.Args[^1]));
         Assert.Equal(new PluginEntry(true, "1.2.2", Version), new Harnesses(HarnessEnv).Get(tool).InstalledPlugin());
     }
 
@@ -208,10 +208,10 @@ public sealed class PluginHarnessTests : CliCase
         var config = Json(OpencodeConfig);
         Assert.Equal(["theme", "skills", "mcp", "agent"], config.Select(p => p.Key));
         Assert.Equal(["/mine", staged + "/skills"], config["skills"]!["paths"]!.AsArray().Select(p => JsonRead.Str(p)));
-        Assert.Equal(["other", "aiflow"], config["mcp"]!.AsObject().Select(p => p.Key));
-        Assert.Equal("local", JsonRead.Str(config["mcp"]!["aiflow"]!["type"]));
-        Assert.Equal([Binary, "mcp"], config["mcp"]!["aiflow"]!["command"]!.AsArray().Select(p => JsonRead.Str(p)));
-        Assert.Equal("{file:" + staged + "/AIFLOW.md}", JsonRead.Str(config["agent"]!["aiflow"]!["prompt"]));
+        Assert.Equal(["other", "takt"], config["mcp"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("local", JsonRead.Str(config["mcp"]!["takt"]!["type"]));
+        Assert.Equal([Binary, "mcp"], config["mcp"]!["takt"]!["command"]!.AsArray().Select(p => JsonRead.Str(p)));
+        Assert.Equal("{file:" + staged + "/TAKT.md}", JsonRead.Str(config["agent"]!["takt"]!["prompt"]));
         Assert.Equal(new PluginEntry(true, Version, Version), new Harnesses(HarnessEnv).Get("opencode").InstalledPlugin());
 
         var bytes = File.ReadAllBytes(OpencodeConfig);
@@ -239,7 +239,7 @@ public sealed class PluginHarnessTests : CliCase
 
         Assert.Equal(1, code);
         Assert.Contains("не изменён", stderr);
-        Assert.Contains("\"mcp.aiflow\" = ", stderr);
+        Assert.Contains("\"mcp.takt\" = ", stderr);
         Assert.Contains("\"skills.paths\" = ", stderr);
         Assert.Equal(Text, File.ReadAllText(OpencodeConfig));
         Assert.Equal(new PluginEntry(false, null, Version), new Harnesses(HarnessEnv).Get("opencode").InstalledPlugin());
@@ -267,7 +267,7 @@ public sealed class PluginHarnessTests : CliCase
 
         Assert.Equal(1, code);
         Assert.Contains("opencode не найден", stderr);
-        Assert.Contains("\"agent.aiflow\" = ", stderr);
+        Assert.Contains("\"agent.takt\" = ", stderr);
         Assert.False(File.Exists(OpencodeConfig));
     }
 }

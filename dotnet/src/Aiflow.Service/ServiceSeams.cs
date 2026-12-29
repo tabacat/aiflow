@@ -222,7 +222,7 @@ public sealed record ServiceSeams
     public RunProcess Run { get; init; } = ProcessRunner.Default;
 
     /// <summary>
-    /// The program <c>aiflow-holder</c> for an aiflow home, or why there is none: it asks Codex for its usage
+    /// The program <c>takt-holder</c> for a Takt home, or why there is none: it asks Codex for its usage
     /// (<see cref="Limits.CodexUsage"/>).
     /// </summary>
     public Func<string, (string? Path, string? Error)> Holder { get; init; } = home => HolderInstall.Ensure(home);

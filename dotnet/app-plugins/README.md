@@ -1,6 +1,6 @@
 # App plugins of this repository
 
-Plugins of the aiflow app, written like those of any other author: only with the public contracts
+Plugins of the Takt app, written like those of any other author: only with the public contracts
 ([docs/plugins.md](../../docs/plugins.md)). The app does not contain them. A user adds the source
 `github:tabacat/claude-plugins@app-plugins` in Settings → Plugins and installs what is needed.
 
@@ -12,7 +12,7 @@ Plugins of the aiflow app, written like those of any other author: only with the
 | `CliQwen` | Qwen Code CLI integration (declarative ACP sessions, holder reviews, hooks, and extension installation) |
 | `RecurringTasks` | records with a project, a text and a schedule; each due record queues a usual task or starts an agent of a plugin |
 
-This is not [`/plugins`](../../plugins): that is the aiflow plugin for the agent CLIs.
+This is not [`/plugins`](../../plugins): that is the Takt plugin for the agent CLIs.
 
 `Contracts.props` stands for the NuGet package `Aiflow.Plugin.Sdk`: it gives the contracts of this commit to the compiler
 only. An author outside this repository has the package in its place.
@@ -22,7 +22,7 @@ only. An author outside this repository has the package in its place.
 1. Raise `version` in `plugin.json` when a file of the plugin changes. A published version never changes: a pull request that
    changes a plugin and keeps a published version fails in the job `scripts`. Raise it also when the package changes from
    outside its folder, for example with a new version of a library in `Directory.Packages.props`: CI does not see that.
-2. Raise `api` when the plugin uses something new of the contracts: an older aiflow then does not offer this version.
+2. Raise `api` when the plugin uses something new of the contracts: an older Takt then does not offer this version.
 3. Check it:
 
    ```

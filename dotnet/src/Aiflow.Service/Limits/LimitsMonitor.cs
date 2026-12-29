@@ -1111,7 +1111,7 @@ public sealed class LimitsMonitor : IPanelLimits
         var toasts = new List<ToastItem>();
         if (settings.DesktopNotify)
         {
-            toasts.AddRange(held.Select(h => new ToastItem("aiflow", HoldText(limits, h), _link(), [], Loud: true, Tag: null)));
+            toasts.AddRange(held.Select(h => new ToastItem("Takt", HoldText(limits, h), _link(), [], Loud: true, Tag: null)));
         }
 
         foreach (var p in (limits["providers"] as JsonArray ?? []).OfType<JsonObject>())
@@ -1159,7 +1159,7 @@ public sealed class LimitsMonitor : IPanelLimits
                 if (settings.DesktopNotify && !said)
                 {
                     var pause = id == "claude" && state == "out" && settings.OnExhausted == "pause";
-                    toasts.Add(new ToastItem("aiflow", Text(name, window, state, w, resets, pause), _link(), [],
+                    toasts.Add(new ToastItem("Takt", Text(name, window, state, w, resets, pause), _link(), [],
                         Loud: false, Tag: null));
                 }
             }

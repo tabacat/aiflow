@@ -18,8 +18,8 @@
   import { allTokens, compact, dayLong, duration, EVERY_ROLE, PERIODS, total, totals, unsplit, usd, type DailyReport, type DailyRow, type LineKind, type Period, type Role, type Series } from "./stats.ts";
   import Tiles, { type Tile } from "./Tiles.svelte";
 
-  const STORED = "aiflow.statsDays";
-  const STORED_ROLES = "aiflow.statsRoles";
+  const STORED = "takt.statsDays";
+  const STORED_ROLES = "takt.statsRoles";
 
   const { api, store, ui } = getPanel();
   let period = $state<Period>(PERIODS.find((days) => String(days) === readText(STORED)) ?? 7);
@@ -217,7 +217,7 @@
   <p class="note">
     {#if report.error}<span class="error" role="alert">{T("Не удалось получить статистику: ", "Could not get the statistics: ")}{report.error}</span>{" "}{/if}
     {T("Цена — оценка по тарифам API Anthropic для сессий Claude и цена от самого opencode для ревьюера; на подписке вы платите не за токены. Дни — по местному времени. Задачи без вопросов и обсуждений; «закончено» — смержено или выполнено. Время на шаг — медиана по задачам, которые в нём были. В блоке «По моделям» задача относится к модели, которая написала в выбранных ролях больше всего (сабагенты не в счёт), а её число — все токены задачи в этих ролях. Время работы — ходы сессий без ожидания ваших ответов, сумма по всем агентам; ход относится ко дню, в который начался. За другой срок по одному проекту —",
-      "Cost is an estimate at Anthropic API prices for Claude sessions and opencode's own price for the reviewer; on a subscription you do not pay per token. Days are in local time. Tasks without questions and discussions; “finished” is merged or done. Time per stage is the median over the tasks that were in it. In “By model” a task belongs to the model that wrote the most in the chosen roles (subagents do not count), and its number is all the tokens of the task in these roles. Working time is the turns of the sessions without waiting for your answers, summed over all agents; a turn belongs to the day it started. For another period of one project:")}<code>aiflow stats --days N</code>.{#if report.data?.unpriced?.length}{T(" Без цены: ", " No price for: ")}{report.data.unpriced.join(", ")}.{/if}
+      "Cost is an estimate at Anthropic API prices for Claude sessions and opencode's own price for the reviewer; on a subscription you do not pay per token. Days are in local time. Tasks without questions and discussions; “finished” is merged or done. Time per stage is the median over the tasks that were in it. In “By model” a task belongs to the model that wrote the most in the chosen roles (subagents do not count), and its number is all the tokens of the task in these roles. Working time is the turns of the sessions without waiting for your answers, summed over all agents; a turn belongs to the day it started. For another period of one project:")}<code>takt stats --days N</code>.{#if report.data?.unpriced?.length}{T(" Без цены: ", " No price for: ")}{report.data.unpriced.join(", ")}.{/if}
   </p>
 </div>
 

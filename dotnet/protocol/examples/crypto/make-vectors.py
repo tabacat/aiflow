@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Makes vectors.json and the examples of pair and session, without the code of aiflow.
+"""Makes vectors.json and the examples of pair and session, without the code of Takt.
 
     pip install cryptography
     python make-vectors.py
 
-It is a second implementation of the rules in ../../README.md: the tests of aiflow check their code against its output.
+It is a second implementation of the rules in ../../README.md: the tests of Takt check their code against its output.
 All keys here are test keys. Each run makes new ones.
 """
 import base64

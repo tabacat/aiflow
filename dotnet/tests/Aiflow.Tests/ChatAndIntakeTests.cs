@@ -235,10 +235,10 @@ public sealed class ChatAndIntakeTests : CliCase
     public void ChatNeedsAnInitializedRepository()
     {
         File.Delete(Path.Combine(Root, ".aiflow", "config.json"));
-        Assert.Equal((1, string.Empty, "aiflow: репозиторий не инициализирован: aiflow init\n"), Run("chat"));
+        Assert.Equal((1, string.Empty, "takt: репозиторий не инициализирован: takt init\n"), Run("chat"));
         Assert.Empty(Attached);
         RepoRoot = () => throw new AiflowError("not a git repository");
-        Assert.Equal((1, string.Empty, "aiflow: запустите aiflow внутри git-репозитория\n"), Run("chat"));
+        Assert.Equal((1, string.Empty, "takt: запустите takt внутри git-репозитория\n"), Run("chat"));
     }
 
     [Fact]
@@ -251,7 +251,13 @@ public sealed class ChatAndIntakeTests : CliCase
     [Fact]
     public void IntakeRulesRunOutsideARepositoryAndStatusNeedsOne()
     {
-        var skill = File.ReadAllText(Path.Combine(RepoPaths.Root, "plugins", "aiflow", "skills", "intake", "SKILL.md"));
+        var skillPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "plugins", "takt", "skills", "intake", "SKILL.md");
+        if (!File.Exists(skillPath))
+        {
+            skillPath = Path.Combine(RepoPaths.Root, "plugins", "takt", "skills", "intake", "SKILL.md");
+        }
+
+        var skill = File.ReadAllText(skillPath);
         Assert.StartsWith("---", skill, StringComparison.Ordinal);
         Assert.Contains("$ARGUMENTS", skill, StringComparison.Ordinal);
         RepoRoot = () => throw new AiflowError("not a git repository");
@@ -261,7 +267,7 @@ public sealed class ChatAndIntakeTests : CliCase
         Assert.False(stdout.StartsWith("---", StringComparison.Ordinal));
         Assert.DoesNotContain("$ARGUMENTS", stdout, StringComparison.Ordinal);
         Assert.Contains("(the user's last message in this chat)", stdout, StringComparison.Ordinal);
-        Assert.Contains("aiflow search", stdout, StringComparison.Ordinal); // a question about past work is not a task
-        Assert.Equal((1, string.Empty, "aiflow: запустите aiflow внутри git-репозитория\n"), Run("status", "--intake-rules"));
+        Assert.Contains("takt search", stdout, StringComparison.Ordinal); // a question about past work is not a task
+        Assert.Equal((1, string.Empty, "takt: запустите takt внутри git-репозитория\n"), Run("status", "--intake-rules"));
     }
 }

@@ -7,7 +7,7 @@
   import { tools } from "./tools.svelte.ts";
   import type { Tool } from "./types.ts";
 
-  /** One CLI: its state, what it can do now, its models and its aiflow plugin. */
+  /** One CLI: its state, what it can do now, its models and its Takt plugin. */
   let { tool }: { tool: Tool } = $props();
   const list = tools(getPanel());
   const MODELS_SHOWN = 6;
@@ -24,7 +24,7 @@
   });
 
   const detail = $derived.by(() => {
-    if (tool.state === "off") return T("aiflow не запускает этот CLI; в настройках проектов он недоступен", "aiflow does not start this CLI; project settings do not offer it");
+    if (tool.state === "off") return T("Takt не запускает этот CLI; в настройках проектов он недоступен", "Takt does not start this CLI; project settings do not offer it");
     if (tool.state === "missing" && !tool.path) return T("не найден в PATH", "not found in PATH");
     return [
       tool.version && T("версия ", "version ") + tool.version,
@@ -98,7 +98,7 @@
   {#if plugin && now !== "missing"}
     <div class="plugin">
       <span class="about">
-        <b>{T("Плагин aiflow для ", "The aiflow plugin for ")}{name}</b>
+        <b>{T("Плагин Takt для ", "The Takt plugin for ")}{name}</b>
         <span class={["news", pluginTone]} role="status">{pluginText}</span>
         {#if !plugin.installed && primaryHarness?.install_command}<span class="copy"><CopyCode code={primaryHarness.install_command} /></span>{/if}
       </span>
@@ -123,8 +123,8 @@
       {/if}
     </div>
   {:else if now === "login"}
-    <div class="note">{T(`«Войти» откроет терминал с командой входа ${name}. Войдите там и вернитесь: aiflow проверит вход сам.`,
-      `“Sign in” opens a terminal with the sign-in command of ${name}. Sign in there and come back: aiflow checks the sign-in by itself.`)}</div>
+    <div class="note">{T(`«Войти» откроет терминал с командой входа ${name}. Войдите там и вернитесь: Takt проверит вход сам.`,
+      `“Sign in” opens a terminal with the sign-in command of ${name}. Sign in there and come back: Takt checks the sign-in by itself.`)}</div>
   {:else if now === "missing" && installHint}
     <div class="copy install"><span class="hint">{T("Установите и нажмите «Проверить снова»:", "Install it and press “Check again”:")}</span><CopyCode code={installHint} /></div>
   {:else if now === "error" && tool.error}
@@ -134,7 +134,7 @@
 
 {#if removing}
   <Dialog title={T(`Удалить ${name}?`, `Remove ${name}?`)} submit={T("Удалить", "Remove")} danger onclose={() => (removing = false)} onsubmit={() => void list.remove(id)}>
-    <p>{T("aiflow перестанет его запускать. Добавить его снова можно кнопкой «Добавить другой CLI».", "aiflow stops starting it. You can add it again with “Add another CLI”.")}</p>
+    <p>{T("Takt перестанет его запускать. Добавить его снова можно кнопкой «Добавить другой CLI».", "Takt stops starting it. You can add it again with “Add another CLI”.")}</p>
   </Dialog>
 {/if}
 

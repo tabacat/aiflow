@@ -98,7 +98,7 @@ public sealed class PushTexts(string lang)
         Note(shown.Tag, shown.Title, L("Уже не требуется: ", "No longer needed: ") + shown.Body, shown.Url, quiet: true);
 
     /// <summary>The last notification of a device whose sign-in has ended.</summary>
-    public PushNote SignInEnded() => Note("sign-in", "aiflow", L("Вход истёк — войдите снова", "The sign-in has ended — sign in again"), "/");
+    public PushNote SignInEnded() => Note("sign-in", "Takt", L("Вход истёк — войдите снова", "The sign-in has ended — sign in again"), "/");
 
     public PushNote Test() => Note(
         TestTag, TestTitle, L("Уведомления доходят до этого устройства", "Notifications reach this device"), "/",
@@ -110,7 +110,7 @@ public sealed class PushTexts(string lang)
     /// <summary>The quiet change of the test notification.</summary>
     public PushNote TestOver() => Note(TestTag, TestTitle, L("Проверка закончена", "The test is over"), "/", quiet: true);
 
-    private string TestTitle => L("aiflow · Проверка", "aiflow · Test");
+    private string TestTitle => L("Takt · Проверка", "Takt · Test");
 
     private static PushNote Note(string tag, string title, string body, string url, JsonObject? more = null, bool quiet = false)
     {

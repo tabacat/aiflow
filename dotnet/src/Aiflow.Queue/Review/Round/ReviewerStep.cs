@@ -41,8 +41,8 @@ internal sealed class ReviewerStep(RoundState state, CiStep ci)
 
         if (data is null)
         {
-            throw new ReviewError(Lang.L("ревьюер остановлен, а CI зелёный: повторите aiflow review",
-                "the reviewer is stopped, and CI is green: run aiflow review again"));
+            throw new ReviewError(Lang.L("ревьюер остановлен, а CI зелёный: повторите takt review",
+                "the reviewer is stopped, and CI is green: run takt review again"));
         }
 
         return Judge(brief, data);

@@ -202,7 +202,7 @@ public sealed class LocalProjectsTests() : LocalCase("en"), IDisposable
         var project = Assert.Single(await ProjectsAsync(NoPanel.Instance, folder));
 
         Assert.Equal(
-            $$"""{"key":"{{Key(folder)}}","name":"empty","root":{{JsonValue.Create(folder).ToJsonString()}},"error":"project is not initialized or was removed (no .aiflow/config.json)","tasks":[],"events":[]}""",
+            $$"""{"key":"{{Key(folder)}}","name":"empty","root":{{JsonValue.Create(folder).ToJsonString()}},"error":"project is not initialized or was removed (no .takt/config.json)","tasks":[],"events":[]}""",
             project.ToJsonString());
     }
 

@@ -6,7 +6,7 @@ using Aiflow.Tools.Sessions;
 namespace Aiflow.Service.Limits;
 
 /// <summary>
-/// The usage windows of the Codex subscription. Codex itself tells them: <c>aiflow-holder codex-limits</c> asks its
+/// The usage windows of the Codex subscription. Codex itself tells them: <c>takt-holder codex-limits</c> asks its
 /// <c>app-server</c> without a conversation, with the login of Codex, and prints
 /// <c>{state, plan, account_id, user_id, windows: {&lt;window&gt;: {percent, resets_at}}}</c>; of the two ids only the
 /// fingerprint is kept (<see cref="SubscriptionAccount"/>). Between two reads the running Codex sessions get
@@ -52,7 +52,7 @@ public static class CodexUsage
     }
 
     /// <summary>
-    /// One read, in the aiflow home: in a project Codex would load the settings of that project. → the answer, or why
+    /// One read, in the Takt home: in a project Codex would load the settings of that project. → the answer, or why
     /// nothing is known: the reason for a user and the cause for the log.
     /// </summary>
     public static (Answer? Answer, string Reason, string Cause) Read(ServiceSeams seams, string home, string exe)
@@ -60,7 +60,7 @@ public static class CodexUsage
         var (holder, missing) = seams.Holder(home);
         if (holder is null)
         {
-            return (null, LimitReasons.Network, missing ?? "aiflow-holder");
+            return (null, LimitReasons.Network, missing ?? "takt-holder");
         }
 
         var result = seams.Run([holder, "codex-limits", "--cwd", home, "--", .. CodexCli.ProgramOf(exe, seams.Which), "app-server"],
@@ -73,7 +73,7 @@ public static class CodexUsage
 
         return Parse(result.Stdout, seams.Clock.GetUtcNow()) is { } answer
             ? (answer, string.Empty, string.Empty)
-            : (null, LimitReasons.BadResponse, "aiflow-holder codex-limits: an answer that cannot be read"); // not its text: it is about an account
+            : (null, LimitReasons.BadResponse, "takt-holder codex-limits: an answer that cannot be read"); // not its text: it is about an account
     }
 
     /// <summary>The answer of the command, or null when it is not one: then it says nothing about the use.</summary>

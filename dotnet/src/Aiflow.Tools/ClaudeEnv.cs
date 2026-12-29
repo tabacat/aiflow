@@ -15,26 +15,31 @@ public static partial class ClaudeEnv
     public const string CacheTtlVariable = "CLAUDE_CODE_PROMPT_CACHE_TTL";
 
     /// <summary>
-    /// Set beside <see cref="CacheTtlVariable"/>: aiflow gave the value to a session. A process that the session starts
+    /// Set beside <see cref="CacheTtlVariable"/>: Takt gave the value to a session. A process that the session starts
     /// inherits both (<see cref="DropInheritedCacheTtl"/>).
     /// </summary>
-    public const string CacheTtlMark = "AIFLOW_CACHE_TTL";
+    public const string CacheTtlMark = "TAKT_CACHE_TTL";
+
+    /// <summary>Legacy environment variable for <see cref="CacheTtlMark"/>.</summary>
+    public const string LegacyCacheTtlMark = "AIFLOW_CACHE_TTL";
 
     /// <summary>
-    /// Takes the cache lifetime of the session that started this <c>aiflow</c> out of its environment: the sessions and
+    /// Takes the cache lifetime of the session that started this <c>takt</c> out of its environment: the sessions and
     /// reviewers it starts, on any CLI, must not take it for their own. A value the user set has no mark and stays.
     /// </summary>
     public static void DropInheritedCacheTtl()
     {
-        if (Environment.GetEnvironmentVariable(CacheTtlMark) is { Length: > 0 })
+        if (Environment.GetEnvironmentVariable(CacheTtlMark) is { Length: > 0 }
+            || Environment.GetEnvironmentVariable(LegacyCacheTtlMark) is { Length: > 0 })
         {
             Environment.SetEnvironmentVariable(CacheTtlVariable, null);
             Environment.SetEnvironmentVariable(CacheTtlMark, null);
+            Environment.SetEnvironmentVariable(LegacyCacheTtlMark, null);
         }
     }
 
-    /// <summary>The <c>bin</c> folder of an installed aiflow plugin.</summary>
-    [GeneratedRegex(@"[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]aiflow[\\/][^\\/]+[\\/]bin[\\/]?$",
+    /// <summary>The <c>bin</c> folder of an installed Takt (or legacy aiflow) plugin.</summary>
+    [GeneratedRegex(@"[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/](?:takt|aiflow)[\\/][^\\/]+[\\/]bin[\\/]?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     public static partial Regex PluginBinRegex();
 
@@ -70,9 +75,9 @@ public static partial class ClaudeEnv
     }
 
     /// <summary>
-    /// The environment for <c>claude</c>: PATH without the <c>bin</c> folders of the aiflow plugin and without
+    /// The environment for <c>claude</c>: PATH without the <c>bin</c> folders of the Takt plugin and without
     /// repeats. Claude adds the <c>bin</c> of the current plugin version itself; an inherited old one would make
-    /// <c>aiflow</c> in new sessions the old version.
+    /// <c>takt</c> in new sessions the old version.
     /// </summary>
     public static Dictionary<string, string> Env(IReadOnlyDictionary<string, string>? environ = null)
     {

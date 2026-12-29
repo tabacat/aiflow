@@ -23,5 +23,5 @@ Windows where `rg` is often not installed), `ast-grep` (`sg`), or PowerShell `Se
 `read_file` with targeted `StartLine`/`EndLine` ranges instead of sequentially reading whole files when a search or
 narrow slice answers the question.
 
-Skip `node_modules`, `vendor`, build directories (`bin`, `obj`, `dist`), `.aiflow/`, and `.claude/worktrees/`.
+Skip `node_modules`, `vendor`, build directories (`bin`, `obj`, `dist`), `.takt/`, and `.claude/worktrees/`.
 If there is no answer, say so clearly.

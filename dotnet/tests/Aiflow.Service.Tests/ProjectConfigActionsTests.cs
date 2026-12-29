@@ -20,7 +20,7 @@ public sealed class ProjectConfigActionsTests : PanelCase
         var (status, body) = Run("get_project_config");
 
         Assert.Equal(200, status);
-        Assert.Equal(".aiflow/config.json", JsonRead.AsString(body["file"]));
+        Assert.Equal(".takt/config.json", JsonRead.AsString(body["file"]));
         var options = Options(body);
         Assert.Equal(ProjectOptions.All.Count, options.Count);
         Assert.Equal("ask", JsonRead.AsString(options["base_fix"]!["default"]));

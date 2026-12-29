@@ -1,0 +1,14 @@
+[
+  {
+    "name": "takt",
+    "command": "takt run --events",
+    "description": "Очередь takt: события, требующие реакции",
+    "when": "on-skill-invoke:takt:intake"
+  },
+  {
+    "name": "takt-resume",
+    "command": "takt run --events",
+    "description": "Очередь takt (перезапуск монитора)",
+    "when": "on-skill-invoke:takt:resume"
+  }
+]

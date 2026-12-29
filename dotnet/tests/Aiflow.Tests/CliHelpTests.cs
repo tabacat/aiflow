@@ -15,8 +15,8 @@ public sealed class CliHelpTests() : CliCase("en")
         var (code, stdout, stderr) = Run("--help");
         Assert.Equal(0, code);
         Assert.Equal(string.Empty, stderr);
-        Assert.StartsWith($"aiflow {BuildInfo.Current}: a task queue for background Claude Code sessions\n\nUsage: aiflow <command> [options]\n", stdout);
-        Assert.Contains("\n       aiflow <command> -h      help of one command\n", stdout);
+        Assert.StartsWith($"takt {BuildInfo.Current}: a task queue for background AI coding sessions\n\nUsage: takt <command> [options]\n", stdout);
+        Assert.Contains("\n       takt <command> -h      help of one command\n", stdout);
         Assert.DoesNotContain("{", stdout);
         Assert.DoesNotContain("positional arguments", stdout);
         Assert.Contains("\nQueue:\n  enqueue ", stdout);
@@ -115,7 +115,7 @@ public sealed class CliHelpTests() : CliCase("en")
     public void HiddenOptionIsNotListed()
     {
         var stdout = Run("status", "-h").Out;
-        Assert.StartsWith("Usage: aiflow status [options]\n\nqueue state\n\nOptions:\n", stdout);
+        Assert.StartsWith("Usage: takt status [options]\n\nqueue state\n\nOptions:\n", stdout);
         Assert.DoesNotContain("intake", stdout);
     }
 
@@ -124,7 +124,7 @@ public sealed class CliHelpTests() : CliCase("en")
     {
         var (code, stdout, _) = Run("report", "-h");
         Assert.Equal(0, code);
-        Assert.StartsWith("Usage: aiflow report <id> --role {planner,designer,worker} --status STATUS\n       [options]\n\nsession report\n\nArguments:\n", stdout);
+        Assert.StartsWith("Usage: takt report <id> --role {planner,designer,worker} --status STATUS\n       [options]\n\nsession report\n\nArguments:\n", stdout);
         Assert.Matches(@"\n  id +task id\n", stdout);
         Assert.Contains("\n  --details-file DETAILS_FILE", stdout);
         Assert.Contains("--complexity {trivial,simple,complex}", stdout);
@@ -141,7 +141,7 @@ public sealed class CliHelpTests() : CliCase("en")
     public void NestedGroupHelpListsItsCommands()
     {
         var stdout = Run("node", "-h").Out;
-        Assert.StartsWith("Usage: aiflow node <command> [options]\n\naiflow-server node: join, status, leave\n\nCommands:\n", stdout);
+        Assert.StartsWith("Usage: takt node <command> [options]\n\ntakt-server node: join, status, leave\n\nCommands:\n", stdout);
         Assert.Matches(@"\n  join +connect this computer to a server", stdout);
         Assert.Matches(@"\n  leave +leave: delete the key", stdout);
         Assert.DoesNotContain("{", stdout);
@@ -183,10 +183,10 @@ public sealed class CliHelpTests() : CliCase("en")
         var (code, stdout, stderr) = Run("report", "a");
         Assert.Equal(2, code);
         Assert.Equal(string.Empty, stdout);
-        Assert.StartsWith("Usage: aiflow report <id> --role", stderr);
-        Assert.EndsWith("aiflow report: error: the following arguments are required: --role, --status\n", stderr);
+        Assert.StartsWith("Usage: takt report <id> --role", stderr);
+        Assert.EndsWith("takt report: error: the following arguments are required: --role, --status\n", stderr);
         // a positional argument without nargs "?" or "*" is required too
-        Assert.EndsWith("aiflow after: error: the following arguments are required: dep\n", Run("after", "a").Err);
+        Assert.EndsWith("takt after: error: the following arguments are required: dep\n", Run("after", "a").Err);
     }
 
     [Fact]
@@ -194,13 +194,13 @@ public sealed class CliHelpTests() : CliCase("en")
     {
         var choice = Run("report", "a", "--role", "boss", "--status", "done");
         Assert.Equal(2, choice.Code);
-        Assert.Contains("aiflow report: error: argument --role: invalid choice: 'boss'", choice.Err);
+        Assert.Contains("takt report: error: argument --role: invalid choice: 'boss'", choice.Err);
         var number = Run("stats", "--days", "many");
         Assert.Equal(2, number.Code);
-        Assert.EndsWith("aiflow stats: error: argument --days: invalid int value: 'many'\n", number.Err);
+        Assert.EndsWith("takt stats: error: argument --days: invalid int value: 'many'\n", number.Err);
         var extra = Run("tick", "--fast");
         Assert.Equal(2, extra.Code);
-        Assert.EndsWith("aiflow: error: unrecognized arguments: --fast\n", extra.Err);
+        Assert.EndsWith("takt: error: unrecognized arguments: --fast\n", extra.Err);
     }
 
     [Fact]
@@ -209,8 +209,8 @@ public sealed class CliHelpTests() : CliCase("en")
         var (code, stdout, stderr) = Run("nope");
         Assert.Equal(2, code);
         Assert.Equal(string.Empty, stdout);
-        Assert.Equal("Usage: aiflow <command> [options]\naiflow: error: unknown command 'nope'\nrun 'aiflow -h' for the list of commands\n", stderr);
+        Assert.Equal("Usage: takt <command> [options]\ntakt: error: unknown command 'nope'\nrun 'takt -h' for the list of commands\n", stderr);
         Assert.DoesNotContain("{", stderr);
-        Assert.Contains("run 'aiflow node -h'", Run("node", "nope").Err);
+        Assert.Contains("run 'takt node -h'", Run("node", "nope").Err);
     }
 }

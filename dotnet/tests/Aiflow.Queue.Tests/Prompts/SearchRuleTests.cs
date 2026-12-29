@@ -14,7 +14,7 @@ public sealed class SearchRuleTests : PromptTests
     {
         foreach (var text in AllPrompts())
         {
-            Assert.Contains("aiflow:explorer", text, StringComparison.Ordinal);
+            Assert.Contains("takt:explorer", text, StringComparison.Ordinal);
             Assert.Contains("LSP", text, StringComparison.Ordinal);
         }
     }
@@ -30,7 +30,7 @@ public sealed class SearchRuleTests : PromptTests
                 || ln.Contains("Task file", StringComparison.Ordinal));
             Assert.True(lines[at + 1].StartsWith("How to search the code", StringComparison.Ordinal), lines[at + 1]);
             Assert.True(text.IndexOf("How to search the code", StringComparison.Ordinal)
-                < text.IndexOf("aiflow report", StringComparison.Ordinal));
+                < text.IndexOf("takt report", StringComparison.Ordinal));
         }
     }
 
@@ -39,7 +39,7 @@ public sealed class SearchRuleTests : PromptTests
     {
         foreach (var text in AllPrompts(new JsonObject { ["explorer"] = "project" }))
         {
-            Assert.DoesNotContain("aiflow:explorer", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("takt:explorer", text, StringComparison.Ordinal);
             Assert.Contains("LSP tool", text, StringComparison.Ordinal);
             Assert.Contains("the project CLAUDE.md", text, StringComparison.Ordinal);
             Assert.Contains("Do not answer such questions with grep", text, StringComparison.Ordinal);
@@ -49,9 +49,9 @@ public sealed class SearchRuleTests : PromptTests
     [Fact]
     public void UnknownValueFallsBackToThePluginAgent()
     {
-        Assert.Equal("aiflow", ExplorerMode(new JsonObject { ["explorer"] = "что-то" }));
+        Assert.Equal("takt", ExplorerMode(new JsonObject { ["explorer"] = "что-то" }));
         Assert.Equal("project", ExplorerMode(new JsonObject { ["explorer"] = "PROJECT" }));
-        Assert.Equal("aiflow", ExplorerMode([]));
+        Assert.Equal("takt", ExplorerMode([]));
     }
 
     [Fact]

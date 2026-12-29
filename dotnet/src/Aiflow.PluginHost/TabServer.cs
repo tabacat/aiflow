@@ -189,9 +189,14 @@ public sealed class TabServer : IAsyncDisposable
 
     private Stream? Open(string path)
     {
-        if (path is "aiflow.js" or "aiflow.css")
+        if (path is "takt.js" or "aiflow.js")
         {
-            return typeof(TabServer).Assembly.GetManifestResourceStream(path) ?? throw new InvalidOperationException($"{path} is not embedded");
+            return typeof(TabServer).Assembly.GetManifestResourceStream("takt.js") ?? throw new InvalidOperationException("takt.js is not embedded");
+        }
+
+        if (path is "takt.css" or "aiflow.css")
+        {
+            return typeof(TabServer).Assembly.GetManifestResourceStream("takt.css") ?? throw new InvalidOperationException("takt.css is not embedded");
         }
 
         // the provider refuses what leaves its folder and hidden files; a backslash is a separator only on Windows

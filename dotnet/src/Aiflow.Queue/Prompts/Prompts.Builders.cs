@@ -22,27 +22,27 @@ public static partial class Prompts
     /// <summary>How a resumed session finishes, by state; <c>{id}</c> and <c>{pr}</c> are filled in.</summary>
     public static readonly IReadOnlyDictionary<string, string> ResumeFinish = new Dictionary<string, string>
     {
-        ["discussing"] = "Continue the discussion with the user. Open a PR only when you agree. The result is aiflow report "
+        ["discussing"] = "Continue the discussion with the user. Open a PR only when you agree. The result is takt report "
             + "{id} --role planner (plan_ready or done), as in the first message of this session.",
-        ["goal_working"] = "Complete the round you were deciding: queue its tasks with aiflow enqueue --goal {id} if you did "
-            + "not yet, and report aiflow report {id} --role planner (round, done or blocked), as in the first "
+        ["goal_working"] = "Complete the round you were deciding: queue its tasks with takt enqueue --goal {id} if you did "
+            + "not yet, and report takt report {id} --role planner (round, done or blocked), as in the first "
             + "message of this session.",
-        ["goal_waiting"] = "If you were deciding the stopped tasks of the goal, complete that and report aiflow report {id} "
-            + "--role planner --status resolve, as the message about them says; otherwise end your turn: aiflow wakes you when "
+        ["goal_waiting"] = "If you were deciding the stopped tasks of the goal, complete that and report takt report {id} "
+            + "--role planner --status resolve, as the message about them says; otherwise end your turn: Takt wakes you when "
             + "the round is finished.",
-        ["planning"] = "Complete the route that you selected and report aiflow report {id} --role planner (plan_ready, "
+        ["planning"] = "Complete the route that you selected and report takt report {id} --role planner (plan_ready, "
             + "delegate, ready_for_review or done), as in your instructions.",
         [DesignStage.State] = "You draw the interface together with the user: if you were in the middle of a step, complete it, "
-            + "tell the user what is ready and end your turn. Report aiflow report {id} --role designer --status designed only "
+            + "tell the user what is ready and end your turn. Report takt report {id} --role designer --status designed only "
             + "when the user says that the design is ready, as in your instructions. The preview keeps running: check it with "
-            + "aiflow serve {id} --list.",
+            + "takt serve {id} --list.",
         ["interactive"] = "This task is interactive: if you were in the middle of a step, complete it, tell the user what "
             + "is ready and end your turn. Report only when the user decides how to finish, as in your "
-            + "first message. Processes started with aiflow serve keep running: check them with "
-            + "aiflow serve {id} --list.",
-        ["in_progress"] = "Complete the implementation and report aiflow report {id} --role worker --status ready_for_review "
+            + "first message. Processes started with takt serve keep running: check them with "
+            + "takt serve {id} --list.",
+        ["in_progress"] = "Complete the implementation and report takt report {id} --role worker --status ready_for_review "
             + "(or --status done for a task without a plan and without repository changes), as in your instructions.",
-        ["in_review"] = "Continue the review cycle of PR #{pr} (aiflow review --pr {pr}) until a final status, as in your "
+        ["in_review"] = "Continue the review cycle of PR #{pr} (takt review --pr {pr}) until a final status, as in your "
             + "instructions.",
     };
 
@@ -52,7 +52,7 @@ public static partial class Prompts
         var tid = JsonRead.Str(t["id"]);
         var noCheck = JsonRead.Str(JsonRead.Or(cfg["plan_check"], "off")).ToLowerInvariant() == "off";
         return WithSearchRule(
-            $"aiflow task {tid}: {Get(t, "title")}\n"
+            $"Takt task {tid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + $"Base branch: {JsonRead.Str(cfg["base_branch"])}. Task branch: ai/{tid}.\n"
             + DepsNote(store, t) + SplitNote(store, t) + NeighboursNote(store, tid) + GoalNote(store, t, cfg, "planner")
@@ -62,13 +62,13 @@ public static partial class Prompts
                   + "route \"do it yourself\": make a plan or delegate.\n"
                 : string.Empty)
             + "First assess the task (section \"Task assessment\" of your instructions) and select one route. Your instructions "
-            + $"have its steps and the full command aiflow report {tid} --role planner:\n"
+            + $"have its steps and the full command takt report {tid} --role planner:\n"
             + $"- complex: a draft PR with a plan by the plan rules ({AiflowPaths.PlannerPlanMd()}), --status plan_ready"
             + (noCheck ? " (this project has no plan check: the plan goes to the user for approval at once)" : string.Empty)
             + ";\n"
             + "- the user wants to work live together with an agent: --status session;\n"
             + "- simple, delegate to the worker: --status delegate;\n"
-            + "- simple, do it yourself: aiflow start-pr before the first edit, --status ready_for_review at the end. Worker "
+            + "- simple, do it yourself: takt start-pr before the first edit, --status ready_for_review at the end. Worker "
             + $"instructions: {AiflowPaths.WorkerMd()}.\n"
             + "End your turn after the report.",
             cfg);
@@ -96,8 +96,8 @@ public static partial class Prompts
             + "the question tool of your CLI (the section \"Questions for the user\"), and only when that cannot be done "
             + "put it into the plan where the user will see it; do not decide it yourself. Update the PR description "
             + "(gh pr edit --body-file), add a line to \"Plan change history\", and reply in the PR with one comment "
-            + "whose first line is <!-- aiflow:planner -->: one line for each finding, \"fixed: how\" or \"disagree: why\". "
-            + $"Then run aiflow report {id} --role planner --status plan_ready --pr {pr} "
+            + "whose first line is <!-- takt:planner -->: one line for each finding, \"fixed: how\" or \"disagree: why\". "
+            + $"Then run takt report {id} --role planner --status plan_ready --pr {pr} "
             + "--summary \"<what changed>\" and end your turn. "
             + (again
                 ? "Then the reviewer looks at the corrected plan again; the request to approve the plan comes after that. "
@@ -118,8 +118,8 @@ public static partial class Prompts
         var id = JsonRead.Str(t["id"]);
         return $"New comments on the plan in PR #{pr} (task {id}):\n\n{quoted}\n\n"
             + "Include them: update the plan in the PR description (gh pr edit --body-file), add a line to "
-            + "\"Plan change history\", and reply in the PR with one comment whose first line is <!-- aiflow:planner -->. "
-            + $"Then run aiflow report {id} --role planner --status plan_ready --pr {pr} "
+            + "\"Plan change history\", and reply in the PR with one comment whose first line is <!-- takt:planner -->. "
+            + $"Then run takt report {id} --role planner --status plan_ready --pr {pr} "
             + "--summary \"<what changed>\".";
     }
 
@@ -130,7 +130,7 @@ public static partial class Prompts
     {
         var id = JsonRead.Str(t["id"]);
         var pr = JsonRead.Str(t["pr"]);
-        var text = $"aiflow task {id}: {Get(t, "title")}\n"
+        var text = $"Takt task {id}: {Get(t, "title")}\n"
             + $"PR #{pr}, branch ai/{id}, base branch {JsonRead.Str(cfg["base_branch"])}. "
             + $"The plan is in the PR description (gh pr view {pr}). Task file: {store.TaskPath(id)}.\n";
         if (File.Exists(store.NotesPath(id)))
@@ -151,8 +151,8 @@ public static partial class Prompts
         }
 
         text += "When the implementation is complete, the PR is ready (not a draft) and the checks pass, run "
-            + $"aiflow report {id} --role worker --status ready_for_review --pr {pr} --summary \"<1-2 lines>\" "
-            + "and end your turn. Do not start the review yourself: aiflow wakes you when it is your turn.";
+            + $"takt report {id} --role worker --status ready_for_review --pr {pr} --summary \"<1-2 lines>\" "
+            + "and end your turn. Do not start the review yourself: Takt wakes you when it is your turn.";
         return WithSearchRule(text + InteractiveNote(t, cfg), cfg);
     }
 
@@ -167,12 +167,12 @@ public static partial class Prompts
         var runId = JsonRead.Str(JsonRead.Or(run["databaseId"], "<run id>"));
         string?[] lines =
         [
-            $"The CI of the base branch {baseBranch} is red after a merge. The aiflow queue is stopped until it is green again. "
+            $"The CI of the base branch {baseBranch} is red after a merge. The Takt queue is stopped until it is green again. "
                 + "Make it green.",
             string.Empty,
             $"Failed run: {StrOr(run["url"])}",
             $"Commit: {StrOr(run["headSha"])}" + (JsonRead.Truthy(run["displayTitle"]) ? $" ({JsonRead.Str(run["displayTitle"])})" : string.Empty),
-            reruns != 0 ? "aiflow ran the failed jobs again, and they failed again." : null,
+            reruns != 0 ? "Takt ran the failed jobs again, and they failed again." : null,
             string.Empty,
             log.Trim().Length > 0 ? "The end of the log of the failed jobs:\n```\n" + log.Trim() + "\n```\n" : null,
             merged.Length > 0 ? "The tasks that were merged last (the cause is probably in one of them):\n" + merged + "\n" : null,
@@ -199,19 +199,19 @@ public static partial class Prompts
             ? $"The planner already studied the code and delegated the task to you. Its instructions:\n\n{brief}\n\n"
             : string.Empty;
         return WithSearchRule(
-            $"aiflow task {id}: {Get(t, "title")}\n"
+            $"Takt task {id}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + "There is no plan: do the task now by the section \"Task without a plan\" of your instructions.\n" + head
             + GoalNote(store, t, cfg, "worker") + ProtectedNote(t, cfg)
             + $"Base branch: {JsonRead.Str(cfg["base_branch"])}. Task branch, if the repository must change: ai/{id}.\n"
             + WorkerDesignNote(t)
-            + $"If the repository does not have to change, when the work is done run: aiflow report {id} --role worker "
+            + $"If the repository does not have to change, when the work is done run: takt report {id} --role worker "
             + "--status done --summary \"<what was done and how it was checked>\" and end your turn.\n"
             + "If the repository must change: open a draft PR before the first edit and run "
-            + $"aiflow report {id} --role worker --status started --pr <number>. Then do the work, commit, push, "
+            + $"takt report {id} --role worker --status started --pr <number>. Then do the work, commit, push, "
             + "gh pr ready, and run "
-            + $"aiflow report {id} --role worker --status ready_for_review --pr <number> --summary \"<1-2 lines>\" "
-            + "and end your turn. Do not start the review yourself: aiflow wakes you when it is your turn."
+            + $"takt report {id} --role worker --status ready_for_review --pr <number> --summary \"<1-2 lines>\" "
+            + "and end your turn. Do not start the review yourself: Takt wakes you when it is your turn."
             + InteractiveNote(t, cfg),
             cfg);
     }
@@ -221,15 +221,15 @@ public static partial class Prompts
     {
         var id = JsonRead.Str(t["id"]);
         var dev = StrOr(cfg["dev_server"]).Trim();
-        return $"Long-running processes (a dev server, a watcher): start them only with aiflow serve {id}, never "
-            + "with Bash, also not with run_in_background: aiflow stops a session that waits on a silent background "
+        return $"Long-running processes (a dev server, a watcher): start them only with takt serve {id}, never "
+            + "with Bash, also not with run_in_background: Takt stops a session that waits on a silent background "
             + "command. "
             + (dev.Length > 0
-                ? $"The project dev server: aiflow serve {id} (the command from dev_server: {dev}). "
-                : $"The project has no dev_server setting: aiflow serve {id} -- <command>, with {{port}} where "
+                ? $"The project dev server: takt serve {id} (the command from dev_server: {dev}). "
+                : $"The project has no dev_server setting: takt serve {id} -- <command>, with {{port}} where "
                   + "the command takes its port (vite: npm run dev -- --port {port} --strictPort). ")
             + "It prints the URL: give it to the user. --list, --stop [--name N]; the same command again restarts "
-            + "the process. aiflow restarts a process that exits and stops them all when the task is finished.\n";
+            + "the process. Takt restarts a process that exits and stops them all when the task is finished.\n";
     }
 
     /// <summary>
@@ -259,7 +259,7 @@ public static partial class Prompts
         var bb = JsonRead.Str(cfg["base_branch"]);
         var brief = StrOr(t["brief"]).Trim();
         return WithSearchRule(
-            $"aiflow interactive session {tid}: {Get(t, "title")}\n"
+            $"Takt interactive session {tid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + "The task is the scenario of this session. "
             + $"Base branch: {bb}. Task branch: ai/{tid}. Run git fetch origin and git branch --list ai/{tid}. If the "
@@ -283,30 +283,30 @@ public static partial class Prompts
     {
         var tid = JsonRead.Str(t["id"]);
         return WithSearchRule(
-            $"aiflow discussion {tid}: {Get(t, "title")}\n"
+            $"Takt discussion {tid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + $"Base branch: {JsonRead.Str(cfg["base_branch"])}.\n"
             + DepsNote(store, t) + NeighboursNote(store, tid)
             + $"Discussion mode: read the talk rules ({AiflowPaths.PlannerTalkMd()}). When the work becomes a plan, read the plan rules "
             + $"({AiflowPaths.PlannerPlanMd()}). The user wants to discuss how to do this, not to get a plan immediately. "
             + "Study the code and the documentation as much as a useful conversation needs (send documentation questions "
-            + "to the aiflow:researcher subagent). Then write to the user: how you understand the task, 2 or 3 options "
+            + "to the takt:researcher subagent). Then write to the user: how you understand the task, 2 or 3 options "
             + "with advantages and disadvantages, your recommendation and your questions. Then end your turn: the user "
             + "replies in this session. Do not create a branch, a PR or files until the user clearly says that you agree.\n"
             + "How to finish when you agree:\n"
             + $"- one task: write the plan by the plan rules (branch ai/{tid}, draft PR) and run "
-            + $"aiflow report {tid} --role planner --status plan_ready --pr <number> --complexity simple|complex "
+            + $"takt report {tid} --role planner --status plan_ready --pr <number> --complexity simple|complex "
             + "--summary \"<one line>\";\n"
-            + "- two or more independent tasks: put them into the queue with one aiflow enqueue command (the format is in "
-            + $"/aiflow:intake) and run aiflow report {tid} --role planner --status done --summary \"queued: <id>…\";\n"
-            + $"- nothing to do: aiflow report {tid} --role planner --status done --summary \"<result of the discussion>\";\n"
+            + "- two or more independent tasks: put them into the queue with one takt enqueue command (the format is in "
+            + $"/takt:intake) and run takt report {tid} --role planner --status done --summary \"queued: <id>…\";\n"
+            + $"- nothing to do: takt report {tid} --role planner --status done --summary \"<result of the discussion>\";\n"
             + "- the user wants to do the work live together with an agent (interactively, with a running dev server, "
-            + $"\"I will dictate the edits\"): this is not your route. Run aiflow report {tid} --role planner --status session "
+            + $"\"I will dictate the edits\"): this is not your route. Run takt report {tid} --role planner --status session "
             + "--summary \"<one line>\" (--details-file <what you already found: files, commands>, optional). If the user "
             + "named a model, an effort or a context window for this work anywhere in the task or the chat (\"with opus\", "
             + "\"с опусом\", \"1M context\"), add --model <alias, e.g. opus>, --effort <level> and --context <tokens, "
-            + "e.g. 200k or 1M>: without them the session gets the defaults. End your turn: aiflow starts an interactive "
-            + "session (agent aiflow:session) in this task worktree, and the user works there.",
+            + "e.g. 200k or 1M>: without them the session gets the defaults. End your turn: Takt starts an interactive "
+            + "session (agent takt:session) in this task worktree, and the user works there.",
             cfg);
     }
 
@@ -317,17 +317,17 @@ public static partial class Prompts
     {
         var tid = JsonRead.Str(t["id"]);
         return WithSearchRule(
-            $"aiflow question {tid}: {Get(t, "title")}\n"
+            $"Takt question {tid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + $"Base branch: {JsonRead.Str(cfg["base_branch"])}.\n"
             + DepsNote(store, t)
             + $"This is a question, not a task: read the talk rules ({AiflowPaths.PlannerTalkMd()}). Find the answer in the code and the "
-            + "documentation (send documentation questions to the aiflow:researcher subagent). Answer the user here: "
+            + "documentation (send documentation questions to the takt:researcher subagent). Answer the user here: "
             + "directly, with paths and line numbers. Do not create a branch, a PR or files. Then run "
-            + $"aiflow report {tid} --role planner --status answered --summary \"<the answer in 1-3 lines>\" "
+            + $"takt report {tid} --role planner --status answered --summary \"<the answer in 1-3 lines>\" "
             + "--details-file <file with the full answer, in $CLAUDE_JOB_DIR/tmp/> and end your turn.\n"
             + $"If the user then asks for a change, write a plan by the plan rules ({AiflowPaths.PlannerPlanMd()}; "
-            + $"branch ai/{tid}, draft PR) and run aiflow report {tid} --role planner --status plan_ready "
+            + $"branch ai/{tid}, draft PR) and run takt report {tid} --role planner --status plan_ready "
             + "--pr <number> --complexity simple|complex --summary \"<one line>\". For a new question, answer again and "
             + "report --status answered.",
             cfg);
@@ -342,7 +342,7 @@ public static partial class Prompts
         var pr = JsonRead.Str(t["pr"]);
         return $"It is your turn for the review of PR #{pr} (task {JsonRead.Str(t["id"])}). "
             + $"git fetch origin, then git merge origin/{JsonRead.Str(cfg["base_branch"])} as separate commands (do not rebase and do not force-push); "
-            + "resolve the conflicts; if there were conflicts, run the checks of the changed files; git push. Then run aiflow review --pr "
+            + "resolve the conflicts; if there were conflicts, run the checks of the changed files; git push. Then run takt review --pr "
             + $"{pr} and act on the status {where}, until a final status.";
     }
 
@@ -357,10 +357,10 @@ public static partial class Prompts
             : "by the status table in your instructions (\"Turn 2: review\")";
         var pr = JsonRead.Str(t["pr"]);
         var id = JsonRead.Str(t["id"]);
-        return $"aiflow already ran the review of PR #{pr} (task {id}) without you: the branch was not behind "
+        return $"Takt already ran the review of PR #{pr} (task {id}) without you: the branch was not behind "
             + $"{JsonRead.Str(cfg["base_branch"])}. The result is the status {status}. The details are in the file "
             + $"{Path.Combine(store.Runs, id, "review.json")} (read it). Act {where}: do what this status needs, then run "
-            + $"aiflow review --pr {pr} yourself and continue until a final status.";
+            + $"takt review --pr {pr} yourself and continue until a final status.";
     }
 
     /// <summary>The PR is approved, but CI checks failed after that.</summary>
@@ -370,7 +370,7 @@ public static partial class Prompts
         var names = string.Join(", ", failed);
         return $"PR #{pr} is approved, but CI checks failed after that: {(names.Length > 0 ? names : "see gh pr checks")}. "
             + "Look at gh pr checks and the logs of the failed jobs. Fix, run the failed tests by name, push and run "
-            + $"aiflow review --pr {pr} again.";
+            + $"takt review --pr {pr} again.";
     }
 
     /// <summary>

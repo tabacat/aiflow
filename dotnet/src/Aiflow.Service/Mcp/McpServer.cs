@@ -14,7 +14,7 @@ namespace Aiflow.Service.Mcp;
 public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
 {
     /// <summary>The resource of the board.</summary>
-    public const string AppUri = "ui://aiflow/board.html";
+    public const string AppUri = "ui://takt/board.html";
 
     /// <summary>The media type of the board.</summary>
     public const string AppMime = "text/html;profile=mcp-app";
@@ -51,8 +51,8 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
         [
             new JsonObject
             {
-                ["name"] = "aiflow_tasks",
-                ["description"] = "Show the aiflow task board: tasks of the user's projects with stage, PR, what waits for the "
+                ["name"] = "takt_tasks",
+                ["description"] = "Show the Takt task board: tasks of the user's projects with stage, PR, what waits for the "
                     + "user, tokens and cost. Use for questions such as \"what is in work\", \"show the tasks of "
                     + "project X\". The board is drawn in the chat: do not repeat the list in your reply, add only "
                     + "a short comment.",
@@ -73,12 +73,12 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
                 },
                 ["annotations"] = Annotations(),
                 ["_meta"] = Meta(),
-                ["title"] = Lang.L("Задачи aiflow", "aiflow tasks"),
+                ["title"] = Lang.L("Задачи Takt", "Takt tasks"),
             },
             new JsonObject
             {
-                ["name"] = "aiflow_usage",
-                ["description"] = "Show aiflow token usage and cost: by day and model, by project, and the most expensive "
+                ["name"] = "takt_usage",
+                ["description"] = "Show Takt token usage and cost: by day and model, by project, and the most expensive "
                     + "tasks. The chart is drawn in the chat: do not repeat the numbers in your reply, add only a "
                     + "short comment.",
                 ["inputSchema"] = new JsonObject
@@ -98,7 +98,7 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
                 },
                 ["annotations"] = Annotations(),
                 ["_meta"] = Meta(),
-                ["title"] = Lang.L("Расход токенов aiflow", "aiflow token usage"),
+                ["title"] = Lang.L("Расход токенов Takt", "Takt token usage"),
             },
         ];
     }
@@ -106,21 +106,21 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
     /// <summary>The answer of a tool; an error in the data is an <c>isError</c> result, not a crash.</summary>
     public JsonObject CallTool(string name, JsonObject args)
     {
-        if (name is not ("aiflow_tasks" or "aiflow_usage"))
+        if (name is not ("takt_tasks" or "takt_usage"))
         {
             return McpLines.Text($"unknown tool: {name}", isError: true);
         }
 
         try
         {
-            var (data, text) = name == "aiflow_tasks" ? _tools.Tasks(args) : _tools.Usage(args);
+            var (data, text) = name == "takt_tasks" ? _tools.Tasks(args) : _tools.Usage(args);
             var result = McpLines.Text(text);
             result["structuredContent"] = data;
             return result;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return McpLines.Text($"aiflow: {e.Message}", isError: true);
+            return McpLines.Text($"takt: {e.Message}", isError: true);
         }
     }
 
@@ -143,7 +143,7 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
                 {
                     ["protocolVersion"] = McpLines.Protocol(args),
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject(), ["resources"] = new JsonObject() },
-                    ["serverInfo"] = new JsonObject { ["name"] = "aiflow", ["title"] = "aiflow", ["version"] = BuildInfo.Current },
+                    ["serverInfo"] = new JsonObject { ["name"] = "takt", ["title"] = "Takt", ["version"] = BuildInfo.Current },
                 };
                 break;
             case "ping":
@@ -161,9 +161,9 @@ public sealed class McpServer(IMcpProjects projects, TimeProvider? clock = null)
                     ["resources"] = new JsonArray(new JsonObject
                     {
                         ["uri"] = AppUri,
-                        ["name"] = "aiflow board",
+                        ["name"] = "Takt board",
                         ["mimeType"] = AppMime,
-                        ["description"] = "Task board and token usage of aiflow, drawn in the chat.",
+                        ["description"] = "Task board and token usage of Takt, drawn in the chat.",
                     }),
                 };
                 break;

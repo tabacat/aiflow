@@ -1,5 +1,5 @@
 {
-  "name": "aiflow",
+  "name": "takt",
   "version": "0.0.0",
-  "description": "aiflow: the task queue of background agent sessions — skills, the read-only aiflow MCP server and the aiflow hooks"
+  "description": "Takt: the task queue of background agent sessions — skills, the read-only Takt MCP server and the Takt hooks"
 }

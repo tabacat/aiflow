@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""End-to-end test: the server behind nginx (TLS) and a real aiflow node in docker compose.
+"""End-to-end test: the server behind nginx (TLS) and a real takt node in docker compose.
 
     python3 dotnet/e2e/run.py
 
 Needs Docker with compose v2 and Python 3.10+ (standard library only). Compose builds both images together from the
 repository root: the server (dotnet/Dockerfile) and the node (dotnet/e2e/node/Dockerfile), both of the working tree.
 E2E_PORT changes the host port of nginx (default 8443; in GitHub Actions a free port); E2E_KEEP=1 leaves the
-containers and the node image for a look around (clean up with `docker compose -p aiflow-e2e down -v --rmi local`
-and `docker image rm aiflow-e2e-node`). The network takes a /24 that no Docker network on the host uses.
+containers and the node image for a look around (clean up with `docker compose -p takt-e2e down -v --rmi local`
+and `docker image rm takt-e2e-node`). The network takes a /24 that no Docker network on the host uses.
 In GitHub Actions the compose project is named after the run, so that parallel runs on one Docker host do not
 share containers, ports, networks or images. Exit code 0: every step passed.
 """
@@ -37,13 +37,13 @@ ROOT = Path(__file__).resolve().parent.parent
 E2E = ROOT / "e2e"
 WORK = E2E / ".work"
 IN_CI = bool(os.environ.get("GITHUB_RUN_ID"))
-PROJECT = (f"aiflow-e2e-{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT') or '1'}"
-           if IN_CI else "aiflow-e2e")
+PROJECT = (f"takt-e2e-{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT') or '1'}"
+           if IN_CI else "takt-e2e")
 COMPOSE = ["docker", "compose", "-f", str(E2E / "docker-compose.yml"), "-p", PROJECT]
 # The node image has an explicit name (the certs service runs it too), so `down --rmi local` keeps it: removed below.
 NODE_IMAGE = f"{PROJECT}-node"
 SUBNET_POOL = ipaddress.ip_network("10.213.0.0/16")  # the /24 of the test network is picked from it
-ORIGIN = "https://aiflow.test"  # what the node signs; equals Aiflow__PublicOrigin of the server
+ORIGIN = "https://takt.test"  # what the node signs; equals Takt__PublicOrigin of the server
 NODE_NAME = "e2e-node"
 USER = "e2e"
 CHAT = "opencode-0000e2e0"  # the session that write_session() prepares
@@ -126,7 +126,7 @@ def compose(*args: str, check: bool = True, capture: bool = True, timeout: float
 
 def node_cli(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     """The plugin CLI inside the node container, in the stub project."""
-    return compose("exec", "-T", "node", "aiflow", *args, check=check, timeout=60)
+    return compose("exec", "-T", "node", "takt", *args, check=check, timeout=60)
 
 
 def node_json(*args: str) -> Any:
@@ -134,7 +134,7 @@ def node_json(*args: str) -> Any:
     try:
         return json.loads(out)
     except ValueError as e:
-        raise StepFailed(f"aiflow {' '.join(args)} did not print JSON: {out[:500]}") from e
+        raise StepFailed(f"takt {' '.join(args)} did not print JSON: {out[:500]}") from e
 
 
 def wait_for(what: str, probe, timeout: float, interval: float = 1.0):
@@ -173,7 +173,7 @@ class Api:
         if data is not None:
             headers["Content-Type"] = "application/json"
         if method != "GET" and self.token:
-            headers["X-Aiflow-Token"] = self.token
+            headers["X-Takt-Token"] = self.token
         req = urllib.request.Request(BASE + path, data=data, method=method, headers=headers)
         try:
             with self.opener.open(req, timeout=timeout) as r:
@@ -190,7 +190,7 @@ class Api:
     def upload(self, project: str, data: bytes) -> str:
         """The id of a file for a message of the project. The body is the raw file, as the panel sends it."""
         url = f"{BASE}/api/files?project={urllib.parse.quote(project, safe='')}"
-        headers = {"Content-Type": "application/octet-stream", "X-Aiflow-Token": self.token or ""}
+        headers = {"Content-Type": "application/octet-stream", "X-Takt-Token": self.token or ""}
         try:
             with self.opener.open(urllib.request.Request(url, data=data, method="POST", headers=headers), timeout=120) as r:
                 return json.loads(r.read())["file"]
@@ -317,17 +317,17 @@ class PageSocket:
 
 def write_session(sid: str) -> None:
     """A session of the stub project that nobody runs: its record and an empty log, as the service keeps them."""
-    record = {"sid": sid, "tool": "opencode", "runner": "holder", "format": "aiflow-events/1", "root": "/work/webshop",
+    record = {"sid": sid, "tool": "opencode", "runner": "holder", "format": "takt-events/1", "root": "/work/webshop",
               "cwd": "/work/webshop", "status": "idle"}
     compose("exec", "-T", "node", "sh", "-c",
-            'dir="$HOME/.aiflow/sessions/hosted"; mkdir -p "$dir"; printf "%s" "$2" > "$dir/$1.json"; : > "$dir/$1.jsonl"',
+            'dir="$HOME/.takt/sessions/hosted"; mkdir -p "$dir"; printf "%s" "$2" > "$dir/$1.json"; : > "$dir/$1.jsonl"',
             "sh", sid, json.dumps(record))
 
 
 def write_event(sid: str, seq: int, text: str) -> None:
     """One more event at the end of the log of the session."""
     event = {"v": 1, "seq": seq, "at": "2026-12-01T10:00:00Z", "turn": 1, "kind": "text", "id": f"p{seq}", "text": text}
-    compose("exec", "-T", "node", "sh", "-c", 'printf "%s\\n" "$2" >> "$HOME/.aiflow/sessions/hosted/$1.jsonl"',
+    compose("exec", "-T", "node", "sh", "-c", 'printf "%s\\n" "$2" >> "$HOME/.takt/sessions/hosted/$1.jsonl"',
             "sh", sid, json.dumps(event))
 
 
@@ -354,7 +354,7 @@ def send_file(api: Api, key: str) -> None:
         api.action(key, "session_send", value=message)
     except ActionRefused as e:
         log(f"no agent took the message, as expected: {e}")
-    saved = compose("exec", "-T", "node", "sh", "-c", 'sha256sum "$HOME/.aiflow/sessions/files/$1"/*', "sh", CHAT).stdout.split()
+    saved = compose("exec", "-T", "node", "sh", "-c", 'sha256sum "$HOME/.takt/sessions/files/$1"/*', "sh", CHAT).stdout.split()
     if len(saved) != 2 or saved[0] != hashlib.sha256(data).hexdigest():
         raise StepFailed(f"the node should have one file with the bytes of the upload: {saved}")
     message["text"] = "once more"
@@ -450,14 +450,14 @@ def scenario() -> None:
     wait_for("GET /healthz through nginx", healthy, 180, 2)
 
     log("test sign-in")
-    api.expect("POST", "/e2e/login", {"user": USER, "groups": ["aiflow"]}, statuses=(204,))
+    api.expect("POST", "/e2e/login", {"user": USER, "groups": ["takt"]}, statuses=(204,))
     session = api.expect("GET", "/api/session")
     if session.get("user") != USER or not session.get("token"):
         raise StepFailed(f"GET /api/session after the test sign-in: {session}")
     api.token = session["token"]
     check_panel(api)
 
-    step(1, "a one-time code from the server, and aiflow node join with it")
+    step(1, "a one-time code from the server, and takt node join with it")
     pairing = api.expect("POST", "/api/nodes/pairings")
     if pairing.get("origin") != ORIGIN or not re.fullmatch(r"(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}", pairing.get("code") or ""):
         raise StepFailed(f"POST /api/nodes/pairings answered no code for {ORIGIN}: {sorted(pairing)}")
@@ -466,10 +466,10 @@ def scenario() -> None:
         raise StepFailed(f"a new code should wait: {state}")
     p = node_cli("node", "join", ORIGIN, "--code", pairing["code"], "--name", NODE_NAME, check=False)
     if p.returncode != 0:
-        raise StepFailed(f"aiflow node join exited {p.returncode}:\n{p.stdout}{p.stderr}")
+        raise StepFailed(f"takt node join exited {p.returncode}:\n{p.stdout}{p.stderr}")
     node_id = next((line.split(":", 1)[1].strip() for line in p.stdout.splitlines() if line.startswith("node_id:")), "")
     if not node_id:
-        raise StepFailed(f"aiflow node join printed no node_id:\n{p.stdout}")
+        raise StepFailed(f"takt node join printed no node_id:\n{p.stdout}")
 
     step(2, "both sides are connected at once, and the code is used")
     status = node_json("node", "status", "--json")
@@ -496,7 +496,7 @@ def scenario() -> None:
     api.action(key, "pause")
     queue = node_json("status", "--json")
     if not queue.get("paused"):
-        raise StepFailed(f"aiflow status --json on the node does not show a paused queue: paused={queue.get('paused')}")
+        raise StepFailed(f"takt status --json on the node does not show a paused queue: paused={queue.get('paused')}")
     wait_for("paused in the next snapshot", lambda: (api.project(node_id) or {}).get("paused"), 60)
 
     step(5, "enqueue, and the task appears in the snapshot")
@@ -572,7 +572,7 @@ def scenario() -> None:
         raise StepFailed(f"revoke answered {revoked}")
     wait_for("node status revoked on the node",
              lambda: node_json("node", "status", "--json").get("status") == "revoked", 90)
-    # A long-poll that was already open may still finish: nginx logs it at its end, up to AIFLOW_NODE_WAIT (5 s in
+    # A long-poll that was already open may still finish: nginx logs it at its end, up to TAKT_NODE_WAIT (5 s in
     # docker-compose.yml) after the revoke. Wait past it with a margin before counting.
     time.sleep(10)
     count = node_requests()

@@ -4,7 +4,7 @@ import type { Consoles } from "./consoles.svelte.ts";
 import { listTerminals } from "./tab.svelte.ts";
 import { movedOut, type Message } from "./windows.ts";
 
-const DOCK_KEY = "aiflow.consoles.dock";
+const DOCK_KEY = "takt.consoles.dock";
 const DOCK_MS = 1500;
 const CLOSE_MS = 500;
 

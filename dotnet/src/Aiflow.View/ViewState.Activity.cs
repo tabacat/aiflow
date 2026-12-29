@@ -81,7 +81,7 @@ public static partial class ViewState
 
         if (JsonRead.Truthy(t["auto_review"]))
         {
-            return Lang.L("aiflow запускает ревью", "aiflow is starting the review");
+            return Lang.L("Takt запускает ревью", "Takt is starting the review");
         }
 
         if (sessionState == "working")

@@ -20,12 +20,12 @@ public sealed class NotifierTests : ServiceCase
         Assert.Equal(["/bin/powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command"], command.Args.Take(6));
         Assert.Equal(Notifier.ShowScript(Notifier.PowerShellApp), command.Args[6]);
         Assert.Contains("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe", command.Args[6]);
-        Assert.Equal("aiflow · p", command.Env["AIFLOW_TOAST_TITLE"]);
-        Assert.Equal("a: план готов", command.Env["AIFLOW_TOAST_TEXT"]);
-        Assert.Equal("a", command.Env["AIFLOW_TOAST_TAG"]);
-        Assert.Equal("p1", command.Env["AIFLOW_TOAST_GROUP"]);
-        Assert.Contains("aiflow://open?id=a", command.Env["AIFLOW_TOAST_XML"]);
-        Assert.Contains("a: план готов", command.Env["AIFLOW_TOAST_XML"]);
+        Assert.Equal("aiflow · p", command.Env["TAKT_TOAST_TITLE"]);
+        Assert.Equal("a: план готов", command.Env["TAKT_TOAST_TEXT"]);
+        Assert.Equal("a", command.Env["TAKT_TOAST_TAG"]);
+        Assert.Equal("p1", command.Env["TAKT_TOAST_GROUP"]);
+        Assert.Contains("aiflow://open?id=a", command.Env["TAKT_TOAST_XML"]);
+        Assert.Contains("a: план готов", command.Env["TAKT_TOAST_XML"]);
     }
 
     [Fact]
@@ -39,8 +39,8 @@ public sealed class NotifierTests : ServiceCase
 
         Assert.Equal(2, _run.Count);
         Assert.All(_run, c => Assert.DoesNotContain("WindowsPowerShell", c.Args[6], StringComparison.Ordinal));
-        Assert.Contains("CreateToastNotifier('aiflow.desktop')", _run[0].Args[6], StringComparison.Ordinal);
-        Assert.Contains(",'aiflow.desktop')", _run[1].Args[6], StringComparison.Ordinal);
+        Assert.Contains("CreateToastNotifier('takt.desktop')", _run[0].Args[6], StringComparison.Ordinal);
+        Assert.Contains(",'takt.desktop')", _run[1].Args[6], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class NotifierTests : ServiceCase
     {
         On("windows").Toast("t", "x");
 
-        Assert.Equal(("", ""), (_run[0].Env["AIFLOW_TOAST_TAG"], _run[0].Env["AIFLOW_TOAST_GROUP"]));
+        Assert.Equal(("", ""), (_run[0].Env["TAKT_TOAST_TAG"], _run[0].Env["TAKT_TOAST_GROUP"]));
     }
 
     [Fact]
@@ -86,9 +86,9 @@ public sealed class NotifierTests : ServiceCase
         var command = Assert.Single(_run);
         Assert.Equal("osascript", command.Args[0]);
         Assert.Equal("-e", command.Args[1]);
-        Assert.Contains("system attribute \"AIFLOW_TOAST_TEXT\"", command.Args[2]);
-        Assert.Contains("system attribute \"AIFLOW_TOAST_TITLE\"", command.Args[2]);
-        Assert.Equal(("title", "text"), (command.Env["AIFLOW_TOAST_TITLE"], command.Env["AIFLOW_TOAST_TEXT"]));
+        Assert.Contains("system attribute \"TAKT_TOAST_TEXT\"", command.Args[2]);
+        Assert.Contains("system attribute \"TAKT_TOAST_TITLE\"", command.Args[2]);
+        Assert.Equal(("title", "text"), (command.Env["TAKT_TOAST_TITLE"], command.Env["TAKT_TOAST_TEXT"]));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class NotifierTests : ServiceCase
         var command = Assert.Single(_run);
         Assert.Equal(Notifier.ClearScript(Notifier.PowerShellApp), command.Args[6]);
         Assert.Contains("History.Remove", command.Args[6]);
-        Assert.Equal(("a", "p1"), (command.Env["AIFLOW_TOAST_TAG"], command.Env["AIFLOW_TOAST_GROUP"]));
+        Assert.Equal(("a", "p1"), (command.Env["TAKT_TOAST_TAG"], command.Env["TAKT_TOAST_GROUP"]));
 
         _run.Clear();
         On("macos").Clear(("a", "p1"));

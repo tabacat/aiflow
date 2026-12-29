@@ -7,7 +7,7 @@ using Aiflow.Tools.Holder;
 namespace Aiflow.Tools.Sessions;
 
 /// <summary>
-/// An agent CLI whose sessions run in <c>aiflow-holder</c>: one detached holder per session owns the CLI's own server
+/// An agent CLI whose sessions run in <c>takt-holder</c>: one detached holder per session owns the CLI's own server
 /// (opencode, codex) or its stdio process (agy, Cursor CLI, Qwen Code, Claude Code; <c>launch.harness</c> names which),
 /// writes the unified event log (<see cref="HolderEvents"/>) and the status into the record, and takes commands over its
 /// channel (<see cref="HolderChannel"/>). The service writes <c>launch</c> (what the holder starts), the claim of the
@@ -116,10 +116,10 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
     public override IReadOnlyList<string>? InteractiveArgs(JsonObject record) => null;
 
     /// <summary>
-    /// <c>aiflow session-events &lt;sid&gt; --chat</c>: the events of the session as text, and the lines typed go to it.
+    /// <c>takt session-events &lt;sid&gt; --chat</c>: the events of the session as text, and the lines typed go to it.
     /// </summary>
     public override IReadOnlyList<string> AttachCommand(string sid, bool running) =>
-        [.. Seams.Aiflow() ?? ["aiflow"], "session-events", sid, "--chat"];
+        [.. Seams.Aiflow() ?? ["takt"], "session-events", sid, "--chat"];
 
     protected override void Stamp(JsonObject record)
     {
@@ -603,12 +603,12 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         var lines = new List<string>();
         if (corrects)
         {
-            lines.Add("[aiflow] This message replaces the user's previous message, whose answer they stopped. Follow this version instead of that one.");
+            lines.Add("[takt] This message replaces the user's previous message, whose answer they stopped. Follow this version instead of that one.");
         }
 
         if (paths.Count > 0 || opaque)
         {
-            lines.Add("[aiflow] An earlier version of this message and the work on it were removed from the conversation. "
+            lines.Add("[takt] An earlier version of this message and the work on it were removed from the conversation. "
                 + "The changes of files that this work made are still on disk" + (paths.Count > 0 ? ":" : "."));
         }
 
@@ -848,7 +848,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
         var (exe, holderError) = Seams.Holder is { } holder ? holder(Home) : HolderInstall.Ensure(Home);
         if (exe is null)
         {
-            return (null, holderError ?? Lang.L("нет программы aiflow-holder", "the aiflow-holder program is missing"));
+            return (null, holderError ?? Lang.L("нет программы takt-holder", "the takt-holder program is missing"));
         }
 
         JsonObject launch;

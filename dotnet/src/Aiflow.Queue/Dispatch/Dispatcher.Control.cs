@@ -612,7 +612,7 @@ public partial class Dispatcher
         try
         {
             var r = TaskControl.CancelHeld(Store, byId, Q, [id], () => Clis, () => Gh,
-                JsonRead.AsString(JsonRead.Or(c["note"], null)) ?? "aiflow cancel", _clock, JsonRead.Truthy(c["with_dependents"]), confirmed);
+                JsonRead.AsString(JsonRead.Or(c["note"], null)) ?? "takt cancel", _clock, JsonRead.Truthy(c["with_dependents"]), confirmed);
             if (r.Warnings.Count > 0)
             {
                 Emit(t, "error", Lang.L($"{id}: снята, но: ", $"{id}: cancelled, but: ") + string.Join("; ", r.Warnings));

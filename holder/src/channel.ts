@@ -29,9 +29,9 @@ export type Reply = { ok: boolean; error?: string; [key: string]: unknown };
 /** The channel's address: a named pipe on Windows, a Unix socket elsewhere. */
 export function channelPath(sid: string): string {
   if (process.platform === "win32") {
-    return `\\\\.\\pipe\\aiflow-holder-${sid}`;
+    return `\\\\.\\pipe\\takt-holder-${sid}`;
   }
-  return join(process.env.XDG_RUNTIME_DIR || tmpdir(), `aiflow-holder-${sid}.sock`);
+  return join(process.env.XDG_RUNTIME_DIR || tmpdir(), `takt-holder-${sid}.sock`);
 }
 
 /**

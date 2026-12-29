@@ -258,10 +258,10 @@ describe("the language", () => {
     expect(toasts.text).toBe("Язык интерфейса: русский");
   });
 
-  test("a language that AIFLOW_LANG fixes returns the choice and says why", async () => {
+  test("a language that TAKT_LANG fixes returns the choice and says why", async () => {
     await open({ set_lang: () => ({ lang: "en" }) });
     await choose("ru");
-    expect(toasts.text).toBe("The language is set by the service's AIFLOW_LANG variable");
+    expect(toasts.text).toBe("The language is set by the service's TAKT_LANG variable");
     expect(select().value).toBe("en");
   });
 
@@ -365,7 +365,7 @@ describe("the server of this computer", () => {
 
   test.each<[NonNullable<NodeLink["chats"]>, RegExp]>([
     [{ state: "proxy" }, /proxy_set_header Upgrade \$http_upgrade/],
-    [{ state: "old_server" }, /older aiflow without chats/],
+    [{ state: "old_server" }, /older Takt without chats/],
     [{ state: "error", error: "refused" }, /did not open: refused/],
   ])("the channel for the chats: %o", async (chats, text) => {
     await open({}, { state: linked({ status: "approved", state: "connected", chats }) });
@@ -552,7 +552,7 @@ describe("version", () => {
   test("without its own route a project gives the version; the reason against an update is said", async () => {
     const info = { build: "1.2.3", release_url: null, can_update: false, reason: "installed from a package" };
     await open({}, { routes: { "GET /api/version": () => json({}, 404), "GET /api/settings": ({ url }) => (url.endsWith("project=analytics") ? { version: info } : json({}, 404)) } });
-    expect(card("Version").textContent).toContain("aiflow 1.2.3");
+    expect(card("Version").textContent).toContain("Takt 1.2.3");
     expect(screen.getByText("Update check unavailable: installed from a package")).toBeTruthy();
     expect(within(card("Version")).queryByRole("button", { name: "Check for updates" })).toBeNull();
     expect(actions("check_update")).toEqual([]);
@@ -616,7 +616,7 @@ test("the server shows only the notifications of the device and the version, and
   expect(screen.getAllByRole("region")).toHaveLength(2);
   expect(screen.queryByText(/on this computer/)).toBeNull();
   expect(button("Turn on notifications", card("Notifications"))).toBeTruthy();
-  expect(card("Version").textContent).toContain("aiflow 1.2.3");
+  expect(card("Version").textContent).toContain("Takt 1.2.3");
   expect(within(card("Version")).queryAllByRole("button")).toEqual([]);
   expect(within(card("Version")).queryAllByRole("radio")).toEqual([]);
   expect(sent).toEqual([]);

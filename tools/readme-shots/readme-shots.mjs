@@ -1,6 +1,6 @@
 // Screenshots for the root README: node readme-shots.mjs [--panel http://127.0.0.1:8766] [--out ../../docs/img]
 // Start the demo panel with the English interface first:
-//   AIFLOW_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766
+//   TAKT_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766
 // The demo fixture keeps Russian task titles, descriptions and questions, so every JSON answer of the panel goes
 // through the map below (page.route); a visible Cyrillic letter that the map misses fails the run.
 import { chromium } from 'playwright';
@@ -237,7 +237,7 @@ const SHOTS = {
     },
   },
   settings: {
-    url: '/?demo=board#settings', viewport: [1920, 1080], ready: `/aiflow \\S/.test(document.querySelector('#settings-version .version')?.textContent) && document.querySelector('#settings-tools .rows')`,
+    url: '/?demo=board#settings', viewport: [1920, 1080], ready: `/takt \\S/i.test(document.querySelector('#settings-version .version')?.textContent) && document.querySelector('#settings-tools .rows')`,
     async setup(page) { await page.evaluate(() => document.querySelector('#settings-tools').scrollIntoView()); await page.waitForTimeout(300); },
   },
 };
@@ -248,7 +248,7 @@ let failed = false;
 for (const name of only) {
   const sc = SHOTS[name];
   const ctx = await browser.newContext({ viewport: { width: sc.viewport[0], height: sc.viewport[1] }, colorScheme: 'light', locale: 'en-US', bypassCSP: true });
-  await ctx.addInitScript(() => { try { localStorage.setItem('aiflow.lang', 'en'); localStorage.setItem('aiflow.theme', 'light'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem('takt.lang', 'en'); localStorage.setItem('takt.theme', 'light'); } catch (e) {} });
   const page = await ctx.newPage();
   await english(page);
   try {

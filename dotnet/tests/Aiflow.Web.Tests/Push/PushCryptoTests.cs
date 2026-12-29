@@ -114,5 +114,5 @@ public sealed class PushCryptoTests
     [InlineData("push.example.com:443")]
     [InlineData("127.0.0.1")]
     public void A_setting_that_is_not_a_host_name_stops_the_start(string value) =>
-        Assert.Contains("Aiflow:PushHosts", Assert.Throws<InvalidOperationException>(() => PushHosts.Parse(value)).Message, StringComparison.Ordinal);
+        Assert.Contains("Takt:PushHosts", Assert.Throws<InvalidOperationException>(() => PushHosts.Parse(value)).Message, StringComparison.Ordinal);
 }

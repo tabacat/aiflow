@@ -158,7 +158,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
     /// <summary>
     /// Prepares a one-shot review for a plugin declaring <c>review_mode: "oneshot"</c>. Returns either a holder
-    /// <c>launch</c> object (for <c>aiflow-holder once --launch</c>) or a direct <c>serve_argv</c> command.
+    /// <c>launch</c> object (for <c>takt-holder once --launch</c>) or a direct <c>serve_argv</c> command.
     /// </summary>
     public (JsonObject? Launch, IReadOnlyList<string>? ServeArgv, JsonObject? Env, string? Error) PrepareOneShotReview(ReviewerSpec spec)
     {
@@ -239,7 +239,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             env[key] = value;
         }
 
-        env["AIFLOW_SESSION"] = spec.Sid;
+        env["TAKT_SESSION"] = spec.Sid;
         env["CLAUDE_JOB_DIR"] = jobDir;
         env[HeadlessBrowser] = "true";
         return env;

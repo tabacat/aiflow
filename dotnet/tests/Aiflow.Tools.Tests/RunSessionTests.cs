@@ -59,16 +59,16 @@ public sealed class RunSessionTests : IDisposable
     private void IsEnvironment(JsonNode? env) => Assert.Equal(
         new JsonObject
         {
-            ["AIFLOW_HOME"] = _env.AiflowHome,
-            ["AIFLOW_RUN_ROOT"] = _root,
-            ["AIFLOW_RUN_TASK"] = "paint",
-            ["AIFLOW_RUN_SECRET"] = Secret,
+            ["TAKT_HOME"] = _env.AiflowHome,
+            ["TAKT_RUN_ROOT"] = _root,
+            ["TAKT_RUN_TASK"] = "paint",
+            ["TAKT_RUN_SECRET"] = Secret,
         }.ToJsonString(), env!.ToJsonString());
 
     private void IsClaudeServer(JsonNode options)
     {
         var (name, server) = Assert.Single((JsonObject)options["mcpServers"]!);
-        Assert.Equal("aiflow_run", name);
+        Assert.Equal("takt_run", name);
         Assert.Equal(("stdio", "aiflow", 125_000L), (JsonRead.Str(server!["type"]), JsonRead.Str(server["command"]), JsonRead.Int(server["timeout"])));
         Assert.Equal(["agent-mcp"], Texts(server["args"]));
         IsEnvironment(server["env"]);
@@ -82,7 +82,7 @@ public sealed class RunSessionTests : IDisposable
         var options = (JsonObject)launch["claude"]!;
         Assert.Equal("dontAsk", JsonRead.Str(options["permissionMode"]));
         Assert.Equal(["Read", "Grep", "Glob"], Texts(options["tools"]));
-        Assert.Equal(["mcp__aiflow_run"], Texts(options["allowedTools"])); // a rule for Read would open the whole disk
+        Assert.Equal(["mcp__takt_run"], Texts(options["allowedTools"])); // a rule for Read would open the whole disk
         var denied = Texts(options["disallowedTools"]);
         Assert.All(["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Task", "Agent", "Skill", "ToolSearch"],
             tool => Assert.Contains(tool, denied));
@@ -105,8 +105,8 @@ public sealed class RunSessionTests : IDisposable
 
         var options = (JsonObject)launch["claude"]!;
         IsClaudeServer(options);
-        Assert.Equal(["mcp__aiflow_run"], Texts(options["allowedTools"]));
-        Assert.Equal(["mcp__plugin_aiflow_aiflow"], Texts(options["disallowedTools"])); // the plugin brings it with the hooks
+        Assert.Equal(["mcp__takt_run"], Texts(options["allowedTools"]));
+        Assert.Equal(["mcp__plugin_takt_takt"], Texts(options["disallowedTools"])); // the plugin brings it with the hooks
         // the rest is the launch of a worker: its mode, its folders, the settings files with the hooks
         foreach (var name in new[] { "mcpServers", "allowedTools", "disallowedTools", "systemPrompt" })
         {
@@ -145,11 +145,11 @@ public sealed class RunSessionTests : IDisposable
         var (name, agent) = Assert.Single((JsonObject)config["agent"]!);
         Assert.Equal(OpencodeCli.ReadAgent, name);
         // the order counts: the last rule that fits wins
-        Assert.Equal("""{"*":"deny","read":{"*":"allow","mcp:*":"deny"},"grep":"allow","glob":"allow","list":"allow","aiflow_run_*":"allow","external_directory":"deny"}""",
+        Assert.Equal("""{"*":"deny","read":{"*":"allow","mcp:*":"deny"},"grep":"allow","glob":"allow","list":"allow","takt_run_*":"allow","external_directory":"deny"}""",
             agent!["permission"]!.ToJsonString());
         Assert.False(config.ContainsKey("permission"));
         var (serverName, server) = Assert.Single((JsonObject)config["mcp"]!);
-        Assert.Equal(("aiflow_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"])));
+        Assert.Equal(("takt_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"])));
         Assert.True((bool)server["enabled"]!);
         Assert.Equal(["aiflow", "agent-mcp"], Texts(server["command"]));
         IsEnvironment(server["environment"]);
@@ -161,12 +161,12 @@ public sealed class RunSessionTests : IDisposable
     {
         var (sid, launch) = Start(Fake(CliCatalog.Opencode, "2.2.0"), AgentAccess.Read);
 
-        Assert.Equal((OpencodeCli.ReadAgent, "aiflow_run"), (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["wait_mcp"])));
+        Assert.Equal((OpencodeCli.ReadAgent, "takt_run"), (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["wait_mcp"])));
         var config = File(sid, "opencode.json");
-        Assert.Equal(["* * deny", "read * allow", "grep * allow", "glob * allow", "list * allow", "aiflow_run_* * allow", "external_directory * deny"],
+        Assert.Equal(["* * deny", "read * allow", "grep * allow", "glob * allow", "list * allow", "takt_run_* * allow", "external_directory * deny"],
             Rules(config["agents"]![OpencodeCli.ReadAgent]!["permissions"]));
         var (serverName, server) = Assert.Single((JsonObject)config["mcp"]!["servers"]!);
-        Assert.Equal(("aiflow_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"]!["execution"])));
+        Assert.Equal(("takt_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"]!["execution"])));
         Assert.False((bool)server["disabled"]!);
         Assert.False((bool)server["codemode"]!);
         IsEnvironment(server["environment"]);
@@ -186,13 +186,13 @@ public sealed class RunSessionTests : IDisposable
         Assert.All(OpencodeCli.ReviewerVariables, v => Assert.False(((JsonObject)launch["env"]!).ContainsKey(v.Key)));
         var config = File(sid, "opencode.json");
         var v2 = version[0] == '2';
-        Assert.Equal("aiflow_run", Assert.Single((JsonObject)(v2 ? config["mcp"]!["servers"] : config["mcp"])!).Key);
+        Assert.Equal("takt_run", Assert.Single((JsonObject)(v2 ? config["mcp"]!["servers"] : config["mcp"])!).Key);
         List<string> rules = v2 ? Rules(config["permissions"])
             : [.. ((JsonObject)config["permission"]!).Where(p => p.Value is JsonValue).Select(p => $"{p.Key} * {JsonRead.Str(p.Value)}")];
         Assert.Contains("edit * allow", rules);
         Assert.Contains((v2 ? "shell" : "bash") + " * allow", rules);
-        Assert.Contains("aiflow_run_* * allow", rules);
-        Assert.Contains("aiflow_aiflow_* * deny", rules);
+        Assert.Contains("takt_run_* * allow", rules);
+        Assert.Contains("takt_takt_* * deny", rules);
     }
 
     [Fact]
@@ -203,11 +203,11 @@ public sealed class RunSessionTests : IDisposable
 
         Assert.True(sid is not null, output);
         var config = (JsonObject)fake.Turns.Last()["launch"]!["codex"]!["thread"]!["config"]!;
-        Assert.False((bool)config["mcp_servers.aiflow.enabled"]!);
-        Assert.Equal(("aiflow", 125L, "approve"), (JsonRead.Str(config["mcp_servers.aiflow_run.command"]),
-            JsonRead.Int(config["mcp_servers.aiflow_run.tool_timeout_sec"]), JsonRead.Str(config["mcp_servers.aiflow_run.default_tools_approval_mode"])));
-        Assert.Equal(["agent-mcp"], Texts(config["mcp_servers.aiflow_run.args"]));
-        IsEnvironment(config["mcp_servers.aiflow_run.env"]);
+        Assert.False((bool)config["mcp_servers.takt.enabled"]!);
+        Assert.Equal(("aiflow", 125L, "approve"), (JsonRead.Str(config["mcp_servers.takt_run.command"]),
+            JsonRead.Int(config["mcp_servers.takt_run.tool_timeout_sec"]), JsonRead.Str(config["mcp_servers.takt_run.default_tools_approval_mode"])));
+        Assert.Equal(["agent-mcp"], Texts(config["mcp_servers.takt_run.args"]));
+        IsEnvironment(config["mcp_servers.takt_run.env"]);
         Assert.True(config.ContainsKey("hooks"));
     }
 
@@ -340,13 +340,13 @@ public sealed class RunSessionTests : IDisposable
             var launch = (JsonObject)fake.Turns.Last()["launch"]!;
 
             Assert.False(HostedSessions.Read(sid!)!.ContainsKey("run"));
-            Assert.DoesNotContain("aiflow_run", launch.ToJsonString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("takt_run", launch.ToJsonString(), StringComparison.Ordinal);
             Assert.All(["mcp_servers", "wait_mcp"], name => Assert.False(launch.ContainsKey(name)));
             Assert.All(["mcpServers", "tools", "allowedTools", "disallowedTools"], name => Assert.False((launch["claude"] as JsonObject)?.ContainsKey(name) ?? false));
             if (tool == CliCatalog.Opencode)
             {
                 var config = File(sid!, "opencode.json");
-                Assert.Equal("aiflow", Assert.Single((JsonObject)config["mcp"]!["servers"]!).Key);
+                Assert.Equal("takt", Assert.Single((JsonObject)config["mcp"]!["servers"]!).Key);
                 Assert.False(config.ContainsKey("tool_output"));
             }
         }

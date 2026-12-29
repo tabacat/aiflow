@@ -98,7 +98,7 @@ public static class ServiceCommands
         var store = c.Store(c.Root);
         if (!store.Initialized)
         {
-            c.Print("[aiflow] " + Lang.L("репозиторий не инициализирован: выполните aiflow init", "the repository is not set up: run aiflow init"));
+            c.Print("[takt] " + Lang.L("репозиторий не инициализирован: выполните takt init", "the repository is not set up: run takt init"));
             return 1;
         }
 
@@ -142,8 +142,8 @@ public static class ServiceCommands
         }
         else if (root is not null)
         {
-            c.Print(Lang.L($"{CliContext.Name(root)} не инициализирован (aiflow init) — в службу не добавлен.",
-                $"{CliContext.Name(root)} is not set up (aiflow init): not added to the service."));
+            c.Print(Lang.L($"{CliContext.Name(root)} не инициализирован (takt init) — в службу не добавлен.",
+                $"{CliContext.Name(root)} is not set up (takt init): not added to the service."));
         }
 
         if (c.Args["autostart"] is not null)
@@ -163,8 +163,8 @@ public static class ServiceCommands
         var data = host.State.Ensure();
         var url = ServiceState.PanelUrl(data);
         var count = c.Seams.Service.Projects().Count;
-        c.Print(Lang.L($"Служба aiflow {ServiceState.BuildOf(data)} работает (pid {JsonRead.Str(data["pid"])}); проектов: {count}",
-            $"The aiflow service {ServiceState.BuildOf(data)} is running (pid {JsonRead.Str(data["pid"])}); projects: {count}")
+        c.Print(Lang.L($"Служба Takt {ServiceState.BuildOf(data)} работает (pid {JsonRead.Str(data["pid"])}); проектов: {count}",
+            $"The Takt service {ServiceState.BuildOf(data)} is running (pid {JsonRead.Str(data["pid"])}); projects: {count}")
             + (url.Length > 0 ? Lang.L($"; панель: {url}", $"; panel: {url}") : string.Empty));
         if (c.Args.Flag("open") && url.Length > 0)
         {
@@ -191,8 +191,8 @@ public static class ServiceCommands
                 seams.DropOldShortcut();
                 if (seams.RegisterProtocol(false))
                 {
-                    c.Print(Lang.L("Адреса aiflow://… больше не открываются службой.",
-                        "aiflow://… addresses are no longer opened by the service."));
+                    c.Print(Lang.L("Адреса takt://… больше не открываются службой.",
+                        "takt://… addresses are no longer opened by the service."));
                 }
             }
 
@@ -200,8 +200,8 @@ public static class ServiceCommands
                 + "либо в параметрах Windows, раздел «Приложения».",
                 "To remove the app itself, use its window: menu \"…\" → \"App settings\" → \"Uninstall\", "
                 + "or Windows Settings, section \"Apps\"."));
-            c.Print(Lang.L("Служба продолжает работать до aiflow down. Значок рядом с часами: \"tray\": false в ",
-                "The service keeps running until aiflow down. To hide the icon near the clock: \"tray\": false in ")
+            c.Print(Lang.L("Служба продолжает работать до takt down. Значок рядом с часами: \"tray\": false в ",
+                "The service keeps running until takt down. To hide the icon near the clock: \"tray\": false in ")
                 + Path.Combine(places.Home(), "config.json") + ".");
             return 0;
         }
@@ -220,8 +220,8 @@ public static class ServiceCommands
         var state = new ServiceState(seams);
         var data = state.Ensure();
         var url = ServiceState.PanelUrl(data);
-        c.Print(Lang.L($"Служба aiflow {ServiceState.BuildOf(data)} работает (pid {JsonRead.Str(data["pid"])})",
-            $"The aiflow service {ServiceState.BuildOf(data)} is running (pid {JsonRead.Str(data["pid"])})")
+        c.Print(Lang.L($"Служба Takt {ServiceState.BuildOf(data)} работает (pid {JsonRead.Str(data["pid"])})",
+            $"The Takt service {ServiceState.BuildOf(data)} is running (pid {JsonRead.Str(data["pid"])})")
             + (url.Length > 0 ? Lang.L($"; панель: {url}", $"; panel: {url}") : string.Empty));
         if (url.Length == 0)
         {
@@ -232,8 +232,8 @@ public static class ServiceCommands
         if (seams.DesktopShell() is not null)
         {
             // the desktop shell is the app window: nothing to install in the browser
-            c.Print(noOpen ? Lang.L("Окно aiflow установлено вместе с приложением.", "The aiflow window is installed with the app.")
-                : Lang.L("Открываю окно aiflow.", "Opening the aiflow window."));
+            c.Print(noOpen ? Lang.L("Окно Takt установлено вместе с приложением.", "The Takt window is installed with the app.")
+                : Lang.L("Открываю окно Takt.", "Opening the Takt window."));
             if (!noOpen)
             {
                 state.Show(url);
@@ -244,7 +244,7 @@ public static class ServiceCommands
 
         if (seams.InstalledApp() is not null)
         {
-            c.Print(Lang.L("Приложение aiflow уже установлено", "The aiflow app is already installed")
+            c.Print(Lang.L("Приложение Takt уже установлено", "The Takt app is already installed")
                 + (noOpen ? "." : Lang.L(": открываю.", ": opening it.")));
             if (!noOpen)
             {
@@ -305,15 +305,15 @@ public static class ServiceCommands
         }
 
         c.Print(stopped
-            ? Lang.L("Служба aiflow остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — aiflow up или /aiflow:resume.",
-                "The aiflow service is stopped. Background Claude sessions keep working; to continue the queue: aiflow up or /aiflow:resume.")
-            : Lang.L("Служба aiflow не запущена.", "The aiflow service is not running."));
+            ? Lang.L("Служба Takt остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — takt up или /takt:resume.",
+                "The Takt service is stopped. Background Claude sessions keep working; to continue the queue: takt up or /takt:resume.")
+            : Lang.L("Служба Takt не запущена.", "The Takt service is not running."));
         return 0;
     }
 
     private static AiflowError NotStopped(JsonObject service) =>
-        new(Lang.L($"не удалось остановить службу aiflow (pid {JsonRead.Str(service["pid"])}): она продолжает работать",
-            $"could not stop the aiflow service (pid {JsonRead.Str(service["pid"])}): it is still running"));
+        new(Lang.L($"не удалось остановить службу Takt (pid {JsonRead.Str(service["pid"])}): она продолжает работать",
+            $"could not stop the Takt service (pid {JsonRead.Str(service["pid"])}): it is still running"));
 
     /// <summary>The service state and its projects with the tasks in work.</summary>
     public static int Projects(RootlessContext r)
@@ -331,7 +331,7 @@ public static class ServiceCommands
         var roots = c.Seams.Service.Projects();
         if (roots.Count == 0)
         {
-            c.Print(Lang.L("Проектов нет: aiflow up в каталоге проекта.", "No projects: run aiflow up in a project folder."));
+            c.Print(Lang.L("Проектов нет: takt up в каталоге проекта.", "No projects: run takt up in a project folder."));
         }
 
         foreach (var project in roots)
@@ -340,7 +340,7 @@ public static class ServiceCommands
             string note;
             if (!st.Initialized)
             {
-                note = Lang.L("нет .aiflow/config.json", "no .aiflow/config.json");
+                note = Lang.L("нет .takt/config.json", "no .takt/config.json");
             }
             else
             {
@@ -396,8 +396,8 @@ public static class ServiceCommands
         {
             c.Print(store is not null && StopUi(store, seams)
                 ? Lang.L("Панель остановлена.", "The panel is stopped.")
-                : Lang.L("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: aiflow down.",
-                    "No separately started panel. The shared panel stops with the service: aiflow down."));
+                : Lang.L("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: takt down.",
+                    "No separately started panel. The shared panel stops with the service: takt down."));
             return 0;
         }
 
@@ -416,12 +416,12 @@ public static class ServiceCommands
             {
                 throw new AiflowError(Lang.L("панель службы недоступна: ", "the service panel is not available: ")
                     + (JsonRead.Truthy(data["panel_error"]) ? JsonRead.Str(data["panel_error"])
-                        : Lang.L("выключена (ui_port: 0 в ~/.aiflow/config.json)", "turned off (ui_port: 0 in ~/.aiflow/config.json)")));
+                        : Lang.L("выключена (ui_port: 0 в ~/.takt/config.json)", "turned off (ui_port: 0 in ~/.takt/config.json)")));
             }
 
             var open = c.Args.Flag("open");
             var where = open ? state.Show(url) : string.Empty;
-            c.Print(Lang.L("Панель aiflow: ", "aiflow panel: ") + url
+            c.Print(Lang.L("Панель Takt: ", "Takt panel: ") + url
                 + (where.Length > 0 ? Lang.L($" (открыта: {where})", $" (opened: {where})") : string.Empty));
             if (!open)
             {
@@ -434,8 +434,8 @@ public static class ServiceCommands
         // a panel of this project only, in the foreground (--port, or the service does not run)
         if (store is null)
         {
-            throw new AiflowError(Lang.L("панель одного проекта (--port) запускается внутри его репозитория; панель службы — aiflow ui без --port",
-                "the panel of one project (--port) runs inside its repository; for the service panel run aiflow ui without --port"));
+            throw new AiflowError(Lang.L("панель одного проекта (--port) запускается внутри его репозитория; панель службы — takt ui без --port",
+                "the panel of one project (--port) runs inside its repository; for the service panel run takt ui without --port"));
         }
 
         // the port of the service settings; the service without a panel (0) still leaves this panel the usual port
@@ -457,8 +457,8 @@ public static class ServiceCommands
         {
             AiflowJson.Write(pidFile, new JsonObject { ["pid"] = Environment.ProcessId, ["port"] = own, ["at"] = Time.Iso(c.Clock) });
             var address = $"http://127.0.0.1:{own}/";
-            c.Print(Lang.L($"Панель aiflow: {address}  (остановить: Ctrl+C или aiflow ui --stop)",
-                $"aiflow panel: {address}  (to stop: Ctrl+C or aiflow ui --stop)"));
+            c.Print(Lang.L($"Панель Takt: {address}  (остановить: Ctrl+C или takt ui --stop)",
+                $"Takt panel: {address}  (to stop: Ctrl+C or takt ui --stop)"));
             var link = new PanelSignIn(token).Link(address);
             if (!c.Args.Flag("open"))
             {
@@ -556,8 +556,8 @@ public static class ServiceCommands
         try
         {
             var address = $"http://127.0.0.1:{port}/";
-            c.Print(Lang.L($"Демо-панель aiflow ({scenario}): {address}  (остановить: Ctrl+C)",
-                $"aiflow demo panel ({scenario}): {address}  (to stop: Ctrl+C)"));
+            c.Print(Lang.L($"Демо-панель Takt ({scenario}): {address}  (остановить: Ctrl+C)",
+                $"Takt demo panel ({scenario}): {address}  (to stop: Ctrl+C)"));
             c.Print(Lang.L("Сценарий для этого браузера: ", "Scenario for this browser: ")
                 + string.Join("  ", DemoFixture.Names.Select(n => $"{address}?demo={n}")));
             c.Stdout.Flush();
@@ -627,10 +627,10 @@ public static class ServiceCommands
 
         if (stopped.Count > 0)
         {
-            store?.Event("stopped", null, Lang.L("монитор остановлен командой aiflow stop", "the monitor is stopped by aiflow stop"));
+            store?.Event("stopped", null, Lang.L("монитор остановлен командой takt stop", "the monitor is stopped by takt stop"));
             c.Print(Lang.L("Остановлено: ", "Stopped: ") + string.Join(", ", stopped)
-                + Lang.L(". Фоновые сессии Claude продолжают работать; очередь продолжит aiflow up или /aiflow:resume.",
-                    ". Background Claude sessions keep working; aiflow up or /aiflow:resume continues the queue."));
+                + Lang.L(". Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.",
+                    ". Background Claude sessions keep working; takt up or /takt:resume continues the queue."));
         }
         else
         {

@@ -64,8 +64,8 @@ export class Head {
     if (this.single)
       return {
         tone: "bad",
-        text: T("панель одного проекта, служба не запущена — aiflow up запустит её для всех проектов",
-          "single-project panel, the service is not running — aiflow up starts it for all projects"),
+        text: T("панель одного проекта, служба не запущена — takt up запустит её для всех проектов",
+          "single-project panel, the service is not running — takt up starts it for all projects"),
       };
     const node = server ? null : state.node;
     if (!node?.origin) return null;
@@ -85,8 +85,8 @@ export class Head {
       on(window, "appinstalled", () => {
         this.offer = null;
         toast(this.#panel.ui.phone
-          ? T("aiflow установлен: значок на главном экране", "aiflow is installed: its icon is on the home screen")
-          : T("aiflow установлен: ищите его в меню «Пуск»", "aiflow is installed: find it in the Start menu"));
+          ? T("Takt установлен: значок на главном экране", "Takt is installed: its icon is on the home screen")
+          : T("Takt установлен: ищите его в меню «Пуск»", "Takt is installed: find it in the Start menu"));
       }),
     ];
     return () => stops.forEach((stop) => stop());

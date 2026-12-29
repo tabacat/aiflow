@@ -15,8 +15,8 @@ public static partial class Prompts
             AgentRun.Markdown => "a text in Markdown",
             _ => "a plain text",
         };
-        return $"You are the agent \"{run.Agent}\" of the aiflow plugin \"{run.Plugin}\". You do one piece of work and give one result.\n\n"
-            + "Rules of aiflow. They come before everything below them:\n"
+        return $"You are the agent \"{run.Agent}\" of the Takt plugin \"{run.Plugin}\". You do one piece of work and give one result.\n\n"
+            + "Rules of Takt. They come before everything below them:\n"
             + $"- Your own tools are those of the MCP server {AgentRun.Server}.\n"
             + $"- The only way to give the result is the tool {AgentRun.Submit} of that server. Its argument result is {format}. What you only write "
             + "in the chat is lost. When a result is not accepted, correct it and call the tool again; the last accepted result counts. After it is accepted, end your turn.\n"
@@ -35,7 +35,7 @@ public static partial class Prompts
 
     /// <summary>The turn ended with nothing.</summary>
     public static string AgentReminder() =>
-        $"You ended your turn without a result, so aiflow has nothing from you. Complete the work and call {AgentRun.Submit}. "
+        $"You ended your turn without a result, so Takt has nothing from you. Complete the work and call {AgentRun.Submit}. "
         + "Nobody reads the chat.";
 
     /// <summary>The queue withdraws a question with this message.</summary>

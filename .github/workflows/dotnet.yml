@@ -1,6 +1,6 @@
 name: dotnet
 
-# The app in dotnet/. It embeds two texts of plugins/aiflow/ (agents/worker.md, skills/intake/SKILL.md) and its tests
+# The app in dotnet/. It embeds two texts of plugins/takt/ (agents/worker.md, skills/intake/SKILL.md) and its tests
 # check the plugin files, so the workflow has no path filter: a plugin change can break the app. The page of the app is
 # the build of panel/: `dotnet build` makes it itself with Node.
 on:
@@ -54,7 +54,7 @@ jobs:
           version=$(bash .github/scripts/app-version.sh "$CHANNEL")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
-          echo "aiflow $version ($CHANNEL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "takt $version ($CHANNEL)" >> "$GITHUB_STEP_SUMMARY"
 
   # The shell scripts of the release: the version, install.sh, the GitHub release and the catalog of the app plugins, each in
   # a temporary folder. On a pull request also: a changed app plugin has a version that is not published yet.
@@ -135,7 +135,7 @@ jobs:
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
 
-  # The out-of-band ConPTY must stay files next to aiflow.exe (KeepConPtyOutOfBundle in Aiflow.csproj); a regression
+  # The out-of-band ConPTY must stay files next to takt.exe (KeepConPtyOutOfBundle in Aiflow.csproj); a regression
   # silently gives the terminals the inbox conhost. The publish for Windows works on Linux; without ReadyToRun it is
   # faster and has the same files. On master the job `publish` checks the real package.
   conpty:
@@ -179,10 +179,10 @@ jobs:
         include:
           - rid: win-x64
             os: windows-latest
-            exe: aiflow.exe
+            exe: takt.exe
           - rid: linux-x64
             os: ubuntu-latest
-            exe: aiflow
+            exe: takt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -237,11 +237,11 @@ jobs:
       - name: Compile
         run: |
           set -euo pipefail
-          bun build src/main.ts --compile --outfile dist/aiflow-holder
+          bun build src/main.ts --compile --outfile dist/takt-holder
           ls -l dist
 
   # The Windows window shell in desktop/ (Electron): the type check, its tests and the packaged folder with
-  # aiflow-desktop.exe. A pull request runs it too; the publish job below builds it again for the Velopack package.
+  # takt-desktop.exe. A pull request runs it too; the publish job below builds it again for the Velopack package.
   # The packager downloads Electron itself: the npm install skips the binary of the electron package.
   desktop:
     runs-on: windows-latest
@@ -267,7 +267,7 @@ jobs:
 
       - name: The exe is packaged
         shell: pwsh
-        run: if (-not (Test-Path 'out/aiflow-desktop-win32-x64/aiflow-desktop.exe')) { throw 'no aiflow-desktop.exe' }
+        run: if (-not (Test-Path 'out/takt-desktop-win32-x64/takt-desktop.exe')) { throw 'no takt-desktop.exe' }
 
   # The panel in panel/ (Svelte): types, tests, the page and its Storybook. The jobs that build the app build the page again.
   panel:
@@ -297,7 +297,7 @@ jobs:
       - run: npm run build
       - run: npm run build-storybook
 
-  # The executable `aiflow` for Windows and Linux: self-contained single-file ReadyToRun (settings in
+  # The executable `takt` for Windows and Linux: self-contained single-file ReadyToRun (settings in
   # src/Aiflow/Aiflow.csproj), built on a native runner and run once. Windows: the Velopack package (Setup.exe, the full
   # package and the update feed); Linux: the release archive, packed here (workflow artifacts drop the exec bit).
   # The jobs `upload-release` and `release` publish them. The step summary has the start time.
@@ -310,19 +310,19 @@ jobs:
         include:
           - rid: win-x64
             os: windows-latest
-            exe: aiflow.exe
+            exe: takt.exe
             bun: bun-windows-x64
-            holder: aiflow-holder.exe
+            holder: takt-holder.exe
           - rid: linux-x64
             os: ubuntu-latest
-            exe: aiflow
+            exe: takt
             bun: bun-linux-x64
-            holder: aiflow-holder
+            holder: takt-holder
           - rid: linux-arm64
             os: ubuntu-24.04-arm
-            exe: aiflow
+            exe: takt
             bun: bun-linux-arm64
-            holder: aiflow-holder
+            holder: takt-holder
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -358,7 +358,7 @@ jobs:
           set -euo pipefail
           for f in conpty.dll x64/OpenConsole.exe arm64/OpenConsole.exe; do test -f "publish/win-x64/$f"; done
 
-      # The session holder beside the app: holder/aiflow-holder(.exe). HolderInstall copies it into ~/.aiflow/holder/
+      # The session holder beside the app: holder/takt-holder(.exe). HolderInstall copies it into ~/.takt/holder/
       # before a session starts it.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -381,7 +381,7 @@ jobs:
           got=$(publish/${{ matrix.rid }}/${{ matrix.exe }} --version)
           echo "$got"
           case "$got" in *"$VERSION"*) ;; *) echo "expected $VERSION"; exit 1 ;; esac
-          # The native SQLite library of the single file loads: the service keeps the session numbers in aiflow.db.
+          # The native SQLite library of the single file loads: the service keeps the session numbers in takt.db.
           publish/${{ matrix.rid }}/${{ matrix.exe }} --check-db
 
       - name: Load a plugin
@@ -394,15 +394,15 @@ jobs:
       - name: Start time
         shell: bash
         env:
-          AIFLOW_EXE: publish/${{ matrix.rid }}/${{ matrix.exe }}
+          TAKT_EXE: publish/${{ matrix.rid }}/${{ matrix.exe }}
           RID: ${{ matrix.rid }}
         run: |
           set -euo pipefail
-          for _ in 1 2; do "$AIFLOW_EXE" --version >/dev/null; done
+          for _ in 1 2; do "$TAKT_EXE" --version >/dev/null; done
           runs=()
           for _ in $(seq 20); do
             start=$(date +%s%N)
-            "$AIFLOW_EXE" --version >/dev/null
+            "$TAKT_EXE" --version >/dev/null
             runs+=($(( ($(date +%s%N) - start) / 1000 )))
           done
           sorted=($(printf '%s\n' "${runs[@]}" | sort -n))
@@ -410,12 +410,12 @@ jobs:
           line="| $RID | $median ms |"
           echo "$line"
           {
-            echo '| Platform | `aiflow --version` |'
+            echo '| Platform | `takt --version` |'
             echo '| --- | --- |'
             echo "$line"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The window shell (desktop/) goes into the package as current\desktop\aiflow-desktop.exe next to aiflow.exe:
+      # The window shell (desktop/) goes into the package as current\desktop\takt-desktop.exe next to takt.exe:
       # ServiceState.OpenWindow and the tray open the window through it when it is there.
       - name: Window shell
         if: matrix.rid == 'win-x64'
@@ -429,11 +429,11 @@ jobs:
           npm test
           npm run package
           mkdir -p ../dotnet/publish/win-x64/desktop
-          cp -R out/aiflow-desktop-win32-x64/. ../dotnet/publish/win-x64/desktop/
-          test -f ../dotnet/publish/win-x64/desktop/aiflow-desktop.exe
+          cp -R out/takt-desktop-win32-x64/. ../dotnet/publish/win-x64/desktop/
+          test -f ../dotnet/publish/win-x64/desktop/takt-desktop.exe
 
-      # Pack id `aiflow`: the installer puts the app into %LocalAppData%\aiflow\current. No Velopack shortcuts: the
-      # install hook of the app writes its own Start menu item (Programs\aiflow\aiflow.lnk).
+      # Pack id `takt`: the installer puts the app into %LocalAppData%\takt\current. No Velopack shortcuts: the
+      # install hook of the app writes its own Start menu item (Programs\Takt\Takt.lnk).
       # The differences from the previous releases are an extra: without them an update downloads the whole package.
       - name: Velopack package
         if: matrix.rid == 'win-x64'
@@ -445,13 +445,13 @@ jobs:
         run: |
           set -euo pipefail
           dotnet tool install -g vpk --version 1.2.161
-          bash ../.github/scripts/package-deltas.sh fetch "$VERSION" "$CHANNEL" out || rm -rf out
-          vpk pack --packId aiflow --packVersion "$VERSION" --packDir publish/win-x64 --mainExe aiflow.exe \
-            --packTitle aiflow --shortcuts "" --noPortable --outputDir out
+          bash ../.github/scripts/package-deltas.sh fetch "$VERSION" "$CHANNEL" out takt || rm -rf out
+          vpk pack --packId takt --packVersion "$VERSION" --packDir publish/win-x64 --mainExe takt.exe \
+            --packTitle Takt --shortcuts "" --noPortable --outputDir out
           bash ../.github/scripts/package-deltas.sh trim "$VERSION" out
           # The installer carries the version and the platform in its name; the other Velopack files keep theirs
           # (the nupkg name is written in releases.win.json, which the updater reads).
-          mv out/aiflow-win-Setup.exe "out/aiflow-$VERSION-win-x64-Setup.exe"
+          mv out/takt-win-Setup.exe "out/takt-$VERSION-win-x64-Setup.exe"
           ls -l out
 
       # The binary at the root of the archive and the session holder in holder/; tar keeps their exec bits. install.sh
@@ -463,12 +463,12 @@ jobs:
           set -euo pipefail
           mkdir -p out
           chmod +x "publish/${{ matrix.rid }}/${{ matrix.exe }}" "publish/${{ matrix.rid }}/holder/${{ matrix.holder }}"
-          tar -czf "out/aiflow-${{ matrix.rid }}.tar.gz" -C "publish/${{ matrix.rid }}" "${{ matrix.exe }}" \
+          tar -czf "out/takt-${{ matrix.rid }}.tar.gz" -C "publish/${{ matrix.rid }}" "${{ matrix.exe }}" \
             "holder/${{ matrix.holder }}"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: aiflow-${{ matrix.rid }}
+          name: takt-${{ matrix.rid }}
           path: dotnet/out/*
           if-no-files-found: error
           compression-level: 0 # the packages and the archives are compressed already
@@ -482,7 +482,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: matrix.rid == 'linux-x64'
         with:
-          name: aiflow-plugin-sdk
+          name: takt-plugin-sdk
           path: dotnet/sdk/*.nupkg
           if-no-files-found: error
 
@@ -502,28 +502,28 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: aiflow-linux-x64
+          name: takt-linux-x64
           path: rel
 
       - name: Install and run
         run: |
           set -euo pipefail
           cp dotnet/install.sh rel/
-          (cd rel && sha256sum aiflow-* install.sh > SHA256SUMS)
-          AIFLOW_RELEASE_BASE="file://$PWD/rel" sh rel/install.sh
+          (cd rel && sha256sum takt-* install.sh > SHA256SUMS)
+          TAKT_RELEASE_BASE="file://$PWD/rel" sh rel/install.sh
           export PATH="$HOME/.local/bin:$PATH"
-          [ "$(command -v aiflow)" = "$HOME/.local/bin/aiflow" ]
-          got=$(aiflow --version)
+          [ "$(command -v takt)" = "$HOME/.local/bin/takt" ]
+          got=$(takt --version)
           echo "$got"
           case "$got" in *"$VERSION"*) ;; *) echo "expected $VERSION"; exit 1 ;; esac
-          aiflow --check-db
-          test -x "$HOME/.local/share/aiflow/holder/aiflow-holder"
+          takt --check-db
+          test -x "$HOME/.local/share/takt/holder/takt-holder"
           # A second run replaces the installed binary.
-          AIFLOW_RELEASE_BASE="file://$PWD/rel" sh rel/install.sh
-          aiflow --version
+          TAKT_RELEASE_BASE="file://$PWD/rel" sh rel/install.sh
+          takt --version
 
-  # Setup.exe silently, then what the install hook leaves (PATH, the start at sign-in, aiflow://, the Start menu item),
-  # then the uninstall: all of it is gone and ~/.aiflow stays.
+  # Setup.exe silently, then what the install hook leaves (PATH, the start at sign-in, takt://, the Start menu item),
+  # then the uninstall: all of it is gone and ~/.takt stays.
   install-windows:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     needs: [version, publish]
@@ -534,46 +534,47 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: aiflow-win-x64
+          name: takt-win-x64
           path: rel
 
       - name: Install, check, uninstall
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $aiflowHome = Join-Path $env:USERPROFILE '.aiflow'
-          New-Item -ItemType Directory -Force $aiflowHome | Out-Null
-          Set-Content (Join-Path $aiflowHome 'keep.txt') 'keep'
+          $taktHome = Join-Path $env:USERPROFILE '.takt'
+          New-Item -ItemType Directory -Force $taktHome | Out-Null
+          Set-Content (Join-Path $taktHome 'keep.txt') 'keep'
 
           $watch = [System.Diagnostics.Stopwatch]::StartNew()
-          $p = Start-Process (Resolve-Path "rel/aiflow-$env:VERSION-win-x64-Setup.exe") -ArgumentList '--silent' -Wait -PassThru
+          $p = Start-Process (Resolve-Path "rel/takt-$env:VERSION-win-x64-Setup.exe") -ArgumentList '--silent' -Wait -PassThru
           Write-Output "Setup.exe took $([int]$watch.Elapsed.TotalSeconds) s"
           if ($p.ExitCode -ne 0) { throw "Setup.exe exited with $($p.ExitCode)" }
 
-          $root = Join-Path $env:LOCALAPPDATA 'aiflow'
+          $root = Join-Path $env:LOCALAPPDATA 'takt'
           $current = Join-Path $root 'current'
-          $exe = Join-Path $current 'aiflow.exe'
+          $exe = Join-Path $current 'takt.exe'
           if (-not (Test-Path $exe)) { throw "no $exe" }
           $got = & $exe --version
           Write-Output $got
           if ("$got" -notlike "*$env:VERSION*") { throw "expected $env:VERSION" }
-          # The native SQLite library of the single file loads: the service keeps the session numbers in aiflow.db.
+          # The native SQLite library of the single file loads: the service keeps the session numbers in takt.db.
           $db = & $exe --check-db
           Write-Output $db
-          if ($LASTEXITCODE -ne 0) { throw "aiflow --check-db exited with $LASTEXITCODE" }
-          $desktop = Join-Path $current 'desktop\aiflow-desktop.exe'
+          if ($LASTEXITCODE -ne 0) { throw "takt --check-db exited with $LASTEXITCODE" }
+          $desktop = Join-Path $current 'desktop\takt-desktop.exe'
           if (-not (Test-Path $desktop)) { throw "no $desktop" }
-          $holder = Join-Path $current 'holder\aiflow-holder.exe'
+          $holder = Join-Path $current 'holder\takt-holder.exe'
           if (-not (Test-Path $holder)) { throw "no $holder" }
 
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (($userPath -split ';') -notcontains $current) { throw "the user PATH has no ${current}: $userPath" }
           $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          $run = (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).aiflow
-          if (-not $run) { throw 'no Run value aiflow' }
+          $run = (Get-ItemProperty $runKey -ErrorAction SilentlyContinue).takt
+          if (-not $run) { throw 'no Run value takt' }
           Write-Output "Run: $run"
-          if (-not (Test-Path 'HKCU:\Software\Classes\aiflow')) { throw 'no aiflow:// handler' }
-          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'aiflow\aiflow.lnk'
+          if (-not (Test-Path 'HKCU:\Software\Classes\takt')) { throw 'no takt:// handler' }
+          if (-not (Test-Path 'HKCU:\Software\Classes\AppUserModelId\takt.desktop')) { throw 'no takt.desktop AppUserModelId' }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Takt\Takt.lnk'
           if (-not (Test-Path $lnk)) { throw "no $lnk" }
 
           $p = Start-Process (Join-Path $root 'Update.exe') -ArgumentList '--uninstall', '--silent' -Wait -PassThru
@@ -582,18 +583,19 @@ jobs:
 
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (($userPath -split ';') -contains $current) { throw "the user PATH still has ${current}" }
-          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).aiflow) { throw 'the Run value aiflow stays' }
-          if (Test-Path 'HKCU:\Software\Classes\aiflow') { throw 'the aiflow:// handler stays' }
+          if ((Get-ItemProperty $runKey -ErrorAction SilentlyContinue).takt) { throw 'the Run value takt stays' }
+          if (Test-Path 'HKCU:\Software\Classes\takt') { throw 'the takt:// handler stays' }
+          if (Test-Path 'HKCU:\Software\Classes\AppUserModelId\takt.desktop') { throw 'the takt.desktop AppUserModelId stays' }
           if (Test-Path $lnk) { throw "$lnk stays" }
           if (Test-Path $exe) { throw "$exe stays" }
-          if (-not (Test-Path (Join-Path $aiflowHome 'keep.txt'))) { throw '~/.aiflow was removed' }
+          if (-not (Test-Path (Join-Path $taktHome 'keep.txt'))) { throw '~/.takt was removed' }
           Write-Output 'install and uninstall: OK'
 
       - name: Installer logs
         if: failure()
         shell: pwsh
         run: |
-          $dirs = @((Join-Path $env:LOCALAPPDATA 'aiflow'), (Join-Path $env:LOCALAPPDATA 'Velopack'), $env:TEMP)
+          $dirs = @((Join-Path $env:LOCALAPPDATA 'takt'), (Join-Path $env:LOCALAPPDATA 'Velopack'), $env:TEMP)
           foreach ($dir in $dirs) {
             Get-ChildItem $dir -Filter '*.log' -Recurse -Depth 2 -ErrorAction SilentlyContinue |
               Where-Object { $_.Name -match 'velopack|setup' } |
@@ -640,7 +642,7 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: aiflow-*
+          pattern: takt-*
           path: release
           merge-multiple: true
 
@@ -665,12 +667,12 @@ jobs:
             prev=$(git tag --list 'app-v*' --merged "$GITHUB_SHA" --sort=-v:refname | head -n 1 || true)
           fi
           if [ "$CHANNEL" = prerelease ]; then
-            install="curl -fsSL https://raw.githubusercontent.com/$GH_REPO/master/dotnet/install.sh | AIFLOW_CHANNEL=prerelease sh"
+            install="curl -fsSL https://raw.githubusercontent.com/$GH_REPO/master/dotnet/install.sh | TAKT_CHANNEL=prerelease sh"
           else
             install="curl -fsSL https://github.com/$GH_REPO/releases/latest/download/install.sh | sh"
           fi
           {
-            bash .github/scripts/release-notes.sh "$prev" "$GITHUB_SHA" || echo "- aiflow $VERSION"
+            bash .github/scripts/release-notes.sh "$prev" "$GITHUB_SHA" || echo "- takt $VERSION"
             echo
             echo "Linux: \`$install\`"
           } > notes.md
@@ -724,7 +726,7 @@ jobs:
               done
 
   # The packages of dotnet/app-plugins/ go into the branch `app-plugins`, a source of plugins for the users
-  # (.github/scripts/app-plugins.sh). After `release`: after all checks, and when the aiflow that has their API is there.
+  # (.github/scripts/app-plugins.sh). After `release`: after all checks, and when the takt that has their API is there.
   app-plugins:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     needs: [release]
@@ -748,7 +750,7 @@ jobs:
       - name: Publish the new versions
         run: bash .github/scripts/app-plugins.sh publish
 
-  # The hub server image of a stable release: ghcr.io/<owner>/aiflow:<version> and :latest. A push to master tags only
+  # The hub server image of a stable release: ghcr.io/<owner>/takt:<version> and :latest. A push to master tags only
   # edge and the commit (hub-image.yml itself). Called here because a release made with GITHUB_TOKEN starts no workflow.
   hub-image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.version.outputs.channel == 'stable'
@@ -760,7 +762,7 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
 
-  # End-to-end: the server behind nginx with TLS and a real aiflow node, both of this commit. It is also the check that
+  # End-to-end: the server behind nginx with TLS and a real takt node, both of this commit. It is also the check that
   # dotnet/Dockerfile builds: compose builds the server image from it, together with the image of the node.
   # On failure the driver prints `docker compose logs` of all services itself and always runs `down -v`.
   e2e:

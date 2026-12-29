@@ -52,7 +52,7 @@
   });
 
   const savedText = $derived(forAll ? T("Сохранено. Получат новые проекты и новые опции.", "Saved. New projects and new options get these values.")
-    : T("Сохранено в .aiflow/config.json. Действует на сессии, запущенные после этого.", "Saved to .aiflow/config.json. Applies to sessions started after this."));
+    : T("Сохранено в .takt/config.json. Действует на сессии, запущенные после этого.", "Saved to .takt/config.json. Applies to sessions started after this."));
   const status = $derived.by(() => {
     if (config.outcome?.kind === "refused") return { tone: "bad", text: config.outcome.message };
     if (changed) return { tone: "warn", text: T("Не сохранено: ", "Not saved: ") + optionCount(changed) };
@@ -139,8 +139,8 @@
     {#if forAll}
       <div class="note">
         <Icon name="info" />
-        <span>{T("Эти значения получают новые проекты при подключении и новые опции при обновлении aiflow. Свои значения проектов не меняются. Опций, которые имеют смысл только для конкретного проекта (о проекте, базовая ветка, аккаунт GitHub, команды тестов и dev-сервера), здесь нет.",
-          "New projects get these values when they are connected, and new options get them when aiflow updates. The projects' own values do not change. Options that make sense only for a particular project (about the project, base branch, GitHub account, test and dev server commands) are not here.")}</span>
+        <span>{T("Эти значения получают новые проекты при подключении и новые опции при обновлении Takt. Свои значения проектов не меняются. Опций, которые имеют смысл только для конкретного проекта (о проекте, базовая ветка, аккаунт GitHub, команды тестов и dev-сервера), здесь нет.",
+          "New projects get these values when they are connected, and new options get them when Takt updates. The projects' own values do not change. Options that make sense only for a particular project (about the project, base branch, GitHub account, test and dev server commands) are not here.")}</span>
       </div>
     {/if}
     <div class="main">

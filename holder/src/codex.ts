@@ -90,7 +90,7 @@ function minus(a: Tokens, b: Tokens): Tokens {
 /** The first messages of a connection: after them the app-server takes requests. */
 async function handshake(rpc: JsonRpc, ms: number): Promise<void> {
   const hello = {
-    clientInfo: { name: "aiflow-holder", title: "aiflow", version: Version },
+    clientInfo: { name: "takt-holder", title: "Takt", version: Version },
     capabilities: { experimentalApi: true, optOutNotificationMethods: QuietNotifications },
   };
   await rpc.request("initialize", hello, ms);
@@ -103,7 +103,7 @@ export interface LimitWindow {
   resets_at: number;
 }
 
-/** The windows that aiflow shows, by their length in minutes: codex can have any of them as `primary`. */
+/** The windows that Takt shows, by their length in minutes: codex can have any of them as `primary`. */
 const WindowMinutes = { five_hour: 300, week: 10_080 } as const;
 
 /** The id of the limit of the subscription; the others are limits of single models. */
@@ -135,13 +135,13 @@ export function limitWindows(snapshot: Obj): Record<string, LimitWindow> {
   return windows;
 }
 
-/** What `aiflow-holder codex-limits` prints. */
+/** What `takt-holder codex-limits` prints. */
 export interface CodexLimits {
   /** `no_login`: no account; `no_limits`: an account that is not ChatGPT; `unavailable`: the provider in the settings of codex tells no usage. */
   state: "ok" | "no_login" | "no_limits" | "unavailable";
   /** The plan as codex names it. */
   plan: string | null;
-  /** The ids of the workspace and of the user when codex tells them: aiflow makes a fingerprint of the two. */
+  /** The ids of the workspace and of the user when codex tells them: Takt makes a fingerprint of the two. */
   account_id: string | null;
   user_id: string | null;
   windows: Record<string, LimitWindow>;
@@ -647,7 +647,7 @@ export class Codex implements Adapter {
         this.sink?.part({
           kind: "system",
           code: "elicitation_declined",
-          text: `declined a request of the MCP server ${str(params.serverName) || "?"}: aiflow does not answer MCP elicitations`,
+          text: `declined a request of the MCP server ${str(params.serverName) || "?"}: Takt does not answer MCP elicitations`,
         });
         return;
       default:

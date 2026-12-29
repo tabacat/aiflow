@@ -149,10 +149,10 @@ public sealed class CliQwenTests : IDisposable
         Assert.True(writtenSettings["context"]!["loadFromIncludeDirectories"]!.GetValue<bool>());
         Assert.True(writtenSettings["context"]!["loadMemoryFromIncludeDirectories"]!.GetValue<bool>());
         Assert.False(writtenSettings["security"]!["folderTrust"]!["enabled"]!.GetValue<bool>());
-        Assert.Equal("dotnet", writtenSettings["mcpServers"]!["aiflow"]!["command"]!.GetValue<string>());
+        Assert.Equal("dotnet", writtenSettings["mcpServers"]!["takt"]!["command"]!.GetValue<string>());
         Assert.NotNull(writtenSettings["hooks"]!["PreToolUse"]);
 
-        // Agent run omits mcpServers.aiflow and allows mcp__aiflow_run
+        // Agent run omits mcpServers.takt and allows mcp__takt_run
         var runJobDir = Path.Combine(_tempDir, "job-run");
         var runLaunch = await plugin.PrepareSessionAsync(new CliSessionRequest
         {
@@ -166,7 +166,7 @@ public sealed class CliQwenTests : IDisposable
         Assert.Null(runLaunch.Error);
         var runSettings = JsonNode.Parse(File.ReadAllText(Path.Combine(runJobDir, "settings.json")))!.AsObject();
         Assert.Null(runSettings["mcpServers"]);
-        Assert.Contains("mcp__aiflow_run", runSettings["permissions"]!["allow"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains("mcp__takt_run", runSettings["permissions"]!["allow"]!.AsArray().Select(n => n!.GetValue<string>()));
 
         // Review uses plan mode and has no aiflow hooks or MCP
         var revJobDir = Path.Combine(_tempDir, "job-rev");
@@ -232,15 +232,15 @@ public sealed class CliQwenTests : IDisposable
     public async Task HarnessInstallAndStatus_StageSharedAssetsAndRunQwenExtensions()
     {
         var sharedDir = Path.Combine(_tempDir, "shared");
-        Directory.CreateDirectory(Path.Combine(sharedDir, "skills", "aiflow"));
-        File.WriteAllText(Path.Combine(sharedDir, "AIFLOW.md"), "# shared");
-        File.WriteAllText(Path.Combine(sharedDir, "skills", "aiflow", "SKILL.md"), "# skill");
+        Directory.CreateDirectory(Path.Combine(sharedDir, "skills", "takt"));
+        File.WriteAllText(Path.Combine(sharedDir, "TAKT.md"), "# shared");
+        File.WriteAllText(Path.Combine(sharedDir, "skills", "takt", "SKILL.md"), "# skill");
 
         var pluginDir = Path.Combine(_tempDir, "plugin");
         Directory.CreateDirectory(Path.Combine(pluginDir, "harness", "hooks"));
         File.WriteAllText(Path.Combine(pluginDir, "plugin.json"), """{"version":"1.2.3"}""");
         File.WriteAllText(Path.Combine(pluginDir, "harness", "qwen-extension.json"),
-            """{"name":"aiflow","version":"0.0.0","mcpServers":{"aiflow":{"command":"aiflow","args":["mcp"]}}}""");
+            """{"name":"takt","version":"0.0.0","mcpServers":{"takt":{"command":"takt","args":["mcp"]}}}""");
         File.WriteAllText(Path.Combine(pluginDir, "harness", "hooks", "hooks.json"), """{"hooks":{}}""");
 
         IReadOnlyList<string>? capturedArgv = null;
@@ -270,11 +270,11 @@ public sealed class CliQwenTests : IDisposable
         Assert.NotNull(capturedArgv);
         Assert.Equal(["/bin/qwen", "extensions", "install"], capturedArgv!.Take(3).ToArray());
         var stagedDir = capturedArgv![3];
-        Assert.True(File.Exists(Path.Combine(stagedDir, "AIFLOW.md")));
-        Assert.True(File.Exists(Path.Combine(stagedDir, "skills", "aiflow", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(stagedDir, "TAKT.md")));
+        Assert.True(File.Exists(Path.Combine(stagedDir, "skills", "takt", "SKILL.md")));
         var extJson = JsonNode.Parse(File.ReadAllText(Path.Combine(stagedDir, "qwen-extension.json")))!.AsObject();
         Assert.Equal("1.2.3", extJson["version"]!.GetValue<string>());
-        Assert.Equal("/opt/aiflow", extJson["mcpServers"]!["aiflow"]!["command"]!.GetValue<string>());
+        Assert.Equal("/opt/aiflow", extJson["mcpServers"]!["takt"]!["command"]!.GetValue<string>());
     }
 
     [Fact]

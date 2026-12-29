@@ -74,12 +74,12 @@ export class Panel {
   #staleToken(): void {
     let tried = true;
     try {
-      tried = sessionStorage.getItem("aiflow-reloaded") === this.token;
-      sessionStorage.setItem("aiflow-reloaded", this.token);
+      tried = sessionStorage.getItem("takt-reloaded") === this.token;
+      sessionStorage.setItem("takt-reloaded", this.token);
     } catch {
       // Without the mark the page could reload for ever.
     }
-    if (tried) toast(T("Нет доступа к панели: откройте её заново (aiflow ui --open)", "No access to the panel: open it again (aiflow ui --open)"));
+    if (tried) toast(T("Нет доступа к панели: откройте её заново (takt ui --open)", "No access to the panel: open it again (takt ui --open)"));
     else this.reload();
   }
 

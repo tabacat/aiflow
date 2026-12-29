@@ -11,8 +11,17 @@ namespace Aiflow.Hooks;
 /// </summary>
 public static partial class CodexHook
 {
-    /// <summary>The variable with the aiflow session id that the host sets for the CLI.</summary>
-    public const string SessionVariable = "AIFLOW_SESSION";
+    /// <summary>The variable with the Takt session id that the host sets for the CLI.</summary>
+    public const string SessionVariable = "TAKT_SESSION";
+
+    /// <summary>Legacy session id variable set before the rename to Takt.</summary>
+    public const string LegacySessionVariable = "AIFLOW_SESSION";
+
+    /// <summary>Reads <see cref="SessionVariable"/> with fallback to <see cref="LegacySessionVariable"/>.</summary>
+    public static string? ReadSessionVariable() =>
+        Environment.GetEnvironmentVariable(SessionVariable) is { Length: > 0 } current
+            ? current
+            : Environment.GetEnvironmentVariable(LegacySessionVariable);
 
     private static readonly HashSet<string> Shells = new(StringComparer.Ordinal)
     {

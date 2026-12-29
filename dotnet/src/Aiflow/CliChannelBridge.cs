@@ -69,7 +69,7 @@ public sealed class CliChannelBridge(
             return null;
         }
 
-        var pipe = "aiflow-cli-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var pipe = "takt-cli-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var tabToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var dataDir = Path.Combine(resolvedHome, "app-plugins", pluginId, "data");

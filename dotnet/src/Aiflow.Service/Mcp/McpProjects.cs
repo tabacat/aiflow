@@ -14,7 +14,7 @@ public interface IMcpProjects
 
 /// <summary>
 /// The running service first (it also knows the live sessions): <c>GET /api/state</c> of its panel. Without a service,
-/// or when it does not answer, each registered project is read from its <c>.aiflow/</c> folder.
+/// or when it does not answer, each registered project is read from its <c>.takt/</c> folder.
 /// </summary>
 /// <param name="service">The registry of projects and the panel address.</param>
 /// <param name="links">The panel links of the state of a project; null: those of this machine.</param>
@@ -68,7 +68,7 @@ public sealed class McpProjects(ServiceClient service, IPanelLinks? links = null
         {
             using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
             http.Timeout = PanelTimeout;
-            http.DefaultRequestHeaders.Add("X-Aiflow-Token", ServiceClient.PanelToken());
+            http.DefaultRequestHeaders.Add("X-Takt-Token", ServiceClient.PanelToken());
             var bytes = http.GetByteArrayAsync(url.TrimEnd('/') + "/api/state").GetAwaiter().GetResult();
             var text = new UTF8Encoding(false, true).GetString(bytes);
             var list = (AiflowJson.Parse(text) as JsonObject ?? throw new InvalidOperationException("not an object"))["projects"] as JsonArray;

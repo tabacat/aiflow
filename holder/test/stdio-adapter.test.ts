@@ -43,12 +43,12 @@ function makeFakeServer(): {
   };
 }
 
-describe("StdioAdapter (aiflow-adapter/1)", () => {
+describe("StdioAdapter (takt-adapter/1)", () => {
   test("full lifecycle: open, send, part, ask/reply, free, logged, compact, rewind, context_usage, close", async () => {
     const fake = makeFakeServer();
     const launch: Launch = {
       serve_argv: [],
-      adapter_argv: ["aiflow", "cli-adapter"],
+      adapter_argv: ["takt", "cli-adapter"],
       adapter_config: { mode: "code" },
       harness: "adapter",
       cwd: "/repo",
@@ -162,7 +162,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
   test("rejects pending call when adapter process crashes", async () => {
     const fake = makeFakeServer();
     const adapter = new StdioAdapter(
-      { serve_argv: [], adapter_argv: ["aiflow", "cli-adapter"], harness: "adapter", cwd: "/repo" },
+      { serve_argv: [], adapter_argv: ["takt", "cli-adapter"], harness: "adapter", cwd: "/repo" },
       fake.server,
     );
     const p = adapter.open(null);

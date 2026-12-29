@@ -169,13 +169,13 @@ public static class ShellLink
 public static class InstallHooks
 {
     /// <summary>The folder of the Start menu shortcut, under the programs folder of the user.</summary>
-    public const string ShortcutFolder = "aiflow";
+    public const string ShortcutFolder = "Takt";
 
     /// <summary>The AppUserModelId of the desktop shell (<c>app.setAppUserModelId</c> of <c>desktop/src/main.ts</c>).</summary>
-    public const string DesktopAppId = "aiflow.desktop";
+    public const string DesktopAppId = "takt.desktop";
 
     /// <summary>The Start menu shortcut of the installer.</summary>
-    public static string Shortcut(DesktopPlaces p) => Path.Combine(p.Programs(), ShortcutFolder, "aiflow.lnk");
+    public static string Shortcut(DesktopPlaces p) => Path.Combine(p.Programs(), ShortcutFolder, "Takt.lnk");
 
     /// <summary>
     /// The install hook (also after an update): <paramref name="exe"/> is the installed binary. → what was done, for
@@ -194,10 +194,10 @@ public static class InstallHooks
             done.Add("PATH: " + folder);
         }
 
-        // the registry-only entry first: a slow or failing step below must not leave the install without aiflow://
+        // the registry-only entry first: a slow or failing step below must not leave the install without takt://
         if (AppProtocol.Register(p, true))
         {
-            done.Add("aiflow://");
+            done.Add("takt://");
         }
 
         // the sender of the notifications: aiflow with its icon, not Windows PowerShell
@@ -221,14 +221,14 @@ public static class InstallHooks
             {
                 // the window itself: the taskbar groups the shortcut, the window and its pin under one AppUserModelId
                 Directory.CreateDirectory(Path.GetDirectoryName(Shortcut(p))!);
-                p.WriteLink(new AppShortcut(Shortcut(p), shell, string.Empty, p.Home(), "aiflow", shell, DesktopAppId));
+                p.WriteLink(new AppShortcut(Shortcut(p), shell, string.Empty, p.Home(), "Takt", shell, DesktopAppId));
             }
             else
             {
                 var conhost = p.Conhost();
                 var plain = DesktopCommands.WindowsLine(null, exe, "open");
                 var (target, arguments) = conhost is null ? (exe, plain[(exe.Length + 3)..]) : (conhost, "--headless " + plain);
-                Autostart.WriteShortcut(p, Shortcut(p), target, arguments, "aiflow", exe);
+                Autostart.WriteShortcut(p, Shortcut(p), target, arguments, "Takt", exe);
             }
 
             done.Add(Shortcut(p));
@@ -267,7 +267,7 @@ public static class InstallHooks
 
             if (AppProtocol.Register(p, false))
             {
-                done.Add("aiflow://");
+                done.Add("takt://");
             }
 
             if (ToastAppId.Remove(p))

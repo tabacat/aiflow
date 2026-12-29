@@ -147,7 +147,7 @@ export class Acp implements Adapter {
     }
     this.prefaceDue = state.preface_due === true;
     this.cost = this.costBefore = num(state.cost);
-    const app = client({ name: "aiflow-holder" })
+    const app = client({ name: "takt-holder" })
       .onNotification("session/update", (ctx) => this.onUpdate(ctx.params))
       .onRequest("session/request_permission", (ctx) => this.onPermission(ctx.params, ctx.signal))
       .onRequest("elicitation/create", obj, (ctx) => this.onElicitation(ctx.params, ctx.signal));
@@ -166,11 +166,11 @@ export class Acp implements Adapter {
           terminal: false,
           elicitation: { form: {} },
         },
-        clientInfo: { name: "aiflow-holder", version: Version },
+        clientInfo: { name: "takt-holder", version: Version },
       }),
     );
     if (init.protocolVersion !== Protocol) {
-      throw new Error(`${this.name} speaks ACP version ${init.protocolVersion}; this aiflow-holder needs version ${Protocol}`);
+      throw new Error(`${this.name} speaks ACP version ${init.protocolVersion}; this takt-holder needs version ${Protocol}`);
     }
     const methods = init.authMethods ?? [];
     const resume = !!this.dialect.resumes && !!init.agentCapabilities?.sessionCapabilities?.resume;
@@ -857,7 +857,7 @@ function acpUsageOf(raw: unknown): AcpUsage | null {
 }
 
 /**
- * Normalizes ACP token counts to `aiflow-events/1` (`input` includes `cache_read`, `output` excludes `reasoning`).
+ * Normalizes ACP token counts to `takt-events/1` (`input` includes `cache_read`, `output` excludes `reasoning`).
  * Antigravity reports fresh `inputTokens` and `outputTokens` inclusive of `thoughtTokens`; `totalTokens` disambiguates
  * other ACP agents whose `inputTokens` includes cached tokens or whose `outputTokens` excludes `thoughtTokens`.
  */
@@ -1068,7 +1068,7 @@ function parseChoices(schema: Obj): ElicitationChoice[] {
 /**
  * Parses form fields and folds optional free-form `<key>_other` string companions into their parent choice field.
  * Agents like Antigravity CLI emit `<key>_other` because JSON Schema enums cannot carry a free-form "Other" value,
- * while aiflow's question UI already has a custom answer input on each choice question.
+ * while Takt's question UI already has a custom answer input on each choice question.
  */
 function parseElicitationFields(entries: [string, unknown][], required: Set<string>, fallbackMessage: string): ElicitationField[] {
   const parsed = entries.map(([key, raw]) => parseElicitationField(key, obj(raw)));

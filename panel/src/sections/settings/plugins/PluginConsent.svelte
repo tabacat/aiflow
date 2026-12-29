@@ -25,7 +25,7 @@
     {#if usual.length}
       {@render list(usual)}
     {:else}
-      <p>{T("Обычных прав в aiflow он не просит.", "It asks for no usual rights in aiflow.")}</p>
+      <p>{T("Обычных прав в Takt он не просит.", "It asks for no usual rights in Takt.")}</p>
     {/if}
   </div>
   {#if tools.length}
@@ -66,8 +66,8 @@
   {/if}
   <div class="warning">
     <b>{T("Это программа, а не страница в песочнице", "This is a program, not a page in a sandbox")}</b>
-    <p>{T("Права выше ограничивают только доступ к aiflow. Сам код работает от вашего имени и может читать файлы, выходить в сеть и запускать программы. Ставьте только то, чему доверяете.",
-      "The rights above limit only the access to aiflow. The code itself runs as you and can read files, use the network and start programs. Install only what you trust.")}</p>
+    <p>{T("Права выше ограничивают только доступ к Takt. Сам код работает от вашего имени и может читать файлы, выходить в сеть и запускать программы. Ставьте только то, чему доверяете.",
+      "The rights above limit only the access to Takt. The code itself runs as you and can read files, use the network and start programs. Install only what you trust.")}</p>
     {#if touches.length}<p>{T("Проверка кода нашла: ", "The check of the code found: ")}{touches.map(touchText).join(", ")}.</p>{/if}
   </div>
   {#if !critical.length}<p>{T("Прав одобрять планы, открывать защищённые пути, доводить PR до мержа и менять настройки безопасности плагин не просит.", "The plugin does not ask for the rights to approve plans, open protected paths, bring pull requests to the merge or change security settings.")}</p>{/if}

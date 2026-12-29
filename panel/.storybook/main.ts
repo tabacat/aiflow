@@ -2,7 +2,7 @@ import type { StorybookConfig } from "@storybook/svelte-vite";
 import type { PluginOption } from "vite";
 
 /** Plugins of vite.config.ts that are only for the page of the app. */
-const PAGE_ONLY = ["aiflow-backend-page", "aiflow-licenses"];
+const PAGE_ONLY = ["aiflow-backend-page", "takt-backend-page", "takt-licenses"];
 const pageOnly = (plugin: PluginOption): boolean => !!plugin && typeof plugin === "object" && "name" in plugin && PAGE_ONLY.includes(plugin.name);
 
 const config: StorybookConfig = {

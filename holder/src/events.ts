@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, openSync, readSync } from "node:fs";
 
-/** The version of the event format; the record names it as `format: "aiflow-events/1"`. */
+/** The version of the event format; the record names it as `format: "takt-events/1"`. */
 export const FormatVersion = 1;
-export const FormatName = `aiflow-events/${FormatVersion}`;
+export const FormatName = `takt-events/${FormatVersion}`;
 
 export interface Diff {
   path: string;

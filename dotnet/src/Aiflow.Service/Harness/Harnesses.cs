@@ -123,10 +123,10 @@ public sealed class Harnesses
         return (harness.Name, operation) switch
         {
             ("claude-code", PluginInstall) => reason + Lang.L(
-                "; плагин Claude Code ставится в Claude Code: claude plugin marketplace add <путь или репозиторий>, затем claude plugin install aiflow@<маркетплейс>",
-                "; install the Claude Code plugin in Claude Code: claude plugin marketplace add <path or repository>, then claude plugin install aiflow@<marketplace>"),
-            ("claude-desktop", _) => reason + Lang.L("; для приложения Claude есть только aiflow mcp install --harness claude-desktop",
-                "; the Claude app has only aiflow mcp install --harness claude-desktop"),
+                "; плагин Claude Code ставится в Claude Code: claude plugin marketplace add <путь или репозиторий>, затем claude plugin install takt@<маркетплейс>",
+                "; install the Claude Code plugin in Claude Code: claude plugin marketplace add <path or repository>, then claude plugin install takt@<marketplace>"),
+            ("claude-desktop", _) => reason + Lang.L("; для приложения Claude есть только takt mcp install --harness claude-desktop",
+                "; the Claude app has only takt mcp install --harness claude-desktop"),
             _ => reason,
         };
     }

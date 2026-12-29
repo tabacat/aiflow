@@ -174,8 +174,8 @@ public partial class Dispatcher
         }
         else if (state == "done" && AgeMinutes(JsonRead.Or(Sess(cur)?["updatedAt"], t["state_at"])) > 2)
         {
-            Nudge(t, "planner", "planning", Lang.L("планировщик закончил ход без aiflow report",
-                "the planner ended its turn without aiflow report"));
+            Nudge(t, "planner", "planning", Lang.L("планировщик закончил ход без takt report",
+                "the planner ended its turn without takt report"));
         }
         else if (state == "blocked")
         {
@@ -324,7 +324,7 @@ public partial class Dispatcher
         }
         else if (st == "done" && AgeMinutes(t["state_at"]) > 2 && JsonRead.AsString(t["state"]) == "in_progress")
         {
-            Nudge(t, role, "in_progress", Lang.L($"{role} закончил ход без aiflow report", $"{role} ended its turn without aiflow report"));
+            Nudge(t, role, "in_progress", Lang.L($"{role} закончил ход без takt report", $"{role} ended its turn without takt report"));
         }
         else if (e is not null && st is null && AgeMinutes(JsonRead.Or(e["resumed_at"], e["started_at"])) > 10)
         {

@@ -28,7 +28,7 @@ public static class PackageInspector
         var touches = new HashSet<string>(StringComparer.Ordinal);
         foreach (var right in manifest.Rights.Where(r => rights.Find(r) is null))
         {
-            problems.Add(L($"этот aiflow не знает права «{right}»: обновите aiflow", $"this aiflow does not know the right \"{right}\": update aiflow"));
+            problems.Add(L($"этот Takt не знает права «{right}»: обновите Takt", $"this Takt does not know the right \"{right}\": update Takt"));
         }
 
         problems.AddRange(rights.TooNew(manifest.Api, manifest.Rights));
@@ -109,8 +109,8 @@ public static class PackageInspector
     }
 
     private static string ContractInside(string shown) =>
-        L($"в пакете лежит {shown}: библиотеки API даёт aiflow, уберите её из пакета",
-            $"the package has {shown}: aiflow gives the libraries of the API, take it out of the package");
+        L($"в пакете лежит {shown}: библиотеки API даёт Takt, уберите её из пакета",
+            $"the package has {shown}: Takt gives the libraries of the API, take it out of the package");
 
     private static void References(MetadataReader metadata, string shown, PluginManifest manifest, PluginRights rights, List<string> problems)
     {
@@ -124,8 +124,8 @@ public static class PackageInspector
 
             if (rights.OfAssembly(name) is not { } right)
             {
-                problems.Add(L($"{shown}: этот aiflow не знает библиотеки {name}, обновите aiflow",
-                    $"{shown}: this aiflow does not know the library {name}, update aiflow"));
+                problems.Add(L($"{shown}: этот Takt не знает библиотеки {name}, обновите Takt",
+                    $"{shown}: this Takt does not know the library {name}, update Takt"));
             }
             else if (!manifest.Rights.Contains(right.Name))
             {

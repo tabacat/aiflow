@@ -96,7 +96,7 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.Equal(("codex", "codex-cli 0.179.0", 0L), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["version"]), JsonRead.Int(launch["major"])));
         Assert.Equal(["/fake/bin/codex", "app-server"], ((JsonArray)launch["serve_argv"]!).Select(a => JsonRead.Str(a)));
         Assert.Equal((_root, "gpt-5.2", "high"), (JsonRead.Str(launch["cwd"]), JsonRead.AsString(launch["model"]), JsonRead.AsString(launch["effort"])));
-        Assert.Equal(sid, JsonRead.AsString(launch["env"]!["AIFLOW_SESSION"]));
+        Assert.Equal(sid, JsonRead.AsString(launch["env"]!["TAKT_SESSION"]));
         Assert.Equal("high", JsonRead.AsString(launch["codex"]!["turn"]!["effort"]));
 
         var thread = Thread(first);
@@ -113,8 +113,8 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.Equal([HostedSessions.JobDir(sid!), shared], roots);
         Assert.Equal(System.Text.Json.JsonValueKind.Number, config["model_auto_compact_token_limit"]!.GetValueKind());
         Assert.Equal(200_000L, JsonRead.Int(config["model_auto_compact_token_limit"]));
-        Assert.Equal("aiflow", JsonRead.AsString(config["mcp_servers.aiflow.command"]));
-        Assert.Equal(["mcp"], ((JsonArray)config["mcp_servers.aiflow.args"]!).Select(a => JsonRead.Str(a)));
+        Assert.Equal("aiflow", JsonRead.AsString(config["mcp_servers.takt.command"]));
+        Assert.Equal(["mcp"], ((JsonArray)config["mcp_servers.takt.args"]!).Select(a => JsonRead.Str(a)));
         Assert.Equal("aiflow hook search-guard --cli codex", JsonRead.AsString(config["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!["command"]));
 
         var record = HostedSessions.Read(sid!)!;

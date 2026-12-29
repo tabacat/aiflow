@@ -24,7 +24,7 @@
 <div class="top">
   {#if !server}
     <Button class={["coordinator", ui.coordinator && "on"]} aria-pressed={ui.coordinator} onclick={() => { onpick?.(); openCoordinator(panel); }}
-      title={T("Чат координатора: общие задачи aiflow — поставить задачи, спросить о состоянии очереди", "Coordinator chat: aiflow-wide tasks — queue tasks, ask about the queue")}>
+      title={T("Чат координатора: общие задачи Takt — поставить задачи, спросить о состоянии очереди", "Coordinator chat: Takt-wide tasks — queue tasks, ask about the queue")}>
       <Icon name="chat" />{T("Координатор", "Coordinator")}
     </Button>
   {/if}

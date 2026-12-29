@@ -1,7 +1,7 @@
 import { T } from "../../../lib/lang.svelte.ts";
 import type { PluginPackage } from "./types.ts";
 
-/** What a right of the manifest lets the plugin do. An unknown right comes from a newer aiflow: its name is all there is. */
+/** What a right of the manifest lets the plugin do. An unknown right comes from a newer Takt: its name is all there is. */
 export function rightText(right: string): string {
   switch (right) {
     case "secrets": return T("хранить свои ключи и пароли", "keep its own keys and passwords");

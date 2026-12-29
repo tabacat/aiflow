@@ -51,17 +51,17 @@
       "read_guard": {
         "default_budget": 3,
         "worker_budget": 6,
-        "reason_template": "aiflow: `{path}` is code file #{count} read directly in this session (budget: {budget}). Delegate code reading and tracing to `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one turn and wait for their reply, or reuse an existing `explorer` via `send_message`). For a single symbol, use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`). If you genuinely need this file directly (for example, to edit it), repeat `read_file` on `{path}` once and it will be allowed."
+        "reason_template": "takt: `{path}` is code file #{count} read directly in this session (budget: {budget}). Delegate code reading and tracing to `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one turn and wait for their reply, or reuse an existing `explorer` via `send_message`). For a single symbol, use the `takt-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`). If you genuinely need this file directly (for example, to edit it), repeat `read_file` on `{path}` once and it will be allowed."
       },
-      "search_guard_reason": "aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: the output stays in your context and is paid for in each later request, and a text match mixes up same-named things. One symbol (where it is declared, its signature, who calls or implements it, every usage): use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`, `lsp_diagnostics`). Several symbols or a bigger question: call `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one message, or reuse an existing `explorer` via `send_message`). These still work here: `read_file` for a file you edit; a search limited to named files (`git grep -n X -- path/File.cs`); a filter on the output of another command; a search for a literal string (a message, a route, a config key); a search in logs and in $CLAUDE_JOB_DIR/tmp. If LSP and `explorer` could not answer, repeat the command with the comment `# {mark}: <why>` at its end."
+      "search_guard_reason": "takt: `{found}` searches the code base for a symbol. The main session of a task does not do that: the output stays in your context and is paid for in each later request, and a text match mixes up same-named things. One symbol (where it is declared, its signature, who calls or implements it, every usage): use the `takt-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`, `lsp_diagnostics`). Several symbols or a bigger question: call `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one message, or reuse an existing `explorer` via `send_message`). These still work here: `read_file` for a file you edit; a search limited to named files (`git grep -n X -- path/File.cs`); a filter on the output of another command; a search for a literal string (a message, a route, a config key); a search in logs and in $CLAUDE_JOB_DIR/tmp. If LSP and `explorer` could not answer, repeat the command with the comment `# {mark}: <why>` at its end."
     },
     "harnesses": [
       {
         "id": "antigravity",
         "name": "Antigravity CLI",
         "description": {
-          "en": "Installs the aiflow plugin (rules, skills, hooks, subagents, and MCP servers) into Antigravity CLI.",
-          "ru": "Устанавливает плагин aiflow (правила, навыки, хуки, субагентов и MCP-серверы) в Antigravity CLI."
+          "en": "Installs the Takt plugin (rules, skills, hooks, subagents, and MCP servers) into Antigravity CLI.",
+          "ru": "Устанавливает плагин Takt (правила, навыки, хуки, субагентов и MCP-серверы) в Antigravity CLI."
         },
         "assets": "harness",
         "plugin_install": true,

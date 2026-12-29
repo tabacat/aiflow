@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The differences between releases in the Velopack package of Windows (the job `publish` of dotnet.yml): an update
 # downloads them instead of the whole package.
-#   package-deltas.sh fetch <version> <prerelease|stable> <folder>
+#   package-deltas.sh fetch <version> <prerelease|stable> <folder> [packId]
 #     before `vpk pack`: the package of the previous release of the channel and its differences from older ones go into the
-#     folder, and vpk makes the difference to the new package from it. Without a previous release: nothing.
+#     folder, and vpk makes the difference to the new package from it. Without a previous release (or without matching
+#     <packId>-*.nupkg assets): nothing.
 #   package-deltas.sh trim <version> <folder>
 #     after `vpk pack`: the previous package leaves the folder and the list of the updater (releases.win.json, RELEASES);
 #     of the differences the last 10 stay, the updater takes no more at once.
@@ -12,7 +13,7 @@ set -euo pipefail
 
 case $1 in
   fetch)
-    version=$2 channel=$3 folder=$4
+    version=$2 channel=$3 folder=$4 pack_id=${5:-takt}
     if [ "$channel" = stable ]; then filter='select(.isLatest)'; else filter='select(.isPrerelease)'; fi
     previous=$(gh release list --exclude-drafts --limit 100 --json tagName,isLatest,isPrerelease --jq "[.[] | $filter | .tagName][0] // \"\"")
     # vpk refuses a version that is not newer than the packages in the folder (a re-run, a build of an older commit)
@@ -21,7 +22,10 @@ case $1 in
       exit 0
     fi
     mkdir -p "$folder"
-    gh release download "$previous" --dir "$folder" --pattern '*-full.nupkg' --pattern '*-delta.nupkg'
+    if ! gh release download "$previous" --dir "$folder" --pattern "${pack_id}-*-full.nupkg" --pattern "${pack_id}-*-delta.nupkg"; then
+      echo "no ${pack_id} packages in $previous: only the whole package"
+      exit 0
+    fi
     echo "the difference is from $previous"
     ;;
   trim)

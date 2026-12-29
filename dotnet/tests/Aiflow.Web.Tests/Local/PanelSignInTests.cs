@@ -195,7 +195,7 @@ public sealed partial class PanelSignInTests() : LocalCase("en")
         Assert.True(reply.Response.Headers.CacheControl!.NoStore);
         var set = Assert.Single(reply.Response.Headers.GetValues("Set-Cookie"));
         var parts = set.Split("; ");
-        Assert.Matches("^aiflow_panel_[0-9a-f]{8}=[A-Za-z0-9_-]{43}$", parts[0]);
+        Assert.Matches("^takt_panel_[0-9a-f]{8}=[A-Za-z0-9_-]{43}$", parts[0]);
         Assert.Equal(["httponly", "max-age=34560000", "path=/", "samesite=strict"], parts[1..].Select(p => p.ToLowerInvariant()).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(Token, set, StringComparison.Ordinal);
 
@@ -263,8 +263,11 @@ public sealed partial class PanelSignInTests() : LocalCase("en")
         Assert.Equal("text/html; charset=utf-8", reply.Response.Content.Headers.ContentType!.ToString());
         Assert.True(reply.Response.Headers.CacheControl!.NoStore);
         Assert.Contains("<html lang=\"en\">", reply.Body, StringComparison.Ordinal);
+        Assert.Contains("<title>Takt</title>", reply.Body, StringComparison.Ordinal);
+        Assert.Contains("href=\"/favicon.svg\"", reply.Body, StringComparison.Ordinal);
+        Assert.Contains("href=\"/icon-192.png\"", reply.Body, StringComparison.Ordinal);
         Assert.Contains("<main lang=\"ru\" hidden>", reply.Body, StringComparison.Ordinal);
-        Assert.Contains("<code>aiflow ui</code>", reply.Body, StringComparison.Ordinal);
+        Assert.Contains("<code>takt ui</code>", reply.Body, StringComparison.Ordinal);
         foreach (var bad in new[] { Token, "secret-project", "__", "aiflow-token", "\r" })
         {
             Assert.DoesNotContain(bad, reply.Body, StringComparison.Ordinal);
@@ -292,7 +295,7 @@ public sealed partial class PanelSignInTests() : LocalCase("en")
     // what a browser may read before the sign-in, as the routes are mapped
     private static readonly HashSet<string> PublicRoutes = new(StringComparer.Ordinal)
     {
-        "/signin", "/sw.js", "/offline.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png",
+        "/signin", "/sw.js", "/offline.html", "/manifest.webmanifest", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png",
         "/assets/{file}", "/licenses/{file}",
     };
 

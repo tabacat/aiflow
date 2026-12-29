@@ -78,7 +78,7 @@ export const tabStep = (tab: Tab, { role }: TabInfo): string => tabSession(tab).
 
 /** The role in the header; a task without a session has the role of its first one. */
 export function headRole(tab: Tab, { role }: TabInfo): string {
-  if (tab.project === HOME) return T("общий чат aiflow · все проекты", "the shared aiflow chat · all projects");
+  if (tab.project === HOME) return T("общий чат Takt · все проекты", "the shared Takt chat · all projects");
   if (tab.task && tab.state === "none") {
     const state = tab.taskData?.state ?? "";
     const first = tab.taskData?.kind === "agent" ? "agent" : state === "designing" ? "designer" : ["new", "planning"].includes(state) ? "planner" : "worker";
@@ -102,8 +102,8 @@ export function tabNote(tab: Tab): Note | null {
     return { text: T("Панель обновилась, пока эта страница была открыта. Перезагрузите её, чтобы открыть консоль.",
       "The panel was updated while this page was open. Reload it to open the console."), reload: true };
   if (tab.kind === "trust" && tab.state === "running")
-    return { text: T("Claude Code ещё не доверяет папке aiflow: ответьте на запрос в консоли ниже — координатор откроется сам",
-      "Claude Code does not trust the aiflow folder yet: answer the prompt in the console below — the coordinator opens by itself") };
+    return { text: T("Claude Code ещё не доверяет папке Takt: ответьте на запрос в консоли ниже — координатор откроется сам",
+      "Claude Code does not trust the Takt folder yet: answer the prompt in the console below — the coordinator opens by itself") };
   if (tab.state === "none") {
     const names = blockers(tab.taskData);
     if (names.length) return { text: T("Не начнётся, пока не готова: ", "Does not start until this is ready: ") + names.join(", "), blocked: true };

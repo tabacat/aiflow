@@ -49,13 +49,13 @@ public static partial class TaskControl
     /// </para>
     /// </summary>
     public static CancelResult CancelTasks(Store store, IEnumerable<string> ids, Func<SessionClis> clis, Func<IGh> gh,
-        bool closePr = true, string note = "aiflow cancel", TimeProvider? clock = null,
+        bool closePr = true, string note = "takt cancel", TimeProvider? clock = null,
         bool withDependents = false, IReadOnlyCollection<string>? confirmed = null, int lockWaitSeconds = 120,
         Func<string, SessionClis>? clisAt = null, Func<string, IGh>? ghAt = null)
     {
         if (!store.Initialized)
         {
-            throw new AiflowError(L("репозиторий не инициализирован: aiflow init", "the repository is not set up: aiflow init"));
+            throw new AiflowError(L("репозиторий не инициализирован: takt init", "the repository is not set up: takt init"));
         }
 
         var list = ids.Distinct(StringComparer.Ordinal).ToList();
@@ -312,7 +312,7 @@ public static partial class TaskControl
                 if (state == "OPEN")
                 {
                     var p = g.Call(["pr", "close", pr.ToString(System.Globalization.CultureInfo.InvariantCulture), "--comment",
-                            "The task is cancelled in aiflow. The branch is kept."]);
+                            "The task is cancelled in Takt. The branch is kept."]);
                     if (p.ExitCode != 0)
                     {
                         var why = (p.Stderr.Length > 0 ? p.Stderr : p.Stdout).Trim();

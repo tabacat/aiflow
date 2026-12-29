@@ -1,6 +1,6 @@
 {
   "pairing_id": "GKYcRoXRjwA92f1R1jeN2WPn5mhaAIJQKutalTaAhLQ",
-  "origin": "https://aiflow.example.com",
+  "origin": "https://takt.example.com",
   "public_key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEECin2UFepcKqs0WDdxggQCqtYE6f\n5dtNpTFhaj2HcpUoamIB9qfGpvwpKljMh6vRlupZjIBUteF6R8RzJoT7ow==\n-----END PUBLIC KEY-----\n",
   "name": "Ноутбук",
   "plugin_version": "1.2.3",

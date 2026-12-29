@@ -224,7 +224,7 @@ public static class OneShotCommand
                 var (holderExe, holderError) = (holder ?? (h => HolderInstall.Ensure(h)))(home ?? AiflowPaths.Home());
                 if (holderExe is null)
                 {
-                    throw new ReviewError(holderError ?? "aiflow-holder");
+                    throw new ReviewError(holderError ?? "takt-holder");
                 }
 
                 var launchDir = Path.GetDirectoryName(Path.GetFullPath(promptFile)) ?? ".";
@@ -241,7 +241,7 @@ public static class OneShotCommand
                 var (exe, error) = (holder ?? (h => HolderInstall.Ensure(h)))(home ?? AiflowPaths.Home());
                 if (exe is null)
                 {
-                    throw new ReviewError(error ?? "aiflow-holder");
+                    throw new ReviewError(error ?? "takt-holder");
                 }
 
                 var dir = Path.GetDirectoryName(Path.GetFullPath(promptFile)) ?? ".";

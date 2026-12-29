@@ -41,7 +41,7 @@ public sealed class AppPluginsTests : IDisposable
 
     private AppPlugins Service() => new(new ServiceSeams
     {
-        PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
+        PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "takt.exe" : "takt"), "plugin-host"],
         PluginTimes = new PluginTimes { Restarts = _restarts },
         Gh = _ => _gh,
         OwnVersion = "9.0.0",
@@ -237,7 +237,7 @@ public sealed class AppPluginsTests : IDisposable
         Thread.Sleep(1000); // a process would have started
 
         Assert.Equal("incompatible", (string?)Row()["state"]);
-        Assert.Matches("Обновите aiflow|Update aiflow", (string?)Row()["error"]);
+        Assert.Matches("Обновите Takt|Update Takt", (string?)Row()["error"]);
         Assert.Equal((null, (string?)Row()["error"]), ((string?)Tab()!["page"], (string?)Tab()!["error"]));
         Assert.Single(File.ReadAllLines(Path.Combine(Folder, "data", "started")));
     }
@@ -256,7 +256,7 @@ public sealed class AppPluginsTests : IDisposable
 
         Assert.Equal("paint-the-fence True queued idea-1", UntilFile("queued"));
         Assert.Equal(Id, (string?)project.Store.Task("paint-the-fence")!["queued_by"]!["plugin"]);
-        Assert.Equal("aiflow · Acme Test", Assert.Single(_toasts.Items).Title);
+        Assert.Equal("Takt · Acme Test", Assert.Single(_toasts.Items).Title);
 
         File.WriteAllText(mode, "listen"); // no pass has told the journal about the task
         Again();
@@ -286,7 +286,7 @@ public sealed class AppPluginsTests : IDisposable
                 var answer = await CallAsync("idea", Id, arguments: new JsonObject { ["do"] = "notify" });
 
                 Assert.False(answer.IsError, answer.Text);
-                Assert.Equal($"aiflow · {name}", _toasts.Items[^1].Title);
+                Assert.Equal($"Takt · {name}", _toasts.Items[^1].Title);
             }
         }
         finally

@@ -5,7 +5,7 @@ using Aiflow.Core;
 namespace Aiflow.Tools.Holder;
 
 /// <summary>
-/// The program <c>aiflow-holder</c> that holds a session (<see cref="Sessions.HolderCli"/>). A session runs it from a
+/// The program <c>takt-holder</c> that holds a session (<see cref="Sessions.HolderCli"/>). A session runs it from a
 /// copy under <c>&lt;home&gt;/holder/&lt;key&gt;/</c>, never from the app folder: an update replaces the app folder while
 /// holders still run, and a running program cannot be replaced on Windows. The key is the app version; a development
 /// build (and a program named by <see cref="Variable"/>) adds a hash of the file, so a rebuilt holder gets a new copy.
@@ -13,18 +13,26 @@ namespace Aiflow.Tools.Holder;
 public static class HolderInstall
 {
     /// <summary>The variable that names the holder program (a file, or a folder with it) instead of the app folder.</summary>
-    public const string Variable = "AIFLOW_HOLDER";
+    public const string Variable = "TAKT_HOLDER";
+
+    /// <summary>Legacy environment variable for <see cref="Variable"/>.</summary>
+    public const string LegacyVariable = "AIFLOW_HOLDER";
 
     private static readonly ConcurrentDictionary<(string Path, long Length, DateTime Written), string> Hashes = new();
 
     /// <summary>The file name of the program.</summary>
-    public static string ExeName => OperatingSystem.IsWindows() ? "aiflow-holder.exe" : "aiflow-holder";
+    public static string ExeName => OperatingSystem.IsWindows() ? "takt-holder.exe" : "takt-holder";
 
-    /// <summary>The program the app ships: <see cref="Variable"/>, else <c>holder/</c> beside the app.</summary>
+    private static string? NamedEnv() =>
+        Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } v && !string.IsNullOrWhiteSpace(v) ? v
+        : Environment.GetEnvironmentVariable(LegacyVariable) is { Length: > 0 } legacy && !string.IsNullOrWhiteSpace(legacy) ? legacy
+        : null;
+
+    /// <summary>The program the app ships: <see cref="Variable"/> (or <see cref="LegacyVariable"/>), else <c>holder/</c> beside the app.</summary>
     public static string Source()
     {
-        var named = Environment.GetEnvironmentVariable(Variable);
-        if (!string.IsNullOrWhiteSpace(named))
+        var named = NamedEnv();
+        if (named is not null)
         {
             return Directory.Exists(named) ? Path.Combine(named, ExeName) : named;
         }
@@ -38,13 +46,13 @@ public static class HolderInstall
     /// </summary>
     public static (string? Path, string? Error) Ensure(string home, string? source = null, string? version = null)
     {
-        var named = source is null && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable));
+        var named = source is null && NamedEnv() is not null;
         source ??= Source();
         if (!File.Exists(source))
         {
             return (null, Lang.L(
-                $"нет программы aiflow-holder ({source}): переустановите aiflow или задайте {Variable}",
-                $"the aiflow-holder program is missing ({source}): reinstall aiflow or set {Variable}"));
+                $"нет программы takt-holder ({source}): переустановите Takt или задайте {Variable}",
+                $"the takt-holder program is missing ({source}): reinstall Takt or set {Variable}"));
         }
 
         try
@@ -79,7 +87,7 @@ public static class HolderInstall
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return (null, Lang.L("не удалось скопировать aiflow-holder: ", "could not copy aiflow-holder: ") + e.Message);
+            return (null, Lang.L("не удалось скопировать takt-holder: ", "could not copy takt-holder: ") + e.Message);
         }
     }
 

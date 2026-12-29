@@ -10,7 +10,7 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
 
     /// <summary>
     /// The session monitor. Starts the service and retells the events of its project to <paramref name="stdout"/>;
-    /// decides nothing. A fallen service is started again; one stopped by the user (<c>aiflow down</c>) is reported and
+    /// decides nothing. A fallen service is started again; one stopped by the user (<c>takt down</c>) is reported and
     /// the monitor ends.
     /// </summary>
     public int RelayEvents(Store store, TextWriter stdout)
@@ -50,7 +50,7 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
         }
         catch (AiflowError e)
         {
-            Say($"[aiflow] {e.Message}");
+            Say($"[takt] {e.Message}");
             return 1;
         }
 
@@ -60,7 +60,7 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
             var note = url.Length > 0 ? Lang.L($"; панель: {url}", $"; panel: {url}")
                 : JsonRead.Truthy(data["panel_error"]) ? Lang.L($"; панель недоступна: {JsonRead.Str(data["panel_error"])}", $"; panel unavailable: {JsonRead.Str(data["panel_error"])}")
                 : string.Empty;
-            Say(Lang.L($"[aiflow] монитор запущен{note}", $"[aiflow] monitor started{note}"));
+            Say(Lang.L($"[takt] монитор запущен{note}", $"[takt] monitor started{note}"));
         }
 
         var checkedAt = Now;
@@ -94,8 +94,8 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
                 {
                     if (Settings.NotifyStatus(store.Config()))
                     {
-                        Say(Lang.L("[aiflow] служба остановлена командой aiflow down; продолжить — aiflow up или /aiflow:resume",
-                            "[aiflow] the service was stopped with aiflow down; to go on: aiflow up or /aiflow:resume"));
+                        Say(Lang.L("[takt] служба остановлена командой takt down; продолжить — takt up или /takt:resume",
+                            "[takt] the service was stopped with takt down; to go on: takt up or /takt:resume"));
                     }
 
                     return 0;
@@ -112,7 +112,7 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
                     {
                         if (Settings.NotifyStatus(store.Config()))
                         {
-                            Say(Lang.L($"[aiflow] монитор остановился: {e.Message}", $"[aiflow] monitor stopped: {e.Message}"));
+                            Say(Lang.L($"[takt] монитор остановился: {e.Message}", $"[takt] monitor stopped: {e.Message}"));
                         }
 
                         return 1;
@@ -162,7 +162,7 @@ internal sealed class EventRelay(ServiceSeams seams, ServiceState state)
 
                 if (ev is not null && Settings.ShouldNotify(cfg, ev["kind"] is null ? string.Empty : JsonRead.Str(ev["kind"])))
                 {
-                    Say($"[aiflow] {(ev["text"] is null ? string.Empty : JsonRead.Str(ev["text"]))}");
+                    Say($"[takt] {(ev["text"] is null ? string.Empty : JsonRead.Str(ev["text"]))}");
                 }
             }
         }

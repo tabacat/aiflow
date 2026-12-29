@@ -48,7 +48,7 @@ public static partial class Agentation
         "Answer in the thread of this annotation with the agentation MCP tools, not only in this chat: "
         + "agentation_reply(annotationId=\"{0}\") with what you changed and where to look, or with your question. "
         + "agentation_resolve when the user accepts the change; agentation_dismiss with a reason if you will not do it. "
-        + "Do not start agentation_watch_annotations: aiflow brings new annotations and replies to you itself.";
+        + "Do not start agentation_watch_annotations: Takt brings new annotations and replies to you itself.";
 
     // no redirects: the only address is the one that was chosen
     private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })

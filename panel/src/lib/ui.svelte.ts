@@ -32,7 +32,7 @@ const SESSION = "console:";
 export const sessionPanelId = (tab: string): SessionPanelId => `${SESSION}${tab}`;
 const isSession = (id: string): id is SessionPanelId => id.startsWith(SESSION);
 const SIDES: Record<Exclude<PanelId, SessionPanelId>, Side> = { projects: "left", steps: "right", tabs: "right" };
-const LAYOUT_KEY = "aiflow.dock";
+const LAYOUT_KEY = "takt.dock";
 const LAYOUT_VERSION = 1;
 
 /**
@@ -58,7 +58,7 @@ export function clampColumn(width: number, windowWidth: number, kind: ColumnKind
 }
 
 function readWidths(): Partial<Record<ColumnKind, number>> {
-  const saved = readJson("aiflow.sideW") as Record<string, unknown> | null;
+  const saved = readJson("takt.sideW") as Record<string, unknown> | null;
   const widths: Partial<Record<ColumnKind, number>> = {};
   for (const kind of ["steps", "con", "preview"] as const) if (Number.isFinite(saved?.[kind])) widths[kind] = saved![kind] as number;
   return widths;
@@ -96,8 +96,8 @@ export class Ui {
   settingsSection = $state<string | null>(null);
 
   /** The selection on the left: a project, a group or (both empty) all projects. */
-  project = $state(readText("aiflow.selProject") ?? "");
-  group = $state(readText("aiflow.selGroup") ?? "");
+  project = $state(readText("takt.selProject") ?? "");
+  group = $state(readText("takt.selGroup") ?? "");
   /** The current steps show only the selection. */
   scoped = $state(true);
   projectSort = $state<ProjectSort>("name");
@@ -127,13 +127,13 @@ export class Ui {
 
   constructor(mode: Mode, hash = "") {
     this.#mode = mode;
-    this.tab = this.#toTab(hash.slice(1)) ?? this.#toTab(readText("aiflow.tab")) ?? "tasks";
-    const sort = readText("aiflow.projSort") as ProjectSort;
+    this.tab = this.#toTab(hash.slice(1)) ?? this.#toTab(readText("takt.tab")) ?? "tasks";
+    const sort = readText("takt.projSort") as ProjectSort;
     if (PROJECT_SORTS.includes(sort)) this.projectSort = sort;
     const saved = readSavedLayout();
     this.#layoutSaved = !!saved;
     // The first start with dockable panels takes over the right column of the earlier page.
-    this.#layout = saved ?? makeLayout({ size: this.widths.con ?? this.widths.steps, collapsed: readText("aiflow.stepsRail") === "1" || undefined });
+    this.#layout = saved ?? makeLayout({ size: this.widths.con ?? this.widths.steps, collapsed: readText("takt.stepsRail") === "1" || undefined });
   }
 
   #toTab(name: string | null): TabName | undefined {
@@ -284,7 +284,7 @@ export class Ui {
       this.drawer = false;
     }
     this.tab = tab;
-    writeText("aiflow.tab", tab);
+    writeText("takt.tab", tab);
     if (location.hash.slice(1) !== tab) history.replaceState(null, "", `#${tab}`);
   }
 
@@ -298,8 +298,8 @@ export class Ui {
     this.project = selection && "project" in selection ? selection.project : "";
     this.group = selection && "group" in selection ? selection.group : "";
     this.scoped = true;
-    writeText("aiflow.selProject", this.project);
-    writeText("aiflow.selGroup", this.group);
+    writeText("takt.selProject", this.project);
+    writeText("takt.selGroup", this.group);
   }
 
   /** The tabs of the plugins. A selected project or group that is no longer there: all projects again. */
@@ -316,7 +316,7 @@ export class Ui {
 
   sortProjectsBy(sort: ProjectSort): void {
     this.projectSort = sort;
-    writeText("aiflow.projSort", sort);
+    writeText("takt.projSort", sort);
   }
 
   get columnKind(): ColumnKind {
@@ -330,7 +330,7 @@ export class Ui {
   }
 
   saveWidths(): void {
-    writeJson("aiflow.sideW", this.widths);
+    writeJson("takt.sideW", this.widths);
   }
 }
 

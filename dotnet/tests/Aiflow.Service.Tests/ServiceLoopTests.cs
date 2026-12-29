@@ -161,7 +161,7 @@ public sealed class TickProjectTests : ServiceCase
         host.Toasts.Flush();
 
         var item = Assert.Single(Assert.Single(Shown));
-        Assert.Equal("aiflow · repo", item.Title);
+        Assert.Equal("Takt · repo", item.Title);
         Assert.Equal("a: план готов", item.Text);
         Assert.True(host.Feed.Current > 0);
         host.ReleaseProjects();
@@ -244,7 +244,7 @@ public sealed class TickProjectTests : ServiceCase
 
         var item = Assert.Single(Assert.Single(Shown));
         Assert.Equal("сбой прохода очереди: offline", item.Text);
-        Assert.Equal("aiflow · repo", item.Title);
+        Assert.Equal("Takt · repo", item.Title);
         Assert.False(item.Loud);
         Assert.True(JsonRead.Truthy(host.Errors.Values.Single()["notified"]));
         host.ReleaseProjects();
@@ -277,7 +277,7 @@ public sealed class TickProjectTests : ServiceCase
         Assert.Equal("задача a: сбой", JsonRead.Str(host.Errors.Values.Single()["text"]));
         var item = Assert.Single(Assert.Single(Shown));
         Assert.Equal("b: план готов", item.Text);
-        Assert.Equal("aiflow", item.Title);
+        Assert.Equal("Takt", item.Title);
         host.ReleaseProjects();
     }
 
@@ -290,7 +290,7 @@ public sealed class TickProjectTests : ServiceCase
         host.TickProject(Root, forced: true, many: true);
         host.Toasts.Flush();
 
-        Assert.Equal("aiflow · repo", Assert.Single(Assert.Single(Shown)).Title);
+        Assert.Equal("Takt · repo", Assert.Single(Assert.Single(Shown)).Title);
         host.ReleaseProjects();
     }
 
@@ -330,11 +330,12 @@ public sealed class ServiceMigrationTests : ServiceCase
 
         host.MigrateConfig(Root);
 
-        var config = (JsonObject)AiflowJson.Read(Path.Combine(Root, ".aiflow", "config.json"))!;
+        var config = (JsonObject)AiflowJson.Read(Path.Combine(Root, ".takt", "config.json"))!;
         Assert.True(config.ContainsKey("max_rounds"));
         Assert.False(config.ContainsKey("tick_seconds")); // a service setting, not a project option
-        var told = Assert.Single(LoggedEvents(), e => JsonRead.Str(e["kind"]) == "config");
-        Assert.StartsWith($"aiflow {BuildInfo.Current}: в .aiflow/config.json добавлены настройки ", JsonRead.Str(told["text"]), StringComparison.Ordinal);
+        var told = Assert.Single(LoggedEvents(), e => JsonRead.Str(e["kind"]) == "config"
+            && JsonRead.Str(e["text"]).StartsWith($"Takt {BuildInfo.Current}: в .takt/config.json добавлены настройки ", StringComparison.Ordinal));
+        Assert.Contains("max_rounds", JsonRead.Str(told["text"]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -430,13 +431,14 @@ public sealed class ServicePanelTests : ServiceCase
         using var client = new HttpClient { BaseAddress = new Uri(address) };
         client.DefaultRequestHeaders.Add(LocalAuth.TokenHeader, "tok");
         var key = PanelLinks.ProjectKey(Root);
-        var errorFile = Path.Combine(Store.Runs, ServiceHost.TickError);
         var changes = app.Services.GetRequiredService<ChangeFeed>(); // what the open pages of the panel follow
         var gen0 = changes.Current;
 
         host.Round(Time.Iso());
 
-        var monitor = (JsonObject)AiflowJson.Read(Path.Combine(Store.Runs, "monitor.lock"))!;
+        var runs = new Store(Root, Clock).Runs;
+        var errorFile = Path.Combine(runs, ServiceHost.TickError);
+        var monitor = (JsonObject)AiflowJson.Read(Path.Combine(runs, "monitor.lock"))!;
         Assert.Equal(Environment.ProcessId, JsonRead.Int(monitor["pid"]));
         Assert.True(changes.Current > gen0);
         Assert.Contains(key, await client.GetStringAsync("/api/state"), StringComparison.Ordinal);

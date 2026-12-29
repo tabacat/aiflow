@@ -49,7 +49,7 @@ test("when the service cannot open it, a new tab does; a stale token opens nothi
   expect(opened).toHaveBeenCalledExactlyOnceWith("https://git.test/1", "_blank", "noopener");
   stop();
   opened.mockReset();
-  sessionStorage.setItem("aiflow-reloaded", "token");
+  sessionStorage.setItem("takt-reloaded", "token");
   start(() => json({}, 403));
   click("#out");
   await settle();

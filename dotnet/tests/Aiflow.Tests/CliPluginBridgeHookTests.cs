@@ -159,9 +159,11 @@ public sealed class CliPluginBridgeHookTests : IDisposable
 
         var stderr = new StringWriter();
         var prevSession = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
+        var prevLegacy = Environment.GetEnvironmentVariable(CodexHook.LegacySessionVariable);
         try
         {
-            // Fast-exit when --plugin and AIFLOW_SESSION is set: never calls bridge
+            Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, null);
+            // Fast-exit when --plugin and TAKT_SESSION is set: never calls bridge
             Environment.SetEnvironmentVariable(CodexHook.SessionVariable, "antigravity-test");
             using (var skipStdin = new MemoryStream(Encoding.UTF8.GetBytes("{}")))
             {
@@ -194,6 +196,7 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         finally
         {
             Environment.SetEnvironmentVariable(CodexHook.SessionVariable, prevSession);
+            Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, prevLegacy);
         }
     }
 

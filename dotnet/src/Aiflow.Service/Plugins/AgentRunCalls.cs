@@ -62,7 +62,7 @@ public sealed class AgentRunCalls(Func<IReadOnlyList<string>?> roots, PluginTool
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return ToolResult.Fail(L($"aiflow не прочитал или не записал файлы запуска: {e.Message}", $"aiflow could not read or write the files of the run: {e.Message}"));
+            return ToolResult.Fail(L($"Takt не прочитал или не записал файлы запуска: {e.Message}", $"Takt could not read or write the files of the run: {e.Message}"));
         }
     }
 
@@ -72,7 +72,7 @@ public sealed class AgentRunCalls(Func<IReadOnlyList<string>?> roots, PluginTool
         var key = root.Length > 0 ? PanelLinks.ProjectKey(root) : null;
         if (roots()?.FirstOrDefault(r => PanelLinks.ProjectKey(r) == key) is not { } known)
         {
-            throw new AiflowError(L("этого проекта нет в aiflow", "aiflow has no such project"));
+            throw new AiflowError(L("этого проекта нет в Takt", "Takt has no such project"));
         }
 
         var id = JsonRead.AsString(request["task"]) ?? string.Empty;

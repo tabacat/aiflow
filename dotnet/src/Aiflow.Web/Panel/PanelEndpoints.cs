@@ -87,6 +87,8 @@ public static class PanelEndpoints
             context.Response.Headers.CacheControl = manifestCache;
             return Results.Bytes(manifest(assets), "application/manifest+json");
         }).AllowAnonymous();
+        app.MapGet("/favicon.svg", (PanelAssets assets, HttpContext context) =>
+            Static(context, assets.FaviconSvg, "image/svg+xml")).AllowAnonymous();
         app.MapGet("/icon-192.png", (PanelAssets assets, HttpContext context) =>
             Static(context, assets.Icon192, "image/png")).AllowAnonymous();
         app.MapGet("/icon-512.png", (PanelAssets assets, HttpContext context) =>

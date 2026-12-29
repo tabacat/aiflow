@@ -21,7 +21,7 @@ test("a request carries the token and the body, a GET has no body", async () => 
   const client = new Api({ mode: "local", token: "secret", transport, onSignedOut, onStaleToken });
   await client.post("/api/action", { action: "pause" });
   await client.get("/api/state");
-  expect(transport.mock.calls[0]![1]).toMatchObject({ method: "POST", body: '{"action":"pause"}', headers: { "X-Aiflow-Token": "secret" } });
+  expect(transport.mock.calls[0]![1]).toMatchObject({ method: "POST", body: '{"action":"pause"}', headers: { "X-Takt-Token": "secret" } });
   expect(transport.mock.calls[1]![1]).not.toHaveProperty("body");
 });
 

@@ -1,6 +1,6 @@
-# aiflow node ↔ server protocol v2
+# Takt node ↔ server protocol v2
 
-The contract between an aiflow node (a computer with aiflow) and aiflow-server.
+The contract between a Takt node (a computer with Takt) and takt-server.
 
 A user makes a one-time code in the panel of the server and enters it on the computer. The code proves each side to the
 other, so a program between them (a proxy, a CDN, a false server) cannot join in or change the keys. After that both
@@ -16,7 +16,7 @@ the owner of the server itself reads everything the node sends.
   `session-refusal.json` and `error.json` are the refusals. The schemas of the sealed messages describe the plaintext.
 - `examples/<schema name>.example.json` (or `.example-<case>.json`) — valid examples of each schema.
 - `examples/crypto/vectors.json` — test vectors for everything below: the code, the MACs, the signatures, the keys of a
-  session and sealed bodies. `make-vectors.py` beside it makes them without the code of aiflow.
+  session and sealed bodies. `make-vectors.py` beside it makes them without the code of Takt.
 - Schemas use only the keywords `type, properties, required, additionalProperties, const, enum,
   pattern, minLength, maxLength, format, items, minItems, contains, title, description, $schema, $id`.
   All objects have `additionalProperties: false`: the schema describes v2 exactly. Clients ignore
@@ -26,8 +26,9 @@ the owner of the server itself reads everything the node sends.
 
 ## Basics
 
-- Paths are under `/node/v2/`. Every request has the header `X-Aiflow-Protocol: 2`; otherwise the server answers 426
-  (`unsupported-protocol.426.json`). Every path under `/node/v1/` gets 426 with a text that asks to update aiflow.
+- Paths are under `/node/v2/`. Every request has the header `X-Takt-Protocol: 2` (the server also accepts the legacy
+  `X-Aiflow-Protocol` header); otherwise the server answers 426 (`unsupported-protocol.426.json`). Every path under
+  `/node/v1/` gets 426 with a text that asks to update Takt.
 - Keys of nodes and servers: ECDSA P-256; the public part is SPKI PEM. The id of a key = base64url without `=` of SHA-256
   of the SPKI DER (43 characters). The id of its key is the `node_id` of a node.
 - Signatures: ECDSA with SHA-256, base64url without `=` of the DER `SEQUENCE{r,s}`. MACs: HMAC-SHA256, base64url
@@ -82,8 +83,8 @@ JSON, `session.request` → 200 `session.response`. A session lives one hour in 
 
 ## Sealed requests
 
-Every other request has the headers `X-Aiflow-Session` (the session id) and `X-Aiflow-Request` (32 random bytes, base64url:
-accepted once in a session). The body and the body of a 200 answer are `application/octet-stream`: `nonce (12 bytes) ‖
+Every other request has the headers `X-Takt-Session` (the session id) and `X-Takt-Request` (32 random bytes, base64url:
+accepted once in a session; legacy `X-Aiflow-Session` and `X-Aiflow-Request` headers are also accepted). The body and the body of a 200 answer are `application/octet-stream`: `nonce (12 bytes) ‖
 ciphertext ‖ tag (16 bytes)`, AES-256-GCM. The associated data is a transcript:
 
 | label | fields |
@@ -157,7 +158,7 @@ database and the audit of the server never have them. The server sends `files` o
 ## Chats
 
 The node opens one WebSocket, `GET /node/v2/live`, and keeps it open. The request has the headers of a sealed request and,
-in place of a body, `X-Aiflow-Seal`: base64url of an empty body sealed as `sealed-request`. The refusals are those of the
+in place of a body, `X-Takt-Seal` (or legacy `X-Aiflow-Seal`): base64url of an empty body sealed as `sealed-request`. The refusals are those of the
 sealed requests; without an upgrade 400 `upgrade_required`.
 
 Each message is one JSON object, `live.server.json` from the server and `live.node.json` from the node. It goes as one binary

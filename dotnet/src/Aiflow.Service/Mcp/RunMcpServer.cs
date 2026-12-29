@@ -31,8 +31,17 @@ public sealed class RunMcpServer(string home, string root, string task, string s
     /// <exception cref="AiflowError">A variable is missing, or there is no such run.</exception>
     public static RunMcpServer FromEnvironment(Func<string, string?> variable)
     {
-        string Need(string name) => variable(name) is { Length: > 0 } value ? value
-            : throw new AiflowError(L($"нет переменной {name}: эту команду запускает сессия агента плагина", $"no variable {name}: the session of a plugin agent starts this command"));
+        string Need(string name)
+        {
+            var value = variable(name);
+            if (string.IsNullOrEmpty(value) && name.StartsWith("TAKT_", StringComparison.Ordinal))
+            {
+                value = variable("AIFLOW_" + name["TAKT_".Length..]);
+            }
+
+            return value is { Length: > 0 } found ? found
+                : throw new AiflowError(L($"нет переменной {name}: эту команду запускает сессия агента плагина", $"no variable {name}: the session of a plugin agent starts this command"));
+        }
         var (home, root, task, secret) = (AiflowPaths.Home(), Need(SessionRun.RootVariable), Need(SessionRun.TaskVariable), Need(SessionRun.SecretVariable));
         var files = TaskStates.IsTaskFolder(task) ? AgentRunFiles.Of(new Store(root), task) : null;
         return files?.Run() is { } run
@@ -78,7 +87,7 @@ public sealed class RunMcpServer(string home, string root, string task, string s
         [
             .. run.Tools.Select(t => Tool(t.Name, t.Description,
                 (JsonObject?)t.Input?.DeepClone() ?? new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() })),
-            Tool(AgentRun.Submit, "Submit the result of your work: aiflow takes the result only from this tool, not from your messages. "
+            Tool(AgentRun.Submit, "Submit the result of your work: Takt takes the result only from this tool, not from your messages. "
                 + "An error says what is wrong: correct it and call again. A later accepted result replaces the earlier one.", SubmitInput()),
         ];
     }

@@ -21,10 +21,13 @@ public interface IPanelLinks
 public static class PanelLinks
 {
     /// <summary>The scheme of the addresses the service opens.</summary>
-    public const string AppScheme = "aiflow";
+    public const string AppScheme = "takt";
 
-    /// <summary>The key of the <c>aiflow://</c> scheme in <c>HKCU</c>.</summary>
-    public const string ProtocolKey = @"Software\Classes\aiflow";
+    /// <summary>The key of the <c>takt://</c> scheme in <c>HKCU</c>.</summary>
+    public const string ProtocolKey = @"Software\Classes\takt";
+
+    /// <summary>Legacy URI scheme key removed by <c>LegacyCleanup</c>.</summary>
+    public const string LegacyProtocolKey = @"Software\Classes\aiflow";
 
     /// <summary>
     /// The key of a project: the first 10 hex digits of SHA-1 over the resolved root (on Windows in lower case and with

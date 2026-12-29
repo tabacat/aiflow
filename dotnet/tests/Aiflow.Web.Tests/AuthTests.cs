@@ -60,7 +60,7 @@ public sealed class AuthTests : IDisposable
     [Fact]
     public async Task User_with_allowed_group_gets_session_and_page()
     {
-        var client = await _factory.SignInAsync("alice", "staff", "aiflow");
+        var client = await _factory.SignInAsync("alice", "staff", "takt");
 
         var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
         Assert.Equal("alice", session.GetProperty("user").GetString());
@@ -79,14 +79,14 @@ public sealed class AuthTests : IDisposable
         var admin = await factory.SignInAsync("carol", "admins");
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/session")).StatusCode);
 
-        var aiflow = await factory.SignInAsync("alice", "aiflow");
-        Assert.Equal(HttpStatusCode.Forbidden, (await aiflow.GetAsync("/api/session")).StatusCode);
+        var takt = await factory.SignInAsync("alice", "takt");
+        Assert.Equal(HttpStatusCode.Forbidden, (await takt.GetAsync("/api/session")).StatusCode);
     }
 
     [Fact]
     public async Task Logout_requires_antiforgery_token()
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
 
         var withoutSessionCall = await client.PostAsync("/api/logout", null);
         Assert.Equal(HttpStatusCode.BadRequest, withoutSessionCall.StatusCode);
@@ -99,11 +99,11 @@ public sealed class AuthTests : IDisposable
         Assert.Equal("antiforgery", error.GetProperty("error").GetString());
 
         using var wrong = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
-        wrong.Headers.Add("X-Aiflow-Token", "not-a-token");
+        wrong.Headers.Add("X-Takt-Token", "not-a-token");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(wrong)).StatusCode);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
-        request.Headers.Add("X-Aiflow-Token", token);
+        request.Headers.Add("X-Takt-Token", token);
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("{}", await response.Content.ReadAsStringAsync());
@@ -115,23 +115,33 @@ public sealed class AuthTests : IDisposable
     [Fact]
     public async Task Antiforgery_token_of_another_user_is_rejected()
     {
-        var alice = await _factory.SignInAsync("alice", "aiflow");
+        var alice = await _factory.SignInAsync("alice", "takt");
         var aliceToken = (await alice.GetFromJsonAsync<JsonElement>("/api/session")).GetProperty("token").GetString();
 
-        var bob = await _factory.SignInAsync("bob", "aiflow");
+        var bob = await _factory.SignInAsync("bob", "takt");
         _ = await bob.GetAsync("/api/session");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
-        request.Headers.Add("X-Aiflow-Token", aliceToken);
+        request.Headers.Add("X-Takt-Token", aliceToken);
         Assert.Equal(HttpStatusCode.BadRequest, (await bob.SendAsync(request)).StatusCode);
     }
 
     [Fact]
     public async Task Node_paths_do_not_see_the_user_cookie()
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/session")).StatusCode);
 
+        client.DefaultRequestHeaders.Add("X-Takt-Protocol", "2");
+        var probe = await client.GetStringAsync("/node/v2/test-probe");
+
+        Assert.Equal("anonymous", probe);
+    }
+
+    [Fact]
+    public async Task Node_paths_accept_legacy_X_Aiflow_Protocol_header()
+    {
+        var client = await _factory.SignInAsync("alice", "takt");
         client.DefaultRequestHeaders.Add("X-Aiflow-Protocol", "2");
         var probe = await client.GetStringAsync("/node/v2/test-probe");
 
@@ -151,9 +161,9 @@ public sealed class AuthTests : IDisposable
     {
         var client = _factory.CreateHttpsClient();
 
-        var response = await client.GetAsync("/test/signin?user=alice&groups=aiflow");
+        var response = await client.GetAsync("/test/signin?user=alice&groups=takt");
 
-        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-aiflow=", StringComparison.Ordinal));
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-takt=", StringComparison.Ordinal));
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);

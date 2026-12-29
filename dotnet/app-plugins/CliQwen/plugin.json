@@ -52,8 +52,8 @@
         "id": "qwen",
         "name": "Qwen Code",
         "description": {
-          "en": "Installs the aiflow extension (skills, hooks, and MCP server) into Qwen Code.",
-          "ru": "Устанавливает расширение aiflow (навыки, хуки и MCP-сервер) в Qwen Code."
+          "en": "Installs the Takt extension (skills, hooks, and MCP server) into Qwen Code.",
+          "ru": "Устанавливает расширение Takt (навыки, хуки и MCP-сервер) в Qwen Code."
         },
         "assets": "harness",
         "plugin_install": true,

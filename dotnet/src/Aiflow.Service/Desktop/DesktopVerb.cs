@@ -6,7 +6,7 @@ using Aiflow.Tools;
 
 namespace Aiflow.Service.Desktop;
 
-/// <summary>The program that <c>aiflow desktop</c> starts: argv, folder, whole environment and where its output goes.</summary>
+/// <summary>The program that <c>takt desktop</c> starts: argv, folder, whole environment and where its output goes.</summary>
 /// <param name="Args">The program and its arguments.</param>
 /// <param name="Cwd">The working folder.</param>
 /// <param name="Env">The whole environment of the program.</param>
@@ -25,7 +25,7 @@ public sealed record DesktopVerbSeams
     /// <summary>The environment of the child (<see cref="ClaudeEnv.Env"/>); the verb adds its own PATH.</summary>
     public Func<Dictionary<string, string>> Environ { get; init; } = () => ClaudeEnv.Env();
 
-    /// <summary>The aiflow home.</summary>
+    /// <summary>The Takt home.</summary>
     public Func<string> Home { get; init; } = AiflowPaths.Home;
 
     /// <summary>The binary that runs the mode: this executable.</summary>
@@ -43,13 +43,13 @@ public sealed record DesktopVerbSeams
 
     /// <summary>
     /// <c>url</c>: lets any process take the foreground before the child starts (<see cref="IWindowFocus.AllowAnyForeground"/>),
-    /// so the right of the click goes on to <c>aiflow url</c> and from it to the service.
+    /// so the right of the click goes on to <c>takt url</c> and from it to the service.
     /// </summary>
     public Action AllowForeground { get; init; } = WindowFocus.Instance.AllowAnyForeground;
 }
 
 /// <summary>
-/// <c>aiflow desktop &lt;mode&gt;</c>: the command of the desktop entries (the autostart, the <c>aiflow://</c> handler,
+/// <c>takt desktop &lt;mode&gt;</c>: the command of the desktop entries (the autostart, the <c>takt://</c> handler,
 /// the Start menu shortcut, the MCP entry of the Claude app). The system starts them with a short environment: the verb
 /// runs this binary again as a separate process with the PATH of a login shell, the output of the background modes
 /// appended to <c>service.log</c>. Modes: <c>service</c>, <c>open</c> (<c>show</c> to the running service, else
@@ -66,14 +66,14 @@ public static class DesktopVerb
         if (args.Count == 0 || !Modes.Contains(args[0]) || (args[0] == "url" && args.Count != 2)
             || (args[0] is "service" or "open" or "mcp" && args.Count != 1))
         {
-            stderr.Write("usage: aiflow desktop {service|open|url <address>|mcp}\n");
+            stderr.Write("usage: takt desktop {service|open|url <address>|mcp}\n");
             return 2;
         }
 
         var mode = args[0];
         if (seams.Exe() is not { Length: > 0 } exe)
         {
-            stderr.Write("aiflow: the aiflow executable is not found\n");
+            stderr.Write("takt: the takt executable is not found\n");
             return 1;
         }
 
@@ -97,7 +97,7 @@ public static class DesktopVerb
             AppendLog(log, $"{Stamp(seams)} {Label(mode)}: {exe} {BuildInfo.Current}\n");
             if (mode == "open" && seams.ShowRunning(home))
             {
-                return 0; // the running service opened the window: no second aiflow
+                return 0; // the running service opened the window: no second Takt
             }
 
             if (mode == "url")
@@ -110,7 +110,7 @@ public static class DesktopVerb
         }
 
         // stdout is the MCP channel: the binary line goes to stderr, the Claude app writes it to the server log
-        stderr.Write($"aiflow mcp: {exe} {BuildInfo.Current}\n");
+        stderr.Write($"takt mcp: {exe} {BuildInfo.Current}\n");
         stderr.Flush();
         return seams.Spawn(new DesktopChild([exe, .. verbArgs], Directory.GetCurrentDirectory(), env, null));
     }

@@ -35,8 +35,8 @@ public readonly record struct PluginApi(int Major, int Minor)
             return null;
         }
 
-        var what = L($"Плагин собран для API {this}, в этом aiflow — {app}. ", $"The plugin is built for the API {this}, this aiflow has {app}. ");
-        return what + (Major < app.Major ? L("Нужна новая версия плагина.", "The plugin has to be updated.") : L("Обновите aiflow.", "Update aiflow."));
+        var what = L($"Плагин собран для API {this}, в этом Takt — {app}. ", $"The plugin is built for the API {this}, this Takt has {app}. ");
+        return what + (Major < app.Major ? L("Нужна новая версия плагина.", "The plugin has to be updated.") : L("Обновите Takt.", "Update Takt."));
     }
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Major}.{Minor}");

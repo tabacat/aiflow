@@ -23,7 +23,7 @@ export function homeKey(home: string, platform: NodeJS.Platform = process.platfo
 
 /** The path of the pipe of the service of a home (`\\.\pipe\…`; the socket file of .NET elsewhere). */
 export function pipePath(home: string, platform: NodeJS.Platform = process.platform): string {
-  const name = `aiflow-${homeKey(home, platform)}`;
+  const name = `takt-${homeKey(home, platform)}`;
   return platform === "win32" ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `CoreFxPipe_${name}`);
 }
 

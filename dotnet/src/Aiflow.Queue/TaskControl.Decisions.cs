@@ -255,7 +255,7 @@ public static partial class TaskControl
 
         if (JsonRead.Truthy(t[TaskKeys.GoalStop]))
         {
-            return No(L("остановку решает aiflow или сессия цели", "aiflow or the goal session decides this stop"), code);
+            return No(L("остановку решает Takt или сессия цели", "Takt or the goal session decides this stop"), code);
         }
 
         if (JsonRead.Truthy(t[TaskKeys.Hold]))

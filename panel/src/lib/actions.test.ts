@@ -101,7 +101,7 @@ describe("busy", () => {
     const other = state.projects.find((item) => item.key === project)!.tasks!.find((one) => one !== task)!;
     await actions.act({ action: "cancel", project, id: task.id, value: JSON.stringify({ confirmed: [other.id, "elsewhere/x"] }) });
     expect(actions.isBusy(project, other.id)).toBe(true);
-    expect(localStorage.getItem("aiflow.busy")).not.toContain("elsewhere");
+    expect(localStorage.getItem("takt.busy")).not.toContain("elsewhere");
   });
 
   test.each([
@@ -118,15 +118,15 @@ describe("busy", () => {
   test("the mark survives a reload and reaches the other windows", async () => {
     const first = await open();
     await first.actions.act({ action: "retry", project, id: task.id });
-    const saved = localStorage.getItem("aiflow.busy")!;
+    const saved = localStorage.getItem("takt.busy")!;
     stop();
     const second = await open();
     expect(second.actions.isBusy(project, task.id)).toBe(true);
-    window.dispatchEvent(new StorageEvent("storage", { key: "aiflow.busy", newValue: "[]" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "takt.busy", newValue: "[]" }));
     expect(second.actions.isBusy(project, task.id)).toBe(false);
-    window.dispatchEvent(new StorageEvent("storage", { key: "aiflow.busy", newValue: saved }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "takt.busy", newValue: saved }));
     expect(second.actions.isBusy(project, task.id)).toBe(true);
-    window.dispatchEvent(new StorageEvent("storage", { key: "aiflow.busy", newValue: "{broken" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "takt.busy", newValue: "{broken" }));
     expect(second.actions.isBusy(project, task.id)).toBe(false);
   });
 

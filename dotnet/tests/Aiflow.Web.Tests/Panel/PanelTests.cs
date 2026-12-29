@@ -265,9 +265,9 @@ public sealed partial class PanelTests : IDisposable
     public void Start_fails_on_invalid_lang(string lang)
     {
         var error = Assert.ThrowsAny<Exception>(
-            () => new NodeTestHost(configure: b => b.UseSetting("Aiflow:Lang", lang)));
+            () => new NodeTestHost(configure: b => b.UseSetting("Takt:Lang", lang)));
 
-        Assert.Contains("Aiflow:Lang", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Takt:Lang", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

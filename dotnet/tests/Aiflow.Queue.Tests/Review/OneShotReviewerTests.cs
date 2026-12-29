@@ -134,7 +134,7 @@ public sealed class OneShotReviewerTests : RussianTests
 
         // the codex reviewer ran in the holder, with its launch written before the run
         Assert.All(argvs, a => Assert.Equal(["/fake/aiflow-holder", "once"], a.Take(2)));
-        var launch = (JsonObject)AiflowJson.Read(Path.Combine(tmp, "aiflow-reviewer-prompt-launch.json"))!;
+        var launch = (JsonObject)AiflowJson.Read(Path.Combine(tmp, "takt-reviewer-prompt-launch.json"))!;
         Assert.Equal(("read-only", RealPath.Pure(new FakeRunner(_p.Tmp).Cwd)),
             (JsonRead.AsString(launch["codex"]!["thread"]!["sandbox"]), RealPath.Pure(JsonRead.Str(launch["cwd"]))));
 

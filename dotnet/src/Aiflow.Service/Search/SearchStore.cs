@@ -154,8 +154,8 @@ public sealed class SearchStore : IDisposable
             db.Dispose();
             return version == 0
                 ? null // the service is creating it right now
-                : throw new AiflowError(Lang.L($"{FileName} создан более новой версией aiflow: выполните aiflow update",
-                    $"{FileName} was created by a newer aiflow: run aiflow update"));
+                : throw new AiflowError(Lang.L($"{FileName} создан более новой версией Takt: выполните takt update",
+                    $"{FileName} was created by a newer Takt: run takt update"));
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -166,8 +166,8 @@ public sealed class SearchStore : IDisposable
 
     /// <summary>The error of a command for an index that cannot be read.</summary>
     public static AiflowError Unreadable(Exception e) => new(Lang.L(
-        $"индекс поиска {FileName} не читается ({e.Message}); служба пересоздаст его при следующем запуске: aiflow down, затем aiflow up",
-        $"the search index {FileName} cannot be read ({e.Message}); the service makes it again at its next start: aiflow down, then aiflow up"));
+        $"индекс поиска {FileName} не читается ({e.Message}); служба пересоздаст его при следующем запуске: takt down, затем takt up",
+        $"the search index {FileName} cannot be read ({e.Message}); the service makes it again at its next start: takt down, then takt up"));
 
     /// <summary>The time as the index keeps it: UTC, sorts as text; null when it is not a time.</summary>
     public static string? Stamp(string? at) => Time.ParseIso(at) is { } t ? Stamp(t) : null;

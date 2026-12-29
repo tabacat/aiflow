@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "takt hook prompt --cli codex --plugin", "timeout": 10 } ] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|shell|apply_patch|Edit|Write",
+        "hooks": [ { "type": "command", "command": "takt hook search-guard --cli codex --plugin", "timeout": 10 } ]
+      }
+    ],
+    "PostToolUse": [
+      { "hooks": [ { "type": "command", "command": "takt hook inbox --cli codex --plugin", "timeout": 10 } ] },
+      {
+        "matcher": "Bash|shell|apply_patch|Edit|Write",
+        "hooks": [ { "type": "command", "command": "takt hook search-guard --cli codex --plugin", "timeout": 10 } ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "takt hook inbox --cli codex --plugin", "timeout": 10 },
+          { "type": "command", "command": "takt hook session-end --cli codex --plugin", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

@@ -157,7 +157,7 @@ public sealed class LocalServiceTests() : LocalCase("en")
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("*", Header(response, "Access-Control-Allow-Origin"));
         Assert.Equal("POST, OPTIONS", Header(response, "Access-Control-Allow-Methods"));
-        Assert.Equal("Content-Type, X-Aiflow-Token", Header(response, "Access-Control-Allow-Headers"));
+        Assert.Equal("Content-Type, X-Takt-Token, X-Aiflow-Token", Header(response, "Access-Control-Allow-Headers"));
         Assert.Equal("true", Header(response, "Access-Control-Allow-Private-Network"));
     }
 
@@ -175,6 +175,23 @@ public sealed class LocalServiceTests() : LocalCase("en")
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("*", Header(response, "Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Notify_accepts_legacy_X_Aiflow_Token_header()
+    {
+        var sink = new FakeSink(NotifyToken);
+        await using var host = await Start(new ChangeFeed(), sink);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/notify")
+        {
+            Content = new StringContent("""{"text": "legacy"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add(LocalAuth.LegacyTokenHeader, NotifyToken);
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(sink.Events);
     }
 
     [Fact]

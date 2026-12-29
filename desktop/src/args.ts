@@ -10,8 +10,8 @@
 export interface ShellArgs {
   /** The panel address (`http://127.0.0.1:<port>/…`, may carry `#…`); undefined when missing or not a local address. */
   url?: string;
-  /** The aiflow.exe that started the shell. */
-  aiflowExe?: string;
+  /** The takt.exe that started the shell. */
+  taktExe?: string;
   /** The aiflow home: Electron userData is `<home>\desktop`. */
   home?: string;
   /** The key of the project whose coordinator chat to open. */
@@ -55,7 +55,7 @@ export function parseArgs(argv: readonly string[]): ShellArgs {
   const project = flag(argv, "project");
   return {
     url: panelUrl(flag(argv, "url")),
-    aiflowExe: flag(argv, "aiflow-exe"),
+    taktExe: flag(argv, "takt-exe") ?? flag(argv, "aiflow-exe"),
     home: flag(argv, "home"),
     project: isProjectKey(project) ? project : undefined,
     addProject: argv.includes("--add-project"),

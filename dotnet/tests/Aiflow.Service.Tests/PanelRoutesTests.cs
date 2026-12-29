@@ -84,7 +84,7 @@ public sealed class PanelRoutesTests : PanelCase
         var (code, data) = await GetAsync(client, "/app-data?view=tasks", token: null);
 
         Assert.Contains("f.srcdoc = \"", page, StringComparison.Ordinal);
-        Assert.Contains("aiflow · просмотр интерфейса для чата", page, StringComparison.Ordinal);
+        Assert.Contains("Takt · просмотр интерфейса для чата", page, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, code);
         // no service runs in the test: the tool answers with an error result, not with a failure of the route
         Assert.Equal(JsonValueKind.Array, data.GetProperty("content").ValueKind);

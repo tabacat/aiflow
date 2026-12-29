@@ -17,7 +17,7 @@ import { closeTerminal, listTerminals, Tab, type TabOwner, type TerminalInfo } f
 import { DetachedWindow, takeDockedKey } from "./window.svelte.ts";
 import { movedOut, Windows, type Message } from "./windows.ts";
 
-const KEY = "aiflow.consoles";
+const KEY = "takt.consoles";
 const TRUST_MS = 2000;
 type OpenAction = "open_session" | "open_reviewer" | "open_orchestrator";
 
@@ -421,7 +421,7 @@ export class Consoles implements TabOwner {
       tab.bind(answer);
       if (answer.trust) {
         if (!tab.trustRetried) this.#watchTrust(tab);
-      } else if (answer.started && !fresh) toast(T("Запустил координатора aiflow: напишите в консоли, что сделать", "Started the aiflow coordinator: write in the console what to do"));
+      } else if (answer.started && !fresh) toast(T("Запустил координатора Takt: напишите в консоли, что сделать", "Started the Takt coordinator: write in the console what to do"));
     } catch (error) {
       if (tab.conn === "connecting") tab.conn = "";
       const failure = fresh ? T("Новая сессия не запущена: ", "The new session did not start: ") : T("Координатор не открылся: ", "The coordinator did not open: ");
@@ -465,7 +465,7 @@ export class Consoles implements TabOwner {
     const id = tab.terminal;
     if (!id || tab.state !== "running") return;
     const size = `popup,width=${Math.max(480, width || 760)},height=${Math.max(360, height || 640)}`;
-    if (!window.open(`/terminal/${encodeURIComponent(id)}`, `aiflow-terminal-${id}`, size))
+    if (!window.open(`/terminal/${encodeURIComponent(id)}`, `takt-terminal-${id}`, size))
       return toast(T("Окно не открылось: браузер не разрешил всплывающее окно", "The window did not open: the browser blocked the popup"));
     movedOut.add(id);
     this.#remove(tab);

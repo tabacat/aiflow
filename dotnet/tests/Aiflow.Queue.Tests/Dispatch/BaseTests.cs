@@ -403,7 +403,7 @@ public sealed class RedBaseHoldsOnlyReviewsTests : BaseCase
         Tick();
         Assert.Equal("planning", State("a"));
         Assert.Equal("in_progress", State("p"));
-        var worker = Claude.Launched.First(x => JsonRead.Str(x["agent"]) == "aiflow:worker");
+        var worker = Claude.Launched.First(x => JsonRead.Str(x["agent"]) == "takt:worker");
         Assert.Contains("The CI of the base branch master is red now", JsonRead.Str(worker["prompt"])); // not to fix it
         Assert.Contains(Url, JsonRead.Str(worker["prompt"]));
         var planner = Claude.Launched.First(x => JsonRead.Str(x["name"]) == "planner: a");
@@ -1006,7 +1006,7 @@ public sealed class RedBaseAsksTheUserTests : BaseCase
         events = Tick();
         Assert.Empty(TaskIds()); // no task: the user decides
         var ask = Assert.Single(Texts(events, "base_red"));
-        foreach (var part in new[] { "aiflow fix-base", "aiflow resume --red", RunUrl, "после перезапуска" })
+        foreach (var part in new[] { "takt fix-base", "takt resume --red", RunUrl, "после перезапуска" })
         {
             Assert.Contains(part, ask);
         }

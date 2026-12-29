@@ -63,8 +63,8 @@ public sealed class DesktopTests : ServiceCase
     {
         Assert.True(Autostart.StartWmi(Places("windows"), "\"C:\\a b\\x.exe\" \"--url=http://x/\"", @"C:\h"));
 
-        Assert.Equal("\"C:\\a b\\x.exe\" \"--url=http://x/\"", Assert.Single(_envs)["AIFLOW_SPAWN_CMD"]);
-        Assert.Equal(@"C:\h", _envs[0]["AIFLOW_SPAWN_CWD"]);
+        Assert.Equal("\"C:\\a b\\x.exe\" \"--url=http://x/\"", Assert.Single(_envs)["TAKT_SPAWN_CMD"]);
+        Assert.Equal(@"C:\h", _envs[0]["TAKT_SPAWN_CWD"]);
 
         _variables["AIFLOW_HOME"] = Home; // WMI passes no environment: the plain start keeps the home
         Assert.False(Autostart.StartWmi(Places("windows"), "x", @"C:\h"));
@@ -79,7 +79,7 @@ public sealed class DesktopTests : ServiceCase
             return;
         }
 
-        var shell = Path.Combine(Path.GetDirectoryName(Exe)!, "desktop", "aiflow-desktop.exe");
+        var shell = Path.Combine(Path.GetDirectoryName(Exe)!, "desktop", "takt-desktop.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(shell)!);
         File.WriteAllText(shell, "exe");
         var places = Places("windows");
@@ -88,7 +88,7 @@ public sealed class DesktopTests : ServiceCase
             InstallHooks.Install(places, Exe, () => { });
 
             var link = Assert.Single(_links, l => l.AppId == InstallHooks.DesktopAppId); // the startup shortcut has no AppId
-            Assert.Equal(Path.Combine(_user, "Programs", "aiflow", "aiflow.lnk"), link.Lnk);
+            Assert.Equal(Path.Combine(_user, "Programs", "Takt", "Takt.lnk"), link.Lnk);
             Assert.Equal(shell, link.Target);
             Assert.Equal(string.Empty, link.Arguments);
             Assert.Equal(InstallHooks.DesktopAppId, link.AppId);
@@ -108,9 +108,9 @@ public sealed class DesktopTests : ServiceCase
 
         var where = Autostart.Enable(places, true);
 
-        Assert.Equal(Path.Combine(_user, ".config", "autostart", "aiflow.desktop"), where);
+        Assert.Equal(Path.Combine(_user, ".config", "autostart", "takt.desktop"), where);
         Assert.Equal(
-            $"[Desktop Entry]\nType=Application\nName=aiflow\nExec={Dq(Exe)} desktop service\n"
+            $"[Desktop Entry]\nType=Application\nName=Takt\nExec={Dq(Exe)} desktop service\n"
             + "X-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
             File.ReadAllText(where));
         Assert.True(Autostart.Enabled(places));
@@ -227,7 +227,7 @@ public sealed class DesktopTests : ServiceCase
     {
         Assert.True(Autostart.SpawnWmi(Places("windows")));
 
-        Assert.Equal($"\"{Conhost}\" --headless \"{Exe}\" desktop service", Assert.Single(_envs)["AIFLOW_SPAWN_CMD"]);
+        Assert.Equal($"\"{Conhost}\" --headless \"{Exe}\" desktop service", Assert.Single(_envs)["TAKT_SPAWN_CMD"]);
     }
 
     [Fact]
@@ -250,9 +250,9 @@ public sealed class DesktopTests : ServiceCase
         {
             var where = Autostart.Enable(places, true);
 
-            var lnk = Path.Combine(_user, "Programs", "Startup", "aiflow service.lnk");
+            var lnk = Path.Combine(_user, "Programs", "Startup", "Takt service.lnk");
             var plain = $"\"{Exe}\" desktop service";
-            Assert.Equal($@"HKCU\{_testKey}\Run → aiflow; {lnk}", where);
+            Assert.Equal($@"HKCU\{_testKey}\Run → takt; {lnk}", where);
             Assert.Equal($"\"{Conhost}\" --headless {plain}", Autostart.RunValue(places));
             var shortcut = Assert.Single(_links);
             Assert.Equal(lnk, shortcut.Lnk);
@@ -447,7 +447,7 @@ public sealed class DesktopTests : ServiceCase
             Assert.Contains(folder, UserPath.Folders(places));
             Assert.Equal($"\"{Conhost}\" --headless \"{Exe}\" desktop service", Autostart.RunValue(places));
             Assert.Equal($"\"{Conhost}\" --headless \"{Exe}\" desktop url \"%1\"", PanelLinks.RegisteredCommand(places.ProtocolKey));
-            var shortcut = Path.Combine(_user, "Programs", "aiflow", "aiflow.lnk");
+            var shortcut = Path.Combine(_user, "Programs", "Takt", "Takt.lnk");
             Assert.True(File.Exists(shortcut));
             var lnk = Assert.Single(_links, l => l.Lnk == shortcut); // no desktop shell: the conhost shortcut
             Assert.Equal(Conhost, lnk.Target);
@@ -457,7 +457,7 @@ public sealed class DesktopTests : ServiceCase
             Assert.Empty(_ran); // the install hook runs no PowerShell for the shortcuts
             Assert.Equal(["start"], calls);
             Assert.Contains($@"HKCU\{places.AppIdKey}", done);
-            Assert.Equal(("aiflow", ToastAppId.IconPath(places)), AppIdValues(places));
+            Assert.Equal(("Takt", ToastAppId.IconPath(places)), AppIdValues(places));
             Assert.True(new FileInfo(ToastAppId.IconPath(places)).Length > 0);
             Assert.True(ToastAppId.Registered(places));
 
@@ -469,7 +469,7 @@ public sealed class DesktopTests : ServiceCase
             var removed = InstallHooks.Uninstall(places, Exe, () => calls.Add("stop"));
 
             Assert.Equal(["start", "stop"], calls); // the update hook does not start the service
-            Assert.Contains("aiflow://", removed);
+            Assert.Contains("takt://", removed);
             Assert.Contains($@"HKCU\{places.AppIdKey}", removed);
             Assert.Equal((null, null), AppIdValues(places));
             Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(places.AppIdKey));
@@ -530,20 +530,20 @@ public sealed class DesktopTests : ServiceCase
     public void Installed_app_skips_the_shortcut_of_the_installer()
     {
         var programs = Path.Combine(_user, "Programs");
-        var root = Path.Combine(Project.Tmp, "LocalAppData", "aiflow");
-        var installer = Path.Combine(programs, "aiflow", "aiflow.lnk");
+        var root = Path.Combine(Project.Tmp, "LocalAppData", "takt");
+        var installer = Path.Combine(programs, "Takt", "Takt.lnk");
         Directory.CreateDirectory(Path.GetDirectoryName(installer)!);
         File.WriteAllText(installer, "lnk");
 
         Assert.Null(Tray.InstalledApp(Home, programs, root, windows: true));
 
         // a shortcut elsewhere that runs the installed binary is the installer's too (the target in UTF-16)
-        var moved = Path.Combine(programs, "Tools", "aiflow.lnk");
+        var moved = Path.Combine(programs, "Tools", "Takt.lnk");
         Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
-        File.WriteAllBytes(moved, System.Text.Encoding.Unicode.GetBytes("x" + Path.Combine(root, "current", "aiflow.exe")));
+        File.WriteAllBytes(moved, System.Text.Encoding.Unicode.GetBytes("x" + Path.Combine(root, "current", "takt.exe")));
         Assert.Null(Tray.InstalledApp(Home, programs, root, windows: true));
 
-        var pwa = Path.Combine(programs, "Chrome Apps", "aiflow.lnk");
+        var pwa = Path.Combine(programs, "Chrome Apps", "Takt.lnk");
         Directory.CreateDirectory(Path.GetDirectoryName(pwa)!);
         File.WriteAllText(pwa, @"C:\Program Files\Google\Chrome\Application\chrome_proxy.exe --app-id=abc");
         Assert.Equal(pwa, Tray.InstalledApp(Home, programs, root, windows: true));
@@ -604,7 +604,7 @@ public sealed class DesktopTests : ServiceCase
             Assert.Equal(Notifier.PowerShellApp, ToastAppId.ForToasts(places));
 
             Assert.True(ToastAppId.Register(places)); // missing key
-            Assert.Equal(("aiflow", ToastAppId.IconPath(places)), AppIdValues(places));
+            Assert.Equal(("Takt", ToastAppId.IconPath(places)), AppIdValues(places));
             Assert.Equal(ToastAppId.Id, ToastAppId.ForToasts(places));
             Assert.False(ToastAppId.Register(places)); // valid: left alone
 
@@ -614,7 +614,7 @@ public sealed class DesktopTests : ServiceCase
             }
 
             Assert.True(ToastAppId.Register(places)); // wrong name
-            Assert.Equal("aiflow", AppIdValues(places).Name);
+            Assert.Equal("Takt", AppIdValues(places).Name);
 
             File.Delete(ToastAppId.IconPath(places));
             Assert.False(ToastAppId.Registered(places));
@@ -630,6 +630,25 @@ public sealed class DesktopTests : ServiceCase
         {
             DropTestKey();
         }
+    }
+
+    [Fact]
+    public void Toast_app_id_write_icon_overwrites_when_bytes_differ_and_skips_when_matching()
+    {
+        var icon = Path.Combine(Home, "takt-toast.ico");
+
+        Assert.True(ToastAppId.WriteIcon(icon));
+        var expected = File.ReadAllBytes(icon);
+        Assert.NotEmpty(expected);
+
+        var sentinel = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(icon, sentinel);
+        Assert.False(ToastAppId.WriteIcon(icon));
+        Assert.Equal(sentinel, File.GetLastWriteTimeUtc(icon));
+
+        File.WriteAllBytes(icon, "stale-icon"u8.ToArray());
+        Assert.True(ToastAppId.WriteIcon(icon));
+        Assert.Equal(expected, File.ReadAllBytes(icon));
     }
 
     [Fact]
@@ -700,7 +719,7 @@ public sealed class DesktopTests : ServiceCase
             return true;
         }
 
-        Assert.Equal("приложение aiflow", ServiceState.OpenWindow("http://127.0.0.1:8765/", () => "aiflow.lnk", ShellOpen, () => null));
+        Assert.Equal("приложение Takt", ServiceState.OpenWindow("http://127.0.0.1:8765/", () => "aiflow.lnk", ShellOpen, () => null));
         Assert.Equal("браузер", ServiceState.OpenWindow("http://127.0.0.1:8765/#open=a", () => "aiflow.lnk", ShellOpen, () => null));
         Assert.Equal("браузер", ServiceState.OpenWindow("http://127.0.0.1:8765/", () => null, ShellOpen, () => null));
         Assert.Equal(["aiflow.lnk", "http://127.0.0.1:8765/#open=a", "http://127.0.0.1:8765/"], opened);
@@ -742,14 +761,14 @@ public sealed class DesktopTests : ServiceCase
 
         foreach (var url in new[] { "http://127.0.0.1:8765/", "http://127.0.0.1:8765/#open=p/t" })
         {
-            Assert.Equal("окно aiflow", ServiceState.OpenWindow(url, () => "aiflow.lnk", ShellOpen, () => ["msedge.exe"],
+            Assert.Equal("окно Takt", ServiceState.OpenWindow(url, () => "aiflow.lnk", ShellOpen, () => ["msedge.exe"],
                 desktop: () => shell, aiflowExe: exe, start: Start));
         }
 
         Assert.Equal(
         [
-            [shell, "--url=http://127.0.0.1:8765/", $"--aiflow-exe={exe}", $"--home={Home}"],
-            [shell, "--url=http://127.0.0.1:8765/#open=p/t", $"--aiflow-exe={exe}", $"--home={Home}"],
+            [shell, "--url=http://127.0.0.1:8765/", $"--takt-exe={exe}", $"--home={Home}"],
+            [shell, "--url=http://127.0.0.1:8765/#open=p/t", $"--takt-exe={exe}", $"--home={Home}"],
         ], started);
         Assert.Empty(opened); // neither the installed app nor the browser
     }
@@ -771,7 +790,7 @@ public sealed class DesktopTests : ServiceCase
             return true;
         }
 
-        Assert.Equal("приложение aiflow", ServiceState.OpenWindow("http://127.0.0.1:8765/", () => "aiflow.lnk", ShellOpen,
+        Assert.Equal("приложение Takt", ServiceState.OpenWindow("http://127.0.0.1:8765/", () => "aiflow.lnk", ShellOpen,
             () => ["msedge.exe"], desktop: () => null, aiflowExe: "aiflow.exe", start: Start));
         Assert.Equal("окно приложения", ServiceState.OpenWindow("http://127.0.0.1:8765/#open=a", () => "aiflow.lnk", ShellOpen,
             () => ["msedge.exe"], desktop: () => null, aiflowExe: "aiflow.exe", start: Start));
@@ -852,7 +871,7 @@ public sealed class DesktopTests : ServiceCase
             return true;
         }
 
-        Assert.Equal("приложение aiflow", ServiceState.OpenWindow("http://x/", () => "aiflow.lnk", ShellOpen, () => null,
+        Assert.Equal("приложение Takt", ServiceState.OpenWindow("http://x/", () => "aiflow.lnk", ShellOpen, () => null,
             desktop: () => "aiflow-desktop.exe", start: Start));
         Assert.Equal("окно приложения", ServiceState.OpenWindow("http://x/#open=a", () => "aiflow.lnk", ShellOpen,
             () => ["chrome"], desktop: () => "aiflow-desktop.exe", start: Start));
@@ -866,7 +885,7 @@ public sealed class DesktopTests : ServiceCase
         var dir = Path.Combine(Project.Tmp, "current");
         Assert.Null(ServiceState.DesktopShell(dir));
 
-        var shell = Path.Combine(dir, "desktop", "aiflow-desktop.exe");
+        var shell = Path.Combine(dir, "desktop", "takt-desktop.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(shell)!);
         File.WriteAllText(shell, string.Empty);
 

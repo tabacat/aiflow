@@ -20,12 +20,12 @@ async function stdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** `aiflow-holder once --launch <file> --log <file>`: one turn with the prompt from stdin, its answer on stdout. */
+/** `takt-holder once --launch <file> --log <file>`: one turn with the prompt from stdin, its answer on stdout. */
 async function once(): Promise<number> {
   const launchFile = arg("--launch");
   const log = arg("--log");
   if (!launchFile || !log) {
-    console.error("usage: aiflow-holder once --launch <launch.json> --log <events.jsonl> < prompt");
+    console.error("usage: takt-holder once --launch <launch.json> --log <events.jsonl> < prompt");
     return 2;
   }
   const launch = JSON.parse(readFileSync(launchFile, "utf8")) as Launch;
@@ -45,7 +45,7 @@ async function once(): Promise<number> {
 const LimitsMs = 15_000;
 
 /**
- * `aiflow-holder codex-limits --cwd <folder> -- <codex app-server>`: the usage windows of the codex account as one JSON
+ * `takt-holder codex-limits --cwd <folder> -- <codex app-server>`: the usage windows of the codex account as one JSON
  * object on stdout (`CodexLimits`); without an answer the cause in one line on stderr and the exit code 1.
  */
 async function limits(): Promise<number> {
@@ -53,7 +53,7 @@ async function limits(): Promise<number> {
   const at = process.argv.indexOf("--");
   const argv = at > 0 ? process.argv.slice(at + 1) : [];
   if (!cwd || !argv.length) {
-    console.error("usage: aiflow-holder codex-limits --cwd <folder> -- <program words of codex app-server>");
+    console.error("usage: takt-holder codex-limits --cwd <folder> -- <program words of codex app-server>");
     return 2;
   }
   try {
@@ -71,7 +71,7 @@ process.stderr.on("error", () => {});
 
 async function main(): Promise<number> {
   if (process.argv.includes("--version")) {
-    console.log(`aiflow-holder ${Version}`);
+    console.log(`takt-holder ${Version}`);
     return 0;
   }
   if (process.argv[2] === "once") {
@@ -83,7 +83,7 @@ async function main(): Promise<number> {
   const home = arg("--home");
   const sid = arg("--sid");
   if (!home || !sid) {
-    console.error("usage: aiflow-holder --home <aiflow home> [--start <claim id>] --sid <session id>");
+    console.error("usage: takt-holder --home <takt home> [--start <claim id>] --sid <session id>");
     return 2;
   }
   const store = new RecordStore(home, sid);

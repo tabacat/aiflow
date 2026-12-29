@@ -40,7 +40,7 @@ const VALUES: Values = {
   reviewer_tool: ["opencode", "opencode"], reviewer_model: ["alpha/small", "alpha/small"], reviewer_effort: ["", ""],
 };
 const config = (more: Values = {}, models: ConfigAnswer["models"] = TOOLS): ConfigAnswer => ({
-  file: ".aiflow/config.json", sections: SECTIONS, claude_models: [["opus", "Opus"], ["sonnet", "Sonnet"]], efforts: ["low", "high"], ...(models && { models }),
+  file: ".takt/config.json", sections: SECTIONS, claude_models: [["opus", "Opus"], ["sonnet", "Sonnet"]], efforts: ["low", "high"], ...(models && { models }),
   options: Object.entries({ ...VALUES, ...more }).map(([key, [value, builtIn, is_set = false]]) => ({ key, value, default: builtIn, is_set })),
 });
 
@@ -201,7 +201,7 @@ describe("Apply and Save", () => {
     await settle();
     expect(window_()).toBeNull();
     expect(toasts.shown).toBe(true);
-    expect(toasts.text).toMatch(/^Saved to \.aiflow\/config\.json/);
+    expect(toasts.text).toMatch(/^Saved to \.takt\/config\.json/);
   });
 
   test("a refusal leaves the window open", async () => {
@@ -253,7 +253,7 @@ describe("the role row", () => {
     await open();
     await section("Models");
     const tool = (role: string, name: RegExp) => within(row(role)).getByRole("radio", { name });
-    expect(tool("Worker", /Qwen Code · not installed/).getAttribute("title")).toContain("Connect it in aiflow settings");
+    expect(tool("Worker", /Qwen Code · not installed/).getAttribute("title")).toContain("Connect it in Takt settings");
     expect(tool("Worker", /^One/).getAttribute("aria-disabled") ?? String((tool("Worker", /^One/) as HTMLButtonElement).disabled)).toBe("true");
     expect(tool("Reviewer", /^One/).getAttribute("aria-disabled") ?? String((tool("Reviewer", /^One/) as HTMLButtonElement).disabled)).toBe("false");
   });

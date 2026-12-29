@@ -47,7 +47,7 @@ public sealed class AmendMoveTests : CliCase
         var before = AiflowJson.Dumps(Task("panel-x"));
         var (code, _, stderr) = Run(["amend", "panel-x", .. args]);
         Assert.Equal(1, code);
-        Assert.StartsWith($"aiflow: {error}", stderr);
+        Assert.StartsWith($"takt: {error}", stderr);
         Assert.Equal(before, AiflowJson.Dumps(Task("panel-x")));
     }
 
@@ -57,7 +57,7 @@ public sealed class AmendMoveTests : CliCase
         Assert.Equal(0, Run("amend", "panel-x", "--moved", "1", "--to", "panel-y").Code);
         var (code, _, stderr) = Run("amend", "panel-x", "--moved", "1,2", "--to", "panel-y");
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: дополнение №1 уже вынесено в задачу panel-y\n", stderr);
+        Assert.Equal("takt: дополнение №1 уже вынесено в задачу panel-y\n", stderr);
         Assert.Null(((JsonArray)Task("panel-x")["amendments"]!)[1]!["moved_to"]);
     }
 
@@ -67,7 +67,7 @@ public sealed class AmendMoveTests : CliCase
         Patch("panel-x", new JsonObject { ["state"] = "merged" });
         var (code, _, stderr) = Run("amend", "panel-x", "--moved", "1", "--to", "panel-y");
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: задача panel-x уже завершена\n", stderr);
+        Assert.Equal("takt: задача panel-x уже завершена\n", stderr);
     }
 
     private static JsonObject Amendment(int n, string text) => new()

@@ -79,9 +79,9 @@ public static class HumanCodes
         {
             "deps",
             "Почините то, от чего задача зависит, и нажмите «Повторить». Либо уберите зависимость: "
-            + "aiflow after <задача> <зависимость> --remove. Либо «Снять» эту задачу.",
+            + "takt after <задача> <зависимость> --remove. Либо «Снять» эту задачу.",
             "Fix what the task depends on and press Retry. Or remove the dependency: "
-            + "aiflow after <task> <dependency> --remove. Or cancel this task."
+            + "takt after <task> <dependency> --remove. Or cancel this task."
         },
         {
             "label",
@@ -105,10 +105,10 @@ public static class HumanCodes
             "noci",
             "Проверки CI на PR так и не появились. Посмотрите вкладку Actions: работает ли раннер и запускается ли "
             + "workflow на pull_request для этих файлов. Когда проверки появятся — «Повторить». Если CI для этого "
-            + "репозитория не нужен — require_ci: false в .aiflow/config.json.",
+            + "репозитория не нужен — require_ci: false в .takt/config.json.",
             "CI checks never appeared on the PR. Check the Actions tab: is the runner up, and does the workflow run "
             + "on pull_request for these files? Once the checks appear, press Retry. If this repository does not "
-            + "need CI, set require_ci: false in .aiflow/config.json."
+            + "need CI, set require_ci: false in .takt/config.json."
         },
         {
             "paths",
@@ -118,10 +118,10 @@ public static class HumanCodes
         {
             "denied",
             "Claude Code не дал сессии выполнить действие (классификатор автоматического режима или правило "
-            + "разрешений), и разрешение пути в aiflow тут не поможет. «Открыть сессию» и сделайте этот шаг сами "
+            + "разрешений), и разрешение пути в Takt тут не поможет. «Открыть сессию» и сделайте этот шаг сами "
             + "или разрешите его; либо уберите шаг из задачи («Дополнить»), затем «Повторить».",
             "Claude Code did not let the session do an action (the auto mode classifier or a permission rule), "
-            + "and allowing a path in aiflow does not help. Open session and do this step yourself or allow it; or "
+            + "and allowing a path in Takt does not help. Open session and do this step yourself or allow it; or "
             + "drop the step from the task (Amend), then press Retry."
         },
         {
@@ -146,9 +146,9 @@ public static class HumanCodes
         },
         {
             "agent_server",
-            "У сессии агента не заработали инструменты aiflow. Проверьте, что служба aiflow запущена, и нажмите "
+            "У сессии агента не заработали инструменты Takt. Проверьте, что служба Takt запущена, и нажмите "
             + "«Повторить».",
-            "The aiflow tools did not start in the session of the agent. Check that the aiflow service runs, and press "
+            "The Takt tools did not start in the session of the agent. Check that the Takt service runs, and press "
             + "Retry."
         },
         {
@@ -160,14 +160,14 @@ public static class HumanCodes
         },
         {
             "agent_files",
-            "Файлы запуска в .aiflow/<задача>/agent повреждены: продолжить его нельзя. «Снять» — и запустите агента "
+            "Файлы запуска в .takt/<задача>/agent повреждены: продолжить его нельзя. «Снять» — и запустите агента "
             + "заново.",
-            "The files of the run in .aiflow/<task>/agent are damaged: it cannot go on. Cancel the task and run the agent "
+            "The files of the run in .takt/<task>/agent are damaged: it cannot go on. Cancel the task and run the agent "
             + "again."
         },
     };
 
-    /// <summary>The reason code of an <c>aiflow review</c> status.</summary>
+    /// <summary>The reason code of a <c>takt review</c> status.</summary>
     public static readonly IReadOnlyDictionary<string, string> ReviewActions = new Dictionary<string, string>
     {
         ["error"] = "tool",

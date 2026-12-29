@@ -30,14 +30,14 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
     };
 
     /// <summary>The agent of opencode for a session of a run that only reads.</summary>
-    public const string ReadAgent = "aiflow-run-read";
+    public const string ReadAgent = "takt-run-read";
 
     // the tools of the server of a run: opencode names them <server>_<tool>
     private const string RunTools = AgentRun.Server + "_*";
 
-    // those of the server `aiflow`, which the user's own opencode can have: an agent of a plugin has no use for the board of
+    // those of the server `takt`, which the user's own opencode can have: an agent of a plugin has no use for the board of
     // all projects
-    private const string BoardTools = "aiflow_aiflow_*";
+    private const string BoardTools = "takt_takt_*";
 
     public override string Tool => CliCatalog.Opencode;
 
@@ -170,14 +170,14 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
                 ["command"] = new JsonArray([.. aiflow.Append("mcp").Select(a => (JsonNode?)a)]),
             };
             server[v2 ? "disabled" : "enabled"] = !v2;
-            config["mcp"] = v2 ? new JsonObject { ["servers"] = new JsonObject { ["aiflow"] = server } } : new JsonObject { ["aiflow"] = server };
+            config["mcp"] = v2 ? new JsonObject { ["servers"] = new JsonObject { ["takt"] = server } } : new JsonObject { ["takt"] = server };
         }
 
         if (OnlyReads(record))
         {
             // the rules of an agent come after all others: whatever the config of the user allows, only these are left
             string[] allowed = ["read", "grep", "glob", "list", RunTools];
-            var agent = new JsonObject { ["description"] = "aiflow", ["mode"] = "primary" };
+            var agent = new JsonObject { ["description"] = "takt", ["mode"] = "primary" };
             if (v2)
             {
                 agent["permissions"] = new JsonArray([Rule("*", "*", "deny"), .. allowed.Select(a => Rule(a, "*", "allow")), Rule("external_directory", "*", "deny")]);
@@ -254,8 +254,8 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
     }
 
     /// <summary>
-    /// The reviewer in a holder: <c>aiflow-&lt;name&gt;.md</c> (its instructions) and <c>opencode.json</c> (the agent
-    /// <c>aiflow-&lt;name&gt;</c> over the user's own <c>OPENCODE_CONFIG</c>, see <see cref="ReviewerConfig"/>) in the job
+    /// The reviewer in a holder: <c>takt-&lt;name&gt;.md</c> (its instructions) and <c>opencode.json</c> (the agent
+    /// <c>takt-&lt;name&gt;</c> over the user's own <c>OPENCODE_CONFIG</c>, see <see cref="ReviewerConfig"/>) in the job
     /// folder of the session; the launch runs the server with that config, without the project's own
     /// (<see cref="ReviewerVariables"/>), and every prompt with the agent, the model and the effort as the variant.
     /// </summary>
@@ -392,7 +392,7 @@ public sealed class OpencodeCli(string root, HostedSeams? seams = null) : Holder
             config[key] = agents;
         }
 
-        const string Description = "Read-only ревьюер pull request'ов aiflow. Возвращает только JSON.";
+        const string Description = "Read-only ревьюер pull request'ов Takt. Возвращает только JSON.";
         if (!v2)
         {
             agents[agent] = new JsonObject

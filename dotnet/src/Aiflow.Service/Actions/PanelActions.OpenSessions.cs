@@ -220,12 +220,12 @@ public sealed partial class PanelActions
             "this session opens only in the local panel, on the computer of the project"))
         : _c.Terminals ?? throw new AiflowError(L("эта панель не открывает консоли", "this panel opens no consoles"));
 
-    // the aiflow coordinator: one chat in the home folder for every project, only in a terminal of the panel
+    // the Takt coordinator: one chat in the home folder for every project, only in a terminal of the panel
     private (int, JsonObject) OpenHomeCoordinator(JsonObject body)
     {
         if (!InPanel(body))
         {
-            return Error(400, L("координатор aiflow открывается только в панели", "the aiflow coordinator opens only in the panel"));
+            return Error(400, L("координатор Takt открывается только в панели", "the Takt coordinator opens only in the panel"));
         }
 
         var terminals = Terminals();

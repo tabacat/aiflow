@@ -59,7 +59,7 @@ public static class PushEndpoints
         {
             return ApiError.Result(
                 StatusCodes.Status400BadRequest, "push_host",
-                $"The push service {address.IdnHost} is not in the list of allowed ones (Aiflow:PushHosts on the server).");
+                $"The push service {address.IdnHost} is not in the list of allowed ones (Takt:PushHosts on the server).");
         }
 
         if (Bytes(root, "p256dh") is not { } p256dh || !PushEncryption.IsPublicKey(p256dh)
@@ -211,7 +211,7 @@ public static class PushEndpoints
     private static bool Configured(AiflowOptions options) => !string.IsNullOrWhiteSpace(options.PublicOrigin);
 
     private static IResult NotConfigured() =>
-        ApiError.Result(StatusCodes.Status503ServiceUnavailable, "not_configured", "Aiflow:PublicOrigin is not set on the server.");
+        ApiError.Result(StatusCodes.Status503ServiceUnavailable, "not_configured", "Takt:PublicOrigin is not set on the server.");
 
     private static IResult NotFound() => ApiError.Result(StatusCodes.Status404NotFound, "not_found", "No such device.");
 

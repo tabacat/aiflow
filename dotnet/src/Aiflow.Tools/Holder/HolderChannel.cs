@@ -8,8 +8,8 @@ using Aiflow.Core;
 namespace Aiflow.Tools.Holder;
 
 /// <summary>
-/// The client of the channel of a holder (protocol 1): a named pipe on Windows (<c>\\.\pipe\aiflow-holder-&lt;sid&gt;</c>),
-/// a Unix socket elsewhere, JSON lines. The first line is <c>hello {protocol, token}</c> with the token of the record
+/// The client of the channel of a holder (protocol 1): a named pipe on Windows (<c>\\.\pipe\takt-holder-&lt;sid&gt;</c>),
+/// a Unix socket (<c>takt-holder-&lt;sid&gt;.sock</c>) elsewhere, JSON lines. The first line is <c>hello {protocol, token}</c> with the token of the record
 /// (<c>holder.token</c>); then one command, one reply <c>{ok, error?}</c>.
 /// </summary>
 public static class HolderChannel

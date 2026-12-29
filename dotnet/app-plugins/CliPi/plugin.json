@@ -65,8 +65,8 @@
         "id": "pi",
         "name": "Pi",
         "description": {
-          "en": "Installs the aiflow skill, Pi extension, and MCP servers into the Pi agent directory.",
-          "ru": "Устанавливает навык aiflow, расширение Pi и MCP-серверы в каталог агента Pi."
+          "en": "Installs the Takt skill, Pi extension, and MCP servers into the Pi agent directory.",
+          "ru": "Устанавливает навык Takt, расширение Pi и MCP-серверы в каталог агента Pi."
         },
         "assets": "harness",
         "plugin_install": true,

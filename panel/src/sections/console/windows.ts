@@ -4,7 +4,7 @@ import type { Channel, Connections } from "../../lib/connections.ts";
 import { readJson, writeJson } from "../../lib/storage.ts";
 import type { ConsoleKind } from "../../lib/types.ts";
 
-const OUT_KEY = "aiflow.consoles.out";
+const OUT_KEY = "takt.consoles.out";
 const ANSWER_MS = 500;
 
 export type Message =
@@ -39,7 +39,7 @@ export class Windows {
   readonly #here = new Set<(terminal: string) => void>();
 
   constructor(connections: Connections, onmessage: (message: Message) => void) {
-    this.#channel = connections.channel("aiflow-terminal", (data) => {
+    this.#channel = connections.channel("takt-terminal", (data) => {
       const message = data as Message | null;
       if (!message?.type) return;
       if (message.type === "here") for (const listener of this.#here) listener(message.terminal);

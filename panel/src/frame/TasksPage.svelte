@@ -20,13 +20,13 @@
   <EmptyCard icon="folder" title={T("Проектов пока нет", "No projects yet")}>
     {#if server}
       <p>
-        {T("Ноды ещё не прислали проекты: запустите", "The nodes have not sent any projects yet: run")} <code>aiflow up</code>
+        {T("Ноды ещё не прислали проекты: запустите", "The nodes have not sent any projects yet: run")} <code>takt up</code>
         {T("в каталоге проекта на ноде.", "in a project folder on a node.")}
       </p>
     {:else}
       <p>
         {T("Служба работает, но не знает ни одного проекта. Откройте терминал в папке проекта и выполните",
-          "The service is running but knows no project. Open a terminal in a project folder and run")} <code>aiflow up</code>
+          "The service is running but knows no project. Open a terminal in a project folder and run")} <code>takt up</code>
         {T("— проект появится здесь и в панели «Проекты» сам.", "— the project appears here and in the “Projects” panel by itself.")}
       </p>
       {#if store.state.service}

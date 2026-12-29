@@ -7,14 +7,14 @@ using static Aiflow.Core.Lang;
 namespace Aiflow.Service.Harness;
 
 /// <summary>
-/// An agent CLI whose aiflow plugin the app writes itself (<see cref="PluginStage"/>) and the CLI installs from that
+/// An agent CLI whose takt plugin the app writes itself (<see cref="PluginStage"/>) and the CLI installs from that
 /// folder: Codex, Gemini CLI, Qwen Code, opencode, Antigravity CLI. The name of the harness is the id of the CLI in the catalogue; the
 /// CLI is found as the «Инструменты» row finds it. The MCP entry comes with the plugin.
 /// </summary>
 public abstract class StagedHarness(HarnessEnv env) : IHarness
 {
     /// <summary>The name of the plugin in every CLI.</summary>
-    protected const string Plugin = "aiflow";
+    protected const string Plugin = "takt";
 
     // an install copies files and may download nothing: five minutes is plenty
     private const int Timeout = 300;
@@ -52,8 +52,8 @@ public abstract class StagedHarness(HarnessEnv env) : IHarness
 
     /// <summary>The refusal of a separate MCP install: the MCP of this CLI comes with the plugin.</summary>
     public static string McpWithPlugin(string title, string name) =>
-        L($"MCP aiflow для {title} ставится вместе с плагином: aiflow plugin install --harness {name}",
-            $"the aiflow MCP for {title} comes with the plugin: aiflow plugin install --harness {name}");
+        L($"MCP takt для {title} ставится вместе с плагином: takt plugin install --harness {name}",
+            $"the takt MCP for {title} comes with the plugin: takt plugin install --harness {name}");
 
     /// <summary>The program of the CLI, or null: the catalogue exes on PATH.</summary>
     protected virtual string? Exe() => CliCatalog.Find(Name)?.Exes.Select(env.Which).FirstOrDefault(p => p is not null);
@@ -78,7 +78,7 @@ public abstract class StagedHarness(HarnessEnv env) : IHarness
         }
         catch (AiflowError)
         {
-            mcp = null; // no installed binary (a development run): the overlay keeps `aiflow` on PATH
+            mcp = null; // no installed binary (a development run): the overlay keeps `takt` on PATH
         }
 
         try
@@ -141,14 +141,14 @@ public abstract class StagedHarness(HarnessEnv env) : IHarness
 }
 
 /// <summary>
-/// Codex: the staged folder is a local marketplace <c>aiflow-local</c> with the plugin in <c>aiflow/</c>;
-/// <c>codex plugin marketplace add</c> registers it and <c>codex plugin add aiflow@aiflow-local</c> installs the plugin.
+/// Codex: the staged folder is a local marketplace <c>takt-local</c> with the plugin in <c>takt/</c>;
+/// <c>codex plugin marketplace add</c> registers it and <c>codex plugin add takt@takt-local</c> installs the plugin.
 /// An update writes the new version and installs it again the same way (<c>marketplace upgrade</c> serves Git
-/// marketplaces only). The installed version comes from <c>codex plugin list --marketplace aiflow-local --json</c>.
+/// marketplaces only). The installed version comes from <c>codex plugin list --marketplace takt-local --json</c>.
 /// </summary>
 public sealed class CodexHarness(HarnessEnv env) : StagedHarness(env)
 {
-    private const string Marketplace = "aiflow-local";
+    private const string Marketplace = "takt-local";
 
     public override string Name => CliCatalog.Codex;
 
@@ -212,7 +212,7 @@ public sealed class CodexHarness(HarnessEnv env) : StagedHarness(env)
 
 /// <summary>
 /// An extension of Gemini CLI or Qwen Code: <c>extensions install &lt;staged folder&gt;</c> copies it into
-/// <c>~/.&lt;cli&gt;/extensions/aiflow</c>, <c>extensions update aiflow</c> copies the staged folder again. The installed
+/// <c>~/.&lt;cli&gt;/extensions/takt</c>, <c>extensions update takt</c> copies the staged folder again. The installed
 /// version is the stamp of that copy.
 /// </summary>
 public abstract class ExtensionHarness(HarnessEnv env) : StagedHarness(env)

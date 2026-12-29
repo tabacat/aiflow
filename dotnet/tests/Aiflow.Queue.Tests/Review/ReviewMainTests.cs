@@ -1148,7 +1148,7 @@ public sealed class ReviewMainTests : RussianTests
         _r.Files = ["src/a.py", file];
         var comments = (JsonArray)RunReview()["comments"]!;
         var text = JsonRead.Str(Assert.Single(comments)!["text"]);
-        Assert.Contains($"aiflow allow-path a '{file}'", text, StringComparison.Ordinal);
+        Assert.Contains($"takt allow-path a '{file}'", text, StringComparison.Ordinal);
         // the session asks for the path as data: the panel gets the "Allow paths…" button with this file
         Assert.Contains($"--status blocked --paths '{file}'", text, StringComparison.Ordinal);
     }

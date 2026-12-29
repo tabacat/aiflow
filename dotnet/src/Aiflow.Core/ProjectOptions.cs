@@ -39,7 +39,7 @@ public enum OptionKind
 public sealed record OptionChoice(JsonNode Value, string Ru, string En);
 
 /// <summary>
-/// One key of <c>.aiflow/config.json</c> as the settings window shows it. A nested key is dotted:
+/// One key of <c>.takt/config.json</c> as the settings window shows it. A nested key is dotted:
 /// <c>worker_model.trivial</c>, <c>labels.retry</c>.
 /// </summary>
 public sealed record ProjectOption(string Key, OptionKind Kind)
@@ -91,7 +91,7 @@ public sealed record ProjectOption(string Key, OptionKind Kind)
 
     /// <summary>
     /// A command that runs on the machine, or a rule of approval and merge: it is changed only on the machine of the
-    /// project, the aiflow server does not see or change it.
+    /// project, the Takt server does not see or change it.
     /// </summary>
     public bool LocalOnly { get; init; }
 
@@ -128,7 +128,7 @@ public sealed record OptionSection(string Id, string TitleRu, string TitleEn, st
 }
 
 /// <summary>
-/// Every option of <c>.aiflow/config.json</c> that the project settings window edits: its section, kind, limits and
+/// Every option of <c>.takt/config.json</c> that the project settings window edits: its section, kind, limits and
 /// texts. The built-in default of a key is the one of <see cref="Settings.DefaultConfig"/>. Each default key is in
 /// exactly one field; the test of this class checks it.
 /// </summary>
@@ -188,11 +188,11 @@ public static partial class ProjectOptions
     }
 
     /// <summary>The path of the service file of the defaults as the window shows it.</summary>
-    public const string DefaultsFile = "~/.aiflow/config.json";
+    public const string DefaultsFile = "~/.takt/config.json";
 
     /// <summary>
     /// The data of the settings window: the sections with the texts of the current language and every option with its
-    /// value, default and whether the file sets it. <paramref name="local"/> false (the aiflow server) leaves out the
+    /// value, default and whether the file sets it. <paramref name="local"/> false (the Takt server) leaves out the
     /// <see cref="ProjectOption.LocalOnly"/> options. <paramref name="defaults"/>: the value a key takes when the file
     /// does not set it (for a project: built-in ← service file; for the defaults: built-in). <paramref name="defaultsMode"/>:
     /// the window edits the defaults for all projects, without the <see cref="OptionField.ProjectOnly"/> fields.
@@ -229,7 +229,7 @@ public static partial class ProjectOptions
 
         return new JsonObject
         {
-            ["file"] = defaultsMode ? DefaultsFile : ".aiflow/config.json",
+            ["file"] = defaultsMode ? DefaultsFile : ".takt/config.json",
             ["mode"] = defaultsMode ? "defaults" : "project",
             ["sections"] = Describe(local, defaultsMode),
             ["claude_models"] = new JsonArray([.. ClaudeModels.Select(m => (JsonNode?)new JsonArray(m.Id, m.Label))]),
@@ -668,8 +668,8 @@ public static partial class ProjectOptions
                 Txt("gh_account", 260, true, "активный аккаунт gh", "the active gh account") with { MaxLength = 39, LocalOnly = true })
                 with { ProjectOnly = true },
             F("Разрешения сессий", "Session permissions",
-                "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки aiflow продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
-                "auto: safe actions are approved automatically (the Claude Code classifier or the CLI's auto mode while aiflow hooks still apply); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
+                "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+                "auto: safe actions are approved automatically (the Claude Code classifier or the CLI's auto mode while Takt hooks still apply); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
                 Seg("permission_mode", C("auto", "auto — решает классификатор", "auto — the classifier decides"),
                     C("acceptEdits", "acceptEdits — спрашивать", "acceptEdits — ask")) with { LocalOnly = true }),
             F("Задач одновременно", "Tasks at once",
@@ -680,9 +680,9 @@ public static partial class ProjectOptions
                 "Сессия opencode держит свой сервер, пока ждёт следующего сообщения. Через столько минут без хода он закрывается; следующее сообщение открывает сессию снова, с той же беседой.",
                 "An opencode session keeps its server while it waits for the next message. After this many minutes without a turn it closes; the next message opens the session again, with the same conversation.",
                 Num("session_idle_minutes", "минут", "minutes", 1)),
-            F("Показывать проект серверу aiflow", "Show the project to the aiflow server",
-                "Нода, вошедшая в сервер aiflow, показывает ему этот проект и берёт его команды.",
-                "A node joined to an aiflow server shows it this project and takes its commands.",
+            F("Показывать проект серверу Takt", "Show the project to the Takt server",
+                "Нода, вошедшая в сервер Takt, показывает ему этот проект и берёт его команды.",
+                "A node joined to a Takt server shows it this project and takes its commands.",
                 Sw("remote")),
         ]),
         new("folders", "Папки", "Folders",
@@ -690,8 +690,8 @@ public static partial class ProjectOptions
             "Folders outside the repository that the task sessions should know about: a design, data, specifications. The session gets the path and the description and reads the folder itself when needed.",
         [
             F("Подключённые папки", "Attached folders",
-                "Хранится в .aiflow/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
-                "Stored in .aiflow/config.json on this computer — it does not reach the repository. The content is not copied into the task: only the path, label and description; the folder is given to the session as readable. Writing only when allowed. A folder missing on the disk: tasks go without it, and the project page shows it in red. The folders are shown under the project heading — a click opens them in the file explorer.",
+                "Хранится в .takt/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
+                "Stored in .takt/config.json on this computer — it does not reach the repository. The content is not copied into the task: only the path, label and description; the folder is given to the session as readable. Writing only when allowed. A folder missing on the disk: tasks go without it, and the project page shows it in red. The folders are shown under the project heading — a click opens them in the file explorer.",
                 new ProjectOption(AttachedFolders.Key, OptionKind.Folders) { LocalOnly = true, NoDefault = true })
                 with { ProjectOnly = true },
         ]),
@@ -814,8 +814,8 @@ public static partial class ProjectOptions
             F("Предел одного прогона ревьюера", "Limit of one reviewer run", "Большой PR читается долго.", "A large PR takes long to read.",
                 Num("reviewer_timeout_minutes", "мин", "min", 1)),
             F("Запускать ревью без исполнителя", "Start the review without the worker",
-                "Ветка PR не отстаёт от базовой — aiflow запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
-                "When the PR branch is not behind the base, aiflow starts the review itself and does not wake the worker session: waking a model costs loading its whole context.",
+                "Ветка PR не отстаёт от базовой — Takt запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
+                "When the PR branch is not behind the base, Takt starts the review itself and does not wake the worker session: waking a model costs loading its whole context.",
                 Sw("auto_review")),
             F("Ревью во время CI", "Review during CI",
                 "Ревьюер читает PR, пока идёт CI: раунд короче на время сборки. Итог публикуется только при зелёном CI, при красном прогон выброшен и оплачен.",
@@ -863,8 +863,8 @@ public static partial class ProjectOptions
                 "Check the CI of the base branch after merges; when it turns red, the queue pauses, then as set below.",
                 Sw("watch_integration") with { LocalOnly = true }),
             F("Базовая ветка покраснела после мержа", "The base branch turned red after a merge",
-                "Чинить самому: aiflow перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
-                "Fix it myself: aiflow reruns the failed build jobs, and if they fail again, queues a fix task, which runs despite the pause.",
+                "Чинить самому: Takt перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
+                "Fix it myself: Takt reruns the failed build jobs, and if they fail again, queues a fix task, which runs despite the pause.",
                 Seg("base_fix", C("auto", "Чинить самому", "Fix it myself"), C("ask", "Спросить меня", "Ask me"), C("off", "Только пауза", "Pause only"))),
             F("Перезапусков до задачи на починку", "Reruns before a fix task", "0 — сразу задача.", "0: a task at once.",
                 Num("base_fix_reruns", "раз", "times")),
@@ -873,11 +873,11 @@ public static partial class ProjectOptions
                 "When the base branch build failed because of the runner, not the code: this many minutes between reruns. At least 5.",
                 Num("base_infra_rerun_minutes", "мин", "min", 5)),
             F("Команды после мержа", "Commands after the merge",
-                "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — AIFLOW_TASK, AIFLOW_PR, AIFLOW_BASE.",
-                "Run in turn in the project folder, in the background, one task at a time. For example, deploy the merged code to your machine. The environment has AIFLOW_TASK, AIFLOW_PR, AIFLOW_BASE.",
+                "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — TAKT_TASK, TAKT_PR, TAKT_BASE.",
+                "Run in turn in the project folder, in the background, one task at a time. For example, deploy the merged code to your machine. The environment has TAKT_TASK, TAKT_PR, TAKT_BASE.",
                 Lst("after_merge", "например: docker compose up -d --build", "for example: docker compose up -d --build", "Команд нет.", "No commands.")
                     with { LocalOnly = true }),
-            F("Метки PR", "PR labels", "Метки GitHub, которыми aiflow отмечает состояние PR.", "The GitHub labels aiflow marks the state of a PR with.",
+            F("Метки PR", "PR labels", "Метки GitHub, которыми Takt отмечает состояние PR.", "The GitHub labels Takt marks the state of a PR with.",
                 Txt("labels.approved", 170, true) with { CapRu = "план одобрен", CapEn = "plan approved", Required = true, MaxLength = 50, LocalOnly = true },
                 Txt("labels.needs_human", 170, true) with { CapRu = "нужен человек", CapEn = "needs a human", Required = true, MaxLength = 50, LocalOnly = true },
                 Txt("labels.retry", 170, true) with { CapRu = "повторить", CapEn = "retry", Required = true, MaxLength = 50, LocalOnly = true }),
@@ -886,23 +886,23 @@ public static partial class ProjectOptions
             "How sessions search the code and run tests, and what to do with hung ones.",
         [
             F("Поиск по коду", "Code search",
-                "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; aiflow перестаёт подсказывать своего агента поиска.",
-                "As the project does it: the agents of .claude/agents and CLAUDE.md; aiflow stops suggesting its own search agent.",
-                Seg("explorer", C("aiflow", "Агент плагина — aiflow:explorer", "The plugin's agent — aiflow:explorer"),
+                "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
+                "As the project does it: the agents of .claude/agents and CLAUDE.md; Takt stops suggesting its own search agent.",
+                Seg("explorer", C("aiflow", "Агент плагина — takt:explorer", "The plugin's agent — takt:explorer"),
                     C("project", "Как принято в проекте", "As the project does it"))),
             F("Поиск символа текстом", "Text search for a symbol",
                 "Сессия ищет класс или метод через grep, rg или Grep по дереву кода. Напоминать — к выводу добавляется подсказка искать через LSP или сабагент; отклонять — команда не выполняется. Строки, логи и названные файлы не затронуты.",
                 "A session searches for a class or a method with grep, rg or Grep over the code tree. Remind: the output gets a hint to use LSP or a subagent; refuse: the command does not run. Strings, logs and named files are not affected.",
                 Seg("search_guard", C("note", "Напоминать", "Remind"), C("deny", "Отклонять", "Refuse"), C("off", "Не следить", "Do not watch"))),
             F("Команда тестов", "Test command",
-                "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test aiflow отклоняет. Пусто — тесты как обычно.",
-                "A session puts what it would give the test runner in place of {args}. When the command is set, aiflow refuses a direct dotnet test, pytest or npm test. Empty: tests as usual.",
+                "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test Takt отклоняет. Пусто — тесты как обычно.",
+                "A session puts what it would give the test runner in place of {args}. When the command is set, Takt refuses a direct dotnet test, pytest or npm test. Empty: tests as usual.",
                 Txt("test_command", 760, true, "например: docker run --rm -v …:/src:ro project-tests {args}", "for example: docker run --rm -v …:/src:ro project-tests {args}")
                     with { LocalOnly = true })
                 with { ProjectOnly = true },
             F("Команда dev-сервера", "Dev server command",
-                "Для aiflow serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
-                "For aiflow serve without a command; {port} becomes a free port. Empty: the session names the command.",
+                "Для takt serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
+                "For takt serve without a command; {port} becomes a free port. Empty: the session names the command.",
                 Txt("dev_server", 520, true, "npm run dev -- --port {port} --strictPort", "npm run dev -- --port {port} --strictPort") with { LocalOnly = true })
                 with { ProjectOnly = true },
             F("Предпросмотр интерфейса", "UI preview",
@@ -943,13 +943,13 @@ public static partial class ProjectOptions
         new("paths", "Защищённые пути", "Protected paths", "Шаблоны glob от корня репозитория.", "Glob patterns from the repository root.",
         [
             F("Только человек, и в режиме цели", "Only a person, also for a goal",
-                "Задаче цели aiflow сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
-                "A task of a goal gets the protected path it needs from aiflow itself: at night there is nobody to ask. These paths it never allows. \"**\": allow nothing.",
+                "Задаче цели Takt сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
+                "A task of a goal gets the protected path it needs from Takt itself: at night there is nobody to ask. These paths it never allows. \"**\": allow nothing.",
                 Lst("goal_keep_paths", "например: src/Server/Auth/**", "for example: src/Server/Auth/**",
-                    "Задаче цели aiflow разрешит любой путь.", "aiflow allows a task of a goal any path.") with { LocalOnly = true }),
+                    "Задаче цели Takt разрешит любой путь.", "Takt allows a task of a goal any path.") with { LocalOnly = true }),
             F("Защищённые пути", "Protected paths",
-                "PR, который меняет эти пути, aiflow не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
-                "A PR that changes these paths is not merged by aiflow itself: it waits for a human. \"**/auth/**\" is left out on purpose: it also hits the sign-in screen of a frontend; protect server authentication with a path of the project.",
+                "PR, который меняет эти пути, Takt не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
+                "A PR that changes these paths is not merged by Takt itself: it waits for a human. \"**/auth/**\" is left out on purpose: it also hits the sign-in screen of a frontend; protect server authentication with a path of the project.",
                 Lst("protected_paths", "например: src/Server/Auth/**", "for example: src/Server/Auth/**", "Защищённых путей нет.", "No protected paths.")
                     with { LocalOnly = true }),
         ]),
@@ -975,7 +975,7 @@ public static partial class ProjectOptions
                 "Столько дней их можно читать и продолжать. 0 — не удалять.", "They can be read and resumed this many days. 0: do not delete.",
                 Num("session_keep_days", "дн.", "days")),
             F("Приложенные файлы", "Attached files",
-                "Файлы из «Добавить файлы» и aiflow attach. 0 — не удалять.", "Files from \"Add files\" and aiflow attach. 0: do not delete.",
+                "Файлы из «Добавить файлы» и takt attach. 0 — не удалять.", "Files from \"Add files\" and takt attach. 0: do not delete.",
                 Num("files_keep_days", "дн.", "days")),
         ]),
     ];

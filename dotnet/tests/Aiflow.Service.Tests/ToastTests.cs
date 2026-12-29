@@ -15,7 +15,7 @@ public sealed class ToastTextTests : ServiceCase
         var tag = ToastTexts.Tag(new string('p', 80), new string('t', 80));
 
         Assert.Equal((new string('t', 64), new string('p', 64)), tag);
-        Assert.Equal(("a", "aiflow"), ToastTexts.Tag(null, "a"));
+        Assert.Equal(("a", "takt"), ToastTexts.Tag(null, "a"));
         Assert.Null(ToastTexts.Tag("p", null));
     }
 
@@ -23,7 +23,7 @@ public sealed class ToastTextTests : ServiceCase
     public void Link_is_the_panel_with_a_slash_or_the_app_address()
     {
         Assert.Equal("http://127.0.0.1:8765/", ToastTexts.Link(Panel));
-        Assert.Equal("aiflow://panel", ToastTexts.Link(Panel with { AppLinks = true }));
+        Assert.Equal("takt://panel", ToastTexts.Link(Panel with { AppLinks = true }));
         Assert.Null(ToastTexts.Link(Panel with { Url = "" }));
         Assert.Null(ToastTexts.Link(null));
     }
@@ -54,8 +54,8 @@ public sealed class ToastTextTests : ServiceCase
         var actions = ToastTexts.Actions(Panel with { AppLinks = true }, new JsonObject { ["kind"] = "needs_human", ["task"] = "b c" });
 
         Assert.Equal([
-            ("Повторить", "aiflow://retry?id=b%20c&project=p1&k=tok"),
-            ("Открыть чат", "aiflow://open?id=b%20c&project=p1"),
+            ("Повторить", "takt://retry?id=b%20c&project=p1&k=tok"),
+            ("Открыть чат", "takt://open?id=b%20c&project=p1"),
         ], actions);
     }
 
@@ -113,7 +113,7 @@ public sealed class ToastTextTests : ServiceCase
         var items = ToastTexts.Items([], events, "proj", Panel);
 
         Assert.Equal(["a: план готов", "пауза", "после слияния"], items.Select(i => i.Text));
-        Assert.All(items, i => Assert.Equal("aiflow · proj", i.Title));
+        Assert.All(items, i => Assert.Equal("Takt · proj", i.Title));
         Assert.Equal([true, false, true], items.Select(i => i.Loud));
         Assert.Equal([("a", "p1"), null, null], items.Select(i => i.Tag));
     }

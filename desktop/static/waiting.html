@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>aiflow</title>
+<title>Takt</title>
 <style>
   :root { color-scheme: light; --bg: #EEF0ED; --surface: #FFFFFF; --ink: #1C211D; --muted: #5B635D; --rule: #DDE1DD; }
   @media (prefers-color-scheme: dark) {
@@ -24,17 +24,17 @@
 </style>
 </head>
 <body>
-<header>aiflow</header>
+<header>Takt</header>
 <main>
   <div class="dot" aria-hidden="true"></div>
-  <h1 id="head">The aiflow service does not answer</h1>
-  <p id="text">The panel opens as soon as the service is back. To start it: aiflow up.</p>
+  <h1 id="head">The Takt service does not answer</h1>
+  <p id="text">The panel opens as soon as the service is back. To start it: takt up.</p>
 </main>
 <script>
   if (new URLSearchParams(location.search).get("lang") === "ru") {
     document.documentElement.lang = "ru";
-    document.getElementById("head").textContent = "Служба aiflow не отвечает";
-    document.getElementById("text").textContent = "Панель откроется, как только служба заработает. Запустить её: aiflow up.";
+    document.getElementById("head").textContent = "Служба Takt не отвечает";
+    document.getElementById("text").textContent = "Панель откроется, как только служба заработает. Запустить её: takt up.";
   }
 </script>
 </body>

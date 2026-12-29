@@ -36,5 +36,5 @@ public sealed record ProxyList(IReadOnlyList<IPAddress> Addresses, IReadOnlyList
     }
 
     private static InvalidOperationException Invalid(string entry) =>
-        new($"Aiflow:KnownProxies entry '{entry}' is neither an IP address nor a CIDR network.");
+        new($"Takt:KnownProxies entry '{entry}' is neither an IP address nor a CIDR network.");
 }

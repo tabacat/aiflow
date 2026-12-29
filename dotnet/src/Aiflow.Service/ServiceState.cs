@@ -446,7 +446,7 @@ public sealed class ServiceState(ServiceSeams? seams = null)
     /// </summary>
     public static string? DesktopShell(string? baseDir = null)
     {
-        var path = Path.Combine(baseDir ?? AppContext.BaseDirectory, "desktop", "aiflow-desktop.exe");
+        var path = Path.Combine(baseDir ?? AppContext.BaseDirectory, "desktop", "takt-desktop.exe");
         return File.Exists(path) ? path : null;
     }
 
@@ -475,19 +475,19 @@ public sealed class ServiceState(ServiceSeams? seams = null)
             List<string> command = [shell, $"--url={url}"];
             if (!string.IsNullOrEmpty(aiflowExe))
             {
-                command.Add($"--aiflow-exe={aiflowExe}");
+                command.Add($"--takt-exe={aiflowExe}");
             }
 
             command.Add($"--home={Home}");
             if ((startShell?.Invoke(command) ?? false) || start(command))
             {
-                return Lang.L("окно aiflow", "the aiflow window");
+                return Lang.L("окно Takt", "the Takt window");
             }
         }
 
         if (!url.Contains('#', StringComparison.Ordinal) && !PanelSignIn.IsLink(url) && installedApp() is { } app && shellOpen(app))
         {
-            return Lang.L("приложение aiflow", "the aiflow app");
+            return Lang.L("приложение Takt", "the Takt app");
         }
 
         url = signIn?.Invoke(url) ?? url;

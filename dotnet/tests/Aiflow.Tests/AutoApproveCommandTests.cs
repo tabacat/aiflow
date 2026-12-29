@@ -81,9 +81,9 @@ public sealed class AutoApproveCommandTests : ControlCase
     public void Ids_or_all_but_not_both_and_not_nothing()
     {
         Add("a");
-        Assert.StartsWith("aiflow: нужны id задач или --all", Run("auto-approve").Err);
-        Assert.StartsWith("aiflow: нужны id задач или --all", Run("auto-approve", "a", "--all").Err);
-        Assert.Equal((1, "", "aiflow: нет задачи zz\n"), Run("auto-approve", "a", "zz"));
+        Assert.StartsWith("takt: нужны id задач или --all", Run("auto-approve").Err);
+        Assert.StartsWith("takt: нужны id задач или --all", Run("auto-approve", "a", "--all").Err);
+        Assert.Equal((1, "", "takt: нет задачи zz\n"), Run("auto-approve", "a", "zz"));
         Assert.False(Flagged("a"));
     }
 
@@ -95,8 +95,8 @@ public sealed class AutoApproveCommandTests : ControlCase
         Add("a", new JsonObject { ["state"] = "in_progress" });
         CallFrom(variable, sid, ofTask: true);
 
-        Assert.StartsWith("aiflow: сессия задачи не включает автоодобрение", Run("auto-approve", "a").Err);
-        Assert.StartsWith("aiflow: сессия задачи не включает автоодобрение", Run("auto-approve", "--all").Err);
+        Assert.StartsWith("takt: сессия задачи не включает автоодобрение", Run("auto-approve", "a").Err);
+        Assert.StartsWith("takt: сессия задачи не включает автоодобрение", Run("auto-approve", "--all").Err);
         Assert.False(Flagged("a"));
 
         Patch("a", new JsonObject { ["auto_approve"] = new JsonObject { ["at"] = Ago(1), ["by"] = "panel" } });
@@ -144,7 +144,7 @@ public sealed class AutoApproveCommandTests : ControlCase
         Assert.Equal(1, Run("enqueue", One("n", new JsonObject { ["kind"] = "session" })).Code);
         Assert.Equal(1, Run("enqueue", One("n", new JsonObject { ["interactive"] = true })).Code);
         CallFrom("AIFLOW_SESSION", "codex-0a1b2c3d", ofTask: true);
-        Assert.StartsWith("aiflow: сессия задачи не включает автоодобрение", Run("enqueue", One("n")).Err);
+        Assert.StartsWith("takt: сессия задачи не включает автоодобрение", Run("enqueue", One("n")).Err);
         Assert.Null(Store.Task("n"));
     }
 

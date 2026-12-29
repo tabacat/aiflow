@@ -742,7 +742,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             };
             if (spec.Id == CliCatalog.Claude)
             {
-                hObj["install_command"] = "claude plugin install aiflow@aiflow-local";
+                hObj["install_command"] = "claude plugin install takt@takt-local";
             }
 
             harnessRows.Add(hObj);
@@ -796,8 +796,8 @@ public sealed partial class CliDetector(ServiceSeams seams)
             "На Codex сессия спрашивает разрешение, только когда выходит из песочницы, и ждёт ответа человека. Защита поиска не работает; граница записи и команда тестов — только если Codex запускает хуки.",
             "On Codex the session asks for approval only to leave its sandbox, and waits for a human answer. The search guard does not work; the write fence and the test command only if Codex runs hooks."),
         CliCatalog.Opencode => L(
-            "На opencode сессия пишет в рабочей копии, папке задачи и подключённых папках без вопросов, другие папки закрыты (кроме bypassPermissions). Хуков aiflow нет: ни границы записи, ни защиты поиска; правка задачи приходит со следующим ходом.",
-            "On opencode the session writes in the worktree, the job folder and the attached folders without asking; other folders are closed (except bypassPermissions). There are no aiflow hooks: no write fence, no search guard; an amendment comes with the next turn."),
+            "На opencode сессия пишет в рабочей копии, папке задачи и подключённых папках без вопросов, другие папки закрыты (кроме bypassPermissions). Хуков Takt нет: ни границы записи, ни защиты поиска; правка задачи приходит со следующим ходом.",
+            "On opencode the session writes in the worktree, the job folder and the attached folders without asking; other folders are closed (except bypassPermissions). There are no Takt hooks: no write fence, no search guard; an amendment comes with the next turn."),
         _ => null,
     };
 

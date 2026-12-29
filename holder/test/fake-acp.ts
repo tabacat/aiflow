@@ -177,16 +177,16 @@ export interface AcpRig {
 
 let counter = 0;
 
-/** A holder over a fake ACP agent, in a temporary aiflow home. */
+/** A holder over a fake ACP agent, in a temporary takt home. */
 export function acpRig(launch: Partial<Launch> = {}, record: Partial<SessionRecord> = {}): AcpRig {
-  const home = mkdtempSync(join(tmpdir(), "aiflow-holder-acp-"));
+  const home = mkdtempSync(join(tmpdir(), "takt-holder-acp-"));
   const sid = `acp-${(0x10000000 + Math.floor(Math.random() * 0xeffffff)).toString(16)}`;
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });
   const full: SessionRecord = {
     sid,
     runner: "holder",
-    format: "aiflow-events/1",
+    format: "takt-events/1",
     status: "idle",
     thread_id: null,
     launch: {
@@ -219,7 +219,7 @@ export function acpRig(launch: Partial<Launch> = {}, record: Partial<SessionReco
     adapter: adapterFor,
     channelPath: (s) =>
       process.platform === "win32"
-        ? `\\\\.\\pipe\\aiflow-holder-acp-${process.pid}-${++counter}-${s}`
+        ? `\\\\.\\pipe\\takt-holder-acp-${process.pid}-${++counter}-${s}`
         : join(home, `a${++counter}.sock`),
     exit: (code) => exits.push(code),
   };

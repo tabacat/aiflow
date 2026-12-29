@@ -18,7 +18,7 @@ function coordinatorHistory(sid: string): History {
     events: [
       { v: 1, seq: 1, at: at(12), turn: 1, kind: "turn_start", model: "claude-sonnet-5-6", effort: "medium" },
       { v: 1, seq: 2, at: at(12), turn: 1, kind: "user", id: "u1", text: "Добавь в корзину кэш итогов и посмотри, что ждёт меня." },
-      { v: 1, seq: 3, at: at(12), turn: 1, kind: "tool", id: "t1", name: "Bash", title: "aiflow status --active", input: { command: "aiflow status --active" }, status: "done", output: "cache-cart-totals  in_progress" },
+      { v: 1, seq: 3, at: at(12), turn: 1, kind: "tool", id: "t1", name: "Bash", title: "takt status --active", input: { command: "takt status --active" }, status: "done", output: "cache-cart-totals  in_progress" },
       { v: 1, seq: 4, at: at(11), turn: 1, kind: "text", id: "x1", text: "Поставил задачу `cache-cart-totals`.\n\nЖдут вас:\n\n- **push-settings** — вопрос планировщика" },
       { v: 1, seq: 5, at: at(11), turn: 1, kind: "turn_end", reason: "stop" },
       ...events.filter((event) => event.kind === "context").map((event) => ({ ...event, seq: 6, at: at(11) })),

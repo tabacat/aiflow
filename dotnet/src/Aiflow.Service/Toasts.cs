@@ -6,7 +6,7 @@ using Aiflow.Server.Modes;
 namespace Aiflow.Service;
 
 /// <summary>One desktop notification.</summary>
-/// <param name="Title">The title: <c>aiflow</c> or <c>aiflow · &lt;project&gt;</c>.</param>
+/// <param name="Title">The title: <c>Takt</c> or <c>Takt · &lt;project&gt;</c>.</param>
 /// <param name="Text">The text of the event.</param>
 /// <param name="Link">The address of a click on the notification, or null.</param>
 /// <param name="Actions">The buttons (label, address).</param>
@@ -22,7 +22,7 @@ public sealed record ToastItem(string Title, string Text, string? Link, IReadOnl
 /// <summary>
 /// The panel of the service as a desktop notification needs it (<see cref="ToastTexts.PanelOf"/>): its address, the
 /// project key, the panel token, the repository address, the PRs and the open plan questions of the tasks, and whether
-/// <c>aiflow://</c> addresses are registered.
+/// <c>takt://</c> addresses are registered.
 /// </summary>
 public sealed record ToastPanel(string Url, string Project = "", string Token = "", string RepoUrl = "",
     IReadOnlyDictionary<string, long>? Prs = null, IReadOnlyDictionary<string, int>? Questions = null, bool AppLinks = false);
@@ -34,10 +34,10 @@ public static class ToastTexts
     public const int AtOnce = 3;
 
     /// <summary>
-    /// The scheme of the addresses of the app: the system gives <c>aiflow://…</c> to the service and <c>http://…</c> to
+    /// The scheme of the addresses of the app: the system gives <c>takt://…</c> to the service and <c>http://…</c> to
     /// the browser.
     /// </summary>
-    public const string AppScheme = "aiflow";
+    public const string AppScheme = "takt";
 
     /// <summary>The (tag, group) of a notification about a task; Windows takes at most 64 characters.</summary>
     public static (string Tag, string Group)? Tag(string? project, string? task)
@@ -47,7 +47,7 @@ public static class ToastTexts
             return null;
         }
 
-        var group = string.IsNullOrEmpty(project) ? "aiflow" : project;
+        var group = string.IsNullOrEmpty(project) ? "takt" : project;
         return (task[..Math.Min(64, task.Length)], group[..Math.Min(64, group.Length)]);
     }
 
@@ -132,7 +132,7 @@ public static class ToastTexts
             return [];
         }
 
-        var title = string.IsNullOrEmpty(project) ? "aiflow" : $"aiflow · {project}";
+        var title = string.IsNullOrEmpty(project) ? "Takt" : $"Takt · {project}";
         var key = panel?.Project ?? string.Empty;
         var output = new List<ToastItem>();
         foreach (var ev in events)
@@ -185,7 +185,7 @@ public static class ToastTexts
             text += Lang.L($", из них ждут вашего ответа: {asks}", $", {asks} of them wait for your answer");
         }
 
-        return [new ToastItem(titles.Count == 1 ? titles[0] : "aiflow", text + Lang.L(". Подробности в панели", ". Details in the panel"),
+        return [new ToastItem(titles.Count == 1 ? titles[0] : "Takt", text + Lang.L(". Подробности в панели", ". Details in the panel"),
             items.Select(it => it.Link).FirstOrDefault(l => !string.IsNullOrEmpty(l)), [], asks > 0, null)];
     }
 

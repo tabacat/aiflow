@@ -14,7 +14,7 @@ public static partial class Amendments
     public static List<JsonObject> Moved(JsonObject t) => All(t).Where(a => JsonRead.Truthy(a["moved_to"])).ToList();
 
     /// <summary>The number of an amendment in its PR comment.</summary>
-    public static string Marker(long n) => $"<!-- aiflow:amend n={n.ToString(CultureInfo.InvariantCulture)} -->";
+    public static string Marker(long n) => $"<!-- takt:amend n={n.ToString(CultureInfo.InvariantCulture)} -->";
 
     /// <summary>
     /// The amendment number of a PR comment; a comment of the old format (only <see cref="Comments.AmendMarker"/>) has
@@ -29,7 +29,8 @@ public static partial class Amendments
             return Number(m.Groups[1].Value);
         }
 
-        if (body.Contains(Comments.AmendMarker, StringComparison.Ordinal))
+        if (body.Contains(Comments.AmendMarker, StringComparison.Ordinal)
+            || body.Contains(Comments.LegacyAmendMarker, StringComparison.Ordinal))
         {
             m = OldHeadingRegex().Match(body);
             return m.Success ? Number(m.Groups[1].Value) : null;
@@ -63,7 +64,7 @@ public static partial class Amendments
     private static long? Number(string digits) =>
         long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    [GeneratedRegex("<!-- aiflow:amend n=([0-9]+) -->", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("<!-- (?:takt|aiflow):amend n=([0-9]+) -->", RegexOptions.CultureInvariant)]
     private static partial Regex MarkerRegex();
 
     [GeneratedRegex(@"\*\*(?:Addition to the task, #|Дополнение к задаче №)([0-9]+)\*\*", RegexOptions.CultureInvariant)]

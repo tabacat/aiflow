@@ -357,13 +357,13 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             });
         }
 
-        var aiflowExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "aiflow" : request.AiflowExe;
+        var taktExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "takt" : request.AiflowExe;
         var access = string.Equals(request.Access, "read", StringComparison.OrdinalIgnoreCase)
             ? "read"
             : "write";
         var sessionDir = !string.IsNullOrWhiteSpace(request.JobDir)
             ? Path.Combine(request.JobDir, "pi-sessions")
-            : Path.Combine(Path.GetTempPath(), "aiflow-pi-sessions", string.IsNullOrWhiteSpace(request.SessionId) ? "default" : request.SessionId);
+            : Path.Combine(Path.GetTempPath(), "takt-pi-sessions", string.IsNullOrWhiteSpace(request.SessionId) ? "default" : request.SessionId);
 
         var promptFile = WritePromptFileIfNeeded(
             request.SystemPrompt,
@@ -373,7 +373,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         string? hookExtPath = null;
         if (access != "read")
         {
-            var candidate = Path.Combine(_pluginDir, "adapter", "aiflow-hooks.js");
+            var candidate = Path.Combine(_pluginDir, "adapter", "takt-hooks.js");
             if (File.Exists(candidate))
             {
                 hookExtPath = candidate;
@@ -386,7 +386,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             ["session_dir"] = sessionDir,
             ["access"] = access,
             ["is_review"] = false,
-            ["aiflow_exe"] = aiflowExe,
+            ["takt_exe"] = taktExe,
             ["session_id"] = request.SessionId,
         };
         if (!string.IsNullOrWhiteSpace(request.Model))
@@ -426,10 +426,10 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
                 env[k] = v;
             }
         }
-        env["AIFLOW_EXE"] = aiflowExe;
+        env["TAKT_EXE"] = taktExe;
         if (!string.IsNullOrWhiteSpace(request.SessionId))
         {
-            env["AIFLOW_SESSION"] = request.SessionId;
+            env["TAKT_SESSION"] = request.SessionId;
         }
         if (!string.IsNullOrWhiteSpace(request.JobDir))
         {
@@ -441,7 +441,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             Harness = "adapter",
             AdapterArgv =
             [
-                aiflowExe,
+                taktExe,
                 "cli-adapter",
                 "--folder",
                 _pluginDir,
@@ -472,10 +472,10 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             });
         }
 
-        var aiflowExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "aiflow" : request.AiflowExe;
+        var taktExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "takt" : request.AiflowExe;
         var sessionDir = !string.IsNullOrWhiteSpace(request.JobDir)
             ? Path.Combine(request.JobDir, "pi-review-sessions")
-            : Path.Combine(Path.GetTempPath(), "aiflow-pi-review-sessions", Guid.NewGuid().ToString("N"));
+            : Path.Combine(Path.GetTempPath(), "takt-pi-review-sessions", Guid.NewGuid().ToString("N"));
 
         var promptFile = WritePromptFileIfNeeded(
             request.SystemPrompt,
@@ -488,7 +488,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             ["session_dir"] = sessionDir,
             ["access"] = "read",
             ["is_review"] = true,
-            ["aiflow_exe"] = aiflowExe,
+            ["takt_exe"] = taktExe,
         };
         if (!string.IsNullOrWhiteSpace(request.Model))
         {
@@ -523,7 +523,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
                 env[k] = v;
             }
         }
-        env["AIFLOW_EXE"] = aiflowExe;
+        env["TAKT_EXE"] = taktExe;
         if (!string.IsNullOrWhiteSpace(request.JobDir))
         {
             env["CLAUDE_JOB_DIR"] = request.JobDir;
@@ -534,7 +534,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             Harness = "adapter",
             AdapterArgv =
             [
-                aiflowExe,
+                taktExe,
                 "cli-adapter",
                 "--folder",
                 _pluginDir,
@@ -577,7 +577,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         }
         if (string.IsNullOrWhiteSpace(sessionId))
         {
-            sessionId = _getEnv("AIFLOW_SESSION");
+            sessionId = _getEnv("TAKT_SESSION") ?? _getEnv("AIFLOW_SESSION");
         }
 
         if (!request.Plugin && string.IsNullOrWhiteSpace(sessionId))
@@ -651,7 +651,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             var reason = hso?["permissionDecisionReason"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(reason))
             {
-                reason = "Blocked by aiflow hook.";
+                reason = "Blocked by Takt hook.";
             }
 
             var output = new JsonObject
@@ -673,9 +673,9 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
     {
         var harnessId = string.IsNullOrWhiteSpace(request.HarnessId) ? "pi" : request.HarnessId;
         var agentDir = GetAgentDir();
-        var skillPath = Path.Combine(agentDir, "skills", "aiflow", "SKILL.md");
-        var extPath = Path.Combine(agentDir, "extensions", "aiflow.js");
-        var stampPath = Path.Combine(agentDir, "skills", "aiflow", ".aiflow-version");
+        var skillPath = Path.Combine(agentDir, "skills", "takt", "SKILL.md");
+        var extPath = Path.Combine(agentDir, "extensions", "takt.js");
+        var stampPath = Path.Combine(agentDir, "skills", "takt", ".takt-version");
 
         var installed = File.Exists(skillPath) && File.Exists(extPath);
         string? installedVersion = null;
@@ -707,13 +707,13 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
     {
         try
         {
-            var aiflowExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "aiflow" : request.AiflowExe;
+            var taktExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "takt" : request.AiflowExe;
             var mcpPath = string.Equals(request.Target, "project", StringComparison.OrdinalIgnoreCase) &&
                           !string.IsNullOrWhiteSpace(request.ProjectFolder)
                 ? Path.Combine(request.ProjectFolder, ".pi", "mcp.json")
                 : Path.Combine(GetAgentDir(), "mcp.json");
 
-            MergeMcpConfig(mcpPath, aiflowExe);
+            MergeMcpConfig(mcpPath, taktExe);
             return Task.FromResult(new CliHarnessActionResult
             {
                 Ok = true,
@@ -736,9 +736,9 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         try
         {
             var agentDir = GetAgentDir();
-            var aiflowExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "aiflow" : request.AiflowExe;
-            var sourceSkillDir = Path.Combine(_pluginDir, "harness", "skills", "aiflow");
-            var sourceExtPath = Path.Combine(_pluginDir, "harness", "extensions", "aiflow.js");
+            var taktExe = string.IsNullOrWhiteSpace(request.AiflowExe) ? "takt" : request.AiflowExe;
+            var sourceSkillDir = Path.Combine(_pluginDir, "harness", "skills", "takt");
+            var sourceExtPath = Path.Combine(_pluginDir, "harness", "extensions", "takt.js");
 
             if (!Directory.Exists(sourceSkillDir) || !File.Exists(sourceExtPath))
             {
@@ -749,22 +749,22 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
                 });
             }
 
-            var targetSkillDir = Path.Combine(agentDir, "skills", "aiflow");
+            var targetSkillDir = Path.Combine(agentDir, "skills", "takt");
             CopyDirectory(sourceSkillDir, targetSkillDir);
-            File.WriteAllText(Path.Combine(targetSkillDir, ".aiflow-version"), _pluginVersion, new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(targetSkillDir, ".takt-version"), _pluginVersion, new UTF8Encoding(false));
 
             var targetExtDir = Path.Combine(agentDir, "extensions");
             Directory.CreateDirectory(targetExtDir);
-            File.Copy(sourceExtPath, Path.Combine(targetExtDir, "aiflow.js"), overwrite: true);
+            File.Copy(sourceExtPath, Path.Combine(targetExtDir, "takt.js"), overwrite: true);
 
-            MergeMcpConfig(Path.Combine(agentDir, "mcp.json"), aiflowExe);
+            MergeMcpConfig(Path.Combine(agentDir, "mcp.json"), taktExe);
 
             var verb = isUpdate ? "Updated" : "Installed";
             return Task.FromResult(new CliHarnessActionResult
             {
                 Ok = true,
                 Path = agentDir,
-                Message = $"{verb} Pi aiflow harness ({_pluginVersion}) in {agentDir}.",
+                Message = $"{verb} Pi Takt harness ({_pluginVersion}) in {agentDir}.",
             });
         }
         catch (Exception ex)
@@ -790,7 +790,7 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
         }
     }
 
-    private static void MergeMcpConfig(string mcpPath, string aiflowExe)
+    private static void MergeMcpConfig(string mcpPath, string taktExe)
     {
         var dir = Path.GetDirectoryName(mcpPath);
         if (!string.IsNullOrWhiteSpace(dir))
@@ -818,14 +818,14 @@ public sealed partial class CliPiPlugin : IAppPlugin, ICliIntegration
             root["mcpServers"] = servers;
         }
 
-        servers["aiflow"] = new JsonObject
+        servers["takt"] = new JsonObject
         {
-            ["command"] = aiflowExe,
+            ["command"] = taktExe,
             ["args"] = new JsonArray("mcp"),
         };
-        servers["aiflow-lsp"] = new JsonObject
+        servers["takt-lsp"] = new JsonObject
         {
-            ["command"] = aiflowExe,
+            ["command"] = taktExe,
             ["args"] = new JsonArray("lsp-mcp", "--plugin"),
         };
 

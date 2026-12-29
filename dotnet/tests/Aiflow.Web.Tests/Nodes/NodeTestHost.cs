@@ -332,7 +332,7 @@ public sealed class NodeTestHost : IDisposable
     public async Task<HttpClient> UserAsync(string user = "alice", bool antiforgery = true, CookiesByName? cookies = null)
     {
         var client = HttpsClient(cookies);
-        (await client.GetAsync($"/test/signin?user={Uri.EscapeDataString(user)}&groups=aiflow")).EnsureSuccessStatusCode();
+        (await client.GetAsync($"/test/signin?user={Uri.EscapeDataString(user)}&groups=takt")).EnsureSuccessStatusCode();
         var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
         if (antiforgery)
         {

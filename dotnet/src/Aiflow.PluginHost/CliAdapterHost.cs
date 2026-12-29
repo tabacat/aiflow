@@ -9,14 +9,14 @@ using Aiflow.Plugin.Cli;
 namespace Aiflow.PluginHost;
 
 /// <summary>
-/// Runs a plugin's <see cref="ISessionAdapter"/> as a detached stdio process speaking <c>aiflow-adapter/1</c>:
-/// <c>aiflow cli-adapter --folder &lt;verDir&gt; --entry &lt;dll&gt;</c>.
+/// Runs a plugin's <see cref="ISessionAdapter"/> as a detached stdio process speaking <c>takt-adapter/1</c>:
+/// <c>takt cli-adapter --folder &lt;verDir&gt; --entry &lt;dll&gt;</c>.
 /// </summary>
 public static class CliAdapterHost
 {
     public const string Command = "cli-adapter";
 
-    /// <summary>Entry point invoked by <c>aiflow cli-adapter</c>.</summary>
+    /// <summary>Entry point invoked by <c>takt cli-adapter</c>.</summary>
     public static int Run(IReadOnlyList<string> args, Stream stdin, TextWriter stdout, TextWriter stderr)
     {
         string? folder = null;
@@ -35,7 +35,7 @@ public static class CliAdapterHost
 
         if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(entry))
         {
-            stderr.Write("aiflow cli-adapter: usage: aiflow cli-adapter --folder <dir> --entry <dll>\n");
+            stderr.Write("takt cli-adapter: usage: takt cli-adapter --folder <dir> --entry <dll>\n");
             return 2;
         }
 
@@ -46,7 +46,7 @@ public static class CliAdapterHost
         }
         catch (Exception e) when (e is PluginLoadException or IOException or UnauthorizedAccessException)
         {
-            stderr.Write($"aiflow cli-adapter: {e.Message}\n");
+            stderr.Write($"takt cli-adapter: {e.Message}\n");
             return 1;
         }
 
@@ -79,7 +79,7 @@ public static class CliAdapterHost
         }
     }
 
-    /// <summary>Runs the <c>aiflow-adapter/1</c> JSON-lines protocol over <paramref name="stdin"/> and <paramref name="stdout"/>.</summary>
+    /// <summary>Runs the <c>takt-adapter/1</c> JSON-lines protocol over <paramref name="stdin"/> and <paramref name="stdout"/>.</summary>
     public static async Task<int> RunLoopAsync(ISessionAdapter adapter, Stream stdin, TextWriter stdout, TextWriter stderr)
     {
         using var cts = new CancellationTokenSource();
@@ -103,7 +103,7 @@ public static class CliAdapterHost
 
                 if (!AiflowJson.TryParse(line, out var node) || node is not JsonObject msg)
                 {
-                    stderr.Write("aiflow cli-adapter: invalid JSON line\n");
+                    stderr.Write("takt cli-adapter: invalid JSON line\n");
                     continue;
                 }
 

@@ -172,9 +172,9 @@ public sealed class ChatFileTests : ChatCase
     }
 
     [Theory]
-    [InlineData("aiflow.db")]
-    [InlineData("..%2F..%2F..%2Faiflow.db")]
-    [InlineData("%2E%2E%5C%2E%2E%5C%2E%2E%5Caiflow.db")]
+    [InlineData("takt.db")]
+    [InlineData("..%2F..%2F..%2Ftakt.db")]
+    [InlineData("%2E%2E%5C%2E%2E%5C%2E%2E%5Ctakt.db")]
     public async Task An_id_of_another_form_never_reaches_the_disk(string id)
     {
         await UploadedAsync();
@@ -185,7 +185,7 @@ public sealed class ChatFileTests : ChatCase
         files.Taken(Node.NodeId, plain);
         files.Remove(Node.NodeId, Key, [plain]);
 
-        Assert.True(File.Exists(Path.Combine(Host.DataDir, "aiflow.db")));
+        Assert.True(File.Exists(Path.Combine(Host.DataDir, "takt.db")));
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(Files(plain))).Status);
     }
 

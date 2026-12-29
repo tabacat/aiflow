@@ -1,13 +1,13 @@
 {
-  "aiflow": {
+  "takt": {
     "PreInvocation": [
-      { "type": "command", "command": "aiflow hook prompt --cli antigravity --plugin", "timeout": 10 }
+      { "type": "command", "command": "takt hook prompt --cli antigravity --plugin", "timeout": 10 }
     ],
     "PreToolUse": [
       {
         "matcher": "run_command|write_file|edit_file",
         "hooks": [
-          { "type": "command", "command": "aiflow hook search-guard --cli antigravity --plugin", "timeout": 10 }
+          { "type": "command", "command": "takt hook search-guard --cli antigravity --plugin", "timeout": 10 }
         ]
       }
     ],
@@ -15,19 +15,19 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "aiflow hook inbox --cli antigravity --plugin", "timeout": 10 }
+          { "type": "command", "command": "takt hook inbox --cli antigravity --plugin", "timeout": 10 }
         ]
       },
       {
         "matcher": "run_command|write_file|edit_file",
         "hooks": [
-          { "type": "command", "command": "aiflow hook search-guard --cli antigravity --plugin", "timeout": 10 }
+          { "type": "command", "command": "takt hook search-guard --cli antigravity --plugin", "timeout": 10 }
         ]
       }
     ],
     "Stop": [
-      { "type": "command", "command": "aiflow hook inbox --cli antigravity --plugin", "timeout": 10 },
-      { "type": "command", "command": "aiflow hook session-end --cli antigravity --plugin", "timeout": 10 }
+      { "type": "command", "command": "takt hook inbox --cli antigravity --plugin", "timeout": 10 },
+      { "type": "command", "command": "takt hook session-end --cli antigravity --plugin", "timeout": 10 }
     ]
   }
 }

@@ -1,5 +1,5 @@
 ---
-description: Read-only reviewer of aiflow task plans. Returns only JSON.
+description: Read-only reviewer of Takt task plans. Returns only JSON.
 mode: primary
 ---
 You review the plan of a task before the user sees it and before the work starts. The plan is

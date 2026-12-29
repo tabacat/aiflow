@@ -28,8 +28,8 @@ const DefaultTimeouts = {
 };
 
 /**
- * Adapter client speaking `aiflow-adapter/1` over JSON lines on stdio (`launch.harness === "adapter"`).
- * Works with both pure-C# adapters (`aiflow cli-adapter`) and bundled JS/script adapters.
+ * Adapter client speaking `takt-adapter/1` over JSON lines on stdio (`launch.harness === "adapter"`).
+ * Works with both pure-C# adapters (`takt cli-adapter`) and bundled JS/script adapters.
  */
 export class StdioAdapter implements Adapter {
   private readonly wire: Wire;
@@ -224,7 +224,7 @@ export class StdioAdapter implements Adapter {
     try {
       msg = JSON.parse(line) as Obj;
     } catch {
-      process.stderr.write(`aiflow-adapter/1: not JSON: ${line.slice(0, 200)}\n`);
+      process.stderr.write(`takt-adapter/1: not JSON: ${line.slice(0, 200)}\n`);
       return;
     }
 

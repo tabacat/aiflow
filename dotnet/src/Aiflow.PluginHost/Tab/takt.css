@@ -1,0 +1,13 @@
+/* Takt gives this file to the page of a plugin: <link rel="stylesheet" href="takt.css"> (legacy alias: aiflow.css).
+   The body, links, buttons, fields and the focus look like those of the panel. The variables come from takt.js. */
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 20px 24px; background: var(--takt-bg); color: var(--takt-ink); font: 14px/1.5 var(--takt-font, sans-serif); }
+a { color: var(--takt-link); }
+button, input, select, textarea { font: inherit; color: var(--takt-ink); background: var(--takt-surface); border: 1px solid var(--takt-line-strong); border-radius: 8px; }
+button { padding: 5px 14px; font-weight: 500; cursor: pointer; }
+button:hover { background: var(--takt-surface-2); }
+button:disabled { opacity: .5; cursor: default; }
+input, select, textarea { padding: 5px 10px; }
+input:is([type="checkbox"], [type="radio"]) { accent-color: var(--takt-link); }
+::placeholder { color: var(--takt-muted); opacity: 1; }
+:focus-visible { outline: 2px solid var(--takt-focus); outline-offset: 1px; }

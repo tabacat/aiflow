@@ -64,21 +64,21 @@ public static class Program
     private static void AfterInstall(bool update)
     {
         var places = new DesktopPlaces();
-        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("the aiflow executable is not found");
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("the takt executable is not found");
         var seams = new ServiceSeams { SpawnWmi = () => Autostart.SpawnWmi(places) };
         foreach (var line in InstallHooks.Install(places, exe, () => new ServiceState(seams).Ensure(), update))
         {
-            Console.Out.WriteLine("aiflow install: " + line);
+            Console.Out.WriteLine("takt install: " + line);
         }
     }
 
     private static void BeforeUninstall()
     {
         var places = new DesktopPlaces();
-        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("the aiflow executable is not found");
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("the takt executable is not found");
         foreach (var line in InstallHooks.Uninstall(places, exe, () => new ServiceState(new ServiceSeams()).Stop()))
         {
-            Console.Out.WriteLine("aiflow uninstall: " + line);
+            Console.Out.WriteLine("takt uninstall: " + line);
         }
     }
 

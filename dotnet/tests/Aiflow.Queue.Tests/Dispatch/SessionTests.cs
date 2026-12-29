@@ -17,10 +17,10 @@ public sealed class InteractiveSessionTests : ProjectCase
         Assert.Equal("in_progress", JsonRead.Str(t["state"]));
         Assert.True(JsonRead.Truthy(t["direct"]) && JsonRead.Truthy(t["interactive"]));
         var run = LastLaunched;
-        Assert.Equal("aiflow:session", JsonRead.Str(run["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(run["agent"]));
         Assert.Equal("worker: live", JsonRead.Str(run["name"]));
         Assert.Equal("sonnet", JsonRead.Str(run["model"]));
-        Assert.Contains("aiflow serve live", JsonRead.Str(run["prompt"]));
+        Assert.Contains("takt serve live", JsonRead.Str(run["prompt"]));
         Assert.Empty((JsonArray)t["sessions"]!["planner"]!);
     }
 
@@ -120,7 +120,7 @@ public sealed class InteractiveSessionTests : ProjectCase
     {
         Add("ui", new JsonObject { ["complexity"] = "trivial", ["interactive"] = true });
         Tick();
-        Assert.Equal("aiflow:worker", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(LastLaunched["agent"]));
         Assert.Contains("This task is interactive", JsonRead.Str(LastLaunched["prompt"]));
     }
 
@@ -160,7 +160,7 @@ public sealed class InteractiveSessionTests : ProjectCase
         Assert.Equal("opus", JsonRead.Str(t["worker_model"]));
         Assert.Contains(planner, Claude.Stopped);
         var run = LastLaunched;
-        Assert.Equal("aiflow:session", JsonRead.Str(run["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(run["agent"]));
         Assert.Equal("opus", JsonRead.Str(run["model"]));
         Assert.Contains("npm run dev", JsonRead.Str(run["prompt"]));
         Assert.Contains("session", Kinds(events));
@@ -178,7 +178,7 @@ public sealed class InteractiveSessionTests : ProjectCase
         var t = Task("ui");
         Assert.Equal("opus", JsonRead.Str(t["worker_model"]));
         Assert.Equal("high", JsonRead.Str(t["worker_effort"]));
-        Assert.Equal("aiflow:session", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(LastLaunched["agent"]));
         Assert.Equal("opus", JsonRead.Str(LastLaunched["model"]));
         var error = Assert.Throws<AiflowError>(() =>
             Reports.WriteReport(Project.Root, "ui", "planner", "session", effort: "huge"));
@@ -194,7 +194,7 @@ public sealed class InteractiveSessionTests : ProjectCase
         Reports.WriteReport(Project.Root, "ui", "planner", "session", summary: "живая правка", context: "1M");
         Claude.FinishTurn(Sid("ui", "planner"));
         Tick();
-        Assert.Equal("aiflow:session", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(LastLaunched["agent"]));
         Assert.Equal(1000000, JsonRead.Int(LastLaunched["window"]));
         var error = Assert.Throws<AiflowError>(() =>
             Reports.WriteReport(Project.Root, "ui", "planner", "session", context: "5M"));
@@ -210,7 +210,7 @@ public sealed class InteractiveSessionTests : ProjectCase
         Claude.FinishTurn(Sid("ui", "planner"));
         Tick();
         Assert.Equal("session", JsonRead.Str(Task("ui")["kind"]));
-        Assert.Equal("aiflow:session", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(LastLaunched["agent"]));
         Assert.Contains("--status session", JsonRead.Str(Claude.Launched[0]["prompt"]));
     }
 
@@ -464,7 +464,7 @@ public sealed class TaskCrashTests : ProjectCase
             error = Assert.Throws<TaskErrors>(Tick);
         }
 
-        Assert.Contains("задача a: ошибка в коде aiflow (KeyNotFoundException: pr)", error!.Message);
+        Assert.Contains("задача a: ошибка в коде Takt (KeyNotFoundException: pr)", error!.Message);
         Assert.NotNull(error.Events);
         Assert.Equal("planning", State("b")); // the schedule reached b
         Assert.Equal("как было", JsonRead.Str(Task("a")["title"])); // the half-changed task did not reach the disk

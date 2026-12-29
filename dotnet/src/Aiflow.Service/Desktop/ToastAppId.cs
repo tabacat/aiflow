@@ -14,18 +14,20 @@ public static class ToastAppId
     public const string Id = InstallHooks.DesktopAppId;
 
     /// <summary>The name Windows shows as the sender of the notifications.</summary>
-    public const string DisplayName = "aiflow";
+    public const string DisplayName = "Takt";
 
     /// <summary>The key of the id under <c>HKCU</c> (<see cref="DesktopPlaces.AppIdKey"/> by default).</summary>
     public const string Key = @"Software\Classes\AppUserModelId\" + Id;
 
-    /// <summary>
-    /// The icon file in the aiflow home. Not <c>aiflow.ico</c>: that name in the home is the sign of the Start menu
-    /// shortcut of aiflow before 0.2.91, and the start of the service removes it (<see cref="Tray.DropOldShortcut"/>).
-    /// </summary>
-    public const string IconName = "aiflow-toast.ico";
+    /// <summary>Legacy AppUserModelId registry key removed on upgrade/cleanup.</summary>
+    public const string LegacyKey = @"Software\Classes\AppUserModelId\aiflow.desktop";
 
-    private const string IconResource = "desktop/aiflow.ico";
+    /// <summary>
+    /// The icon file in the Takt home.
+    /// </summary>
+    public const string IconName = "takt-toast.ico";
+
+    private const string IconResource = "desktop/takt.ico";
 
     /// <summary>The icon file the key points at.</summary>
     public static string IconPath(DesktopPlaces p) => Path.Combine(p.Home(), IconName);
@@ -45,7 +47,8 @@ public static class ToastAppId
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(p.AppIdKey);
             return key?.GetValue("DisplayName") is string name && name == DisplayName
-                && key.GetValue("IconUri") is string icon && icon.Length > 0 && File.Exists(icon);
+                && key.GetValue("IconUri") is string icon && string.Equals(icon, IconPath(p), StringComparison.OrdinalIgnoreCase)
+                && File.Exists(icon);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
@@ -59,13 +62,18 @@ public static class ToastAppId
     /// </summary>
     public static bool Register(DesktopPlaces p)
     {
-        if (!p.Windows || !OperatingSystem.IsWindows() || Registered(p))
+        if (!p.Windows || !OperatingSystem.IsWindows())
         {
             return false;
         }
 
         var icon = IconPath(p);
-        WriteIcon(icon);
+        var wroteIcon = WriteIcon(icon);
+        if (Registered(p))
+        {
+            return wroteIcon;
+        }
+
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(p.AppIdKey);
         key.SetValue("DisplayName", DisplayName, Microsoft.Win32.RegistryValueKind.String);
         key.SetValue("IconUri", icon, Microsoft.Win32.RegistryValueKind.String);
@@ -99,18 +107,21 @@ public static class ToastAppId
     /// </summary>
     public static string ForToasts(DesktopPlaces p) => Registered(p) ? Id : Notifier.PowerShellApp;
 
-    // the icon of aiflow.exe, embedded in this assembly; rewritten only when it is missing
-    private static void WriteIcon(string path)
+    // the icon of takt.exe, embedded in this assembly; rewritten when missing or bytes differ
+    internal static bool WriteIcon(string path)
     {
-        if (File.Exists(path))
-        {
-            return;
-        }
-
         using var source = typeof(ToastAppId).Assembly.GetManifestResourceStream(IconResource)
             ?? throw new IOException("the embedded icon is missing: " + IconResource);
+        using var memory = new MemoryStream();
+        source.CopyTo(memory);
+        var expected = memory.ToArray();
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+        {
+            return false;
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var target = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
-        source.CopyTo(target);
+        File.WriteAllBytes(path, expected);
+        return true;
     }
 }

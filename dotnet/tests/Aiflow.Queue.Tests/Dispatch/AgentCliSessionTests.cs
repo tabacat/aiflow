@@ -44,7 +44,7 @@ public sealed class AgentCliSessionTests : ProjectCase
         Assert.Equal(("send", "queue"), (JsonRead.Str(sent["cmd"]), JsonRead.Str(sent["source"])));
         Assert.Contains("ещё", JsonRead.Str(sent["text"]));
         Assert.Single(opencode.Turns, t => t["launch"] is not null); // no second holder
-        Assert.Equal($"aiflow session-events {sid} --chat", dispatcher.OpenHint(Entry("live", "worker")));
+        Assert.Equal($"takt session-events {sid} --chat", dispatcher.OpenHint(Entry("live", "worker")));
     }
 
     [Fact]

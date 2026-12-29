@@ -85,8 +85,8 @@ public sealed class PluginLoadContext : AssemblyLoadContext
         if (!name.Equals(PluginRights.BaseContract, StringComparison.OrdinalIgnoreCase))
         {
             var right = _rights.OfAssembly(name)
-                ?? throw new PluginLoadException(L($"этот aiflow не знает библиотеки {name}: обновите aiflow",
-                    $"this aiflow does not know the library {name}: update aiflow"));
+                ?? throw new PluginLoadException(L($"этот Takt не знает библиотеки {name}: обновите Takt",
+                    $"this Takt does not know the library {name}: update Takt"));
             if (!_granted.Contains(right.Name))
             {
                 throw new PluginLoadException(MissingRight(right));

@@ -73,7 +73,7 @@ public sealed class SearchIndexer : IDisposable
     /// <summary>Starts the thread.</summary>
     public void Start()
     {
-        _thread = new Thread(Loop) { IsBackground = true, Name = "aiflow-search", Priority = ThreadPriority.BelowNormal };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "takt-search", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
     }
 

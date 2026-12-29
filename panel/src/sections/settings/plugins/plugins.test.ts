@@ -30,7 +30,7 @@ describe("an installed plugin", () => {
       [{ state: "running", latest: "1.3.0" }, "running", ["Update to 1.3.0", "Log", "Remove"]],
       [{ state: "failed", error: "the board is closed" }, "the board is closed", ["Start again", "Log", "Remove"]],
       [{ state: "consent", latest: "1.3.0" }, "The old one runs until then", ["See what is new", "Log", "Remove"]],
-      [{ state: "incompatible", error: "Update aiflow." }, "Update aiflow.", ["Log", "Remove"]],
+      [{ state: "incompatible", error: "Update Takt." }, "Update Takt.", ["Log", "Remove"]],
     ];
     let now: Partial<AppPlugin> = {};
     await open({ get_app_plugins: () => withBoard(now)(), refresh_app_plugins: () => withBoard(now)() });
@@ -128,7 +128,7 @@ describe("the consent", () => {
     await press("I trust it, install", dialog);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(actions("prepare_app_plugin", "install_app_plugin")).toEqual([
-      { action: "prepare_app_plugin", id: "time-report", source: "github:acme/aiflow-plugins" }, { action: "install_app_plugin", token: "token-time-report", critical: [] },
+      { action: "prepare_app_plugin", id: "time-report", source: "github:acme/takt-plugins" }, { action: "install_app_plugin", token: "token-time-report", critical: [] },
     ]);
     expect(row("Time Report").textContent).toContain("starting");
   });

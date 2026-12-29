@@ -372,7 +372,7 @@ public sealed class ServiceStateTests : ServiceCase
         latest = "1.0.4";
         host.CheckRelease();
 
-        Assert.Single(LogText.ToString().Split('\n'), l => l.Contains("доступна версия aiflow 1.0.9", StringComparison.Ordinal));
+        Assert.Single(LogText.ToString().Split('\n'), l => l.Contains("доступна версия Takt 1.0.9", StringComparison.Ordinal));
         Assert.Null(host.NewerRelease);
         Assert.Equal(0, applied);
     }

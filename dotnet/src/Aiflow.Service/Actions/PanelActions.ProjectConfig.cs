@@ -80,7 +80,7 @@ public sealed partial class PanelActions
         var home = AiflowPaths.Home();
         if (DamagedServiceFile(home))
         {
-            return Error(400, L("config.json папки aiflow повреждён", "config.json of the aiflow folder is damaged"));
+            return Error(400, L("config.json папки Takt повреждён", "config.json of the Takt folder is damaged"));
         }
 
         var output = ProjectOptions.Snapshot(Store.Defaults(home), Store.ServiceDefaults(home), local: true, Settings.DefaultConfig(),

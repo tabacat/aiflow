@@ -55,8 +55,8 @@
   }
 </script>
 
-<span class="intro">{T("Плагины добавляют в aiflow свои процессы и вкладки. Каждый работает отдельной программой: его сбой не останавливает очередь.",
-  "Plugins add processes and tabs of their own to aiflow. Each one runs as a separate program: its failure does not stop the queue.")}</span>
+<span class="intro">{T("Плагины добавляют в Takt свои процессы и вкладки. Каждый работает отдельной программой: его сбой не останавливает очередь.",
+  "Plugins add processes and tabs of their own to Takt. Each one runs as a separate program: its failure does not stop the queue.")}</span>
 
 {#if !plugins}
   <span class={error ? "error" : "hint"} role={error ? "alert" : "status"}>{error || T("Загружаю плагины…", "Loading the plugins…")}</span>
@@ -98,7 +98,7 @@
   <form onsubmit={add} oninput={() => (refused = "")}>
     <label for="plugin-source">{T("Репозиторий GitHub, ссылка на index.json или папка", "A GitHub repository, a link to index.json or a folder")}</label>
     <div class="line">
-      <input id="plugin-source" spellcheck="false" autocomplete="off" placeholder="github:acme/aiflow-plugins" aria-invalid={!!refused} bind:value={address} />
+      <input id="plugin-source" spellcheck="false" autocomplete="off" placeholder="github:acme/takt-plugins" aria-invalid={!!refused} bind:value={address} />
       <Button type="submit" disabled={adding || !address.trim()}>{adding ? T("Проверяю…", "Checking…") : T("Добавить", "Add")}</Button>
     </div>
     {#if refused}<span class="error" role="alert">{refused}</span>{/if}

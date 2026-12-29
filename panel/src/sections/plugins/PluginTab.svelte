@@ -54,8 +54,8 @@
 
   function onmessage({ source, origin, data }: MessageEvent): void {
     if (!page || !source || source !== frame?.contentWindow || origin !== new URL(page).origin) return;
-    if (data?.type === "aiflow:ready") heard = { load, status: "ready" };
-    else if (data?.type === "aiflow:open-task" && loaded?.status === "ready") openTask(data.project, data.task);
+    if (data?.type === "takt:ready" || data?.type === "aiflow:ready") heard = { load, status: "ready" };
+    else if ((data?.type === "takt:open-task" || data?.type === "aiflow:open-task") && loaded?.status === "ready") openTask(data.project, data.task);
   }
 
   /** It only shows something: a page needs no right for it. */
@@ -69,7 +69,7 @@
   const dark = new MediaQuery("prefers-color-scheme: dark");
   $effect(() => {
     if (!page || loaded?.status !== "ready") return;
-    frame?.contentWindow?.postMessage({ type: "aiflow:look", scheme: dark.current ? "dark" : "light", language: lang(), values: readLook(place!) }, new URL(page).origin);
+    frame?.contentWindow?.postMessage({ type: "takt:look", scheme: dark.current ? "dark" : "light", language: lang(), values: readLook(place!) }, new URL(page).origin);
   });
 
   /** The page would keep the pointer: the border that the user drags would stop, and a click beside the drawer would not close it. */

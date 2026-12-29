@@ -22,18 +22,18 @@ public sealed class TestAuthTests
     [InlineData("Staging")]
     public void Flag_outside_e2e_environment_stops_the_start(string environment)
     {
-        using var factory = new AiflowFactory(new Dictionary<string, string> { ["Aiflow:TestAuth"] = "true" });
+        using var factory = new AiflowFactory(new Dictionary<string, string> { ["Takt:TestAuth"] = "true" });
         using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
 
         var error = Assert.ThrowsAny<Exception>(() => host.CreateClient());
 
-        Assert.Contains("Aiflow:TestAuth", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Takt:TestAuth", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Flag_in_e2e_environment_signs_in_through_the_real_cookie_path()
     {
-        using var factory = new AiflowFactory(new Dictionary<string, string>(NoOidc) { ["Aiflow:TestAuth"] = "true" });
+        using var factory = new AiflowFactory(new Dictionary<string, string>(NoOidc) { ["Takt:TestAuth"] = "true" });
         using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(TestAuth.EnvironmentName));
         var client = HttpsClient(host);
 
@@ -42,7 +42,7 @@ public sealed class TestAuthTests
         Assert.Equal(HttpStatusCode.Unauthorized, page.StatusCode);
         Assert.Null(page.Headers.Location);
 
-        var login = await client.PostAsJsonAsync(TestAuth.LoginPath, new { user = "e2e", groups = new[] { "aiflow" } });
+        var login = await client.PostAsJsonAsync(TestAuth.LoginPath, new { user = "e2e", groups = new[] { "takt" } });
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
 
         var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
@@ -65,7 +65,7 @@ public sealed class TestAuthTests
     [Fact]
     public async Task Test_login_without_allowed_group_gets_403()
     {
-        using var factory = new AiflowFactory(new Dictionary<string, string>(NoOidc) { ["Aiflow:TestAuth"] = "true" });
+        using var factory = new AiflowFactory(new Dictionary<string, string>(NoOidc) { ["Takt:TestAuth"] = "true" });
         using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(TestAuth.EnvironmentName));
         var client = HttpsClient(host);
 
@@ -84,7 +84,7 @@ public sealed class TestAuthTests
         using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
         var client = HttpsClient(host);
 
-        var login = await client.PostAsJsonAsync(TestAuth.LoginPath, new { user = "e2e", groups = new[] { "aiflow" } });
+        var login = await client.PostAsJsonAsync(TestAuth.LoginPath, new { user = "e2e", groups = new[] { "takt" } });
 
         Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
     }

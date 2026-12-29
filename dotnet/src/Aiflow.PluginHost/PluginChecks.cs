@@ -82,7 +82,9 @@ public sealed class PluginChecks(IReadOnlyList<PluginAgentCheck> declared, strin
             ["result"] = call.Result,
         };
         var context = call.Context;
-        return new ScriptCall(input.ToJsonString(Readable), [("AIFLOW_CHECK", call.Check), ("AIFLOW_PHASE", call.Phase), ("AIFLOW_RESULT_FILE", call.Result),
+        return new ScriptCall(input.ToJsonString(Readable), [
+            ("TAKT_CHECK", call.Check), ("TAKT_PHASE", call.Phase), ("TAKT_RESULT_FILE", call.Result),
+            ("AIFLOW_CHECK", call.Check), ("AIFLOW_PHASE", call.Phase), ("AIFLOW_RESULT_FILE", call.Result),
             .. ScriptCall.Context(context.Project, context.ProjectFolder, context.Task, context.WorkFolder, context.Plugin, context.Agent)]);
     }
 }

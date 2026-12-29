@@ -49,7 +49,7 @@ public sealed class RussianTextTests : IDisposable
             StringComparison.Ordinal);
         Assert.Equal("", Models.UnknownModelNote("opencode-go/deepseek-v4-pro", known));
         Assert.Equal("модели «zzz» нет в списке opencode models. Поправьте модель ревьюера в панели («Настройки») или "
-            + "reviewer_model в .aiflow/config.json", Models.UnknownModelNote("zzz", known));
+            + "reviewer_model в .takt/config.json", Models.UnknownModelNote("zzz", known));
     }
 
     [Fact]

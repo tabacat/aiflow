@@ -151,9 +151,9 @@ export function fakeServer(): { fake: FakeAppServer; server: Server; killed: { v
   return { fake, server, killed, serverExit: (code, tail) => serverExit(code, tail) };
 }
 
-/** A holder over a fake codex app-server, in a temporary aiflow home. */
+/** A holder over a fake codex app-server, in a temporary takt home. */
 export function codexRig(launch: Partial<Launch> = {}, record: Partial<SessionRecord> = {}): CodexRig {
-  const home = mkdtempSync(join(tmpdir(), "aiflow-holder-codex-"));
+  const home = mkdtempSync(join(tmpdir(), "takt-holder-codex-"));
   const sid = `codex-${(0x10000000 + Math.floor(Math.random() * 0xeffffff)).toString(16)}`;
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });
@@ -161,7 +161,7 @@ export function codexRig(launch: Partial<Launch> = {}, record: Partial<SessionRe
     sid,
     tool: "codex",
     runner: "holder",
-    format: "aiflow-events/1",
+    format: "takt-events/1",
     status: "idle",
     thread_id: null,
     launch: { ...CodexLaunch, cwd: home, ...launch },
@@ -176,7 +176,7 @@ export function codexRig(launch: Partial<Launch> = {}, record: Partial<SessionRe
     adapter: adapterFor,
     channelPath: (s) =>
       process.platform === "win32"
-        ? `\\\\.\\pipe\\aiflow-holder-codex-${process.pid}-${++counter}-${s}`
+        ? `\\\\.\\pipe\\takt-holder-codex-${process.pid}-${++counter}-${s}`
         : join(home, `c${++counter}.sock`),
     exit: (code) => exits.push(code),
   };

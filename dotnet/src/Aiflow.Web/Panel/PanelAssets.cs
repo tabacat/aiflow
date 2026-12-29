@@ -29,13 +29,14 @@ public sealed partial class PanelAssets
     private readonly IReadOnlyDictionary<string, byte[]> _manifests;
 
     private PanelAssets(string template, IReadOnlyDictionary<string, byte[]> assets, IReadOnlyDictionary<string, byte[]> licenses,
-        byte[] manifest, IReadOnlyDictionary<string, byte[]> manifests, byte[] icon192, byte[] icon512, byte[] iconMaskable512)
+        byte[] manifest, IReadOnlyDictionary<string, byte[]> manifests, byte[] faviconSvg, byte[] icon192, byte[] icon512, byte[] iconMaskable512)
     {
         Template = template;
         Assets = assets;
         Licenses = licenses;
         Manifest = manifest;
         _manifests = manifests;
+        FaviconSvg = faviconSvg;
         Icon192 = icon192;
         Icon512 = icon512;
         IconMaskable512 = iconMaskable512;
@@ -56,6 +57,8 @@ public sealed partial class PanelAssets
     /// The manifest in <paramref name="lang"/>: the local panel follows a language change of the service. A language without its own file gets <see cref="Manifest"/>.
     /// </summary>
     public byte[] ManifestOf(string lang) => _manifests.TryGetValue(lang, out var bytes) ? bytes : Manifest;
+
+    public byte[] FaviconSvg { get; }
 
     public byte[] Icon192 { get; }
 
@@ -78,6 +81,7 @@ public sealed partial class PanelAssets
             Folder(assembly, "panel/licenses/"),
             manifests.TryGetValue(lang, out var own) ? own : Read(assembly, $"panel/web/manifest.{lang}.webmanifest"),
             manifests,
+            Read(assembly, "panel/web/favicon.svg"),
             Read(assembly, "panel/web/icon-192.png"),
             Read(assembly, "panel/web/icon-512.png"),
             Read(assembly, "panel/web/icon-maskable-512.png"));

@@ -44,7 +44,7 @@ public static partial class EnqueueCommand
             if (!others.TryGetValue(project, out var otherRoot))
             {
                 var names = string.Join(", ", others.Keys.Order(StringComparer.Ordinal));
-                throw new AiflowError($"no project {project} in the aiflow service. Projects: " + (names.Length > 0 ? names : "none besides this one"));
+                throw new AiflowError($"no project {project} in the Takt service. Projects: " + (names.Length > 0 ? names : "none besides this one"));
             }
 
             root = otherRoot;
@@ -62,7 +62,7 @@ public static partial class EnqueueCommand
         var store = c.Store(root);
         if (!store.Initialized)
         {
-            throw new AiflowError(L("репозиторий не инициализирован: aiflow init", "the repository is not set up: aiflow init"));
+            throw new AiflowError(L("репозиторий не инициализирован: takt init", "the repository is not set up: takt init"));
         }
 
         // bytes and an explicit UTF-8: on Windows the console input is in the ANSI code page, and Cyrillic from a
@@ -87,7 +87,7 @@ public static partial class EnqueueCommand
             throw new AiflowError(
                 $"{tasks.Count} tasks in one call, nothing is queued. One user message is one task: put small unrelated "
                 + "things into ONE task and write its text as a numbered list (one PR, one planner session). "
-                + "The current rules: /aiflow:intake (step 3), or `aiflow intake-rules` - read them again, "
+                + "The current rules: /takt:intake (step 3), or `takt intake-rules` - read them again, "
                 + "they change with updates. Repeat with --separate only if the user asked for separate tasks, "
                 + "or each task is a feature of its own, or the tasks depend on each other (depends_on).");
         }
@@ -147,8 +147,8 @@ public static partial class EnqueueCommand
         var monitorRuns = CliContext.MonitorRuns(store);
         if (!monitorRuns)
         {
-            c.Print(L("Монитор не запущен: в сессии оркестратора выполните /aiflow:resume.",
-                "The monitor is not running: run /aiflow:resume in the orchestrator session."));
+            c.Print(L("Монитор не запущен: в сессии оркестратора выполните /takt:resume.",
+                "The monitor is not running: run /takt:resume in the orchestrator session."));
         }
         else
         {

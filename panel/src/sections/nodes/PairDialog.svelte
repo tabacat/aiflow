@@ -36,7 +36,7 @@
   {#if status === "loading"}
     <Waiting title={T("Создаю код…", "Making a code…")} small />
   {:else if status === "waiting"}
-    <p>{T("На компьютере откройте «Настройки» → «Сервер aiflow» и введите адрес и код.", "On the computer open Settings → “aiflow server” and enter the address and the code.")}</p>
+    <p>{T("На компьютере откройте «Настройки» → «Сервер Takt» и введите адрес и код.", "On the computer open Settings → “Takt server” and enter the address and the code.")}</p>
     <dl>
       <dt>{T("Адрес", "Address")}</dt>
       <dd><span class="origin">{origin}</span><Button size="s" onclick={() => copy(origin)}>{copied === origin ? T("Скопировано", "Copied") : T("Копировать", "Copy")}</Button></dd>

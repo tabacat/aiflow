@@ -39,7 +39,7 @@ public sealed class LspMcpServer : IDisposable
         _workspaceRoot = _cwd;
         _explicitCwd = explicitCwd;
         var getEnv = env ?? Environment.GetEnvironmentVariable;
-        _stepAside = plugin && !string.IsNullOrWhiteSpace(getEnv("AIFLOW_SESSION"));
+        _stepAside = plugin && (!string.IsNullOrWhiteSpace(getEnv("TAKT_SESSION")) || !string.IsNullOrWhiteSpace(getEnv("AIFLOW_SESSION")));
         _config = config ?? LspConfig.Load(_cwd);
         _pool = pool ?? new LspPool(_config);
         _ownsPool = pool is null;
@@ -65,7 +65,7 @@ public sealed class LspMcpServer : IDisposable
                     plugin = true;
                     break;
                 default:
-                    stderr.Write($"aiflow {LspMcp.Command}: unknown argument '{args[i]}'\n");
+                    stderr.Write($"takt {LspMcp.Command}: unknown argument '{args[i]}'\n");
                     return 2;
             }
         }

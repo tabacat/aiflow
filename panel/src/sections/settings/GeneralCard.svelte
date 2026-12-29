@@ -20,7 +20,7 @@
     chosen = value;
     try {
       const answer = await api.action<{ lang?: string }>({ action: "set_lang", value });
-      if (answer.lang !== value) return toast(T("Язык задан переменной AIFLOW_LANG службы", "The language is set by the service's AIFLOW_LANG variable"));
+      if (answer.lang !== value) return toast(T("Язык задан переменной TAKT_LANG службы", "The language is set by the service's TAKT_LANG variable"));
       await store.load();
       toast(T("Язык интерфейса: русский", "Interface language: English"));
     } catch (error) {
@@ -77,7 +77,7 @@
   <Dialog title={T("Выключить панель?", "Turn the panel off?")} submit={T("Выключить панель", "Turn the panel off")} danger
     onclose={() => (turningOff = false)} onsubmit={() => settings.setPort(0)}>
     <p>{T("Служба закроет панель, и эта страница перестанет отвечать. Вернуть панель:", "The service closes the panel and this page stops answering. To bring it back:")}
-      <code>aiflow ui</code> {T("или", "or")} <code>ui_port</code> {T("в", "in")} <code>~/.aiflow/config.json</code>.</p>
+      <code>takt ui</code> {T("или", "or")} <code>ui_port</code> {T("в", "in")} <code>~/.takt/config.json</code>.</p>
   </Dialog>
 {/if}
 

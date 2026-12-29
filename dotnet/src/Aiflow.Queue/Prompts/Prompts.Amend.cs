@@ -28,22 +28,22 @@ public static partial class Prompts
         {
             // a goal: the amendment changes the course, not the plan of one PR
             return head + "This changes the course of the goal. Take it into account from now on: in the criteria, in "
-                + "the tasks of the round that runs now (aiflow amend <task id> --file <file> passes it to a task "
-                + "of this goal, aiflow cancel <task id> stops one that is no longer needed) and in the next rounds. "
+                + "the tasks of the round that runs now (takt amend <task id> --file <file> passes it to a task "
+                + "of this goal, takt cancel <task id> stops one that is no longer needed) and in the next rounds. "
                 + (live
                     ? "Then continue by your first message."
-                    : $"If the change needs new tasks now, queue them (aiflow enqueue --goal {id}) and report "
-                      + $"aiflow report {id} --role planner --status round; otherwise end your turn without a "
-                      + "report: aiflow wakes you when the round is finished.");
+                    : $"If the change needs new tasks now, queue them (takt enqueue --goal {id}) and report "
+                      + $"takt report {id} --role planner --status round; otherwise end your turn without a "
+                      + "report: Takt wakes you when the round is finished.");
         }
 
         if (state == "answered")
         {
             return head + "This continues your answer to the question. If the user asks for a code change, write a plan "
                 + $"by the plan rules ({AiflowPaths.PlannerPlanMd()}; branch ai/{id}, draft PR) and run "
-                + $"aiflow report {id} --role planner "
+                + $"takt report {id} --role planner "
                 + "--status plan_ready --pr <number> --complexity simple|complex --summary \"<one line>\". "
-                + $"If it is a new question, answer it and run aiflow report {id} --role planner "
+                + $"If it is a new question, answer it and run takt report {id} --role planner "
                 + "--status answered --summary \"<the answer in 1-3 lines>\". If the user wants to discuss, "
                 + "discuss and end your turn.";
         }
@@ -60,17 +60,17 @@ public static partial class Prompts
             {
                 return head + (live
                     ? "Include this in the plan that you write now (or in the work, if you do the task yourself)."
-                    : $"Include this in the plan, complete the plan and report aiflow report {id} "
+                    : $"Include this in the plan, complete the plan and report takt report {id} "
                       + "--role planner --status plan_ready --pr <number> --summary \"<one line>\", as in your "
                       + "instructions.");
             }
 
             var tail = "Include the amendment in the plan: update the PR description (gh pr edit --body-file), add a line to "
                 + "\"Plan change history\", and reply in the PR with one comment whose first line is "
-                + "<!-- aiflow:planner -->.";
+                + "<!-- takt:planner -->.";
             return head + tail + (live
                 ? " Then continue by your instructions."
-                : $" Then run aiflow report {id} --role planner --status plan_ready "
+                : $" Then run takt report {id} --role planner --status plan_ready "
                   + $"--pr {JsonRead.Str(t["pr"])} --summary \"<what changed>\".");
         }
 
@@ -79,8 +79,8 @@ public static partial class Prompts
             + "<!-- ai-review-reply -->: what you did for the amendment, or why you did not. ";
         if (live)
         {
-            return head + "If you are in the review cycle now: edit, run the checks of the change, push, reply and run aiflow review "
-                + "again. If aiflow review already returned the same amendment as human_input, do not process it "
+            return head + "If you are in the review cycle now: edit, run the checks of the change, push, reply and run takt review "
+                + "again. If takt review already returned the same amendment as human_input, do not process it "
                 + "a second time. Then continue by your instructions.";
         }
 
@@ -91,8 +91,8 @@ public static partial class Prompts
         }
 
         return head + "Run the checks of the change (not the full suite), commit, git push, then run "
-            + $"aiflow report {id} --role worker --status ready_for_review --pr {JsonRead.Str(t["pr"])} --summary \"<1-2 lines>\" "
-            + "and end your turn. Do not start the review yourself: aiflow wakes you when it is your turn.";
+            + $"takt report {id} --role worker --status ready_for_review --pr {JsonRead.Str(t["pr"])} --summary \"<1-2 lines>\" "
+            + "and end your turn. Do not start the review yourself: Takt wakes you when it is your turn.";
     }
 
     /// <summary>The amendments not delivered yet, for the launch prompt of a new session.</summary>

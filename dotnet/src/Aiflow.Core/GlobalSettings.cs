@@ -222,7 +222,7 @@ public static class GlobalSettings
             var file = AiflowJson.Read(path);
             if (file is not JsonObject && File.Exists(path))
             {
-                return Lang.L("config.json папки aiflow повреждён", "config.json of the aiflow folder is damaged");
+                return Lang.L("config.json папки Takt повреждён", "config.json of the Takt folder is damaged");
             }
 
             var cfg = file as JsonObject ?? [];

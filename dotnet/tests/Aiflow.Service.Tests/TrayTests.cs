@@ -65,8 +65,8 @@ public sealed class TrayTests : ServiceCase
     {
         foreach (var en in new[]
                  {
-                     "'Open panel'", "'Stop aiflow'", "'Coordinator chats'", "'Waiting for you'",
-                     "'aiflow: queue is empty'", "\"aiflow: waiting for you: $n\"",
+                     "'Open panel'", "'Stop Takt'", "'Coordinator chats'", "'Waiting for you'",
+                     "'Takt: queue is empty'", "\"Takt: waiting for you: $n\"",
                  })
         {
             Assert.Contains(en, Tray.TrayPs);
@@ -173,8 +173,8 @@ public sealed class TrayTests : ServiceCase
         """{"waiting":[{"key":"p1","project":"R&D","id":"fix cart","needs":"approve the plan"}],"projects":[{"key":"p1","name":"R&D"},{"key":"p2","name":"webshop"}]}""";
 
     [SkippableTheory]
-    [InlineData("en", "Open panel", "Waiting for you", "Coordinator chats", "Stop aiflow")]
-    [InlineData("ru", "Открыть панель", "Ждут вас", "Чаты координаторов", "Остановить aiflow")]
+    [InlineData("en", "Open panel", "Waiting for you", "Coordinator chats", "Stop Takt")]
+    [InlineData("ru", "Открыть панель", "Ждут вас", "Чаты координаторов", "Остановить Takt")]
     public void Menu_shows_what_waits_and_the_chats_and_opens_them_by_the_address_of_aiflow(string lang, string open, string waiting, string chats, string stop)
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "the tray exists on Windows only");
@@ -187,8 +187,8 @@ public sealed class TrayTests : ServiceCase
             [
                 "look True", "renderer Aiflow.MenuLook",
                 $"{open}|True", "-",
-                $"{waiting}|False", "R&&D · fix cart — approve the plan|True", "click aiflow://open?id=fix%20cart&project=p1", "-",
-                $"{chats}|False", "R&&D|True", "click aiflow://chat?project=p1", "webshop|True", "click aiflow://chat?project=p2", "-",
+                $"{waiting}|False", "R&&D · fix cart — approve the plan|True", "click takt://open?id=fix%20cart&project=p1", "-",
+                $"{chats}|False", "R&&D|True", "click takt://chat?project=p1", "webshop|True", "click takt://chat?project=p2", "-",
                 $"{stop}|True",
             ],
             lines);
@@ -202,7 +202,7 @@ public sealed class TrayTests : ServiceCase
         Skip.IfNot(OperatingSystem.IsWindows(), "the tray exists on Windows only");
         Skip.If(Tray.PowerShell() is null, "no PowerShell");
 
-        Assert.Equal(["Open panel|True", "-", "Stop aiflow|True"], RunFunctions(ShowMenu(state))[2..]);
+        Assert.Equal(["Open panel|True", "-", "Stop Takt|True"], RunFunctions(ShowMenu(state))[2..]);
     }
 
     [SkippableFact]
@@ -290,7 +290,7 @@ public sealed class TrayTests : ServiceCase
 
     [SkippableTheory]
     [InlineData("$false", "$PID", "started False", "waits False")]
-    [InlineData("$true", "$PID", "started True", "warning Could not stop aiflow: the service is still running.", "waits False")]
+    [InlineData("$true", "$PID", "started True", "warning Could not stop Takt: the service is still running.", "waits False")]
     [InlineData("$true", "-1", "started True", "icon gone", "waits True")]
     public void Stop_asks_first_and_the_icon_goes_only_with_the_service(string answer, string servicePid, params string[] then)
     {
@@ -428,10 +428,10 @@ public sealed class TrayTests : ServiceCase
         var programs = Path.Combine(Project.Tmp, "programs");
         Directory.CreateDirectory(Path.Combine(programs, "b", "Chrome Apps"));
         Directory.CreateDirectory(Path.Combine(programs, "a"));
-        File.WriteAllText(Path.Combine(programs, "b", "Chrome Apps", "aiflow.lnk"), "");
-        File.WriteAllText(Path.Combine(programs, "a", "aiflow.lnk"), "");
+        File.WriteAllText(Path.Combine(programs, "b", "Chrome Apps", "Takt.lnk"), "");
+        File.WriteAllText(Path.Combine(programs, "a", "Takt.lnk"), "");
 
-        Assert.Equal(Path.Combine(programs, "a", "aiflow.lnk"), Tray.InstalledApp(Home, programs));
+        Assert.Equal(Path.Combine(programs, "a", "Takt.lnk"), Tray.InstalledApp(Home, programs));
         Assert.Null(Tray.InstalledApp(Home, Path.Combine(programs, "none")));
     }
 
@@ -466,5 +466,18 @@ public sealed class TrayTests : ServiceCase
 
         Assert.False(starter(8765));
         Assert.False(started);
+    }
+
+    [Fact]
+    public void Tray_script_uses_takt_mutex_theme_icons_and_orange_badge()
+    {
+        Assert.Contains(@"Local\takt-tray", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("tray-dark.png", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("tray-light.png", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("IsDark", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("UserPreferenceChanged", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("DestroyIcon", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("217, 89, 38", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("'9+'", Tray.TrayPs, StringComparison.Ordinal);
     }
 }

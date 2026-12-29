@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      { "hooks": [ { "type": "command", "name": "takt-prompt", "command": "takt hook prompt --cli gemini --plugin", "timeout": 10000 } ] }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command|write_file|replace|search_file_content|glob",
+        "hooks": [ { "type": "command", "name": "takt-search-guard", "command": "takt hook search-guard --cli gemini --plugin", "timeout": 10000 } ]
+      }
+    ],
+    "AfterTool": [
+      { "hooks": [ { "type": "command", "name": "takt-inbox", "command": "takt hook inbox --cli gemini --plugin", "timeout": 10000 } ] }
+    ],
+    "AfterAgent": [
+      { "hooks": [ { "type": "command", "name": "takt-inbox-turn", "command": "takt hook inbox --cli gemini --plugin", "timeout": 10000 } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "name": "takt-session-end", "command": "takt hook session-end --cli gemini --plugin", "timeout": 10000 } ] }
+    ]
+  }
+}

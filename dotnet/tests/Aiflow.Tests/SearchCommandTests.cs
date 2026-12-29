@@ -179,7 +179,7 @@ public sealed class SearchCommandTests : CliCase
         Assert.Equal(["csv-export"], Ids("search", "tab -separator")); // no exclusion
         Assert.Equal(["csv-export"], Ids("search", "(separator)*"));
         Assert.Equal(["csv-export"], Ids("search", "\"must be a tab\""));
-        Assert.Contains("example: aiflow search csv export", Run("search", "a", "?").Err, StringComparison.Ordinal);
+        Assert.Contains("example: takt search csv export", Run("search", "a", "?").Err, StringComparison.Ordinal);
         Assert.Equal(1, Run("search").Code);
     }
 
@@ -238,12 +238,12 @@ public sealed class SearchCommandTests : CliCase
             cmd.ExecuteNonQuery();
         }
 
-        Assert.Contains("run aiflow update", Run("search", "word").Err, StringComparison.Ordinal);
+        Assert.Contains("run takt update", Run("search", "word").Err, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_command_is_allowed_in_a_new_project() =>
-        Assert.Contains("\"Bash(aiflow search:*)\"", AppFiles.Text("templates/settings.json"), StringComparison.Ordinal);
+        Assert.Contains("\"Bash(takt search:*)\"", AppFiles.Text("templates/settings.json"), StringComparison.Ordinal);
 
     private static JsonObject SessionsOf(string sid) => new()
     {

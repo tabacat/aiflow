@@ -226,7 +226,7 @@ public sealed class AgentCommandTests : CliCase
         Report("a", "planner", "delegate", summary: "мелочь");
         Tick();
         var worker = Claude.Launched[^1];
-        Assert.Equal(("aiflow:worker", "claude-opus-5-5", "max"), (JsonRead.Str(worker["agent"]), JsonRead.Str(worker["model"]), JsonRead.Str(worker["effort"])));
+        Assert.Equal(("takt:worker", "claude-opus-5-5", "max"), (JsonRead.Str(worker["agent"]), JsonRead.Str(worker["model"]), JsonRead.Str(worker["effort"])));
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class AgentCommandTests : CliCase
     {
         Add("a");
         Assert.Contains("укажите", Assert.Throws<AiflowError>(() => ModelCommand.SetModels(Store, "a", [])).Message);
-        Assert.Equal("aiflow: укажите, что менять: --planner, --planner-effort, --planner-context, --worker, "
+        Assert.Equal("takt: укажите, что менять: --planner, --planner-effort, --planner-context, --worker, "
                      + "--worker-effort, --worker-context (или --designer, --designer-effort, --designer-context)\n", Run("model", "a").Err);
         Assert.Contains("effort", Run("model", "a", "--worker-effort", "huge").Err);
         Assert.Contains("worker_context", Run("model", "a", "--worker-context", "50k").Err);
@@ -311,7 +311,7 @@ public sealed class AgentCommandTests : CliCase
         File.WriteAllText(Path.Combine(Tmp, "reply.md"), "x");
         var (code, _, stderr) = Run("reply", "--pr", "5", "--comment-id", "77", "--body-file", "reply.md");
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: ответ в тред не отправлен: HTTP 404: Not Found\n", stderr);
+        Assert.Equal("takt: ответ в тред не отправлен: HTTP 404: Not Found\n", stderr);
     }
 
     [Fact]

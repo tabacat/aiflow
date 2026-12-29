@@ -38,7 +38,7 @@ public sealed class ProtectedNoteTests : PromptTests
         var text = PlannerPrompt(Store, t, Config(new JsonObject { ["protected_paths"] = new JsonArray("infra/**", "db/**") }));
         Assert.Contains("Protected paths of the project (protected_paths): infra/**, db/**. This task may change: infra/**.",
             text, StringComparison.Ordinal);
-        Assert.Contains("--paths '<glob>' in aiflow report --status plan_ready", text, StringComparison.Ordinal);
+        Assert.Contains("--paths '<glob>' in takt report --status plan_ready", text, StringComparison.Ordinal);
         // a project without protected paths: the planner has nothing to ask for
         var none = PlannerPrompt(Store, Add("b"), Config(new JsonObject { ["protected_paths"] = new JsonArray() }));
         Assert.DoesNotContain("--paths", none, StringComparison.Ordinal);

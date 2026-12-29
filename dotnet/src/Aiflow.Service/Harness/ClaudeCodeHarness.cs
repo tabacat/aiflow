@@ -12,7 +12,7 @@ namespace Aiflow.Service.Harness;
 /// </summary>
 public sealed class ClaudeCodeHarness(HarnessEnv env) : IHarness
 {
-    private const string Plugin = "aiflow";
+    private const string Plugin = "takt";
     private const int Timeout = 300;
 
     // the plugin row of the panel waits for this list: as short as a probe of the tools card
@@ -102,14 +102,14 @@ public sealed class ClaudeCodeHarness(HarnessEnv env) : IHarness
 
         if (marketplaces.Count > 0)
         {
-            return HarnessStep.Done(false, L("MCP aiflow объявлен плагином aiflow: ничего не изменено.",
-                "The aiflow MCP is declared by the aiflow plugin: nothing changed."));
+            return HarnessStep.Done(false, L("MCP takt объявлен плагином takt: ничего не изменено.",
+                "The takt MCP is declared by the takt plugin: nothing changed."));
         }
 
         if (Claude(exe, ["mcp", "get", Plugin]).Ok)
         {
-            return HarnessStep.Done(false, L("MCP aiflow уже добавлен в Claude Code (claude mcp get aiflow).",
-                "The aiflow MCP is already in Claude Code (claude mcp get aiflow)."));
+            return HarnessStep.Done(false, L("MCP takt уже добавлен в Claude Code (claude mcp get takt).",
+                "The takt MCP is already in Claude Code (claude mcp get takt)."));
         }
 
         var (ok, text) = Claude(exe, add);
@@ -121,7 +121,7 @@ public sealed class ClaudeCodeHarness(HarnessEnv env) : IHarness
     }
 
     /// <summary>
-    /// The installed <c>aiflow@…</c> entry of <c>claude plugin list --json</c> (one quick call): installed, and its version
+    /// The installed <c>takt@…</c> entry of <c>claude plugin list --json</c> (one quick call): installed, and its version
     /// (a git SHA cut to 7 characters). Null: no <c>claude</c>, or the list did not come.
     /// </summary>
     public PluginEntry? InstalledPlugin()
@@ -166,7 +166,7 @@ public sealed class ClaudeCodeHarness(HarnessEnv env) : IHarness
         return v.Length >= 12 && v.All(Uri.IsHexDigit) ? v[..7] : v;
     }
 
-    /// <summary>The marketplaces of the installed <c>aiflow@…</c> entries, without repeats, or the failed step.</summary>
+    /// <summary>The marketplaces of the installed <c>takt@…</c> entries, without repeats, or the failed step.</summary>
     private (List<string> Marketplaces, HarnessStep? Error) Marketplaces(string exe)
     {
         string[] list = ["plugin", "list", "--json"];
