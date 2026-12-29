@@ -64,6 +64,67 @@ public sealed class CliPluginBridgeHookTests : IDisposable
     }
 
     [Fact]
+    public async Task CliChannelBridge_spawns_short_lived_plugin_host_when_service_is_stopped()
+    {
+        var aiflowDll = typeof(CliChannelBridge).Assembly.Location;
+        var aiflowBin = Path.GetDirectoryName(aiflowDll)!;
+        var config = new DirectoryInfo(aiflowBin).Parent!.Name; // Debug or Release
+        var cliPiDir = Path.GetFullPath(Path.Combine(aiflowBin, "..", "..", "..", "..", "..", "app-plugins", "CliPi", "bin", config, "net10.0"));
+        var cliPiDll = Path.Combine(cliPiDir, "CliPi.dll");
+        Assert.True(File.Exists(cliPiDll), $"Expected CliPi.dll at {cliPiDll}");
+
+        var tempHome = Path.Combine(Path.GetTempPath(), "aiflow-short-host-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempHome);
+        try
+        {
+            CliRegistry.Current = new CliRegistry([
+                new CliDescriptor(
+                    PluginId: "cli-pi",
+                    PluginVersion: "1.0.0",
+                    PluginFolder: cliPiDir,
+                    PluginEntry: "CliPi.dll",
+                    Enabled: true,
+                    CliId: "pi",
+                    NameText: new CliText("Pi", "Pi"),
+                    Abbr: "PI",
+                    DefaultOn: true,
+                    InstallHintText: null,
+                    SessionHintText: null,
+                    Capabilities: new CliCapabilities(true, true, "holder", true, true, true, true, 200_000, ["read", "write"], [], [], null),
+                    CoAuthor: null,
+                    Preamble: null,
+                    PreamblePath: null,
+                    Hooks: null,
+                    Harnesses: [],
+                    Limits: null),
+            ]);
+
+            var aiflowCalled = false;
+            var bridge = new CliChannelBridge(
+                home: tempHome,
+                sendToService: (_, _, _) => null,
+                aiflowCommand: () =>
+                {
+                    aiflowCalled = true;
+                    return ["dotnet", aiflowDll];
+                });
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var res = await bridge.CallAsync("cli-pi", "cli.detect", new JsonObject { ["home"] = tempHome }, cts.Token);
+            Assert.True(aiflowCalled);
+            Assert.NotNull(res);
+            Assert.True(res!.ContainsKey("installed"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome))
+            {
+                Directory.Delete(tempHome, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void HookCommand_forwards_plugin_flag_and_event_and_passes_through_on_rpc_error()
     {
         CliRegistry.Current = new CliRegistry([

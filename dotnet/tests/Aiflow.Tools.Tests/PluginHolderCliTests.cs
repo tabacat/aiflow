@@ -227,4 +227,80 @@ public sealed class PluginHolderCliTests : IDisposable
         var clis = SessionClis.ForRoot(_dir, new HostedSeams { Home = _dir });
         Assert.Throws<AiflowError>(() => clis.For("pi"));
     }
+
+    [Fact]
+    public void PluginHolderCli_ResumesCrashed_marks_crashed_sessions_and_Edit_gates_rewind()
+    {
+        var pluginDir = Path.Combine(_dir, "plugin");
+        Directory.CreateDirectory(pluginDir);
+
+        var bridge = new FakeBridge((_, _, _) => new JsonObject
+        {
+            ["harness"] = "adapter",
+            ["adapter_argv"] = new JsonArray("pi-adapter"),
+        });
+
+        // 1. ResumesCrashed: true marks crashed_mark on dead session, false does not
+        var descResume = MakeDesc(pluginDir, resumesCrashed: true, rewind: true);
+        var descNoResume = MakeDesc(pluginDir, resumesCrashed: false, rewind: false);
+        var deadSeams = new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"], Holder = _ => ("fake-holder", null), Alive = _ => false, Watched = _ => false };
+        var normRoot = ClaudeEnv.NormCase(Path.GetFullPath(_dir));
+
+        var sidResume = "pi-aaaaaaaa";
+        HostedSessions.Write(new JsonObject { ["sid"] = sidResume, ["tool"] = "pi", ["root"] = normRoot, ["cwd"] = _dir, ["status"] = HostedSessions.Running, ["pid"] = 99991 }, _dir);
+        var cliResume = new PluginHolderCli(_dir, descResume, deadSeams, bridge);
+        _ = cliResume.Sessions();
+        Assert.True(JsonRead.Truthy(HostedSessions.Read(sidResume, _dir)?[HostedSessions.CrashedMark]));
+
+        var sidNoResume = "pi-bbbbbbbb";
+        HostedSessions.Write(new JsonObject { ["sid"] = sidNoResume, ["tool"] = "pi", ["root"] = normRoot, ["cwd"] = _dir, ["status"] = HostedSessions.Running, ["pid"] = 99992 }, _dir);
+        var cliNoResume = new PluginHolderCli(_dir, descNoResume, deadSeams, bridge);
+        _ = cliNoResume.Sessions();
+        Assert.False(JsonRead.Truthy(HostedSessions.Read(sidNoResume, _dir)?[HostedSessions.CrashedMark]));
+
+        // 2. HolderCli.Edit downgrades rewind to correction (Edits.Ref == null) when record["rewind"] is false, and preserves Ref when true
+        var spawnSeams = new HostedSeams
+        {
+            Home = _dir,
+            Aiflow = () => ["aiflow"],
+            Holder = _ => ("fake-holder", null),
+            Spawn = (_, _, _) => 99999,
+            Alive = _ => true,
+        };
+        CliRegistry.Current = new CliRegistry([descNoResume]);
+        var sidNoRewind = "pi-cccccccc";
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sidNoRewind,
+            ["tool"] = "pi",
+            ["cwd"] = _dir,
+            ["status"] = HostedSessions.Idle,
+            ["rewind"] = false,
+            ["edit"] = new JsonObject { ["turn"] = 1, ["ref"] = "commit-1" },
+        }, _dir);
+        var (editNoRewindSid, editNoRewindErr) = new PluginHolderCli(_dir, descNoResume, spawnSeams, bridge).Edit(sidNoRewind, 1, "fixed prompt");
+        Assert.Equal(string.Empty, editNoRewindErr);
+        Assert.Equal(sidNoRewind, editNoRewindSid);
+        var pendingNoRewind = HolderStart.Pending(HostedSessions.Read(sidNoRewind, _dir)!);
+        Assert.Single(pendingNoRewind);
+        Assert.Null(pendingNoRewind[0].Edits?.Ref);
+
+        CliRegistry.Current = new CliRegistry([descResume]);
+        var sidWithRewind = "pi-dddddddd";
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sidWithRewind,
+            ["tool"] = "pi",
+            ["cwd"] = _dir,
+            ["status"] = HostedSessions.Idle,
+            ["rewind"] = true,
+            ["edit"] = new JsonObject { ["turn"] = 1, ["ref"] = "commit-1" },
+        }, _dir);
+        var (editRewindSid, editRewindErr) = new PluginHolderCli(_dir, descResume, spawnSeams, bridge).Edit(sidWithRewind, 1, "rewound prompt");
+        Assert.Equal(string.Empty, editRewindErr);
+        Assert.Equal(sidWithRewind, editRewindSid);
+        var pendingRewind = HolderStart.Pending(HostedSessions.Read(sidWithRewind, _dir)!);
+        Assert.Single(pendingRewind);
+        Assert.Equal("commit-1", pendingRewind[0].Edits?.Ref);
+    }
 }

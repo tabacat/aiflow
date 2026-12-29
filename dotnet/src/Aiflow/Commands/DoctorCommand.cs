@@ -152,7 +152,8 @@ public static class DoctorCommand
         var defaultUsable = defaultTool is { Length: > 0 }
             && (Core.CliTools.CliToolConfig.Enabled(tools ?? [], defaultTool) != false)
             && (Core.CliTools.CliRegistry.Current.Find(defaultTool) is { Capabilities.Session: true }
-                || Core.CliTools.CliCatalog.Find(defaultTool) is { Session: true });
+                || Core.CliTools.CliCatalog.Find(defaultTool) is { Session: true }
+                || Core.CliTools.CliToolConfig.Customs(tools ?? []).Any(c => c.Id == defaultTool && c.Session));
         if (!defaultUsable)
         {
             res.Add(Check("default_tool", false, Core.CliTools.CliRegistry.MissingPluginError(defaultTool, forReviewer: false)));

@@ -440,7 +440,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             var rows = pluginDescs.Select(d => Item(d, config))
                 .Concat(builtins.Select(s => Item(s, config, harnesses)))
                 .Concat(customs.Select(Item));
-            string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews", "model_format", "models_fixed", "model_labels", "session_hint", "plugin_id", "plugin_installed", "harnesses"];
+            string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews", "model_format", "models_fixed", "models_source", "model_labels", "session_hint", "plugin_id", "plugin_installed", "harnesses"];
             return (new JsonArray([.. rows.Select(r => (JsonNode?)new JsonObject(keep.Select(k =>
                 KeyValuePair.Create(k, r[k]?.DeepClone()))))]), ids.Any(id => now - _probes[id].At >= CacheFor));
         }
@@ -732,6 +732,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["models_error"] = models.Error,
             ["models_fixed"] = modelsFixed,
             ["model_format"] = desc.Capabilities.ModelFormat,
+            ["models_source"] = null,
             ["model_labels"] = modelLabels,
             ["plugin"] = plugin,
             ["plugin_id"] = desc.PluginId,
@@ -811,6 +812,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["models_error"] = models.Error,
             ["models_fixed"] = modelsFixed,
             ["model_format"] = modelFormat,
+            ["models_source"] = spec.Id == CliCatalog.Opencode ? "opencode" : null,
             ["model_labels"] = modelLabels,
             ["plugin"] = plugin,
             ["plugin_id"] = null,
@@ -878,6 +880,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["models_error"] = models.Error,
             ["models_fixed"] = false,
             ["model_format"] = null,
+            ["models_source"] = null,
             ["model_labels"] = null,
             ["login_raw"] = false,
             ["install_hint"] = null,

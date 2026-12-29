@@ -24,7 +24,8 @@ public sealed partial class PanelActions
     /// </summary>
     private (int, JsonObject) GetProjectConfig(Store store, JsonObject body, string origin)
     {
-        var output = ProjectOptions.Snapshot(store.Config(), store.UserConfig() ?? [], origin == LocalActions.Panel, store.DefaultsConfig());
+        var output = ProjectOptions.Snapshot(store.Config(), store.UserConfig() ?? [], origin == LocalActions.Panel, store.DefaultsConfig(),
+            globalConfig: GlobalSettings.ReadConfig());
         output["models"] = ModelList(_c.Models(store), body, origin == LocalActions.Panel);
         return (200, output);
     }
@@ -83,7 +84,7 @@ public sealed partial class PanelActions
         }
 
         var output = ProjectOptions.Snapshot(Store.Defaults(home), Store.ServiceDefaults(home), local: true, Settings.DefaultConfig(),
-            defaultsMode: true);
+            defaultsMode: true, globalConfig: GlobalSettings.ReadConfig(home));
         output["models"] = ModelList(_c.Models(home), body, local: true);
         return (200, output);
     }

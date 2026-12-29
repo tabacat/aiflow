@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
 using Aiflow.Queue.Review;
+using Aiflow.Tools.Sessions;
 using Xunit;
 
 namespace Aiflow.Queue.Tests;
@@ -99,5 +100,40 @@ public sealed class PluginReviewRoutingTests : IDisposable
         Assert.Null(missingTool);
         Assert.NotNull(missingError);
         Assert.Contains("nonexistent-cli", missingError);
+    }
+
+    [Fact]
+    public void Reviewer_ReviewerHolder_routes_holder_mode_plugin_and_prepares_launch()
+    {
+        CliRegistry.Current = new CliRegistry([MakePi(reviews: true, reviewMode: "holder")]);
+        CliBridge.Current = new FakeBridge((_, method, _) => method == "cli.prepare_review"
+            ? new JsonObject
+            {
+                ["harness"] = "adapter",
+                ["adapter_argv"] = new JsonArray("pi-adapter", "--review"),
+                ["env"] = new JsonObject { ["PI_HOLDER"] = "yes" },
+            }
+            : null);
+
+        var runner = new ReviewRunner("gh", "opencode", null, _dir);
+        var ctx = new ReviewContext
+        {
+            BaseBranch = "master",
+            Tool = new ReviewerTool("pi", "Pi", string.Empty, "high"),
+            Root = _dir,
+        };
+
+        var holder = Reviewer.ReviewerHolder(runner, ctx, new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"] });
+        var pluginHolder = Assert.IsType<PluginHolderCli>(holder);
+
+        var launch = pluginHolder.PrepareReviewerLaunch(new ReviewerSpec(
+            "pi-rev00001", "reviewer", "Review this PR", [], "pi/fast", "high",
+            new Dictionary<string, string> { ["GH_TOKEN"] = "tok-holder" }, _dir, new Dictionary<string, string>()));
+        Assert.NotNull(launch);
+        Assert.Equal("adapter", JsonRead.AsString(launch!["harness"]));
+        Assert.Equal("/tmp/cli-pi", JsonRead.AsString(launch["plugin_folder"]));
+        var env = launch["env"] as JsonObject;
+        Assert.Equal("yes", JsonRead.AsString(env?["PI_HOLDER"]));
+        Assert.Equal("tok-holder", JsonRead.AsString(env?["GH_TOKEN"]));
     }
 }

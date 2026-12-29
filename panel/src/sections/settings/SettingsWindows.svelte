@@ -15,7 +15,8 @@
   const list = tools(panel);
   const INSTALL_SHOWN = 2;
 
-  let known = $state.raw<Tool[] | null>(null);
+  let open = $state(false);
+  const known = $derived<Tool[] | null>(open ? list.list : null);
   const chosen = new SvelteSet<string>();
   const found = $derived(known?.filter((tool) => !tool.custom && tool.state !== "missing") ?? []);
   const missing = $derived(known?.filter((tool) => !tool.custom && tool.install).slice(0, INSTALL_SHOWN) ?? []);
@@ -26,7 +27,7 @@
     if (panel.server || panel.terminal) return;
     const answer = await list.get().catch(() => null);
     if (answer?.setup_done !== false) return;
-    known = answer.tools;
+    open = true;
     for (const tool of found) if (tool.used_by.length || tool.state !== "off") chosen.add(tool.id);
   });
 
@@ -41,7 +42,7 @@
   }
 
   function close(): void {
-    known = null;
+    open = false;
     if (!enabling) list.finishSetup().catch(() => undefined); // the next page asks again
   }
 </script>

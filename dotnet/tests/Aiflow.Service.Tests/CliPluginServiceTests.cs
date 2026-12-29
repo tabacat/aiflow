@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
+using Aiflow.PluginHost;
 using Aiflow.Server.Modes;
 using Aiflow.Service.Actions;
 using Aiflow.Service.CliTools;
@@ -265,5 +266,82 @@ public sealed class CliPluginServiceTests : IDisposable
         Assert.Equal(400, loginStatus);
         Assert.False(JsonRead.Truthy(loginBody["ok"]));
         Assert.Contains("pi auth login", JsonRead.AsString(loginBody["error"]));
+    }
+
+    [Fact]
+    public void PanelActions_Tools_Used_emits_upgrade_prompt_for_missing_configured_cli_and_installable_plugins()
+    {
+        CliRegistry.Current = new CliRegistry([]);
+        var projDir = Path.Combine(_home, "proj");
+        Directory.CreateDirectory(Path.Combine(projDir, ".aiflow"));
+        File.WriteAllText(Path.Combine(projDir, ".aiflow", "config.json"), """{"worker_tool":"pi"}""");
+
+        var seams = new ServiceSeams { Which = _ => null, HarnessEnv = new HarnessEnv { AiflowHome = () => _home } };
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [projDir], TimeProvider.System), null, () => { }, seams);
+
+        var (status, body) = actions.Run(new JsonObject { ["action"] = "get_tools" }, LocalActions.Panel);
+        Assert.Equal(200, status);
+        var tools = (body["tools"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var missingPi = tools.Single(t => JsonRead.AsString(t["id"]) == "pi");
+        Assert.True(JsonRead.Truthy(missingPi["upgrade_prompt"]));
+        Assert.Equal(CliStates.Missing, JsonRead.AsString(missingPi["state"]));
+        Assert.NotEmpty((missingPi["used_by"] as JsonArray ?? []).OfType<JsonObject>());
+        Assert.IsType<JsonArray>(body["installable_plugins"]);
+    }
+
+    [Fact]
+    public void ServiceHost_Channel_handles_cli_call_and_Round_prunes_orphaned_versions()
+    {
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", _home);
+        try
+        {
+            var seams = new ServiceSeams { Which = _ => null, HarnessEnv = new HarnessEnv { AiflowHome = () => _home } };
+            var host = new ServiceHost(seams);
+
+            var badReq = host.Answer(new JsonObject { ["cmd"] = "cli_call" });
+            Assert.False(JsonRead.Truthy(badReq["ok"]));
+            Assert.Contains("plugin_id", JsonRead.AsString(badReq["error"]));
+
+            var notRunning = host.Answer(new JsonObject { ["cmd"] = "cli_call", ["plugin_id"] = "cli-pi", ["method"] = "cli.detect" });
+            Assert.False(JsonRead.Truthy(notRunning["ok"]));
+            Assert.Contains("cli-pi", JsonRead.AsString(notRunning["error"]));
+
+            // Remove retains version folder while a hosted session is active; ServiceHost.Round prunes after it stops
+            var verDir = Path.Combine(_home, "app-plugins", "cli-pi", "versions", "1.0.0-abc");
+            Directory.CreateDirectory(verDir);
+            File.WriteAllText(Path.Combine(verDir, "plugin.json"), """{"id":"cli-pi","version":"1.0.0","api":1,"entry":"CliPi.dll","name":"Pi"}""");
+
+            new PluginStore(_home).Change(f => f with
+            {
+                Plugins = [new InstalledPlugin("cli-pi", new PluginText("Pi", "Pi"), new PluginText("Pi", "Pi"), "1.0.0", new PluginApi(1, 6), "CliPi.dll", "1.0.0-abc", "local", "abc", true, ["cli"])],
+            });
+
+            HostedSessions.Write(new JsonObject
+            {
+                ["sid"] = "pi-22222222",
+                ["tool"] = "pi",
+                ["status"] = HostedSessions.Running,
+                ["launch"] = new JsonObject { ["plugin_folder"] = verDir },
+            }, _home);
+
+            host.Plugins.Remove("cli-pi", data: false);
+            Assert.True(Directory.Exists(verDir));
+
+            HostedSessions.Write(new JsonObject
+            {
+                ["sid"] = "pi-22222222",
+                ["tool"] = "pi",
+                ["status"] = HostedSessions.Stopped,
+                ["launch"] = new JsonObject { ["plugin_folder"] = verDir },
+            }, _home);
+
+            host.Round(Time.Iso());
+            Assert.False(Directory.Exists(verDir));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+        }
     }
 }

@@ -64,7 +64,7 @@ export interface Control {
 }
 
 export type RoleTool = Pick<Tool, "id" | "name" | "state" | "why" | "models" | "session"> &
-  Partial<Pick<Tool, "models_at" | "models_error" | "efforts" | "reviews" | "custom" | "model_format" | "models_fixed" | "model_labels" | "session_hint" | "plugin_id" | "plugin_installed" | "harnesses">>;
+  Partial<Pick<Tool, "models_at" | "models_error" | "efforts" | "reviews" | "custom" | "model_format" | "models_fixed" | "models_source" | "model_labels" | "session_hint" | "plugin_id" | "plugin_installed" | "harnesses">>;
 
 /** A folder outside of the repository, as the config file has it. */
 export interface Folder {

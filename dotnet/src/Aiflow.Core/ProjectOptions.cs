@@ -199,7 +199,6 @@ public static partial class ProjectOptions
     /// </summary>
     public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false, JsonObject? globalConfig = null)
     {
-        var global = globalConfig ?? GlobalSettings.ReadConfig();
         var options = new JsonArray();
         foreach (var o in All.Where(o => (local || !o.LocalOnly) && !(defaultsMode && IsProjectOnly(o.Key))))
         {
@@ -207,7 +206,7 @@ public static partial class ProjectOptions
             var rawDef = Get(defaults, o.Key);
             if (o.Kind == OptionKind.Tool)
             {
-                var resolved = DefaultTool(o, global);
+                var resolved = DefaultTool(o, globalConfig);
                 if (rawVal is null && resolved.Length > 0)
                 {
                     rawVal = JsonValue.Create(resolved);

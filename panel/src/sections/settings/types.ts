@@ -127,6 +127,7 @@ export interface Tool {
   models_error?: string | null;
   models_fixed?: boolean;
   model_format?: "alias" | "provider/model" | (string & {}) | null;
+  models_source?: string | null;
   model_labels?: Record<string, string> | null;
   plugin?: ToolPlugin | null;
   plugin_id?: string | null;

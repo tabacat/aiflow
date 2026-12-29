@@ -232,6 +232,7 @@ public static class GlobalSettings
             }
 
             AiflowJson.Write(path, cfg);
+            ConfigCache.TryRemove(path, out _);
             return null;
         }
         finally
@@ -266,9 +267,30 @@ public static class GlobalSettings
         return result is not null && (error is null || result.Groups is null) ? result : new ProjectGroups.Result(null, error);
     }
 
-    /// <summary>The raw global <c>config.json</c> object (a new empty object when missing or damaged).</summary>
-    public static JsonObject ReadConfig(string? home = null) =>
-        AiflowJson.Read(ConfigPath(home)) as JsonObject ?? [];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Mtime, long Length, JsonObject Data)> ConfigCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The raw global <c>config.json</c> object (a new empty object when missing or damaged), cached by file mtime and length.</summary>
+    public static JsonObject ReadConfig(string? home = null)
+    {
+        var path = ConfigPath(home);
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            ConfigCache.TryRemove(path, out _);
+            return [];
+        }
+
+        var mtime = info.LastWriteTimeUtc;
+        var length = info.Length;
+        if (ConfigCache.TryGetValue(path, out var cached) && cached.Mtime == mtime && cached.Length == length)
+        {
+            return cached.Data.DeepClone().AsObject();
+        }
+
+        var parsed = AiflowJson.Read(path) as JsonObject ?? [];
+        ConfigCache[path] = (mtime, length, parsed);
+        return parsed.DeepClone().AsObject();
+    }
 
     /// <summary>The <c>tools</c> object of the machine (a copy); a missing or damaged value is an empty object.</summary>
     public static JsonObject ReadTools(string? home = null) =>

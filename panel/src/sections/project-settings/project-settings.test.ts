@@ -15,7 +15,7 @@ const motion = vi.hoisted(() => ({ current: false }));
 vi.mock("svelte/motion", async (original) => ({ ...(await original<object>()), prefersReducedMotion: motion }));
 const TOOLS = { opencode: ["alpha/small", "beta/large"], tools: [
   { id: "claude", name: "Claude Code", state: "ok", why: "", models: ["opus", "sonnet", "haiku"], session: true, efforts: ["low", "high"], model_format: "alias", models_fixed: true, model_labels: { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" } },
-  { id: "opencode", name: "opencode", state: "ok", why: "", models: ["alpha/small", "beta/large"], session: true, efforts: ["low"], model_format: "provider/model" },
+  { id: "opencode", name: "opencode", state: "ok", why: "", models: ["alpha/small", "beta/large"], session: true, efforts: ["low"], model_format: "provider/model", models_source: "opencode" },
   { id: "codex", name: "Codex", state: "ok", why: "", models: ["gpt-6"], session: true, efforts: ["low", "high"] },
   { id: "qwen", name: "Qwen Code", state: "missing", why: "not installed", models: [], session: true },
   { id: "custom-one", name: "One", state: "ok", why: "", models: [], session: false, reviews: true, custom: true },
