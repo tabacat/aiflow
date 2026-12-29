@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Aiflow.Queue.Tests;
 
+[Collection(ProcessStateCollection.Name)]
 public sealed class PluginReviewRoutingTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "aiflow-qrev-" + Guid.NewGuid().ToString("N"));
