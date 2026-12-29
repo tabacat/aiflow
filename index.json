@@ -107,6 +107,63 @@
           "sha256": "2d13c4dc4e515171c41bf1db5fcf3f0aa438e47b2e60d1b5bc59efe76bec4c79"
         }
       ]
+    },
+    {
+      "id": "cli-claude",
+      "name": {
+        "en": "Claude Code",
+        "ru": "Claude Code"
+      },
+      "description": {
+        "en": "Claude Code integration: Claude Agent SDK adapter via aiflow-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
+        "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через aiflow-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.8",
+          "file": "packages/cli-claude-1.0.0.zip",
+          "sha256": "5af06eb587fff666821e6174691bd6ae4318c4692368fce9ffd29f0274305728"
+        }
+      ]
+    },
+    {
+      "id": "cli-codex",
+      "name": {
+        "en": "Codex",
+        "ru": "Codex"
+      },
+      "description": {
+        "en": "Codex CLI integration: pure-C# JSON-RPC 2.0 app-server adapter, one-shot reviews, apply_patch hooks, plugin harness, and account rate limits.",
+        "ru": "Интеграция Codex CLI: чистый C# JSON-RPC 2.0 адаптер app-server, одношаговое ревью, хуки apply_patch, плагин-харнесс и лимиты аккаунта."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.8",
+          "file": "packages/cli-codex-1.0.0.zip",
+          "sha256": "eaf664206e8776548c1bd3dfcf0a73d93a6750a75cb60de742060daeba70f78f"
+        }
+      ]
+    },
+    {
+      "id": "cli-opencode",
+      "name": {
+        "en": "opencode",
+        "ru": "opencode"
+      },
+      "description": {
+        "en": "opencode integration: pure-C# v1/v2 HTTP+SSE adapter, holder reviews, plugin & MCP harness, and opencode Go usage limits.",
+        "ru": "Интеграция opencode: чистый C# HTTP+SSE адаптер для v1 и v2, ревью в держателе, харнесс плагина и MCP, лимиты opencode Go."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.8",
+          "file": "packages/cli-opencode-1.0.0.zip",
+          "sha256": "e28833ee663b916e351ac2c790a7711aee7acb7138f019e9ff5f71e7bd305e4b"
+        }
+      ]
     }
   ]
 }
