@@ -329,9 +329,10 @@ public sealed partial class AntigravityCli(string root, HostedSeams? seams = nul
     }
 
     /// <summary>
-    /// The group of aiflow in <c>.agents/hooks.json</c>: the search guard before and after the shell and the file writes,
-    /// the amendments inbox after a tool and at the end of a turn, the prompts of the user (<c>PreInvocation</c>). Each
-    /// runs <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session. Per the
+    /// The group of aiflow in <c>.agents/hooks.json</c>: the search guard before shell, file writes, and file reads
+    /// (<c>PreToolUse</c>) and after shell and file writes (<c>PostToolUse</c>), the amendments inbox after a tool and
+    /// at the end of a turn, the prompts of the user (<c>PreInvocation</c>). Each runs
+    /// <c>aiflow hook &lt;name&gt; --cli antigravity</c>, which has no opinion outside an aiflow session. Per the
     /// Antigravity hooks schema, <c>PreToolUse</c> and <c>PostToolUse</c> use <c>{matcher, hooks}</c> groups, while
     /// <c>PreInvocation</c> and <c>Stop</c> list handler objects directly.
     /// </summary>

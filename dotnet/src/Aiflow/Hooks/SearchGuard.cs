@@ -301,10 +301,6 @@ public static partial class SearchGuard
                 (patterns, var rgPaths) = SplitArgs(args);
                 tree = OverTree(rgPaths, true, cwd);
                 break;
-            case "select-string" or "sls":
-                (patterns, var psPaths) = ParseSelectStringArgs(args);
-                tree = OverTree(psPaths, false, cwd);
-                break;
             default:
                 return false;
         }
