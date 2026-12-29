@@ -252,7 +252,20 @@ public sealed class FakeAgentCli
         return HostedSessions.Read(sid, Seams.Home);
     }
 
-    private long NextPid() => Interlocked.Increment(ref _lastPid);
+    /// <summary>Next synthetic PID that cannot collide with the current test host process.</summary>
+    internal static long NextFakePid(ref long counter)
+    {
+        long pid;
+        do
+        {
+            pid = Interlocked.Increment(ref counter);
+        }
+        while (pid == Environment.ProcessId);
+
+        return pid;
+    }
+
+    private long NextPid() => NextFakePid(ref _lastPid);
 
     // the holder is up: the agent has accepted the messages of the record, the claim of the start is done
     private (string? Text, string Source) Publish(string sid, long pid)

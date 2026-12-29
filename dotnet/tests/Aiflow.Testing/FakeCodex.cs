@@ -15,7 +15,7 @@ public sealed class FakeCodex
     /// <summary>The program of the session holder this fake "installs".</summary>
     public const string HolderExe = "/fake/bin/aiflow-holder";
 
-    private long _nextPid = 7000;
+    private long _lastPid = 6999;
 
     public FakeCodex(string root, string? home = null, bool runTurns = true)
     {
@@ -133,7 +133,7 @@ public sealed class FakeCodex
             ["env"] = launch?["env"]?.DeepClone(),
             ["cwd"] = cwd,
         });
-        var pid = _nextPid++;
+        var pid = FakeAgentCli.NextFakePid(ref _lastPid);
         Live.Add(pid);
         HostedSessions.Update(sid, r =>
         {

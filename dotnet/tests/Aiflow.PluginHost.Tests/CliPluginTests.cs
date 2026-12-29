@@ -203,21 +203,29 @@ public sealed class CliPluginTests
         using var pipeServer = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
         using var pipeClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, pipeServer.ClientSafePipeHandle);
         using var stdinWriter = new StreamWriter(pipeServer, new UTF8Encoding(false)) { AutoFlush = true };
+        var stdinGate = new Lock();
+        void WriteStdin(string line)
+        {
+            lock (stdinGate)
+            {
+                stdinWriter.WriteLine(line);
+            }
+        }
 
         var respondingWriter = new RespondingWriter(msg =>
         {
             if ((string?)msg["type"] is "logged" or "free" && (string?)msg["req"] is { } req)
             {
-                stdinWriter.WriteLine(new JsonObject { ["type"] = "res", ["req"] = req, ["ok"] = true }.ToJsonString());
+                WriteStdin(new JsonObject { ["type"] = "res", ["req"] = req, ["ok"] = true }.ToJsonString());
             }
         });
 
         using var stderr = new StringWriter();
         var loopTask = CliAdapterHost.RunLoopAsync(adapter, pipeClient, respondingWriter, stderr);
 
-        await stdinWriter.WriteLineAsync("""{"type":"open","id":"c1","thread_id":null,"cwd":"/repo"}""");
-        await stdinWriter.WriteLineAsync("""{"type":"send","id":"c2","text":"ping","busy":false,"source":"user"}""");
-        await stdinWriter.WriteLineAsync("""{"type":"close","id":"c3"}""");
+        WriteStdin("""{"type":"open","id":"c1","thread_id":null,"cwd":"/repo"}""");
+        WriteStdin("""{"type":"send","id":"c2","text":"ping","busy":false,"source":"user"}""");
+        WriteStdin("""{"type":"close","id":"c3"}""");
 
         var exit = await loopTask.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(0, exit);
