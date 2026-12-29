@@ -31,6 +31,25 @@
           "sha256": "c003f0e2d5056d9db7329a8a0b7978abdd26ff42beb8a1c5bf11315d8140cdfa"
         }
       ]
+    },
+    {
+      "id": "cli-pi",
+      "name": {
+        "en": "Pi CLI",
+        "ru": "Pi CLI"
+      },
+      "description": {
+        "en": "Pi coding agent CLI integration (sessions, isolated reviews, hooks, and manual harness).",
+        "ru": "Интеграция агентского CLI Pi (сессии, изолированные ревью, хуки и ручной харнесс)."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.6",
+          "file": "packages/cli-pi-1.0.0.zip",
+          "sha256": "134a22e5095f81a03994bc15904a5f6cb8dac2940b0f2868aed5e1fbc9a2ec46"
+        }
+      ]
     }
   ]
 }
