@@ -87,6 +87,8 @@ public static class CliAdapterHost
         var pendingQueries = new ConcurrentDictionary<string, TaskCompletionSource<bool>>(StringComparer.Ordinal);
         var sink = new StdioSink(writer, pendingQueries);
         var tasks = new List<Task>();
+        Task? openTask = null;
+        Task? closeTask = null;
         var closed = false;
 
         try
@@ -120,29 +122,46 @@ public static class CliAdapterHost
                 var id = JsonRead.AsString(msg["id"]);
                 if (type == "open")
                 {
-                    await HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token).ConfigureAwait(false);
+                    // Dispatch without blocking the stdin reader so OpenAsync can issue free/logged queries.
+                    openTask = Task.Run(() => HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token), CancellationToken.None);
+                    tasks.Add(openTask);
                     continue;
                 }
 
                 if (type == "close")
                 {
                     closed = true;
-                    try
+                    var prior = tasks.ToArray();
+                    // Wait for prior requests on a worker thread so the stdin loop keeps reading `res` replies.
+                    closeTask = Task.Run(async () =>
                     {
-                        await Task.WhenAll(tasks).ConfigureAwait(false);
-                    }
+                        try
+                        {
+                            await Task.WhenAll(prior).ConfigureAwait(false);
+                        }
 #pragma warning disable CA1031
-                    catch (Exception)
+                        catch (Exception)
 #pragma warning restore CA1031
+                        {
+                        }
+
+                        await HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token).ConfigureAwait(false);
+                        await cts.CancelAsync().ConfigureAwait(false);
+                    }, CancellationToken.None);
+                    continue;
+                }
+
+                // Wait for openTask (if any) on the worker thread so stdin reading is never blocked.
+                var waitOpen = openTask;
+                var task = Task.Run(async () =>
+                {
+                    if (waitOpen is not null)
                     {
+                        await waitOpen.ConfigureAwait(false);
                     }
 
                     await HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token).ConfigureAwait(false);
-                    break;
-                }
-
-                // Dispatch concurrently so interrupt/reply/close are never blocked by a long-running send/open
-                var task = Task.Run(() => HandleRequestAsync(adapter, sink, writer, id, type, msg, cts.Token), CancellationToken.None);
+                }, CancellationToken.None);
                 tasks.Add(task);
             }
         }
@@ -151,6 +170,19 @@ public static class CliAdapterHost
         }
         finally
         {
+            if (closeTask is not null)
+            {
+                try
+                {
+                    await closeTask.ConfigureAwait(false);
+                }
+#pragma warning disable CA1031
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                }
+            }
+
             await cts.CancelAsync().ConfigureAwait(false);
             foreach (var kv in pendingQueries)
             {
@@ -408,6 +440,8 @@ public static class CliAdapterHost
         public Task<bool> LoggedAsync(string eventId, CancellationToken cancellationToken = default) =>
             QueryAsync(new JsonObject { ["type"] = "logged", ["event_id"] = eventId }, cancellationToken);
 
+        private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
+
         private async Task<bool> QueryAsync(JsonObject obj, CancellationToken cancellationToken)
         {
             var req = $"r{Interlocked.Increment(ref _reqSeq)}";
@@ -415,7 +449,9 @@ public static class CliAdapterHost
             pendingQueries[req] = tcs;
             obj["req"] = req;
             writer.Write(obj);
-            using var reg = cancellationToken.Register(() =>
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(QueryTimeout);
+            using var reg = timeoutCts.Token.Register(() =>
             {
                 if (pendingQueries.TryRemove(req, out var pending))
                 {

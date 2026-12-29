@@ -143,7 +143,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
     const rewindPromise = adapter.rewind!("thr-1", "ref-0");
     const rewindReq = fake.sent.at(-1)!;
     fake.emit({ type: "rewound", id: rewindReq.id, thread_id: "thr-2", rewound: true });
-    expect(await rewindPromise).toEqual({ threadId: "thr-2", rewound: true });
+    expect(await rewindPromise).toEqual({ thread: "thr-2", rewound: true });
 
     // context_usage
     const ctxPromise = adapter.contextUsage!();

@@ -108,7 +108,7 @@ export class StdioAdapter implements Adapter {
       this.rewind = async (tid: string, ref: string) => {
         const r = await this.call("rewind", { thread_id: tid, ref }, this.timeouts.call);
         return {
-          threadId: typeof r.thread_id === "string" ? r.thread_id : tid,
+          thread: typeof r.thread_id === "string" ? r.thread_id : tid,
           rewound: r.rewound === true,
         };
       };

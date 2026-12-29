@@ -9,7 +9,7 @@ namespace Aiflow.PluginHost;
 /// Implements <see cref="ICliHost"/> inside <c>aiflow plugin-host</c> and dispatches <c>cli.*</c> RPC calls from the
 /// service to the registered <see cref="ICliIntegration"/>.
 /// </summary>
-internal sealed class CliHostHandler : ICliHost
+public sealed class CliHostHandler : ICliHost
 {
     private readonly Lock _gate = new();
     private ICliIntegration? _integration;
