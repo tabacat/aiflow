@@ -252,7 +252,17 @@ public sealed class FakeAgentCli
         return HostedSessions.Read(sid, Seams.Home);
     }
 
-    private long NextPid() => Interlocked.Increment(ref _lastPid);
+    private long NextPid()
+    {
+        long pid;
+        do
+        {
+            pid = Interlocked.Increment(ref _lastPid);
+        }
+        while (pid == Environment.ProcessId);
+
+        return pid;
+    }
 
     // the holder is up: the agent has accepted the messages of the record, the claim of the start is done
     private (string? Text, string Source) Publish(string sid, long pid)
