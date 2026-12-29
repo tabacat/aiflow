@@ -1,0 +1,78 @@
+{
+  "id": "cli-pi",
+  "name": {
+    "en": "Pi CLI",
+    "ru": "Pi CLI"
+  },
+  "description": {
+    "en": "Pi coding agent CLI integration (sessions, isolated reviews, hooks, and manual harness).",
+    "ru": "Интеграция агентского CLI Pi (сессии, изолированные ревью, хуки и ручной харнесс)."
+  },
+  "version": "1.0.0",
+  "api": "1.6",
+  "entry": "CliPi.dll",
+  "rights": [
+    "cli"
+  ],
+  "cli": {
+    "id": "pi",
+    "name": "Pi",
+    "abbr": "Pi",
+    "default_on": false,
+    "preamble": "preamble.md",
+    "install_hint": {
+      "en": "Install Pi: irm https://pi.dev/install.ps1 | iex (Windows) or npm i -g --ignore-scripts @earendil-works/pi-coding-agent",
+      "ru": "Установите Pi: irm https://pi.dev/install.ps1 | iex (Windows) или npm i -g --ignore-scripts @earendil-works/pi-coding-agent"
+    },
+    "session_hint": {
+      "en": "Managed Pi session over pi --mode rpc.",
+      "ru": "Управляемая сессия Pi через pi --mode rpc."
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": true,
+      "default_window": 200000,
+      "agent_access": [
+        "read",
+        "write"
+      ],
+      "efforts": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "fixed_models": [],
+      "model_format": "provider/model"
+    },
+    "hooks": {
+      "events": [
+        "search-guard",
+        "message-guard"
+      ],
+      "plugin_flag": true
+    },
+    "harnesses": [
+      {
+        "id": "pi",
+        "name": "Pi",
+        "description": {
+          "en": "Installs the aiflow skill, Pi extension, and MCP servers into the Pi agent directory.",
+          "ru": "Устанавливает навык aiflow, расширение Pi и MCP-серверы в каталог агента Pi."
+        },
+        "assets": "harness",
+        "plugin_install": true,
+        "plugin_update": true,
+        "mcp_install": true
+      }
+    ]
+  }
+}
