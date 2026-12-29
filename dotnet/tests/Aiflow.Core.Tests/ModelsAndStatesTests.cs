@@ -66,16 +66,16 @@ public sealed class ModelsAndStatesTests
     public void WorkerChoiceGoesByTaskThenOpusEffortThenComplexity()
     {
         var cfg = Settings.DefaultConfig();
-        Assert.Equal(("sonnet", "medium"), Strings(Models.WorkerChoice(cfg, [])));
-        Assert.Equal(("haiku", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "trivial" })));
-        Assert.Equal(("opus", "medium"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
-        Assert.Equal(("sonnet", "max"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["worker_effort"] = "max" })));
+        Assert.Equal(("sonnet", "medium"), Strings(Models.WorkerChoice(cfg, [], [])));
+        Assert.Equal(("haiku", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "trivial" }, [])));
+        Assert.Equal(("opus", "medium"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
+        Assert.Equal(("sonnet", "max"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["worker_effort"] = "max" }, [])));
 
         cfg["worker_opus_effort"] = "";
-        Assert.Equal(("opus", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
+        Assert.Equal(("opus", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
         cfg["worker_model"] = "sonnet";
         cfg["worker_effort"] = "low";
-        Assert.Equal(("sonnet", "low"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
+        Assert.Equal(("sonnet", "low"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
     }
 
     [Fact]
@@ -103,8 +103,8 @@ public sealed class ModelsAndStatesTests
 
         // the complexity does not matter: nobody assessed the task yet
         Assert.Equal(("sonnet", "high"), Strings(Models.DesignerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
-        Assert.Equal("codex", Models.ToolChoice(cfg, [], "designer"));
-        Assert.Equal("claude", Models.ToolChoice(cfg, [], "planner"));
+        Assert.Equal("codex", Models.ToolChoice(cfg, [], "designer", []));
+        Assert.Equal("claude", Models.ToolChoice(cfg, [], "planner", []));
         Assert.Equal(300000, Models.ContextChoice(cfg, [], "designer"));
 
         var own = new JsonObject { ["designer_model"] = "fable", ["designer_effort"] = "max", ["designer_context"] = "150000" };

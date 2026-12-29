@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Aiflow.Tests;
 
+[Collection(ProcessStateCollection.Name)]
 public sealed class CliPluginBridgeHookTests : IDisposable
 {
     private readonly CliRegistry _prevRegistry = CliRegistry.Current;

@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Aiflow.Core.Tests;
 
+[Collection(LanguageCollection.Name)]
 public sealed class CliRegistryPart2Tests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "aiflow-clireg-" + Guid.NewGuid().ToString("N"));

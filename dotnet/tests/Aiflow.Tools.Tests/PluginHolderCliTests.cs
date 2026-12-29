@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Aiflow.Tools.Tests;
 
+[Collection(ProcessStateCollection.Name)]
 public sealed class PluginHolderCliTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "aiflow-phc-" + Guid.NewGuid().ToString("N"));
