@@ -206,7 +206,7 @@ public static partial class ProjectOptions
             var rawDef = Get(defaults, o.Key);
             if (o.Kind == OptionKind.Tool)
             {
-                var resolved = DefaultTool(o, globalConfig);
+                var resolved = DefaultTool(o, globalConfig ?? []);
                 if (rawVal is null && resolved.Length > 0)
                 {
                     rawVal = JsonValue.Create(resolved);
