@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\app-plugins\CliPi\CliPi.csproj" />
+    <!-- The plugin has the contracts for the compiler only: here they come from the tests, as from aiflow. -->
+    <ProjectReference Include="..\..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.Plugin.Cli\Aiflow.Plugin.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Aiflow.PluginHost\Aiflow.PluginHost.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

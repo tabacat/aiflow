@@ -6,6 +6,7 @@ Plugins of the aiflow app, written like those of any other author: only with the
 
 | Folder | Plugin |
 | --- | --- |
+| `CliPi` | Pi coding agent CLI integration (`pi --mode rpc`: managed sessions, isolated read-only reviews, hooks extension, and manual harness) |
 | `RecurringTasks` | records with a project, a text and a schedule; each due record queues a usual task or starts an agent of a plugin |
 
 This is not [`/plugins`](../../plugins): that is the aiflow plugin for the agent CLIs.
