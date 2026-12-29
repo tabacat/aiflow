@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server, Sink } from "../src/adapter";
 import { declarativeAcp } from "../src/acp-declarative";
-import { runOnce } from "../src/holder";
-import type { Launch } from "../src/record";
+import { Holder, runOnce } from "../src/holder";
+import { type Launch, RecordStore } from "../src/record";
 import { StdioAdapter } from "../src/stdio-adapter";
 import type { Wire } from "../src/stdio";
 
@@ -202,6 +202,136 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
 
       const result = await promise;
       expect(result).toEqual({ text: "LGTM", error: null });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("API 1.8 extensions: open.turn, rewound.{error,state}, compacted.unsupported, tri-state limit, waiting/waits()", async () => {
+    const fake = makeFakeServer();
+    const launch: Launch = {
+      serve_argv: [],
+      adapter_argv: ["aiflow", "cli-adapter"],
+      harness: "adapter",
+      cwd: "/repo",
+    };
+    const adapter = new StdioAdapter(launch, fake.server);
+    const ended: unknown[] = [];
+    const sink: Sink = {
+      turn: 4,
+      turnStarted: () => {},
+      part: () => {},
+      asked: () => {},
+      answered: () => {},
+      turnEnded: (reason, err, at, limit) => ended.push({ reason, err, at, limit }),
+      reconnecting: () => {},
+      logged: () => false,
+      state: () => {},
+      delivered: () => {},
+      free: async () => false,
+    };
+    adapter.watch(sink);
+
+    // open sends turn
+    const openPromise = adapter.open("thr-1", 4);
+    expect(fake.sent[0].turn).toBe(4);
+    fake.emit({
+      type: "opened",
+      id: fake.sent[0].id,
+      thread_id: "thr-1",
+      supports_compact: true,
+      supports_rewind: true,
+    });
+    expect(await openPromise).toBe("thr-1");
+
+    // waiting / waits()
+    expect(adapter.waits()).toBe(false);
+    fake.emit({ type: "waiting", value: true });
+    expect(adapter.waits()).toBe(true);
+    fake.emit({ type: "waiting", value: false });
+    expect(adapter.waits()).toBe(false);
+
+    // tri-state limit: null vs undefined vs object
+    fake.emit({ type: "turn_ended", reason: "error", error: "bad request", limit: null });
+    fake.emit({ type: "turn_ended", reason: "error", error: "rate limit", limit: { resets_at: 1234 } });
+    fake.emit({ type: "turn_ended", reason: "error", error: "unknown" });
+    expect(ended).toEqual([
+      { reason: "error", err: "bad request", at: undefined, limit: null },
+      { reason: "error", err: "rate limit", at: undefined, limit: { resets_at: 1234 } },
+      { reason: "error", err: "unknown", at: undefined, limit: undefined },
+    ]);
+
+    // rewound with error and state
+    const rewindPromise = adapter.rewind!("thr-1", "ref-1");
+    const rewindReq = fake.sent.at(-1)!;
+    fake.emit({
+      type: "rewound",
+      id: rewindReq.id,
+      thread_id: "thr-1",
+      rewound: false,
+      error: "cannot rewind",
+      state: { cursor: 7 },
+    });
+    expect(await rewindPromise).toEqual({
+      thread: "thr-1",
+      rewound: false,
+      error: "cannot rewind",
+      state: { cursor: 7 },
+    });
+
+    // compacted with unsupported: true
+    const compactPromise = adapter.compact!();
+    const compactReq = fake.sent.at(-1)!;
+    fake.emit({ type: "compacted", id: compactReq.id, unsupported: true });
+    expect(await compactPromise).toEqual({ unsupported: true });
+  });
+
+  test("Holder.start() accepts harness: adapter with adapter_argv only (no serve_argv)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aiflow-holder-adapter-"));
+    try {
+      const store = new RecordStore(dir, "s-adapter");
+      mkdirSync(store.dir, { recursive: true });
+      writeFileSync(
+        store.path,
+        JSON.stringify({
+          sid: "s-adapter",
+          status: "running",
+          launch: {
+            harness: "adapter",
+            adapter_argv: ["fake-adapter"],
+            cwd: dir,
+            version: "1.0.0",
+          },
+          pending: [],
+          queued: [],
+        }),
+      );
+      const fake = makeFakeServer();
+      let exitCode: number | null = null;
+      const holder = new Holder(store, {
+        startServer: async () => fake.server,
+        adapter: (l, s, st) => new StdioAdapter(l, s, st),
+        channelPath: () => join(dir, "sock"),
+        exit: (c) => {
+          exitCode = c;
+        },
+      });
+      const startPromise = holder.start();
+      await new Promise((r) => setTimeout(r, 20));
+      const openReq = fake.sent.find((m) => m.type === "open")!;
+      expect(openReq).toBeDefined();
+      fake.emit({ type: "opened", id: openReq.id, thread_id: "t-ok", supports_compact: true });
+      await startPromise;
+      expect(store.read()?.thread_id).toBe("t-ok");
+      expect(store.read()?.status).toBe("idle");
+      expect(exitCode).toBeNull();
+
+      const closePromise = holder.end("done");
+      await new Promise((r) => setTimeout(r, 10));
+      const closeReq = fake.sent.find((m) => m.type === "close");
+      if (closeReq) fake.emit({ type: "exited", id: closeReq.id });
+      await closePromise;
+      expect(exitCode).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

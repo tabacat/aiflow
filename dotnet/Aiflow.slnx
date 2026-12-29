@@ -28,7 +28,10 @@
   </Folder>
   <Folder Name="/app-plugins/">
     <Project Path="app-plugins/CliAntigravity/CliAntigravity.csproj" />
+    <Project Path="app-plugins/CliClaude/CliClaude.csproj" />
+    <Project Path="app-plugins/CliCodex/CliCodex.csproj" />
     <Project Path="app-plugins/CliCursor/CliCursor.csproj" />
+    <Project Path="app-plugins/CliOpencode/CliOpencode.csproj" />
     <Project Path="app-plugins/CliPi/CliPi.csproj" />
     <Project Path="app-plugins/CliQwen/CliQwen.csproj" />
     <Project Path="app-plugins/RecurringTasks/RecurringTasks.csproj" />

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
@@ -52,11 +53,21 @@ public sealed class PluginHarness(CliDescriptor descriptor, CliHarnessDescriptor
 
     public HarnessStep UpdatePlugin() => RunAction("cli.harness_update", ActionPayload());
 
-    public HarnessStep InstallMcp() => RunAction("cli.mcp_install", new JsonObject
+    public HarnessStep InstallMcp()
     {
-        ["target"] = harness.Id,
-        ["aiflow_exe"] = AiflowExe.Command()?.FirstOrDefault(),
-    });
+        var argv = AiflowExe.Command();
+        var payload = new JsonObject
+        {
+            ["target"] = harness.Id,
+            ["aiflow_exe"] = argv?.FirstOrDefault(),
+        };
+        if (argv is { Count: > 0 })
+        {
+            payload["aiflow_argv"] = new JsonArray([.. argv.Select(a => (JsonNode?)a)]);
+        }
+
+        return RunAction("cli.mcp_install", payload);
+    }
 
     private JsonObject ActionPayload()
     {
@@ -87,9 +98,13 @@ public sealed class PluginHarness(CliDescriptor descriptor, CliHarnessDescriptor
         }
 
         var ok = JsonRead.Truthy(res["ok"]);
+        var changed = res["changed"] is JsonValue cv && cv.GetValueKind() is JsonValueKind.True or JsonValueKind.False
+            ? cv.GetValueKind() == JsonValueKind.True
+            : ok;
         var msg = JsonRead.AsString(res["message"]) ?? JsonRead.AsString(res["error"]);
         var lines = msg is { Length: > 0 } ? new[] { msg } : Array.Empty<string>();
-        return new HarnessStep(ok, ok, lines, []);
+        var manual = (res["manual"] as JsonArray ?? []).Select(JsonRead.AsString).Where(s => s is { Length: > 0 }).OfType<string>().ToList();
+        return new HarnessStep(ok, changed, lines, manual);
     }
 
     private JsonObject? Call(string method, JsonObject payload)

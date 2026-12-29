@@ -1,0 +1,82 @@
+{
+  "id": "cli-claude",
+  "name": {
+    "en": "Claude Code",
+    "ru": "Claude Code"
+  },
+  "description": {
+    "en": "Claude Code integration: Claude Agent SDK adapter via aiflow-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
+    "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через aiflow-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
+  },
+  "version": "1.0.0",
+  "api": "1.8",
+  "entry": "CliClaude.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "claude",
+    "name": "Claude Code",
+    "abbr": "CC",
+    "default_on": true,
+    "install_hint": {
+      "en": "Install Claude Code: npm install -g @anthropic-ai/claude-code",
+      "ru": "Установите Claude Code: npm install -g @anthropic-ai/claude-code"
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": true,
+      "review_mode": "holder",
+      "steers_mid_turn": true,
+      "compact": true,
+      "rewind": true,
+      "resumes_crashed": true,
+      "default_window": 500000,
+      "fixed_window": false,
+      "uuid_thread_id": true,
+      "skip_agent_rules": true,
+      "agent_access": ["read", "write"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "fixed_models": ["opus", "sonnet", "haiku", "fable"],
+      "model_format": "alias"
+    },
+    "hooks": {
+      "events": ["prompt", "search-guard", "inbox", "session-end"],
+      "plugin_flag": false,
+      "search_guard": true
+    },
+    "harnesses": [
+      {
+        "id": "claude-code",
+        "name": "Claude Code",
+        "description": {
+          "en": "Updates the aiflow plugin and installs the aiflow MCP server in Claude Code.",
+          "ru": "Обновляет плагин aiflow и устанавливает MCP-сервер aiflow в Claude Code."
+        },
+        "plugin_install": false,
+        "plugin_update": true,
+        "mcp_install": true,
+        "install_command": "claude plugin install aiflow@aiflow-local"
+      },
+      {
+        "id": "claude-desktop",
+        "name": "Claude Desktop",
+        "description": {
+          "en": "Installs the aiflow MCP server into Claude Desktop configuration.",
+          "ru": "Устанавливает MCP-сервер aiflow в конфигурацию Claude Desktop."
+        },
+        "plugin_install": false,
+        "plugin_update": false,
+        "mcp_install": true
+      }
+    ],
+    "limits": {
+      "provider": "claude",
+      "name": "Claude",
+      "source_label": {
+        "ru": "из сессий Claude Code и API использования",
+        "en": "from Claude Code sessions and usage API"
+      },
+      "windows": ["five_hour", "week"],
+      "pause_on_exhausted": true
+    }
+  }
+}

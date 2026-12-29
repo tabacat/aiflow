@@ -55,6 +55,9 @@ public sealed record CliModelsRequest
     /// <summary>User-configured executable override, if any.</summary>
     public string? ExecutableOverride { get; init; }
 
+    /// <summary>Working folder context for per-project model discovery, if any.</summary>
+    public string? WorkFolder { get; init; }
+
     /// <summary>True to bypass any cached model list.</summary>
     public bool Refresh { get; init; }
 }
@@ -134,6 +137,9 @@ public sealed record CliMcpServer
 
     /// <summary>Environment variables for the MCP server process.</summary>
     public IReadOnlyDictionary<string, string>? Env { get; init; }
+
+    /// <summary>Optional tool call timeout in seconds.</summary>
+    public int? TimeoutSeconds { get; init; }
 }
 
 /// <summary>Request to prepare a hosted agent session.</summary>
@@ -208,6 +214,21 @@ public sealed record CliSessionRequest
     /// <summary>Existing thread ID when resuming a session.</summary>
     public string? ThreadId { get; init; }
 
+    /// <summary>Path to the aiflow home directory, if any.</summary>
+    public string? Home { get; init; }
+
+    /// <summary>Path to the <c>aiflow-holder</c> executable, if resolved.</summary>
+    public string? HolderExe { get; init; }
+
+    /// <summary>Session-specific context window compaction threshold in tokens, if set.</summary>
+    public long? Window { get; init; }
+
+    /// <summary>Default context window compaction threshold in tokens, if set.</summary>
+    public long? WindowDefault { get; init; }
+
+    /// <summary>Prompt cache TTL setting (for example <c>5m</c> or <c>1h</c>), if configured.</summary>
+    public string? CacheTtl { get; init; }
+
     /// <summary>Optional plugin-specific configuration object.</summary>
     public JsonObject? Extra { get; init; }
 }
@@ -215,6 +236,9 @@ public sealed record CliSessionRequest
 /// <summary>Request to prepare a review run.</summary>
 public sealed record CliReviewRequest
 {
+    /// <summary>Unique aiflow session identifier for the review run, if any.</summary>
+    public string? SessionId { get; init; }
+
     /// <summary>Working directory for the review.</summary>
     public string WorkFolder { get; init; } = string.Empty;
 
@@ -256,6 +280,15 @@ public sealed record CliReviewRequest
 
     /// <summary>Extra environment variables.</summary>
     public IReadOnlyDictionary<string, string>? ExtraEnv { get; init; }
+
+    /// <summary>Path to the <c>aiflow-holder</c> executable, if resolved.</summary>
+    public string? HolderExe { get; init; }
+
+    /// <summary>User-configured environment variables for the review session.</summary>
+    public IReadOnlyDictionary<string, string>? UserEnv { get; init; }
+
+    /// <summary>Prompt cache TTL setting (for example <c>5m</c> or <c>1h</c>), if configured.</summary>
+    public string? CacheTtl { get; init; }
 }
 
 /// <summary>Declarative regex advice rule for standard ACP sessions.</summary>
@@ -512,6 +545,9 @@ public sealed record CliMcpInstallRequest
     /// <summary>Path to the current <c>aiflow</c> executable.</summary>
     public string? AiflowExe { get; init; }
 
+    /// <summary>Full command argv to invoke the current <c>aiflow</c>.</summary>
+    public IReadOnlyList<string>? AiflowArgv { get; init; }
+
     /// <summary>Optional project folder.</summary>
     public string? ProjectFolder { get; init; }
 }
@@ -522,11 +558,17 @@ public sealed record CliHarnessActionResult
     /// <summary>Whether the operation succeeded.</summary>
     public bool Ok { get; init; }
 
+    /// <summary>Whether the operation made changes on disk (defaults to <see cref="Ok"/> when null).</summary>
+    public bool? Changed { get; init; }
+
     /// <summary>Installed/updated path, if applicable.</summary>
     public string? Path { get; init; }
 
     /// <summary>Human-readable summary message.</summary>
     public string? Message { get; init; }
+
+    /// <summary>Optional manual follow-up commands or instructions for the user.</summary>
+    public IReadOnlyList<string>? Manual { get; init; }
 
     /// <summary>Error message on failure.</summary>
     public string? Error { get; init; }
@@ -560,6 +602,12 @@ public sealed record CliLimitsRequest
 
     /// <summary>Working folder context, if any.</summary>
     public string? WorkFolder { get; init; }
+
+    /// <summary>Path to the aiflow home directory, if any.</summary>
+    public string? Home { get; init; }
+
+    /// <summary>Whether polling the provider's remote usage API is enabled.</summary>
+    public bool PollApi { get; init; }
 }
 
 /// <summary>One rate-limit window returned by a CLI plugin.</summary>
@@ -616,4 +664,42 @@ public sealed record CliLimitsResult
 
     /// <summary>Additional quota-group providers returned alongside the primary provider.</summary>
     public IReadOnlyList<CliLimitsResult>? AdditionalProviders { get; init; }
+
+    /// <summary>Optional machine-readable source identifier (for example <c>claude_api</c>, <c>codex_app_server</c>).</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Optional display label for the data source.</summary>
+    public string? SourceLabel { get; init; }
+
+    /// <summary>Optional ISO-8601 UTC timestamp when the limits were fetched.</summary>
+    public string? FetchedAt { get; init; }
+}
+
+/// <summary>Request to check whether a CLI session can be launched in a folder.</summary>
+public sealed record CliLaunchCheckRequest
+{
+    /// <summary>Working folder to validate (for example folder trust).</summary>
+    public string? WorkFolder { get; init; }
+
+    /// <summary>True when checking a fixed-launch session (such as a reviewer).</summary>
+    public bool FixedLaunch { get; init; }
+
+    /// <summary>User-configured executable override, if any.</summary>
+    public string? ExecutableOverride { get; init; }
+}
+
+/// <summary>Result of checking whether a CLI session can be launched.</summary>
+public sealed record CliLaunchCheckResult
+{
+    /// <summary>True when the session can be launched.</summary>
+    public bool Ok { get; init; } = true;
+
+    /// <summary>Whether the working folder is trusted by the CLI, when applicable.</summary>
+    public bool? Trusted { get; init; }
+
+    /// <summary>Actionable error message when <see cref="Ok"/> is false.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>Machine-readable error code (for example <c>untrusted</c>).</summary>
+    public string? Code { get; init; }
 }

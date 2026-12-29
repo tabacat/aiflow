@@ -44,7 +44,8 @@ public sealed class PluginHolderCliTests : IDisposable
         bool compact = true,
         bool rewind = false,
         bool resumesCrashed = true,
-        int defaultWindow = 150_000) => new(
+        int defaultWindow = 150_000,
+        bool fixedWindow = false) => new(
             PluginId: "cli-pi",
             PluginVersion: "1.2.3",
             PluginFolder: pluginDir,
@@ -68,7 +69,8 @@ public sealed class PluginHolderCliTests : IDisposable
                 AgentAccess: ["read", "write"],
                 Efforts: ["low", "high"],
                 FixedModels: [],
-                ModelFormat: "provider/model"),
+                ModelFormat: "provider/model",
+                FixedWindow: fixedWindow),
             CoAuthor: null,
             Preamble: preamblePath is null ? null : "preamble.md",
             PreamblePath: preamblePath,
@@ -128,7 +130,7 @@ public sealed class PluginHolderCliTests : IDisposable
     {
         var pluginDir = Path.Combine(_dir, "plugin2");
         Directory.CreateDirectory(pluginDir);
-        var desc = MakeDesc(pluginDir, reviewMode: "oneshot", compact: false, rewind: false, defaultWindow: 160_000);
+        var desc = MakeDesc(pluginDir, reviewMode: "oneshot", compact: false, rewind: false, defaultWindow: 160_000, fixedWindow: true);
         CliRegistry.Current = new CliRegistry([desc]);
         var excluded = new List<string>();
         var seams = new HostedSeams

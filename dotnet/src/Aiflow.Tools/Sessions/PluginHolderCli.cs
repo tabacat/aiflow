@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
+using Aiflow.Tools.Holder;
 
 namespace Aiflow.Tools.Sessions;
 
@@ -19,9 +21,19 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
     public override string Tool => Descriptor.CliId;
 
-    protected override long? OwnWindow => Descriptor.Capabilities.DefaultWindow > 0 ? Descriptor.Capabilities.DefaultWindow : null;
+    protected override long? OwnWindow =>
+        Descriptor.Capabilities.FixedWindow && Descriptor.Capabilities.DefaultWindow > 0
+            ? Descriptor.Capabilities.DefaultWindow
+            : null;
 
     protected override bool ResumesCrashed => Descriptor.Capabilities.ResumesCrashed;
+
+    protected override string? NewThread() => Descriptor.Capabilities.UuidThreadId ? Guid.NewGuid().ToString() : null;
+
+    public override string? SessionId(string sid) =>
+        Descriptor.Capabilities.UuidThreadId
+            ? (HostedSessions.ToolOf(sid) is null ? null : JsonRead.AsString(HostedSessions.Read(sid, Home)?["thread_id"]))
+            : base.SessionId(sid);
 
     public override bool SteersMidTurn => Descriptor.Capabilities.SteersMidTurn;
 
@@ -30,7 +42,11 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
     protected override bool Runs(string model) =>
         Descriptor.Capabilities.ModelFormat == "alias" || !Models.IsClaudeModel(model);
 
-    protected override string? LaunchError()
+    protected override string? LaunchError() => CheckLaunch(fixedLaunch: false);
+
+    protected override string? TurnError(JsonObject record) => CheckLaunch(fixedLaunch: FixedLaunch(record));
+
+    private string? CheckLaunch(bool fixedLaunch)
     {
         if (!Descriptor.Capabilities.Session)
         {
@@ -42,7 +58,81 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             return CliRegistry.MissingPluginError(Tool);
         }
 
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var res = Bridge.CallAsync(Descriptor.PluginId, "cli.check_launch", new JsonObject
+            {
+                ["work_folder"] = Root,
+                ["fixed_launch"] = fixedLaunch,
+            }, cts.Token).GetAwaiter().GetResult();
+            if (res is not null && res["ok"] is JsonValue v && v.GetValueKind() == JsonValueKind.False)
+            {
+                return JsonRead.AsString(res["error"])
+                    ?? Lang.L($"CLI «{Descriptor.Name}» не готов к запуску", $"CLI \"{Descriptor.Name}\" cannot launch");
+            }
+        }
+        catch (Exception)
+        {
+            // older plugins or test doubles may not implement cli.check_launch
+        }
+
         return null;
+    }
+
+    public override (string? Sid, string Output) Resume(string sessionId, string? prompt, LaunchSpec spec)
+    {
+        if (!Descriptor.Capabilities.UuidThreadId || HostedSessions.ToolOf(sessionId) is not null)
+        {
+            return base.Resume(sessionId, prompt, spec);
+        }
+
+        if (OfThread(sessionId) is { } known)
+        {
+            return base.Resume(known, prompt, spec);
+        }
+
+        if (spec.Run is not null)
+        {
+            return (null, SessionRun.NoRun());
+        }
+
+        return LaunchError() is { } error ? (null, error) : base.Resume(Import(sessionId, spec), prompt, spec);
+    }
+
+    private string? OfThread(string thread) =>
+        HostedSessions.All(Home)
+            .Where(r => JsonRead.AsString(r["tool"]) == Tool
+                && JsonRead.AsString(r["root"]) == NormRoot
+                && JsonRead.AsString(r["thread_id"]) == thread
+                && !JsonRead.Truthy(r["launch_fixed"]))
+            .MaxBy(r => JsonRead.AsString(r["started_at"]) ?? string.Empty, StringComparer.Ordinal) is { } found
+            ? JsonRead.Str(found["sid"])
+            : null;
+
+    private string Import(string thread, LaunchSpec spec)
+    {
+        var sid = HostedSessions.NewSid(Tool);
+        var record = new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = Tool,
+            ["thread_id"] = thread,
+            ["name"] = spec.Name,
+            ["agent"] = spec.Agent,
+            ["root"] = NormRoot,
+            ["cwd"] = spec.Cwd is { Length: > 0 } cwd && Directory.Exists(cwd) ? cwd : Root,
+            ["pid"] = null,
+            ["status"] = HostedSessions.Idle,
+            ["error"] = null,
+            ["started_at"] = Time.Iso(),
+            ["turn_at"] = null,
+            ["instructions"] = Instructions(spec, sid),
+            ["adapter_state"] = new JsonObject { ["started"] = true },
+        };
+        Stamp(record);
+        HostedSessions.Write(record, Home);
+        return sid;
     }
 
     protected override void Stamp(JsonObject record)
@@ -62,7 +152,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         }
 
         var agent = spec.Agent is { Length: > 0 } a ? a[(a.IndexOf(':', StringComparison.Ordinal) + 1)..] : null;
-        if (agent is not null && AppFiles.AgentRules(agent) is { } rules)
+        if (!Descriptor.Capabilities.SkipAgentRules && agent is not null && AppFiles.AgentRules(agent) is { } rules)
         {
             parts.Add(rules);
         }
@@ -88,6 +178,8 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         var run = SessionRun.Of(record);
 
         var aiflowArgv = Seams.Aiflow();
+        var holderExe = ResolveHolderExe();
+        var cacheTtl = CacheTtl(JsonRead.AsString(record["cache_setting"]));
         var payload = new JsonObject
         {
             ["session_id"] = sid,
@@ -107,6 +199,11 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             ["idle_minutes"] = DefaultIdleMinutes,
             ["auto_approve_aiflow"] = run is null,
             ["thread_id"] = JsonRead.AsString(record["thread_id"]),
+            ["home"] = Home,
+            ["holder_exe"] = holderExe,
+            ["window"] = JsonRead.Int(record["window"]),
+            ["window_default"] = JsonRead.Int(record["window_default"]),
+            ["cache_ttl"] = cacheTtl is { Length: > 0 } ? cacheTtl : null,
         };
 
         if (ServerOf(record) is { } server)
@@ -117,13 +214,19 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
                 serverEnv[kv.Key] = kv.Value;
             }
 
-            payload["mcp_servers"] = new JsonArray(new JsonObject
+            var mcpObj = new JsonObject
             {
                 ["name"] = AgentRun.Server,
                 ["command"] = server.Argv[0],
                 ["args"] = server.Args(),
                 ["env"] = serverEnv,
-            });
+            };
+            if (server.Milliseconds > 0)
+            {
+                mcpObj["timeout_seconds"] = (int)Math.Max(1, server.Milliseconds / 1000);
+            }
+
+            payload["mcp_servers"] = new JsonArray(mcpObj);
         }
 
         var dirs = Dirs(record).ToList();
@@ -248,12 +351,15 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
     private JsonObject BuildReviewPayload(ReviewerSpec spec, string jobDir)
     {
         var aiflowArgv = Seams.Aiflow();
+        var holderExe = ResolveHolderExe();
+        var cacheTtl = CacheTtl("reviewer_cache_ttl");
         var payload = new JsonObject
         {
+            ["session_id"] = spec.Sid,
             ["work_folder"] = spec.Cwd,
             ["model"] = spec.Model is { Length: > 0 } ? spec.Model : null,
             ["effort"] = spec.Effort is { Length: > 0 } ? spec.Effort : null,
-            ["agent"] = "reviewer",
+            ["agent"] = spec.Agent,
             ["system_prompt"] = spec.Instructions,
             ["preface"] = ReadPreamble(),
             ["prompt_dir"] = jobDir,
@@ -261,13 +367,51 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             ["aiflow_exe"] = aiflowArgv?.FirstOrDefault(),
             ["aiflow_argv"] = aiflowArgv is { Count: > 0 } ? new JsonArray([.. aiflowArgv.Select(a => (JsonNode?)a)]) : null,
             ["extra_env"] = BuildReviewEnv(spec, jobDir),
+            ["holder_exe"] = holderExe,
+            ["cache_ttl"] = cacheTtl is { Length: > 0 } ? cacheTtl : null,
         };
+        if (spec.UserEnv is { Count: > 0 })
+        {
+            var userEnv = new JsonObject();
+            foreach (var (key, value) in spec.UserEnv)
+            {
+                userEnv[key] = value;
+            }
+
+            payload["user_env"] = userEnv;
+        }
+
         if (spec.Folders is { Count: > 0 })
         {
             payload["additional_dirs"] = new JsonArray([.. spec.Folders.Select(d => (JsonNode?)d)]);
         }
 
         return payload;
+    }
+
+    private string? ResolveHolderExe()
+    {
+        try
+        {
+            var (exe, _) = Seams.Holder is { } holder ? holder(Home) : HolderInstall.Ensure(Home);
+            return exe;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private string CacheTtl(string? option)
+    {
+        try
+        {
+            return option is { Length: > 0 } ? Settings.CacheTtl(new Store(Root, home: Seams.Home).Config(), option) : string.Empty;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or AiflowError)
+        {
+            return string.Empty;
+        }
     }
 
     private JsonObject CallBridge(ICliPluginBridge activeBridge, string method, JsonObject payload)
