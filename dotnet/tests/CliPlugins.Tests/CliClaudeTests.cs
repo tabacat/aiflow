@@ -195,11 +195,57 @@ public sealed class CliClaudeTests
 
             var r2 = await helper.ReadAsync(new CliLimitsRequest { Home = dir, PollApi = true }, CancellationToken.None);
             Assert.Equal(42.0, Assert.Single(r2.Windows).UsedPercent); // dip < 5pp stays at 42
+
+            // Default account file path uses <UserProfile>/.claude.json (not ~/.claude/.claude.json)
+            var prevCfg = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", null);
+            try
+            {
+                var defaultFile = ClaudeLimitsHelper.ResolveClaudeAccountFile();
+                Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json"), defaultFile);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", prevCfg);
+            }
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task ClaudeCodeHarness_StatusUpdateAndMcpInstall()
+    {
+        var calls = new List<string>();
+        var helper = new ClaudeHarnessHelper(
+            runProcess: (_, args, _, _, _) =>
+            {
+                var cmd = string.Join(' ', args);
+                calls.Add(cmd);
+                if (cmd == "plugin list --json")
+                {
+                    return Task.FromResult((0, """[{"id":"aiflow@aiflow-local","version":"abcdef1234567890"}]""", ""));
+                }
+
+                return Task.FromResult((0, "", ""));
+            },
+            which: name => name == "claude" ? "/usr/bin/claude" : null);
+
+        var status = await helper.StatusAsync(new CliHarnessRequest { HarnessId = "claude-code" }, CancellationToken.None);
+        Assert.True(status.Installed);
+        Assert.Equal("abcdef1", status.InstalledVersion);
+
+        var update = await helper.UpdateAsync(new CliHarnessActionRequest { HarnessId = "claude-code" }, CancellationToken.None);
+        Assert.True(update.Ok);
+        Assert.True(update.Changed);
+        Assert.Contains("plugin marketplace update aiflow-local", calls);
+        Assert.Contains("plugin update aiflow@aiflow-local", calls);
+
+        var mcp = await helper.InstallMcpAsync(new CliMcpInstallRequest { Target = "claude-code", AiflowArgv = ["/bin/aiflow"] }, CancellationToken.None);
+        Assert.True(mcp.Ok);
+        Assert.False(mcp.Changed); // already declared by aiflow plugin
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

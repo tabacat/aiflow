@@ -235,6 +235,141 @@ public sealed class CliOpencodeTests
         Assert.All(cats, c => Assert.NotNull(c["key"]?.GetValue<string>()));
     }
 
+    [Fact]
+    public async Task OpencodeSessionAdapter_V1PermissionReplyQuestionPaddingAndMidTurnSteer()
+    {
+        JsonObject? postedPerm = null;
+        JsonArray? postedAnswers = null;
+        var adapter = new OpencodeSessionAdapter("http://127.0.0.1:19997", "secret", () => new FakeOpencodeHandler(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path.StartsWith("/config/providers", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"providers":[]}""");
+            }
+
+            if (req.Method == HttpMethod.Post && path.StartsWith("/session?", StringComparison.Ordinal))
+            {
+                return JsonResp("""{"id":"v1-s1"}""");
+            }
+
+            if (path.StartsWith("/event", StringComparison.Ordinal))
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000;
+                var sse = string.Join('\n',
+                    $"data: {{\"type\":\"message.updated\",\"properties\":{{\"sessionID\":\"v1-s1\",\"info\":{{\"id\":\"u-first\",\"role\":\"user\",\"time\":{{\"created\":{now}}}}}}}}}",
+                    "",
+                    "data: {\"type\":\"permission.asked\",\"properties\":{\"sessionID\":\"v1-s1\",\"id\":\"perm-1\",\"title\":\"Run bash\"}}",
+                    "",
+                    "");
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                };
+            }
+
+            if (path.StartsWith("/permission/perm-1/reply", StringComparison.Ordinal))
+            {
+                postedPerm = JsonNode.Parse(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult()) as JsonObject;
+                return JsonResp("""{}""");
+            }
+
+            if (path.StartsWith("/question/q-multi/reply", StringComparison.Ordinal))
+            {
+                postedAnswers = JsonNode.Parse(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult())?["answers"] as JsonArray;
+                return JsonResp("""{}""");
+            }
+
+            return JsonResp("""{}""");
+        }));
+
+        var events = new List<JsonObject>();
+        var asks = new List<JsonObject>();
+        var sink = new RecordingSink(events, asks);
+        await adapter.OpenAsync(new AdapterOpenRequest { Cwd = "/repo", Config = new JsonObject { ["major"] = 1 } }, sink, CancellationToken.None);
+        await adapter.SendAsync(new AdapterSendRequest { Text = "first", Busy = false, Source = "user" }, CancellationToken.None);
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
+        while (asks.Count == 0 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        // Mid-turn steer (Busy = true) must not clear turnRef
+        await adapter.SendAsync(new AdapterSendRequest { Text = "steer", Busy = true, Source = "user" }, CancellationToken.None);
+
+        var permAsk = Assert.Single(asks);
+        Assert.Equal("permission", permAsk["kind"]?.GetValue<string>());
+        await adapter.ReplyAsync(new AdapterReplyRequest { AskId = "perm-1", AskKind = "permission", Reply = JsonValue.Create("once") }, CancellationToken.None);
+        Assert.Equal("once", postedPerm?["reply"]?.GetValue<string>());
+
+        // V1 multi-question reply pads missing answers with empty arrays
+        var multiAsk = OpencodeSessionAdapter.BuildV1QuestionAsk(new JsonObject
+        {
+            ["id"] = "q-multi",
+            ["questions"] = new JsonArray(
+                new JsonObject { ["header"] = "Q1", ["question"] = "First?", ["options"] = new JsonArray(new JsonObject { ["label"] = "A" }) },
+                new JsonObject { ["header"] = "Q2", ["question"] = "Second?", ["options"] = new JsonArray(new JsonObject { ["label"] = "B" }) }),
+        });
+        await adapter.ReplyAsync(new AdapterReplyRequest
+        {
+            AskId = "q-multi",
+            AskKind = "question",
+            Reply = JsonValue.Create("A"),
+            Ask = multiAsk,
+        }, CancellationToken.None);
+        Assert.NotNull(postedAnswers);
+        Assert.Equal(2, postedAnswers.Count);
+        Assert.Empty((postedAnswers[1] as JsonArray)!);
+
+        await adapter.CloseAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task HarnessInstallStatusAndMcpInstall_RespectAiflowHomeAndOpencodeConfig()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aiflow-ocharness-" + Guid.NewGuid().ToString("N")[..8]);
+        var shared = Path.Combine(dir, "shared");
+        var cfgFile = Path.Combine(dir, "opencode.json");
+        Directory.CreateDirectory(Path.Combine(shared, "skills", "demo"));
+        File.WriteAllText(Path.Combine(shared, "skills", "demo", "SKILL.md"), "# demo");
+        File.WriteAllText(Path.Combine(shared, "AIFLOW.md"), "# aiflow");
+
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var prevCfg = Environment.GetEnvironmentVariable("OPENCODE_CONFIG");
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", dir);
+        Environment.SetEnvironmentVariable("OPENCODE_CONFIG", cfgFile);
+        try
+        {
+            var plugin = new CliOpencodePlugin(
+                run: (_, _, _, _, _) => Task.FromResult((0, "2.0.0", "")),
+                which: name => name == "opencode" ? "/usr/bin/opencode" : null);
+
+            var install = await plugin.HarnessInstallAsync(new CliHarnessActionRequest
+            {
+                HarnessId = "opencode",
+                AiflowArgv = ["/bin/aiflow"],
+                SharedAssetsDir = shared,
+            }, CancellationToken.None);
+            Assert.True(install.Ok);
+            Assert.True(install.Changed);
+            Assert.True(File.Exists(cfgFile));
+
+            var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "opencode" }, CancellationToken.None);
+            Assert.True(status.Installed);
+
+            var mcp = await plugin.McpInstallAsync(new CliMcpInstallRequest { AiflowArgv = ["/bin/aiflow"] }, CancellationToken.None);
+            Assert.True(mcp.Ok);
+            Assert.False(mcp.Changed);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+            Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class RecordingSink(List<JsonObject> parts, List<JsonObject> asks) : IAdapterSink
     {
         public void TurnStarted(string? turnRef = null) { }

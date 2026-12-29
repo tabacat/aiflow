@@ -138,8 +138,12 @@ public sealed partial class OpencodeSessionAdapter : ISessionAdapter
 
     public async Task<string> SendAsync(AdapterSendRequest request, CancellationToken cancellationToken)
     {
-        _sentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        _turnRef = null;
+        if (!request.Busy)
+        {
+            _sentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _turnRef = null;
+        }
+
         if (!string.IsNullOrEmpty(request.Text))
         {
             _sentTexts.Add(request.Text);
@@ -280,6 +284,11 @@ public sealed partial class OpencodeSessionAdapter : ISessionAdapter
                 foreach (var values in per)
                 {
                     answers.Add(new JsonArray([.. values.Select(v => (JsonNode?)v)]));
+                }
+
+                while (answers.Count < questions.Count)
+                {
+                    answers.Add(new JsonArray());
                 }
 
                 await CallJsonAsync(
@@ -1610,11 +1619,51 @@ public sealed partial class OpencodeSessionAdapter : ISessionAdapter
 
         if (questions.Count > 1 && labels.Count == questions.Count)
         {
-            return labels.Select(l => string.IsNullOrEmpty(l) ? new List<string>() : [l]).ToList();
+            return labels.Select((l, i) =>
+            {
+                if (string.IsNullOrEmpty(l))
+                {
+                    return new List<string>();
+                }
+
+                return questions[i]["multiple"]?.GetValueKind() == JsonValueKind.True
+                    ? ChoicesOf(questions[i], l)
+                    : [l];
+            }).ToList();
         }
 
         var first = !string.IsNullOrEmpty(text) ? new List<string> { text } : labels;
         return [first];
+    }
+
+    private static List<string> ChoicesOf(JsonObject question, string value)
+    {
+        var known = (question["options"] as JsonArray ?? [])
+            .Select(ReadStr)
+            .Where(s => s is { Length: > 0 })
+            .OfType<string>()
+            .OrderByDescending(s => s.Length)
+            .ToList();
+        var picked = new List<string>();
+        var rest = value;
+        foreach (var opt in known)
+        {
+            if (rest.Contains(opt, StringComparison.Ordinal))
+            {
+                picked.Add(opt);
+                rest = rest.Replace(opt, string.Empty, StringComparison.Ordinal);
+            }
+        }
+
+        foreach (var part in rest.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (part.Length > 0 && !picked.Contains(part, StringComparer.Ordinal))
+            {
+                picked.Add(part);
+            }
+        }
+
+        return picked.Count > 0 ? picked : [value];
     }
 
     private static JsonArray? DiffOf(JsonNode? metadata)

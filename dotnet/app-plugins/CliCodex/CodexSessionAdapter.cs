@@ -478,7 +478,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
         }
 
         _pending.Clear();
-        CancelPendingAsks();
+        CancelPendingAsks(notifyServer: false);
         _compacting?.Done.TrySetException(new InvalidOperationException(reason));
         if (_turnId is not null)
         {
@@ -699,7 +699,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
         _sink?.Asked(ask);
     }
 
-    private void CancelPendingAsks()
+    private void CancelPendingAsks(bool notifyServer = true)
     {
         foreach (var (askId, pending) in _asks.ToArray())
         {
@@ -709,17 +709,26 @@ public sealed class CodexSessionAdapter : ISessionAdapter
             }
 
             _reqToAsk.TryRemove(pending.RequestId, out _);
-            if (pending.Method is "item/commandExecution/requestApproval" or "item/fileChange/requestApproval")
+            if (notifyServer)
             {
-                WriteRpcResponse(pending.RequestId, new JsonObject { ["decision"] = "cancel" });
-            }
-            else if (pending.Method == "item/permissions/requestApproval")
-            {
-                WriteRpcResponse(pending.RequestId, new JsonObject { ["permissions"] = new JsonObject(), ["scope"] = "turn" });
-            }
-            else if (pending.Method == "item/tool/requestUserInput")
-            {
-                WriteRpcResponse(pending.RequestId, new JsonObject { ["answers"] = new JsonObject() });
+                try
+                {
+                    if (pending.Method is "item/commandExecution/requestApproval" or "item/fileChange/requestApproval")
+                    {
+                        WriteRpcResponse(pending.RequestId, new JsonObject { ["decision"] = "cancel" });
+                    }
+                    else if (pending.Method == "item/permissions/requestApproval")
+                    {
+                        WriteRpcResponse(pending.RequestId, new JsonObject { ["permissions"] = new JsonObject(), ["scope"] = "turn" });
+                    }
+                    else if (pending.Method == "item/tool/requestUserInput")
+                    {
+                        WriteRpcResponse(pending.RequestId, new JsonObject { ["answers"] = new JsonObject() });
+                    }
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException)
+                {
+                }
             }
 
             _sink?.Answered(askId, "cancel");

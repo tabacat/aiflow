@@ -305,5 +305,147 @@ public sealed class CliCodexTests
         var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "codex" }, CancellationToken.None);
         Assert.True(status.Installed);
         Assert.Equal("1.0.0", status.InstalledVersion);
+
+        var dir = Path.Combine(Path.GetTempPath(), "aiflow-cxharness-" + Guid.NewGuid().ToString("N")[..8]);
+        var shared = Path.Combine(dir, "shared");
+        Directory.CreateDirectory(Path.Combine(shared, "skills"));
+        File.WriteAllText(Path.Combine(shared, "AIFLOW.md"), "# rules");
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", dir);
+        try
+        {
+            var commands = new List<string>();
+            var installPlugin = new CliCodexPlugin(
+                run: (_, args, _, _, _) =>
+                {
+                    commands.Add(string.Join(' ', args));
+                    return Task.FromResult((0, "{}", ""));
+                },
+                which: name => name == "codex" ? "/usr/bin/codex" : null);
+
+            var inst = await installPlugin.HarnessInstallAsync(new CliHarnessActionRequest
+            {
+                HarnessId = "codex",
+                AiflowArgv = ["/bin/aiflow"],
+                SharedAssetsDir = shared,
+            }, CancellationToken.None);
+            Assert.True(inst.Ok);
+            Assert.True(inst.Changed);
+            Assert.Contains(commands, c => c.StartsWith("plugin marketplace add ", StringComparison.Ordinal));
+            Assert.Contains(commands, c => c == "plugin add aiflow@aiflow-local --json");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CodexSessionAdapter_HandlesApprovalUserInputAndPendingAskOnEof()
+    {
+        using var toServer = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var serverReads = new AnonymousPipeClientStream(PipeDirection.In, toServer.GetClientHandleAsString());
+        using var fromServer = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var adapterReads = new AnonymousPipeClientStream(PipeDirection.In, fromServer.GetClientHandleAsString());
+
+        string? approvalDecision = null;
+        JsonObject? userInputAnswers = null;
+        var serverTask = Task.Run(async () =>
+        {
+            using var reader = new StreamReader(serverReads, new UTF8Encoding(false));
+            await using var writer = new StreamWriter(fromServer, new UTF8Encoding(false)) { AutoFlush = true };
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                var req = JsonNode.Parse(line)!.AsObject();
+                var method = req["method"]?.GetValue<string>();
+                var id = req["id"]?.DeepClone();
+                if (method == "initialize")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject() }.ToJsonString());
+                }
+                else if (method == "thread/start")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject { ["thread"] = new JsonObject { ["id"] = "thr-ask" } } }.ToJsonString());
+                }
+                else if (method == "turn/start")
+                {
+                    await writer.WriteLineAsync(new JsonObject { ["id"] = id, ["result"] = new JsonObject { ["turn"] = new JsonObject { ["id"] = "turn-ask" } } }.ToJsonString());
+                    await writer.WriteLineAsync("""{"method":"turn/started","params":{"turn":{"id":"turn-ask"}}}""");
+                    await writer.WriteLineAsync("""{"id":99,"method":"item/commandExecution/requestApproval","params":{"command":"rm -rf tmp","reason":"clean"}}""");
+                }
+                else if (method is null && id?.GetValue<int>() == 99)
+                {
+                    approvalDecision = req["result"]?["decision"]?.GetValue<string>();
+                    await writer.WriteLineAsync("""{"id":100,"method":"item/tool/requestUserInput","params":{"questions":[{"id":"q1","header":"Env","question":"Which env?","options":[{"label":"dev"}]}]}}""");
+                }
+                else if (method is null && id?.GetValue<int>() == 100)
+                {
+                    userInputAnswers = req["result"]?["answers"] as JsonObject;
+                    // Raise a second approval and immediately close pipe (EOF while ask pending)
+                    await writer.WriteLineAsync("""{"id":101,"method":"item/commandExecution/requestApproval","params":{"command":"echo hi"}}""");
+                    break;
+                }
+            }
+        });
+
+        var adapter = new CodexSessionAdapter(toServer, adapterReads);
+        using var hostInWrite = new AnonymousPipeServerStream(PipeDirection.Out);
+        using var hostInRead = new AnonymousPipeClientStream(PipeDirection.In, hostInWrite.GetClientHandleAsString());
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        var loopTask = CliAdapterHost.RunLoopAsync(adapter, hostInRead, stdout, stderr);
+        await using (var hostWriter = new StreamWriter(hostInWrite, new UTF8Encoding(false)) { AutoFlush = true })
+        {
+            await hostWriter.WriteLineAsync("""{"type":"open","id":"1","cwd":"/repo","config":{"codex":{"thread":{"cwd":"/repo","sandbox":"read-only","ephemeral":true},"turn":{}}}}""");
+            await hostWriter.WriteLineAsync("""{"type":"send","id":"2","text":"review","busy":false,"source":"user"}""");
+
+            async Task<JsonObject> WaitForAskAsync(int index)
+            {
+                var dl = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (DateTimeOffset.UtcNow < dl)
+                {
+                    var found = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(l => JsonNode.Parse(l)!.AsObject())
+                        .Where(m => m["type"]?.GetValue<string>() == "asked")
+                        .ToList();
+                    if (found.Count > index)
+                    {
+                        return found[index]["ask"]!.AsObject();
+                    }
+
+                    await Task.Delay(10);
+                }
+
+                throw new TimeoutException($"Timed out waiting for ask #{index}");
+            }
+
+            var ask0 = await WaitForAskAsync(0);
+            Assert.Equal("permission", ask0["kind"]?.GetValue<string>());
+            await hostWriter.WriteLineAsync(new JsonObject { ["type"] = "reply", ["id"] = "r1", ["ask_id"] = ask0["id"]!.GetValue<string>(), ["ask_kind"] = "permission", ["reply"] = "once" }.ToJsonString());
+
+            var ask1 = await WaitForAskAsync(1);
+            Assert.Equal("question", ask1["kind"]?.GetValue<string>());
+            await hostWriter.WriteLineAsync(new JsonObject { ["type"] = "reply", ["id"] = "r2", ["ask_id"] = ask1["id"]!.GetValue<string>(), ["ask_kind"] = "question", ["reply"] = new JsonArray("dev") }.ToJsonString());
+
+            var dl2 = DateTimeOffset.UtcNow.AddSeconds(5);
+            while (!stdout.ToString().Contains("\"turn_ended\"", StringComparison.Ordinal) && DateTimeOffset.UtcNow < dl2)
+            {
+                await Task.Delay(10);
+            }
+
+            await hostWriter.WriteLineAsync("""{"type":"close","id":"3"}""");
+        }
+
+        hostInWrite.Dispose();
+        await loopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        toServer.Dispose();
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("accept", approvalDecision);
+        Assert.Equal("dev", (userInputAnswers?["q1"]?["answers"] as JsonArray)?[0]?.GetValue<string>());
+        var msgs = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!.AsObject()).ToList();
+        Assert.Contains(msgs, m => m["type"]?.GetValue<string>() == "turn_ended" && m["reason"]?.GetValue<string>() == "error");
     }
 }
