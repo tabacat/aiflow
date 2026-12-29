@@ -17,5 +17,6 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Agents.Tools\Aiflow.Plugin.Agents.Tools.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Agents\Aiflow.Plugin.Agents.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Agents.Shared\Aiflow.Plugin.Agents.Shared.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Aiflow.Plugin.Cli\Aiflow.Plugin.Cli.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

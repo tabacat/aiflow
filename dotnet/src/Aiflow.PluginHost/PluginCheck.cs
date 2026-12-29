@@ -55,12 +55,14 @@ public static class PluginCheck
             var log = new ConsoleLog(stdout);
             using var stopping = new CancellationTokenSource();
             var tab = manifest.Rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
+            var cli = manifest.Rights.Contains(PluginRights.Cli) ? new CliHostHandler() : null;
             var tools = new AgentTools(manifest.Tools, folder, data, log, stopping.Token);
             var checks = new PluginChecks(manifest.Checks, folder, data, log, stopping.Token);
             var context = new PluginContext(manifest.Id, manifest.Version, Lang.Current, data, log, manifest.Rights, right => right switch
             {
                 PluginRights.Tab => tab!,
                 PluginRights.AgentsTools => tools,
+                PluginRights.Cli => cli!,
                 _ => PluginApis.StandIn(right, stdout, manifest, checks),
             });
             Task.Run(() => plugin.StartAsync(context, stopping.Token)).WaitAsync(Limit).GetAwaiter().GetResult();
@@ -69,6 +71,7 @@ public static class PluginCheck
             {
                 tools.Started();
                 checks.Started();
+                cli?.Started();
                 if (called is not null)
                 {
                     answer = Task.Run(() => tools.CallAsync(call, TimeSpan.FromSeconds(called.Timeout))).GetAwaiter().GetResult();

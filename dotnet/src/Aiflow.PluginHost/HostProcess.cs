@@ -74,6 +74,7 @@ public static class HostProcess
         private TabServer? _tab;
         private volatile AgentTools? _tools;
         private volatile PluginChecks? _checks;
+        private volatile CliHostHandler? _cli;
         private Task? _stop;
 
         public async Task<int> RunAsync(string pipe, string token)
@@ -100,6 +101,8 @@ public static class HostProcess
                     case "check" when _checks is { } checks:
                         return PluginJson.Of(await checks.CallAsync(PluginJson.To<CheckCall>(args["call"]),
                             TimeSpan.FromMilliseconds(JsonRead.Int(args["limit_ms"]) ?? 0)).ConfigureAwait(false));
+                    case var cliMethod when cliMethod.StartsWith("cli.", StringComparison.Ordinal) && _cli is { } cli:
+                        return await cli.DispatchAsync(cliMethod, args, cancellation).ConfigureAwait(false);
                     case "stop":
                         await StopAsync(cancellation).ConfigureAwait(false);
                         stopped.TrySetResult();
@@ -166,11 +169,13 @@ public static class HostProcess
             }
 
             var tab = rights.Contains(PluginRights.Tab) ? new TabHandler() : null;
+            var cli = rights.Contains(PluginRights.Cli) ? new CliHostHandler() : null;
             var context = new PluginContext(JsonRead.Str(setup["id"]), JsonRead.Str(setup["version"]), JsonRead.Str(setup["language"]),
                 data, log, rights, right => right switch
                 {
                     PluginRights.Tab => tab!,
                     PluginRights.AgentsTools => tools!,
+                    PluginRights.Cli => cli!,
                     _ => PluginApis.Client(right, connection.CallAsync, checks),
                 });
             lock (_gate)
@@ -183,7 +188,8 @@ public static class HostProcess
                 await plugin.StartAsync(context, stopping.Token).ConfigureAwait(false);
                 tools?.Started();
                 checks?.Started();
-                (_tools, _checks) = (tools, checks);
+                cli?.Started();
+                (_tools, _checks, _cli) = (tools, checks, cli);
                 if (tab is not null)
                 {
                     _tab = await TabServer.StartAsync(folder, JsonRead.Str(setup["tab_token"]), tab, log, stopping.Token).ConfigureAwait(false);
