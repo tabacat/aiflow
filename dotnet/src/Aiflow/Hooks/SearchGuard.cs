@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aiflow.Core;
-using Aiflow.Core.CliTools;
 
 namespace Aiflow.Hooks;
 
@@ -725,20 +724,13 @@ public static partial class SearchGuard
     }
 
     /// <summary>The text of the refusal of a search.</summary>
-    public static string Reason(string found, string explorer, string? cli = null)
+    public static string Reason(string found, string explorer, string? customTemplate = null)
     {
-        if (string.Equals(cli, CliCatalog.Antigravity, StringComparison.OrdinalIgnoreCase))
+        if (customTemplate is { Length: > 0 })
         {
-            return $"aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: "
-                + "the output stays in your context and is paid for in each later request, and a text match mixes up "
-                + "same-named things. One symbol (where it is declared, its signature, who calls or implements it, every "
-                + "usage): use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`, "
-                + "`lsp_diagnostics`). Several symbols or a bigger question: call `invoke_subagent` with "
-                + "`TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one message, or reuse an "
-                + "existing `explorer` via `send_message`). These still work here: `read_file` for a file you edit; a "
-                + "search limited to named files (`git grep -n X -- path/File.cs`); a filter on the output of another "
-                + "command; a search for a literal string (a message, a route, a config key); a search in logs and in "
-                + $"$CLAUDE_JOB_DIR/tmp. If LSP and `explorer` could not answer, repeat the command with the comment `# {Mark}: <why>` at its end.";
+            return customTemplate
+                .Replace("{found}", found, StringComparison.Ordinal)
+                .Replace("{mark}", Mark, StringComparison.Ordinal);
         }
 
         var who = Subagent(explorer);
@@ -754,13 +746,20 @@ public static partial class SearchGuard
             + $"If LSP and the subagent could not answer, repeat the command with the comment `# {Mark}: <why>` at its end.";
     }
 
-    /// <summary>The text of the soft refusal when an Antigravity main session exceeds its direct code-read budget.</summary>
-    public static string ReadReason(string relativePath, int count, int budget) =>
-        $"aiflow: `{relativePath}` is code file #{count + 1} read directly in this session (budget: {budget}). "
-        + "Delegate code reading and tracing to `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; "
-        + "launch parallel calls in one turn and wait for their reply, or reuse an existing `explorer` via `send_message`). "
-        + "For a single symbol, use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`). "
-        + $"If you genuinely need this file directly (for example, to edit it), repeat `read_file` on `{relativePath}` once and it will be allowed.";
+    /// <summary>The text of the soft refusal when a main session exceeds its direct code-read budget.</summary>
+    public static string ReadReason(string relativePath, int count, int budget, string? template = null)
+    {
+        if (template is { Length: > 0 })
+        {
+            return template
+                .Replace("{path}", relativePath, StringComparison.Ordinal)
+                .Replace("{count}", (count + 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                .Replace("{budget}", budget.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        }
+
+        return $"aiflow: `{relativePath}` is code file #{count + 1} read directly in this session (budget: {budget}). "
+            + "Delegate code reading and tracing to a subagent, or repeat the read once if you genuinely need this file directly.";
+    }
 
     /// <summary>
     /// The answer of the hook to one call, or null when it says nothing. <paramref name="home"/> is the aiflow home
@@ -841,9 +840,7 @@ public static partial class SearchGuard
             return null; // a subagent searches itself: the ban is for the main session only
         }
 
-        var cli = HookIO.StrOr(info, "cli");
-        var isAntigravity = string.Equals(cli, CliCatalog.Antigravity, StringComparison.OrdinalIgnoreCase);
-        if (isAntigravity && ShouldBypassAntigravityGuard(data, info, home, sid))
+        if (JsonRead.Truthy(info["subagent_guard_bypass"]) && ShouldBypassSubagentGuard(data, info, home, sid))
         {
             return null;
         }
@@ -851,8 +848,8 @@ public static partial class SearchGuard
         var mode = HookIO.StrOr(info, "mode", "deny");
         if (tool == "Read")
         {
-            return isAntigravity && evt == "PreToolUse" && mode == "deny"
-                ? CheckReadGuard(data, info, toolInput, Path.Combine(guard, $"{sid}.reads.json"))
+            return evt == "PreToolUse" && mode == "deny" && info["read_guard"] is JsonObject readGuard
+                ? CheckReadGuard(data, info, readGuard, toolInput, Path.Combine(guard, $"{sid}.reads.json"))
                 : null;
         }
 
@@ -871,7 +868,7 @@ public static partial class SearchGuard
         var explorer = HookIO.StrOr(info, "explorer", "aiflow");
         if (mode == "deny")
         {
-            return Deny(Reason(found, explorer, cli));
+            return Deny(Reason(found, explorer, JsonRead.AsString(info["search_guard_reason"])));
         }
 
         return new JsonObject
@@ -884,8 +881,8 @@ public static partial class SearchGuard
         };
     }
 
-    // Antigravity subagents run in their own conversationId != main session thread_id; if thread_id is unknown, fail open
-    private static bool ShouldBypassAntigravityGuard(JsonObject data, JsonObject info, string home, string sid)
+    // subagents run in their own conversation_id != main session thread_id; if thread_id is unknown, fail open
+    private static bool ShouldBypassSubagentGuard(JsonObject data, JsonObject info, string home, string sid)
     {
         var threadId = HookIO.StrOr(info, "thread_id");
         if (threadId.Length == 0)
@@ -917,8 +914,8 @@ public static partial class SearchGuard
         return !string.Equals(conversationId, threadId, StringComparison.OrdinalIgnoreCase);
     }
 
-    // soft Read guard for Antigravity main sessions: allows docs/configs/outside-root/budget, nudges once per extra code file
-    private static JsonObject? CheckReadGuard(JsonObject data, JsonObject info, JsonObject toolInput, string statePath)
+    // soft Read guard for main sessions: allows docs/configs/outside-root/budget, nudges once per extra code file
+    private static JsonObject? CheckReadGuard(JsonObject data, JsonObject info, JsonObject readGuard, JsonObject toolInput, string statePath)
     {
         var filePath = HookIO.StrOr(toolInput, "file_path");
         if (filePath.Length == 0)
@@ -984,9 +981,11 @@ public static partial class SearchGuard
         }
 
         var role = HookIO.StrOr(info, "role");
+        var defaultBudget = JsonRead.Int(readGuard["default_budget"]) is { } db and >= 1 and <= 50 ? (int)db : ReadGuardBudgetDefault;
+        var workerBudget = JsonRead.Int(readGuard["worker_budget"]) is { } wb and >= 1 and <= 50 ? (int)wb : ReadGuardBudgetWorker;
         var budget = string.Equals(role, "worker", StringComparison.OrdinalIgnoreCase)
-            ? ReadGuardBudgetWorker
-            : ReadGuardBudgetDefault;
+            ? workerBudget
+            : defaultBudget;
         if (allowed.Count < budget)
         {
             allowed.Add(key);
@@ -996,7 +995,7 @@ public static partial class SearchGuard
 
         warned.Add(key);
         WriteGuardState(statePath, allowed, warned);
-        return Deny(ReadReason(rel, allowed.Count, budget));
+        return Deny(ReadReason(rel, allowed.Count, budget, JsonRead.AsString(readGuard["reason_template"])));
     }
 
     private static bool IsExemptFromReadGuard(string normalizedRelPath)

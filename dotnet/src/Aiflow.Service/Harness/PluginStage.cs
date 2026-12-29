@@ -45,6 +45,36 @@ public static class PluginStage
         }
     }
 
+    /// <summary>The folder of the shared plugin assets (<c>AIFLOW.md</c> and <c>skills/**</c>) for app plugins.</summary>
+    public static string SharedRoot(string home, string version) => Path.Combine(home, "app", version, "plugin");
+
+    /// <summary>
+    /// Writes shared aiflow plugin assets (<c>AIFLOW.md</c> and <c>skills/**</c>) into
+    /// <c>&lt;home&gt;/app/&lt;version&gt;/plugin/</c> unless already stamped with <paramref name="version"/>.
+    /// </summary>
+    public static string StageShared(string home, string version)
+    {
+        var dir = SharedRoot(home, version);
+        if (Version(dir) == version)
+        {
+            return dir;
+        }
+
+        if (Directory.Exists(dir))
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+
+        foreach (var (name, relative) in AppFiles.PluginFiles("skills"))
+        {
+            Put(Path.Combine([dir, "skills", .. relative.Split('/')]), AppFiles.Text(name));
+        }
+
+        Put(Path.Combine(dir, "AIFLOW.md"), AppFiles.Text(AppFiles.PluginContext));
+        Put(Path.Combine(dir, Stamp), version + "\n");
+        return dir;
+    }
+
     /// <summary>
     /// Writes the plugin of <paramref name="tool"/> unless its stamp is <paramref name="version"/> already; returns the
     /// plugin folder and whether it was written. <paramref name="mcp"/> (the entry of <c>aiflow mcp --config</c>)
@@ -105,21 +135,17 @@ public static class PluginStage
     public static string? Manifest(string tool) => tool switch
     {
         CliCatalog.Codex => Path.Combine(".codex-plugin", "plugin.json"),
-        CliCatalog.Antigravity => "plugin.json",
         "gemini" => "gemini-extension.json",
-        "qwen" => "qwen-extension.json",
         _ => null,
     };
 
-    // the context/rules file relative to the plugin folder: Antigravity discovers plugin rules under rules/
-    private static string ContextFile(string tool) =>
-        tool == CliCatalog.Antigravity ? Path.Combine("rules", "AGENTS.md") : "AIFLOW.md";
+    // the context/rules file relative to the plugin folder
+    private static string ContextFile(string tool) => "AIFLOW.md";
 
     // the file with mcpServers.aiflow, relative to the plugin folder
     private static string? McpFile(string tool) => tool switch
     {
         CliCatalog.Codex => "mcp.json",
-        CliCatalog.Antigravity => "mcp_config.json",
         _ => Manifest(tool),
     };
 

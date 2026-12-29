@@ -189,7 +189,14 @@ export function acpRig(launch: Partial<Launch> = {}, record: Partial<SessionReco
     format: "aiflow-events/1",
     status: "idle",
     thread_id: null,
-    launch: { serve_argv: ["agent"], cwd: home, idle_minutes: 30, harness: "acp", dialect: "qwen", ...launch },
+    launch: {
+      serve_argv: ["agent"],
+      cwd: home,
+      idle_minutes: 30,
+      harness: "acp",
+      acp: { name: "Qwen Code", auth_method: "openai", login_hint: "start `qwen` in a terminal" },
+      ...launch,
+    },
     ...record,
   };
   writeFileSync(join(dir, `${sid}.json`), JSON.stringify(full, null, 2));

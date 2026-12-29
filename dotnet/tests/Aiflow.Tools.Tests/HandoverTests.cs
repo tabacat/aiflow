@@ -9,7 +9,7 @@ namespace Aiflow.Tools.Tests;
 [Collection(ProcessStateCollection.Name)]
 public sealed class HandoverTests : IDisposable
 {
-    private const string Old = "cursor-0000abcd";
+    private const string Old = "claude-0000abcd";
 
     private readonly TempEnv _env = new();
     private readonly string _root;
@@ -24,7 +24,7 @@ public sealed class HandoverTests : IDisposable
         _root = Path.Combine(_env.Dir, "repo");
         Directory.CreateDirectory(_root);
         Opencode.ForgetMajors();
-        _from = new FakeAgentCli(CliCatalog.Cursor, _root) { Tracked = false };
+        _from = new FakeAgentCli(CliCatalog.Claude, _root) { Tracked = false };
         _to = new FakeAgentCli(CliCatalog.Opencode, _root)
         {
             Spawning = sid => _notes.AddRange(HolderStart.Pending(HostedSessions.Read(sid)!).Select(m => m.Note)),
@@ -155,15 +155,12 @@ public sealed class HandoverTests : IDisposable
 
     [Theory]
     [InlineData(CliCatalog.Opencode)]
-    [InlineData(CliCatalog.Qwen)]
-    [InlineData(CliCatalog.Antigravity)]
     [InlineData(CliCatalog.Claude)]
     [InlineData(CliCatalog.Codex)]
-    [InlineData(CliCatalog.Cursor)]
     public void The_new_record_is_that_of_a_launch_but_nothing_runs(string tool)
     {
         _env.Trust(_root);
-        var old = tool == CliCatalog.Cursor ? "qwen-0000abcd" : Old;
+        var old = Old;
         var spawned = new List<string>();
         var cli = tool == CliCatalog.Codex
             ? new FakeCodex(_root) { Spawning = spawned.Add }.Cli
@@ -246,7 +243,7 @@ public sealed class HandoverTests : IDisposable
         Assert.Equal(sid, source == "queue" ? To.Resume(sid, "which word?", new LaunchSpec { Name = "chat" }).Sid : To.Send(sid, "which word?", source).Sid);
         var note = Assert.Single(_notes)!;
         Assert.Contains("remember the word plover", note, StringComparison.Ordinal);
-        Assert.Contains("Cursor", note, StringComparison.Ordinal);
+        Assert.Contains("Claude Code", note, StringComparison.Ordinal);
         Assert.Contains(JsonRead.Str(Record(sid)["handover"]!["path"]), note, StringComparison.Ordinal);
         // the feed has the message only
         Assert.DoesNotContain(HostedSessions.Events(sid), e => JsonRead.Str(e["text"]).Contains("plover", StringComparison.Ordinal));
@@ -326,6 +323,7 @@ public sealed class HandoverTests : IDisposable
     [Fact]
     public void A_session_leaves_only_when_it_rests_and_no_message_waits()
     {
+        _env.Trust(_root);
         _from.KeepHolder = true;
         var sid = From.Launch(new LaunchSpec { Name = "chat", Prompt = "go" }).Sid!;
         Assert.Null(From.LeaveError(sid));

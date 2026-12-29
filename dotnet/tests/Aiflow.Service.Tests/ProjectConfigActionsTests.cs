@@ -259,11 +259,8 @@ public sealed class ProjectConfigActionsTests : PanelCase
         Assert.Equal(400, status);
         Assert.Contains("Codex не подключён (не установлен)", Field(body, "reviewer_tool"));
 
-        Programs.UnionWith(["codex", "cursor-agent", "qwen", "agy", "aider"]);
+        Programs.UnionWith(["codex", "aider"]);
         Enable("codex");
-        Enable("cursor");
-        Enable("qwen");
-        Enable("antigravity");
         GlobalSettings.EditTools(tools =>
         {
             tools["custom-aider"] = Aiflow.Core.CliTools.CliToolConfig.Entry(
@@ -278,24 +275,9 @@ public sealed class ProjectConfigActionsTests : PanelCase
         Assert.Contains("нет команды продолжения", Field(body, "planner_tool.complex"));
         (status, body) = Set(new JsonObject { ["planner_tool.complex"] = "custom-chat", ["planner_effort.complex"] = "" });
         Assert.True(status == 200, body.ToJsonString());
-        (status, body) = Set(new JsonObject { ["planner_tool.complex"] = "cursor", ["planner_effort.complex"] = "" });
-        Assert.True(status == 200, body.ToJsonString());
-        // Qwen Code has no effort: the effort of the row goes empty with it
-        (status, body) = Set(new JsonObject { ["planner_tool.complex"] = "qwen", ["planner_effort.complex"] = "" });
-        Assert.True(status == 200, body.ToJsonString());
-        (status, body) = Set(new JsonObject { ["worker_tool.complex"] = "antigravity" });
-        Assert.True(status == 200, body.ToJsonString());
         (status, _) = Set(new JsonObject { ["planner_tool.complex"] = "codex" });
         Assert.Equal(200, status);
         Assert.Equal("codex", JsonRead.AsString(File()["planner_tool"]?["complex"]) ?? JsonRead.AsString(File()["planner_tool.complex"]));
-
-        // connected, and they run the session roles above, but they cannot review
-        foreach (var (id, name) in new[] { ("antigravity", "Antigravity CLI"), ("cursor", "Cursor CLI") })
-        {
-            (status, body) = Set(new JsonObject { ["reviewer_tool"] = id });
-            Assert.Equal(400, status);
-            Assert.Contains($"{name} не может быть ревьюером", Field(body, "reviewer_tool"));
-        }
 
         // Gemini CLI left the catalogue: a saved value is an unknown CLI
         (status, body) = Set(new JsonObject { ["worker_tool.complex"] = "gemini" });
@@ -318,27 +300,21 @@ public sealed class ProjectConfigActionsTests : PanelCase
     [Fact]
     public void The_model_and_effort_are_checked_against_the_tool_the_row_will_have()
     {
-        Programs.UnionWith(["codex", "qwen"]);
+        Programs.Add("codex");
         Enable("codex");
-        Enable("qwen");
 
         // a level of Claude Code that Codex does not take
         var (status, body) = Set(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "max" });
         Assert.Equal(400, status);
         Assert.Contains("effort", Field(body, "reviewer_effort"));
 
-        // Qwen Code has no effort setting: the effort that stays in the file is refused with the new tool
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "high" }).Status);
-        (status, body) = Set(new JsonObject { ["reviewer_tool"] = "qwen" });
-        Assert.Equal(400, status);
-        Assert.Equal("effort у Qwen Code не настраивается", Field(body, "reviewer_effort"));
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "qwen", ["reviewer_effort"] = "", ["reviewer_model"] = "qwen3-coder-plus" }).Status);
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "high", ["reviewer_model"] = "gpt-5" }).Status);
 
         // back to OpenCode: its model must be in its list again
         (status, body) = Set(new JsonObject { ["reviewer_tool"] = "opencode" });
         Assert.Equal(400, status);
         Assert.NotNull(Field(body, "reviewer_model"));
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_model"] = "deepseek/deepseek-chat" }, ["reviewer_tool"]).Status);
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_model"] = "deepseek/deepseek-chat", ["reviewer_effort"] = "" }, ["reviewer_tool"]).Status);
     }
 
     [Fact]
@@ -369,11 +345,8 @@ public sealed class ProjectConfigActionsTests : PanelCase
         var claude = body["models"]!["tools"]!.AsArray().OfType<JsonObject>().Single(t => JsonRead.AsString(t["id"]) == "claude");
         Assert.Equal(("ok", true), (JsonRead.AsString(claude["state"]), (bool)claude["session"]!));
         Assert.Contains("max", claude["efforts"]!.AsArray().Select(x => (string)x!));
-        var qwen = body["models"]!["tools"]!.AsArray().OfType<JsonObject>().Single(t => JsonRead.AsString(t["id"]) == "qwen");
-        Assert.Equal(("missing", "не установлен"), (JsonRead.AsString(qwen["state"]), JsonRead.AsString(qwen["why"])));
-        Assert.Null(qwen["efforts"]);
-        var antigravity = body["models"]!["tools"]!.AsArray().OfType<JsonObject>().Single(t => JsonRead.AsString(t["id"]) == "antigravity");
-        Assert.Equal((true, false), ((bool)antigravity["session"]!, (bool)antigravity["reviews"]!));
+        var codex = body["models"]!["tools"]!.AsArray().OfType<JsonObject>().Single(t => JsonRead.AsString(t["id"]) == "codex");
+        Assert.Equal(("missing", "не установлен"), (JsonRead.AsString(codex["state"]), JsonRead.AsString(codex["why"])));
         Assert.DoesNotContain(body["models"]!["tools"]!.AsArray(), t => JsonRead.AsString(t!["id"]) == "gemini");
         Assert.False((bool)body["models"]!["tools_old"]!);
 

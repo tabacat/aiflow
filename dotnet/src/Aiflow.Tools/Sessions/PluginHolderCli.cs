@@ -87,6 +87,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         var role = agent is { Length: > 0 } ? agent[(agent.IndexOf(':', StringComparison.Ordinal) + 1)..] : "coordinator";
         var run = SessionRun.Of(record);
 
+        var aiflowArgv = Seams.Aiflow();
         var payload = new JsonObject
         {
             ["session_id"] = sid,
@@ -96,13 +97,15 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             ["effort"] = JsonRead.AsString(record["effort"]),
             ["agent"] = agent,
             ["access"] = run?.Access,
+            ["permission_mode"] = JsonRead.AsString(record["mode"]),
             ["system_prompt"] = JsonRead.AsString(record["instructions"]),
             ["preface"] = ReadPreamble(),
             ["prompt_dir"] = jobDir,
             ["job_dir"] = jobDir,
-            ["aiflow_exe"] = Seams.Aiflow()?.FirstOrDefault(),
+            ["aiflow_exe"] = aiflowArgv?.FirstOrDefault(),
+            ["aiflow_argv"] = aiflowArgv is { Count: > 0 } ? new JsonArray([.. aiflowArgv.Select(a => (JsonNode?)a)]) : null,
             ["idle_minutes"] = DefaultIdleMinutes,
-            ["auto_approve_aiflow"] = true,
+            ["auto_approve_aiflow"] = run is null,
             ["thread_id"] = JsonRead.AsString(record["thread_id"]),
         };
 
@@ -242,19 +245,30 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         return env;
     }
 
-    private JsonObject BuildReviewPayload(ReviewerSpec spec, string jobDir) => new()
+    private JsonObject BuildReviewPayload(ReviewerSpec spec, string jobDir)
     {
-        ["work_folder"] = spec.Cwd,
-        ["model"] = spec.Model is { Length: > 0 } ? spec.Model : null,
-        ["effort"] = spec.Effort is { Length: > 0 } ? spec.Effort : null,
-        ["agent"] = "reviewer",
-        ["system_prompt"] = spec.Instructions,
-        ["preface"] = ReadPreamble(),
-        ["prompt_dir"] = jobDir,
-        ["job_dir"] = jobDir,
-        ["aiflow_exe"] = Seams.Aiflow()?.FirstOrDefault(),
-        ["extra_env"] = BuildReviewEnv(spec, jobDir),
-    };
+        var aiflowArgv = Seams.Aiflow();
+        var payload = new JsonObject
+        {
+            ["work_folder"] = spec.Cwd,
+            ["model"] = spec.Model is { Length: > 0 } ? spec.Model : null,
+            ["effort"] = spec.Effort is { Length: > 0 } ? spec.Effort : null,
+            ["agent"] = "reviewer",
+            ["system_prompt"] = spec.Instructions,
+            ["preface"] = ReadPreamble(),
+            ["prompt_dir"] = jobDir,
+            ["job_dir"] = jobDir,
+            ["aiflow_exe"] = aiflowArgv?.FirstOrDefault(),
+            ["aiflow_argv"] = aiflowArgv is { Count: > 0 } ? new JsonArray([.. aiflowArgv.Select(a => (JsonNode?)a)]) : null,
+            ["extra_env"] = BuildReviewEnv(spec, jobDir),
+        };
+        if (spec.Folders is { Count: > 0 })
+        {
+            payload["additional_dirs"] = new JsonArray([.. spec.Folders.Select(d => (JsonNode?)d)]);
+        }
+
+        return payload;
+    }
 
     private JsonObject CallBridge(ICliPluginBridge activeBridge, string method, JsonObject payload)
     {

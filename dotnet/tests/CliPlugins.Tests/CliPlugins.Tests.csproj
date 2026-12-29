@@ -8,7 +8,10 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\app-plugins\CliAntigravity\CliAntigravity.csproj" />
+    <ProjectReference Include="..\..\app-plugins\CliCursor\CliCursor.csproj" />
     <ProjectReference Include="..\..\app-plugins\CliPi\CliPi.csproj" />
+    <ProjectReference Include="..\..\app-plugins\CliQwen\CliQwen.csproj" />
     <!-- The plugin has the contracts for the compiler only: here they come from the tests, as from aiflow. -->
     <ProjectReference Include="..\..\src\Aiflow.Plugin\Aiflow.Plugin.csproj" />
     <ProjectReference Include="..\..\src\Aiflow.Plugin.Cli\Aiflow.Plugin.Cli.csproj" />

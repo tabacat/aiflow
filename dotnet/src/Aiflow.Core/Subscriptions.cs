@@ -17,16 +17,8 @@ public static class Subscriptions
     /// <summary>The ChatGPT subscription: every turn of Codex CLI, whatever its model.</summary>
     public const string Codex = "codex";
 
-    /// <summary>The Antigravity Gemini quota group: Gemini, Orchestrator and default models of Antigravity CLI.</summary>
-    public const string Antigravity = "antigravity";
-
-    /// <summary>The Antigravity third-party quota group: Claude and GPT/OpenAI models of Antigravity CLI.</summary>
-    public const string Antigravity3p = "antigravity_3p";
-
     /// <summary>The start of the model ids that opencode Go pays for.</summary>
     public const string GoModels = "opencode-go/";
-
-    private static readonly string[] Antigravity3pPrefixes = ["claude", "gpt", "o1", "o3", "o4", "openai/"];
 
     /// <summary>A subscription: its id in the limits, the name for a user and its window ids in display order.</summary>
     public sealed record Subscription(string Id, string Name, IReadOnlyList<string> Windows);
@@ -37,8 +29,6 @@ public static class Subscriptions
         new(Claude, "Claude", ["five_hour", "week"]),
         new(OpencodeGo, "opencode", ["five_hour", "week", "month"]),
         new(Codex, "Codex", ["five_hour", "week"]),
-        new(Antigravity, "Antigravity (Gemini)", ["five_hour", "week"]),
-        new(Antigravity3p, "Antigravity (Claude/GPT)", ["five_hour", "week"]),
     ];
 
     /// <summary>Built-in subscriptions merged with enabled CLI plugins that declare <c>cli.limits</c>.</summary>
@@ -56,6 +46,10 @@ public static class Subscriptions
             if (d.Limits is { } lim)
             {
                 byId[lim.Provider] = new Subscription(lim.Provider, lim.Name, lim.Windows);
+                foreach (var extra in lim.ExtraProviders ?? [])
+                {
+                    byId[extra.Provider] = new Subscription(extra.Provider, extra.Name, extra.Windows);
+                }
             }
         }
 
@@ -79,6 +73,24 @@ public static class Subscriptions
     {
         if (CliRegistry.Current.Find(tool) is { Limits: { } lim })
         {
+            var trimmed = model?.Trim();
+            if (trimmed is { Length: > 0 } && lim.ExtraProviders is { Count: > 0 })
+            {
+                foreach (var extra in lim.ExtraProviders)
+                {
+                    if (extra.ModelPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return extra.Provider;
+                    }
+                }
+            }
+
+            if (lim.ModelPrefixes is { Count: > 0 } && trimmed is { Length: > 0 }
+                && !lim.ModelPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
             return lim.Provider;
         }
 
@@ -92,11 +104,6 @@ public static class Subscriptions
             return Codex;
         }
 
-        if (tool == CliCatalog.Antigravity)
-        {
-            return IsAntigravity3p(model) ? Antigravity3p : Antigravity;
-        }
-
         if (tool != CliCatalog.Opencode)
         {
             return null;
@@ -106,8 +113,4 @@ public static class Subscriptions
         return named is null ? (goKey ? OpencodeGo : null)
             : named.StartsWith(GoModels, StringComparison.OrdinalIgnoreCase) ? OpencodeGo : null;
     }
-
-    private static bool IsAntigravity3p(string? model) =>
-        model?.Trim() is { Length: > 0 } m
-        && Antigravity3pPrefixes.Any(p => m.StartsWith(p, StringComparison.OrdinalIgnoreCase));
 }

@@ -13,6 +13,7 @@ using Xunit;
 
 namespace Aiflow.Service.Tests;
 
+[Collection("CliRegistry")]
 public sealed class CliPluginServiceTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "aiflow-svc-cli-" + Guid.NewGuid().ToString("N"));

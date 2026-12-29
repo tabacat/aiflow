@@ -4,7 +4,7 @@ using Aiflow.Tools.Sessions;
 
 namespace Aiflow.Tools.Tests;
 
-/// <summary>The sessions of Qwen Code and Antigravity CLI in a fake holder.</summary>
+/// <summary>Legacy archival log readers and generic holder/ACP event tests.</summary>
 [Collection(ProcessStateCollection.Name)]
 public sealed class AgentCliSessionsTests : IDisposable
 {
@@ -18,414 +18,6 @@ public sealed class AgentCliSessionsTests : IDisposable
     }
 
     public void Dispose() => _env.Dispose();
-
-    private static List<string> Argv(JsonObject turn) => [.. ((JsonArray)turn["argv"]!).Select(a => JsonRead.Str(a))];
-
-    private static string After(List<string> argv, string flag) => argv[argv.IndexOf(flag) + 1];
-
-    private static List<string> AllAfter(List<string> argv, string flag) =>
-        [.. argv.Select((a, i) => (a, i)).Where(x => x.i > 0 && argv[x.i - 1] == flag).Select(x => x.a)];
-
-    [Fact]
-    public void A_qwen_session_runs_over_acp_with_the_session_settings_and_the_next_message_opens_it_again()
-    {
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, _root);
-        var shared = Path.Combine(_env.Dir, "shared");
-        var (sid, output) = qwen.Cli.Launch(new LaunchSpec
-        {
-            Agent = "aiflow:worker",
-            Name = "worker: a",
-            Prompt = "do it",
-            Model = "qwen3-coder-plus",
-            Mode = "acceptEdits",
-            Dirs = [shared],
-        });
-
-        Assert.Equal(string.Empty, output);
-        Assert.StartsWith("qwen-", sid);
-        var first = Assert.Single(qwen.Turns);
-        var launch = (JsonObject)first["launch"]!;
-        Assert.Equal(("acp", "qwen", _root),
-            (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["dialect"]), JsonRead.AsString(launch["cwd"])));
-        var argv = Serve(first);
-        Assert.Equal(["/fake/bin/qwen", "--acp", "--approval-mode", "auto-edit"], argv[..4]);
-        Assert.Equal("qwen3-coder-plus", After(argv, "-m"));
-        Assert.Equal("do it", JsonRead.AsString(first["prompt"])); // the rules are QWEN.md, not words before the message
-        Assert.Null(launch["preface"]);
-        var folders = After(argv, "--include-directories").Split(',');
-        Assert.Equal([HostedSessions.JobDir(sid!), shared], folders);
-
-        // the settings and the rules are files of the session, named by the environment
-        var settingsPath = JsonRead.Str(launch["env"]![QwenCli.SettingsVariable]);
-        Assert.Equal(Path.Combine(HostedSessions.JobDir(sid!), "settings.json"), settingsPath);
-        Assert.Equal(sid, JsonRead.Str(launch["env"]!["AIFLOW_SESSION"]));
-        var settings = (JsonObject)AiflowJson.Read(settingsPath)!;
-        Assert.True((bool)settings["context"]!["loadFromIncludeDirectories"]!);
-        Assert.False((bool)settings["security"]!["folderTrust"]!["enabled"]!);
-        Assert.Equal("aiflow", JsonRead.Str(settings["mcpServers"]!["aiflow"]!["command"]));
-        var pre = Assert.Single(settings["hooks"]!["PreToolUse"]!.AsArray())!;
-        Assert.Equal(QwenCli.GuardedTools, JsonRead.Str(pre["matcher"]));
-        Assert.Equal("aiflow hook search-guard --cli qwen", JsonRead.Str(pre["hooks"]![0]!["command"]));
-        Assert.Contains(settings["hooks"]!["Stop"]!.AsArray(), g => JsonRead.Str(g!["hooks"]![0]!["command"]).EndsWith("hook inbox --cli qwen", StringComparison.Ordinal));
-        var rules = File.ReadAllText(Path.Combine(HostedSessions.JobDir(sid!), "QWEN.md"));
-        Assert.Contains("Qwen Code", rules);
-        Assert.Contains("run_shell_command", rules);
-
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Equal((HostedSessions.Idle, $"ses_{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));
-        Assert.Equal("done", HostedSessions.LastWords(sid!));
-
-        qwen.Cli.Resume(sid!, "next", new LaunchSpec());
-        Assert.Equal(2, qwen.Turns.Count);
-        Assert.Equal("next", JsonRead.AsString(qwen.Turns[^1]["prompt"]));
-        Assert.Equal($"ses_{sid}", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
-
-        // no TUI: the console of the session is its event log; a message waits for the end of the turn
-        Assert.Null(qwen.Cli.Interactive(sid!));
-        Assert.False(((HolderCli)qwen.Cli).SteersMidTurn);
-    }
-
-    [Theory]
-    [InlineData("bypassPermissions", "yolo")]
-    [InlineData("acceptEdits", "auto-edit")]
-    [InlineData("default", "default")]
-    [InlineData("plan", "plan")]
-    public void The_mode_of_the_session_is_the_approval_mode_of_qwen(string mode, string approval)
-    {
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, _root);
-        qwen.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = mode });
-
-        Assert.Equal(approval, After(Serve(qwen.Turns[^1]), "--approval-mode"));
-    }
-
-    [Fact]
-    public void The_qwen_reviewer_only_reads_and_gets_no_aiflow_hooks_or_server()
-    {
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, _root);
-        var own = Path.Combine(_env.Dir, "own-settings.json");
-        AiflowJson.Write(own, new JsonObject { ["model"] = new JsonObject { ["name"] = "mine" } });
-        var sid = HostedSessions.NewSid(CliCatalog.Qwen);
-
-        var launch = ((HolderCli)qwen.Cli).ReviewerLaunch(new ReviewerSpec(sid, "reviewer", "RULES", ["/design"], "qwen3", string.Empty,
-            new Dictionary<string, string> { ["GH_TOKEN"] = "t" }, _root,
-            new Dictionary<string, string> { [QwenCli.SettingsVariable] = own }))!;
-
-        var argv = ((JsonArray)launch["serve_argv"]!).Select(a => JsonRead.Str(a)).ToList();
-        Assert.Equal(["/fake/bin/qwen", "--acp", "--approval-mode", "plan", "-m", "qwen3"], argv[..6]);
-        var job = HostedSessions.JobDir(sid);
-        Assert.Equal([job, "/design"], After(argv, "--include-directories").Split(','));
-        Assert.Equal("t", JsonRead.AsString(launch["env"]!["GH_TOKEN"]));
-        Assert.Equal("RULES", File.ReadAllText(Path.Combine(job, "QWEN.md")));
-        var settings = (JsonObject)AiflowJson.Read(JsonRead.Str(launch["env"]![QwenCli.SettingsVariable]))!;
-        Assert.Equal("mine", JsonRead.Str(settings["model"]!["name"])); // the user's own settings stay
-        Assert.DoesNotContain("aiflow", AiflowJson.Line(settings));
-    }
-
-    [Fact]
-    public void The_qwen_settings_keep_the_system_hooks_and_servers()
-    {
-        var cli = new QwenCli(_root, new HostedSeams());
-        var system = new JsonObject
-        {
-            ["hooks"] = new JsonObject { ["PreToolUse"] = new JsonArray(new JsonObject { ["matcher"] = "mine" }) },
-            ["mcpServers"] = new JsonObject { ["other"] = new JsonObject { ["command"] = "x" } },
-            ["model"] = new JsonObject { ["name"] = "qwen3" },
-        };
-
-        var settings = cli.Settings(system, ["C:/Program Files/aiflow.exe"]);
-
-        Assert.Equal(["mine", QwenCli.GuardedTools], settings["hooks"]!["PreToolUse"]!.AsArray().Select(g => JsonRead.Str(g!["matcher"])));
-        Assert.Equal(["other", "aiflow"], ((JsonObject)settings["mcpServers"]!).Select(p => p.Key));
-        Assert.Equal("qwen3", JsonRead.Str(settings["model"]!["name"]));
-        Assert.Contains("\"C:/Program Files/aiflow.exe\" hook prompt --cli qwen",
-            settings["hooks"]!["UserPromptSubmit"]!.AsArray().Select(g => JsonRead.Str(g!["hooks"]![0]!["command"])));
-        Assert.Single(system["hooks"]!["PreToolUse"]!.AsArray()); // the input is not changed
-    }
-
-    [Fact]
-    public void A_failed_qwen_turn_keeps_the_error()
-    {
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, _root) { FailTurn = true };
-        var (sid, _) = qwen.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Equal((HostedSessions.Failed, "model refused"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["error"])));
-        Assert.Equal("blocked", JsonRead.AsString(qwen.Cli.Sessions()[sid!]["state"]));
-    }
-
-    private static List<string> Serve(JsonObject turn) => [.. ((JsonArray)turn["launch"]!["serve_argv"]!).Select(a => JsonRead.Str(a))];
-
-    [Fact]
-    public void An_antigravity_session_runs_over_acp_with_the_rules_before_its_first_prompt_and_the_next_message_opens_it_again()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        var shared = Path.Combine(_env.Dir, "shared");
-        var (sid, output) = agy.Cli.Launch(new LaunchSpec
-        {
-            Agent = "aiflow:worker",
-            Name = "worker: a",
-            Prompt = "do it",
-            Model = "gemini-3-pro",
-            Effort = "xhigh",
-            Dirs = [shared],
-        });
-
-        Assert.Equal(string.Empty, output);
-        Assert.StartsWith("antigravity-", sid);
-        var first = Assert.Single(agy.Turns);
-        Assert.Equal((FakeAgentCli.HolderExe, sid), (Argv(first)[0], Argv(first)[^1]));
-        var launch = (JsonObject)first["launch"]!;
-        Assert.Equal(("acp", AntigravityCli.Dialect, 30L),
-            (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["dialect"]), JsonRead.Int(launch["idle_minutes"])));
-        var argv = Serve(first);
-        Assert.Equal(["/fake/bin/agy", "acp"], argv[..2]);
-        Assert.Equal([HostedSessions.JobDir(sid!), shared], AllAfter(argv, "--add-dir"));
-        // settings of the ACP session, not words of the command line
-        Assert.Equal(("gemini-3-pro", "xhigh"), (JsonRead.AsString(launch["model"]), JsonRead.AsString(launch["effort"])));
-        Assert.Equal(sid, JsonRead.Str(launch["env"]!["AIFLOW_SESSION"]));
-
-        // the holder puts the rules before the first prompt of a new conversation; the message stays as the user wrote it
-        Assert.Equal("do it", JsonRead.AsString(first["prompt"]));
-        var preface = JsonRead.Str(launch["preface"]);
-        Assert.StartsWith("<aiflow-instructions>", preface);
-        Assert.Contains("Antigravity CLI", preface);
-        Assert.EndsWith("</aiflow-instructions>\n\n", preface);
-
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Equal((HostedSessions.Idle, $"ses_{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));
-        Assert.Equal((HolderCli.Runner, HolderEvents.Format), (JsonRead.AsString(record["runner"]), JsonRead.AsString(record["format"])));
-        Assert.Equal("done", HostedSessions.LastWords(sid!));
-
-        // the holder closed: the next message starts a new one on the same thread, the effort it does not know left out
-        agy.Cli.Resume(sid!, "next", new LaunchSpec { Effort = "minimal" });
-        Assert.Equal(2, agy.Turns.Count);
-        Assert.Equal("next", JsonRead.AsString(agy.Turns[^1]["prompt"]));
-        Assert.Null(agy.Turns[^1]["launch"]!["effort"]); // not a level of Antigravity
-        Assert.Equal($"ses_{sid}", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
-
-        // no TUI: the console of the session is its event log
-        Assert.Null(agy.Cli.Interactive(sid!));
-        Assert.True(((HolderCli)agy.Cli).SteersMidTurn);
-    }
-
-    [Theory]
-    [InlineData("bypassPermissions", null)]
-    [InlineData("auto", null)]
-    [InlineData("acceptEdits", "accept-edits")]
-    [InlineData("plan", "plan")]
-    [InlineData("default", "default")]
-    [InlineData("something new", "default")]
-    public void The_mode_of_the_session_selects_what_antigravity_asks(string mode, string? expected)
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = mode });
-
-        var launch = agy.Turns[^1]["launch"]!;
-        Assert.Equal(expected, JsonRead.AsString(launch["mode"]));
-        Assert.Equal(expected is null, Serve(agy.Turns[^1]).Contains("--dangerously-skip-permissions"));
-    }
-
-    [Theory]
-    [InlineData("auto", false)]
-    [InlineData("acceptEdits", true)]
-    [InlineData("plan", false)]
-    [InlineData("default", false)]
-    [InlineData("bypassPermissions", false)]
-    public void Antigravity_sets_auto_approve_aiflow_only_for_acceptEdits(string mode, bool expected)
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = mode });
-
-        var launch = (JsonObject)agy.Turns[^1]["launch"]!;
-        Assert.Equal(expected, JsonRead.Truthy(launch["auto_approve_aiflow"]));
-        Assert.Equal("aiflow", JsonRead.AsString(launch["aiflow_exe"]));
-    }
-
-    [Fact]
-    public void Antigravity_never_sets_auto_approve_aiflow_for_a_plugin_agent_run()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        agy.Cli.Launch(new LaunchSpec
-        {
-            Name = "x",
-            Prompt = "go",
-            Mode = "acceptEdits",
-            Run = new SessionRun(AgentAccess.Write, "task-1", "secret", 60),
-        });
-
-        var launch = (JsonObject)agy.Turns[^1]["launch"]!;
-        Assert.False(launch.ContainsKey("auto_approve_aiflow"));
-    }
-
-    [Fact]
-    public void Antigravity_opens_an_idle_session_without_an_opening_turn()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        var (sid, output) = agy.Cli.Launch(new LaunchSpec
-        {
-            Agent = "aiflow:orchestrator",
-            Name = "aiflow",
-            Prompt = null,
-            Mode = "auto",
-            System = "rules",
-        });
-
-        Assert.Equal(string.Empty, output);
-        Assert.NotNull(sid);
-        var turn = Assert.Single(agy.Turns);
-        Assert.Null(JsonRead.AsString(turn["prompt"]));
-        Assert.StartsWith("<aiflow-instructions>", JsonRead.Str(turn["launch"]!["preface"]));
-        Assert.Equal(HostedSessions.Idle, JsonRead.AsString(HostedSessions.Read(sid!)!["status"]));
-    }
-
-    [Theory]
-    [InlineData("agy 1.5.30", "too old")]
-    [InlineData("agy version unknown", "could not tell the version")]
-    public void An_antigravity_older_than_the_minimum_is_a_launch_error(string version, string error)
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { AgyVersion = version };
-
-        var (sid, output) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-
-        Assert.Null(sid);
-        Assert.Contains(error, output);
-        Assert.Empty(agy.Turns);
-    }
-
-    [Fact]
-    public void An_antigravity_without_the_acp_command_is_a_launch_error()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { AgyVersion = "1.5.31", AgyHelp = "  -p, --prompt string" };
-
-        var (sid, output) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-
-        Assert.Null(sid);
-        Assert.Contains("no acp command", output);
-        Assert.Empty(agy.Turns);
-    }
-
-    [Fact]
-    public void Long_rules_are_read_from_their_file()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root);
-        var (sid, _) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", System = new string('r', AntigravityCli.InlineRules) });
-
-        var preface = JsonRead.Str(agy.Turns[^1]["launch"]!["preface"]);
-        var file = ((AntigravityCli)agy.Cli).RulesPath(sid!);
-        Assert.DoesNotContain("<aiflow-instructions>", preface);
-        Assert.Contains(file, preface);
-        Assert.Contains(new string('r', AntigravityCli.InlineRules), File.ReadAllText(file));
-    }
-
-    [Fact]
-    public void The_aiflow_group_is_merged_into_the_project_files_and_kept_out_of_the_commits()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_root, ".agents")).FullName;
-        AiflowJson.Write(Path.Combine(folder, "hooks.json"), new JsonObject { ["mine"] = new JsonObject { ["Stop"] = new JsonArray() } });
-        AiflowJson.Write(Path.Combine(folder, "mcp_config.json"), new JsonObject
-        {
-            ["mcpServers"] = new JsonObject
-            {
-                ["db"] = new JsonObject { ["command"] = "db-mcp" },
-                [AntigravityCli.Group] = new JsonObject { ["command"] = "old-aiflow" },
-                [LspMcp.ManagedServer] = new JsonObject { ["command"] = "old-lsp" },
-            },
-        });
-        Directory.CreateDirectory(Path.Combine(_root, ".git"));
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = false, GitDir = ".git" };
-
-        var (sid, _) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-        agy.Cli.Resume(sid!, "again", new LaunchSpec());
-
-        var hooks = (JsonObject)AiflowJson.Read(Path.Combine(folder, "hooks.json"))!;
-        Assert.Equal(["mine", AntigravityCli.Group], hooks.Select(p => p.Key));
-        var group = (JsonObject)hooks[AntigravityCli.Group]!;
-        Assert.Equal(["PreToolUse", "PostToolUse", "PreInvocation", "Stop"], group.Select(p => p.Key));
-        Assert.Equal(AntigravityCli.GuardedTools, JsonRead.Str(group["PreToolUse"]![0]!["matcher"]));
-        Assert.Equal(string.Empty, JsonRead.Str(group["PostToolUse"]![0]!["matcher"]));
-        Assert.Equal(AntigravityCli.PostGuardedTools, JsonRead.Str(group["PostToolUse"]![1]!["matcher"]));
-        Assert.Equal("aiflow hook prompt --cli antigravity", JsonRead.Str(group["PreInvocation"]![0]!["command"]));
-        Assert.Equal("aiflow hook inbox --cli antigravity", JsonRead.Str(group["Stop"]![0]!["command"]));
-
-        // legacy .agents/mcp_config.json strips managed keys while preserving user servers
-        var legacyServers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
-        Assert.Equal(["db"], legacyServers.Select(p => p.Key));
-
-        // managed MCP servers live in the workspace plugin .agents/plugins/aiflow-session/
-        var pluginDir = Path.Combine(folder, "plugins", LspMcp.WorkspacePlugin);
-        var manifest = (JsonObject)AiflowJson.Read(Path.Combine(pluginDir, "plugin.json"))!;
-        Assert.Equal((LspMcp.WorkspacePlugin, "0.0.0"), (JsonRead.Str(manifest["name"]), JsonRead.Str(manifest["version"])));
-        Assert.False(string.IsNullOrEmpty(JsonRead.Str(manifest["description"])));
-        var servers = (JsonObject)AiflowJson.Read(Path.Combine(pluginDir, "mcp_config.json"))!["mcpServers"]!;
-        Assert.Equal([AntigravityCli.Group, LspMcp.ManagedServer], servers.Select(p => p.Key));
-        Assert.Equal(["mcp"], servers[AntigravityCli.Group]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));
-        var lsp = (JsonObject)servers[LspMcp.ManagedServer]!;
-        Assert.Equal([LspMcp.Command, "--cwd", _root], lsp["args"]!.AsArray().Select(a => JsonRead.Str(a)));
-        Assert.Equal(_root, JsonRead.Str(lsp["cwd"]));
-        Assert.All(LspMcp.Tools, tool => Assert.True(JsonRead.Truthy(lsp["tools"]![tool]!["eager"])));
-        Assert.True(File.Exists(Path.Combine(folder, "agents", "explorer.md")));
-        Assert.True(File.Exists(Path.Combine(folder, "agents", "researcher.md")));
-
-        var exclude = File.ReadAllLines(Path.Combine(_root, ".git", "info", "exclude"));
-        Assert.Equal(
-            [
-                $"/.agents/plugins/{LspMcp.WorkspacePlugin}/plugin.json",
-                $"/.agents/plugins/{LspMcp.WorkspacePlugin}/mcp_config.json",
-                "/.agents/hooks.json",
-                "/.agents/agents/explorer.md",
-                "/.agents/agents/researcher.md",
-            ],
-            exclude); // once, after two turns
-    }
-
-    [Fact]
-    public void A_tracked_hooks_file_and_tracked_agents_are_not_overwritten_or_excluded()
-    {
-        var agentsDir = Directory.CreateDirectory(Path.Combine(_root, ".agents", "agents")).FullName;
-        var customExplorer = Path.Combine(agentsDir, "explorer.md");
-        File.WriteAllText(customExplorer, "custom explorer");
-        var pluginDir = Directory.CreateDirectory(Path.Combine(_root, ".agents", "plugins", LspMcp.WorkspacePlugin)).FullName;
-        var customManifest = Path.Combine(pluginDir, "plugin.json");
-        File.WriteAllText(customManifest, "{\"name\":\"custom\"}");
-        Directory.CreateDirectory(Path.Combine(_root, ".git"));
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = true, GitDir = ".git" };
-
-        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-
-        Assert.True(File.Exists(Path.Combine(_root, ".agents", "hooks.json")));
-        Assert.Equal("custom explorer", File.ReadAllText(customExplorer));
-        Assert.Equal("{\"name\":\"custom\"}", File.ReadAllText(customManifest));
-        Assert.False(File.Exists(Path.Combine(pluginDir, "mcp_config.json")));
-        Assert.False(File.Exists(Path.Combine(agentsDir, "researcher.md")));
-        Assert.False(File.Exists(Path.Combine(_root, ".git", "info", "exclude")));
-    }
-
-    [Fact]
-    public void Antigravity_session_run_strips_aiflow_lsp_and_skips_staging_agents()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_root, ".agents")).FullName;
-        AiflowJson.Write(Path.Combine(folder, "mcp_config.json"), new JsonObject
-        {
-            ["mcpServers"] = new JsonObject
-            {
-                ["db"] = new JsonObject { ["command"] = "db-mcp" },
-                [AntigravityCli.Group] = new JsonObject { ["command"] = "aiflow" },
-                [LspMcp.ManagedServer] = new JsonObject { ["command"] = "aiflow" },
-            },
-        });
-        var pluginDir = Directory.CreateDirectory(Path.Combine(folder, "plugins", LspMcp.WorkspacePlugin)).FullName;
-        File.WriteAllText(Path.Combine(pluginDir, "plugin.json"), "{}");
-        File.WriteAllText(Path.Combine(pluginDir, "mcp_config.json"), "{}");
-        Directory.CreateDirectory(Path.Combine(_root, ".git"));
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Tracked = false, GitDir = ".git" };
-
-        agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Run = new SessionRun(AgentAccess.Write, "task-1", "secret", 60) });
-
-        var servers = (JsonObject)AiflowJson.Read(Path.Combine(folder, "mcp_config.json"))!["mcpServers"]!;
-        Assert.Equal(["db"], servers.Select(p => p.Key));
-        Assert.False(Directory.Exists(pluginDir));
-        Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
-    }
 
     [Fact]
     public void The_log_of_an_older_antigravity_session_joins_the_chunks_and_counts_the_thinking_as_output()
@@ -441,85 +33,13 @@ public sealed class AgentCliSessionsTests : IDisposable
         Assert.Equal((1000L, 200L, 300L), (JsonRead.Int(row["input"]), JsonRead.Int(row["cache_read"]), JsonRead.Int(row["output"])));
     }
 
-    [Fact]
-    public void An_older_antigravity_session_goes_on_in_the_holder_and_keeps_its_old_turns()
-    {
-        var sid = OlderAgySession();
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Reply = "и это готово" };
-
-        Assert.Equal((sid, string.Empty), agy.Cli.Resume(sid, "next", new LaunchSpec()));
-
-        var record = HostedSessions.Read(sid)!;
-        Assert.True(HolderEvents.IsFormat(record));
-        Assert.Equal("next", JsonRead.Str(agy.Turns[^1]["prompt"]));
-        Assert.Equal("conv-1", JsonRead.AsString(record["thread_id"])); // the holder resumes this conversation
-        Assert.Equal("и это готово", HostedSessions.LastWords(sid));
-        var (messages, _) = Transcripts.Messages(sid);
-        Assert.Equal(
-            [("user", "do it"), ("tool", "Bash: git status"), ("assistant", "готово, всё сделано"),
-                ("user", "next"), ("tool", "Bash: git status"), ("assistant", "и это готово")],
-            messages.Select(m => (JsonRead.Str(m["who"]), JsonRead.Str(m["text"]))));
-
-        // the old turn and the new one are both counted, each once
-        var seen = new HashSet<string>();
-        var usage = HostedSessions.TurnUsage(sid, seen)!;
-        Assert.Equal(2L, JsonRead.Int(usage["cycles"]));
-        Assert.Equal([$"{sid}:turn1", $"{sid}:turn2"], seen.Order());
-        var row = (JsonObject)HostedSessions.Totals(sid)!.Models["gemini-3-pro"]!;
-        Assert.True(JsonRead.Int(row["input"]) > 1000L);
-    }
-
-    [Fact]
-    public void A_session_of_the_stream_json_holder_stays_readable_and_goes_on_over_acp()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { Reply = "old words" };
-        var (sid, _) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-        HostedSessions.Update(sid!, r =>
-        {
-            r["thread_id"] = "conv-1";
-            r["launch"] = new JsonObject { ["harness"] = "antigravity", ["serve_argv"] = new JsonArray("agy", "--input-format", "stream-json") };
-        });
-        Assert.Equal("old words", HostedSessions.LastWords(sid!));
-
-        agy.Reply = "new words";
-        Assert.Equal((sid, string.Empty), agy.Cli.Resume(sid!, "next", new LaunchSpec()));
-
-        Assert.Equal("acp", JsonRead.AsString(agy.Turns[^1]["launch"]!["harness"]));
-        Assert.Equal("conv-1", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
-        var words = Transcripts.Messages(sid!).Item1.Where(m => JsonRead.Str(m["who"]) == "assistant").Select(m => JsonRead.Str(m["text"]));
-        Assert.Equal(["old words", "new words"], words);
-    }
-
-    [Fact]
-    public void A_conversation_an_older_aiflow_left_without_a_message_starts_again_with_the_rules()
-    {
-        var agy = new FakeAgentCli(CliCatalog.Antigravity, _root) { RunTurns = false };
-        var (sid, _) = agy.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-        agy.Live.Clear();
-        HostedSessions.Update(sid!, r =>
-        {
-            r["holder"] = null;
-            r["thread_id"] = "conv-empty";
-            r["first_message_due"] = true;
-        });
-
-        Assert.Equal((sid, string.Empty), ((HolderCli)agy.Cli).Send(sid!, "from the panel", "panel"));
-
-        // without a thread the holder opens a new conversation and puts the rules before its first prompt
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Null(record["thread_id"]);
-        Assert.False(record.ContainsKey("first_message_due"));
-        Assert.StartsWith("<aiflow-instructions>", JsonRead.Str(record["launch"]!["preface"]));
-    }
-
-    // a session of agent-host: no format in the record, the log has the lines of agy -p
     private string OlderAgySession()
     {
         const string sid = "antigravity-0badc0de";
         HostedSessions.Write(new JsonObject
         {
             ["sid"] = sid,
-            ["tool"] = CliCatalog.Antigravity,
+            ["tool"] = "antigravity",
             ["cwd"] = _root,
             ["model"] = "gemini-3-pro",
             ["status"] = HostedSessions.Idle,
@@ -564,13 +84,13 @@ public sealed class AgentCliSessionsTests : IDisposable
     }
 
     [Fact]
-    public void An_older_qwen_session_goes_on_in_the_holder_and_keeps_its_old_turns()
+    public void The_log_of_an_older_qwen_session_stays_readable()
     {
         const string sid = "qwen-0badc0de";
         HostedSessions.Write(new JsonObject
         {
             ["sid"] = sid,
-            ["tool"] = CliCatalog.Qwen,
+            ["tool"] = "qwen",
             ["cwd"] = _root,
             ["model"] = "qwen3-coder-plus",
             ["status"] = HostedSessions.Idle,
@@ -607,16 +127,7 @@ public sealed class AgentCliSessionsTests : IDisposable
         }.Select(AiflowJson.Line));
         var row = (JsonObject)HostedSessions.Totals(sid)!.Models["qwen3-coder-plus"]!;
         Assert.Equal((1000L, 200L, 300L), (JsonRead.Int(row["input"]), JsonRead.Int(row["cache_read"]), JsonRead.Int(row["output"])));
-
-        var qwen = new FakeAgentCli(CliCatalog.Qwen, _root);
-        Assert.Equal((sid, string.Empty), qwen.Cli.Resume(sid, "next", new LaunchSpec()));
-
-        Assert.True(HolderEvents.IsFormat(HostedSessions.Read(sid)));
-        var (messages, _) = Transcripts.Messages(sid);
-        Assert.Equal(
-            [("user", "do it"), ("tool", "Bash: git status"), ("assistant", "old answer"),
-                ("user", "next"), ("tool", "Bash: git status"), ("assistant", "done")],
-            messages.Select(m => (JsonRead.Str(m["who"]), JsonRead.Str(m["text"]))));
+        Assert.Equal("old answer", HostedSessions.LastWords(sid));
     }
 
     [Fact]
@@ -647,7 +158,7 @@ public sealed class AgentCliSessionsTests : IDisposable
     [Fact]
     public void The_readers_handle_a_message_split_around_a_tool_call_and_a_failed_result()
     {
-        var reader = HostedEvents.For(CliCatalog.Antigravity);
+        var reader = HostedEvents.For("antigravity");
         JsonObject Step(int step, JsonObject extra)
         {
             extra["step_index"] = step;
@@ -681,7 +192,7 @@ public sealed class AgentCliSessionsTests : IDisposable
         var init = new JsonObject { ["event"] = "init", ["conversation_id"] = "conv-2", ["init"] = new JsonObject() };
         Assert.Equal(new TurnSignal("conv-2"), reader.Signal(init));
 
-        var qwen = HostedEvents.For(CliCatalog.Qwen);
+        var qwen = HostedEvents.For("qwen");
         var signal = qwen.Signal(new JsonObject { ["type"] = "result", ["is_error"] = true, ["session_id"] = "s", ["result"] = "quota" });
         Assert.Equal(("s", false, "quota"), (signal.Thread, signal.Completed, signal.Failure));
         Assert.True(qwen.Signal(new JsonObject { ["type"] = "result", ["is_error"] = false }).Completed);
@@ -690,19 +201,16 @@ public sealed class AgentCliSessionsTests : IDisposable
     [Fact]
     public void Launching_without_a_prompt_opens_holder_sessions_idle_while_custom_cli_sends_opening_prompt()
     {
-        foreach (var tool in new[] { CliCatalog.Antigravity, CliCatalog.Qwen })
-        {
-            var fake = new FakeAgentCli(tool, _root);
-            var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
+        var fake = new FakeAgentCli(CliCatalog.Opencode, _root);
+        var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
 
-            Assert.Equal(string.Empty, output);
-            var start = Assert.Single(fake.Turns);
-            Assert.Null(start["prompt"]);
-            var record = HostedSessions.Read(sid!)!;
-            Assert.Equal(HostedSessions.Idle, JsonRead.AsString(record["status"]));
-            Assert.Empty(HolderStart.Pending(record));
-            Assert.DoesNotContain(HostedSessions.Events(sid!), e => JsonRead.AsString(e["kind"]) is "user" or "turn_start");
-        }
+        Assert.Equal(string.Empty, output);
+        var start = Assert.Single(fake.Turns);
+        Assert.Null(start["prompt"]);
+        var record = HostedSessions.Read(sid!)!;
+        Assert.Equal(HostedSessions.Idle, JsonRead.AsString(record["status"]));
+        Assert.Empty(HolderStart.Pending(record));
+        Assert.DoesNotContain(HostedSessions.Events(sid!), e => JsonRead.AsString(e["kind"]) is "user" or "turn_start");
 
         var custom = new FakeAgentCli(FakeAgentCli.MyCli.Id, _root, custom: FakeAgentCli.MyCli);
         var (customSid, customOutput) = custom.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
@@ -715,13 +223,10 @@ public sealed class AgentCliSessionsTests : IDisposable
     [Fact]
     public void Without_the_cli_the_launch_fails_with_a_message()
     {
-        foreach (var tool in new[] { CliCatalog.Qwen, CliCatalog.Antigravity })
-        {
-            var fake = new FakeAgentCli(tool, _root) { Installed = false };
-            var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-            Assert.Null(sid);
-            Assert.NotEmpty(output);
-            Assert.Empty(fake.Turns);
-        }
+        var fake = new FakeAgentCli(CliCatalog.Opencode, _root) { Installed = false };
+        var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
+        Assert.Null(sid);
+        Assert.NotEmpty(output);
+        Assert.Empty(fake.Turns);
     }
 }

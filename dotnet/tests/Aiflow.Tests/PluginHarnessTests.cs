@@ -30,8 +30,6 @@ public sealed class PluginHarnessTests : CliCase
     [Theory]
     [InlineData("codex")]
     [InlineData("gemini")]
-    [InlineData("qwen")]
-    [InlineData("antigravity")]
     public void Mcp_install_of_a_cli_with_a_plugin_names_the_plugin_install(string tool)
     {
         Tools[tool] = "/usr/bin/" + tool;
@@ -159,7 +157,6 @@ public sealed class PluginHarnessTests : CliCase
 
     [Theory]
     [InlineData("gemini", ".gemini", "gemini-extension.json", " --consent")]
-    [InlineData("qwen", ".qwen", "qwen-extension.json", "")]
     public void An_extension_is_installed_from_the_staged_folder_then_updated(string tool, string home, string manifest, string consent)
     {
         Tools[tool] = "/usr/bin/" + tool;
@@ -191,103 +188,6 @@ public sealed class PluginHarnessTests : CliCase
         Assert.Null(new Harnesses(HarnessEnv).Get("gemini").InstalledPlugin());
         Tools["gemini"] = "/usr/bin/gemini";
         Assert.Equal(new PluginEntry(false, null, Version), new Harnesses(HarnessEnv).Get("gemini").InstalledPlugin());
-    }
-
-    [Fact]
-    public void Antigravity_install_stages_plugin_and_runs_agy_plugin_install()
-    {
-        Tools["agy"] = "/usr/bin/agy";
-
-        var (code, stdout, stderr) = Run("plugin", "install", "--harness", "antigravity");
-
-        Assert.Equal((0, string.Empty), (code, stderr));
-        var staged = Staged("antigravity");
-        Assert.Equal([$"plugin install {staged}"], Runner.Args.Select(Line));
-        Assert.All(Runner.Calls, c => Assert.Equal("/usr/bin/agy", c.Cmd[0]));
-        Assert.StartsWith("antigravity: ", stdout, StringComparison.Ordinal);
-        Assert.Contains("новую сессию", stdout);
-
-        Assert.Equal(Version, PluginStage.Version(staged));
-        var manifest = Json(Path.Combine(staged, "plugin.json"));
-        Assert.Equal(("aiflow", Version), (JsonRead.Str(manifest["name"]), JsonRead.Str(manifest["version"])));
-        var mcpServers = Json(Path.Combine(staged, "mcp_config.json"))["mcpServers"]!.AsObject();
-        Assert.Equal(Binary, JsonRead.Str(mcpServers["aiflow"]!["command"]));
-        Assert.Equal(Binary, JsonRead.Str(mcpServers[LspMcp.PluginServer]!["command"]));
-        Assert.Equal([LspMcp.Command, "--plugin"], mcpServers[LspMcp.PluginServer]!["args"]!.AsArray().Select(a => JsonRead.Str(a)));
-        Assert.True(File.Exists(Path.Combine(staged, "hooks.json")));
-        Assert.True(File.Exists(Path.Combine(staged, "agents", "explorer.md")));
-        Assert.True(File.Exists(Path.Combine(staged, "agents", "researcher.md")));
-        Assert.True(File.Exists(Path.Combine(staged, "skills", "intake", "SKILL.md")));
-        Assert.True(File.Exists(Path.Combine(staged, "rules", "AGENTS.md")));
-        Assert.False(File.Exists(Path.Combine(staged, "AIFLOW.md")));
-
-        var update = Run("plugin", "update", "--harness", "antigravity");
-        Assert.Equal((0, string.Empty), (update.Code, update.Err));
-        Assert.Equal($"plugin install {staged}", Line(Runner.Args[^1]));
-    }
-
-    [Fact]
-    public void Antigravity_install_without_agy_still_writes_the_plugin_and_names_the_command()
-    {
-        var (code, _, stderr) = Run("plugin", "install", "--harness", "antigravity");
-
-        Assert.Equal(1, code);
-        Assert.Contains("Antigravity CLI не найден", stderr);
-        Assert.Contains("agy plugin install ", stderr);
-        Assert.Equal(Version, PluginStage.Version(Staged("antigravity")));
-        Assert.Empty(Runner.Calls);
-    }
-
-    [Fact]
-    public void A_failed_agy_command_gives_it_to_run_by_hand()
-    {
-        Tools["agy"] = "/usr/bin/agy";
-        Runner.Answer = call => RecordingRunner.Result(call, 1, stderr: "install failed");
-
-        var (code, _, stderr) = Run("plugin", "install", "--harness", "antigravity");
-
-        Assert.Equal(1, code);
-        Assert.Contains("install failed", stderr);
-        Assert.Contains("agy plugin install ", stderr);
-        Assert.Single(Runner.Calls);
-    }
-
-    [Fact]
-    public void Antigravity_plugin_row_reads_the_installed_version_from_the_plugin_list()
-    {
-        Assert.Null(new Harnesses(HarnessEnv).Get("antigravity").InstalledPlugin());
-        Tools["agy"] = "/usr/bin/agy";
-        Runner.Answer = call => RecordingRunner.Result(call, stdout:
-            """[{"name":"other","version":"9"},{"name":"aiflow","enabled":true,"version":"1.2.0","path":"/p"}]""");
-
-        var entry = new Harnesses(HarnessEnv).Get("antigravity").InstalledPlugin();
-
-        Assert.Equal(new PluginEntry(true, "1.2.0", Version), entry);
-        Assert.Equal(["plugin list --json"], Runner.Args.Select(Line));
-
-        // version absent in list: falls back to the stamp file at path
-        var installed = Path.Combine(Tmp, "agy-installed");
-        Directory.CreateDirectory(installed);
-        File.WriteAllText(Path.Combine(installed, PluginStage.Stamp), "1.2.1\n");
-        var list = new JsonArray(new JsonObject { ["name"] = "aiflow", ["path"] = installed });
-        Runner.Answer = call => RecordingRunner.Result(call, stdout: list.ToJsonString());
-
-        Assert.Equal(new PluginEntry(true, "1.2.1", Version), new Harnesses(HarnessEnv).Get("antigravity").InstalledPlugin());
-    }
-
-    [Theory]
-    [InlineData(1, "error: unknown command 'plugin'")]
-    [InlineData(0, "not json")]
-    [InlineData(0, "{}")]
-    [InlineData(0, """[{"name":"other"}]""")]
-    public void Antigravity_plugin_row_stays_when_the_plugin_list_fails_or_has_another_shape(int exit, string stdout)
-    {
-        Tools["agy"] = "/usr/bin/agy";
-        Runner.Answer = call => RecordingRunner.Result(call, exit, stdout: stdout);
-
-        var entry = new Harnesses(HarnessEnv).Get("antigravity").InstalledPlugin();
-
-        Assert.Equal(new PluginEntry(false, null, Version), entry);
     }
 
     private string OpencodeConfig => Path.Combine(Tmp, "user", ".config", "opencode", "opencode.json");

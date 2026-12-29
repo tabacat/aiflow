@@ -1,0 +1,90 @@
+{
+  "id": "cli-antigravity",
+  "name": {
+    "en": "Antigravity CLI",
+    "ru": "Antigravity CLI"
+  },
+  "description": {
+    "en": "Antigravity CLI integration: pure-C# ACP adapter, workspace staging, hooks, plugin harness, and dual-group usage limits.",
+    "ru": "Интеграция Antigravity CLI: чистый C# ACP-адаптер, подготовка рабочей копии, хуки, плагин-харнесс и лимиты двух групп квот."
+  },
+  "version": "1.0.0",
+  "api": "1.7",
+  "entry": "CliAntigravity.dll",
+  "rights": ["cli"],
+  "cli": {
+    "id": "antigravity",
+    "name": "Antigravity CLI",
+    "abbr": "Ag",
+    "default_on": false,
+    "preamble": "preamble.md",
+    "install_hint": {
+      "en": "Install Antigravity CLI: curl -fsSL https://antigravity.google/cli/install.sh | bash (Windows: irm https://antigravity.google/cli/install.ps1 | iex)",
+      "ru": "Установите Antigravity CLI: curl -fsSL https://antigravity.google/cli/install.sh | bash (Windows: irm https://antigravity.google/cli/install.ps1 | iex)"
+    },
+    "session_hint": {
+      "en": "On Antigravity CLI, auto and bypassPermissions launch with --dangerously-skip-permissions without permission prompts (acceptEdits asks before running commands); the write fence hook guards files outside the task. The search guard does not work. The aiflow hooks go into .agents/hooks.json of the worktree and stay out of commits.",
+      "ru": "На Antigravity CLI в режимах auto и bypassPermissions сессия запускается с --dangerously-skip-permissions без запросов прав (в acceptEdits — с подтверждением команд); файлы вне задачи охраняет хук границы записи. Защита поиска не работает. Хуки aiflow пишутся в .agents/hooks.json рабочей копии и не попадают в коммиты."
+    },
+    "capabilities": {
+      "session": true,
+      "reviews": false,
+      "review_mode": "none",
+      "steers_mid_turn": true,
+      "compact": false,
+      "rewind": false,
+      "resumes_crashed": false,
+      "default_window": 500000,
+      "agent_access": ["write"],
+      "efforts": ["low", "medium", "high", "xhigh", "max"],
+      "fixed_models": []
+    },
+    "co_author": {
+      "name": "Gemini",
+      "email": "200291788+gemini-code-assist@users.noreply.github.com"
+    },
+    "hooks": {
+      "events": ["search-guard", "prompt", "inbox", "session-end"],
+      "plugin_flag": true,
+      "search_guard": true,
+      "subagent_guard_bypass": true,
+      "read_guard": {
+        "default_budget": 3,
+        "worker_budget": 6,
+        "reason_template": "aiflow: `{path}` is code file #{count} read directly in this session (budget: {budget}). Delegate code reading and tracing to `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one turn and wait for their reply, or reuse an existing `explorer` via `send_message`). For a single symbol, use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`). If you genuinely need this file directly (for example, to edit it), repeat `read_file` on `{path}` once and it will be allowed."
+      },
+      "search_guard_reason": "aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: the output stays in your context and is paid for in each later request, and a text match mixes up same-named things. One symbol (where it is declared, its signature, who calls or implements it, every usage): use the `aiflow-lsp` MCP tools (`lsp_definition`, `lsp_references`, `lsp_symbols`, `lsp_hover`, `lsp_diagnostics`). Several symbols or a bigger question: call `invoke_subagent` with `TypeName: \"explorer\"` (fast `flash` subagent; launch parallel calls in one message, or reuse an existing `explorer` via `send_message`). These still work here: `read_file` for a file you edit; a search limited to named files (`git grep -n X -- path/File.cs`); a filter on the output of another command; a search for a literal string (a message, a route, a config key); a search in logs and in $CLAUDE_JOB_DIR/tmp. If LSP and `explorer` could not answer, repeat the command with the comment `# {mark}: <why>` at its end."
+    },
+    "harnesses": [
+      {
+        "id": "antigravity",
+        "name": "Antigravity CLI",
+        "description": {
+          "en": "Installs the aiflow plugin (rules, skills, hooks, subagents, and MCP servers) into Antigravity CLI.",
+          "ru": "Устанавливает плагин aiflow (правила, навыки, хуки, субагентов и MCP-серверы) в Antigravity CLI."
+        },
+        "assets": "harness",
+        "plugin_install": true,
+        "plugin_update": true,
+        "mcp_install": false
+      }
+    ],
+    "limits": {
+      "provider": "antigravity",
+      "name": "Antigravity (Gemini)",
+      "source_label": {
+        "ru": "от Antigravity CLI по его входу, раз в 5 минут",
+        "en": "from Antigravity CLI by its own login, every 5 minutes"
+      },
+      "windows": ["five_hour", "week"],
+      "extra_providers": [
+        {
+          "provider": "antigravity_3p",
+          "name": "Antigravity (Claude/GPT)",
+          "windows": ["five_hour", "week"],
+          "model_prefixes": ["claude", "gpt", "o1", "o3", "o4", "openai/"]
+        }
+      ]
+    }
+  }
+}

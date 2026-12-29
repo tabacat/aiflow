@@ -55,13 +55,11 @@ public sealed class CliToolsTests : PanelCase
     [Fact]
     public void Each_cli_gets_its_state_from_the_probes_and_the_service_file()
     {
-        Programs.UnionWith(["claude", "codex", "agy", "cursor-agent"]);
+        Programs.UnionWith(["claude", "codex"]);
         Answer("claude --version", "2.1.3 (Claude Code)\n");
         Answer("codex login status", exit: 1);
         Answer("opencode models", "deepseek/deepseek-chat\nopenai/gpt-5\n");
-        _answers["agy --version"] = cmd => throw new RunTimeoutException(cmd, CliDetector.ProbeTimeout);
         Enable("codex", true);
-        Enable("antigravity", true);
 
         var tools = new CliDetector(Seams).Tools();
 
@@ -72,45 +70,12 @@ public sealed class CliToolsTests : PanelCase
         Assert.Empty(claude["used_by"]!.AsArray()); // the panel fills it from the configs
         Assert.Equal(("", true), ((string)claude["why"]!, (bool)claude["session"]!));
         Assert.Equal("нужен вход", (string)Row(tools, "codex")["why"]!);
-        Assert.Null(Row(tools, "qwen")["efforts"]);
         var opencode = Row(tools, "opencode");
         Assert.Equal(CliStates.Ok, (string)opencode["state"]!);
         Assert.Equal(["deepseek/deepseek-chat", "openai/gpt-5"], opencode["models"]!.AsArray().Select(m => (string)m!));
         Assert.Equal(CliStates.Login, (string)Row(tools, "codex")["state"]!);
-        var antigravity = Row(tools, "antigravity");
-        Assert.Equal(CliStates.Error, (string)antigravity["state"]!);
-        Assert.Contains("agy --version не ответил за 10 с", (string)antigravity["error"]!);
-        Assert.Equal((true, false), ((bool)antigravity["session"]!, (bool)antigravity["reviews"]!));
         Assert.True((bool)claude["reviews"]!);
-        var qwen = Row(tools, "qwen");
-        Assert.Equal(CliStates.Missing, (string)qwen["state"]!);
-        Assert.Equal("npm install -g @qwen-code/qwen-code@latest", (string)qwen["install"]!);
-        Assert.Equal(CliStates.Off, (string)Row(tools, "cursor")["state"]!);  // found, off by default
         Assert.False((bool)tools["setup_done"]!);
-    }
-
-    [Fact]
-    public void Antigravity_models_parses_tab_separated_variants_into_unique_base_ids()
-    {
-        Programs.Add("agy");
-        Answer("agy --version", "1.6.4\n");
-        Answer("agy login --status", "Signed in.\n");
-        Answer("agy models", string.Join('\n',
-            "Fetching available models...",
-            "gemini-4-neon-high\tGemini Neon (High)",
-            "gemini-4-neon-xhigh\tGemini Neon (XHigh)",
-            "gemini-4-neon-medium\tGemini Neon (Medium)",
-            "gemini-4-neon-low\tGemini Neon (Low)",
-            "gemini-helium-high   Gemini Helium (High)",
-            "gemini-pro-orchestrator-neon\tOrchestrator (Neon)"));
-        Enable("antigravity", true);
-
-        var row = Row(new CliDetector(Seams).Tools(), "antigravity");
-
-        Assert.Equal(CliStates.Ok, (string)row["state"]!);
-        Assert.Equal(
-            ["gemini-4-neon", "gemini-helium", "gemini-pro-orchestrator-neon"],
-            row["models"]!.AsArray().Select(m => (string)m!));
     }
 
     [Fact]
@@ -127,9 +92,9 @@ public sealed class CliToolsTests : PanelCase
     [Fact]
     public void The_probes_of_all_clis_run_at_the_same_time()
     {
-        Programs.UnionWith(["claude", "codex", "qwen"]);
-        using var together = new Barrier(3);
-        foreach (var line in new[] { "claude --version", "codex --version", "qwen --version" })
+        Programs.UnionWith(["claude", "codex"]);
+        using var together = new Barrier(2);
+        foreach (var line in new[] { "claude --version", "codex --version" })
         {
             _answers[line] = cmd => together.SignalAndWait(TimeSpan.FromSeconds(5))
                 ? new ProcessResult(cmd, 0, "1.0.0", string.Empty)
@@ -137,11 +102,10 @@ public sealed class CliToolsTests : PanelCase
         }
 
         Enable("codex", true);
-        Enable("qwen", true);
 
         var tools = new CliDetector(Seams).Tools();
 
-        Assert.All(new[] { "claude", "codex", "qwen" }, id => Assert.Equal("1.0.0", (string)Row(tools, id)["version"]!));
+        Assert.All(new[] { "claude", "codex" }, id => Assert.Equal("1.0.0", (string)Row(tools, id)["version"]!));
     }
 
     [Fact]
@@ -263,34 +227,26 @@ public sealed class CliToolsTests : PanelCase
     [Fact]
     public void The_rows_of_the_other_clis_carry_their_plugin_and_the_version_of_this_app()
     {
-        Programs.UnionWith(["codex", "qwen", "agy"]);
+        Programs.Add("codex");
         Answer("codex plugin list --marketplace aiflow-local --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
-        Answer("agy plugin list --json", """[{"name":"aiflow","enabled":true,"version":"1.2.1"}]""");
-        var copy = Path.Combine(Project.Tmp, "user", ".qwen", "extensions", "aiflow");
-        Directory.CreateDirectory(copy);
-        File.WriteAllText(Path.Combine(copy, "qwen-extension.json"), """{"name":"aiflow","version":"1.2.3"}""");
 
         var tools = new CliDetector(Seams).Tools();
 
         string Plugin(string id) => Row(tools, id)["plugin"] is JsonObject p
             ? $"{(bool)p["installed"]!}:{JsonRead.AsString(p["version"])}:{JsonRead.AsString(p["latest"])}" : "none";
         Assert.Equal("True:1.2.0:1.2.3", Plugin("codex"));
-        Assert.Equal("True:1.2.3:1.2.3", Plugin("qwen"));
         Assert.Equal("False::1.2.3", Plugin("opencode"));
-        Assert.Equal("True:1.2.1:1.2.3", Plugin("antigravity"));
     }
 
     [Fact]
     public void A_plugin_list_that_does_not_answer_leaves_the_rest_of_the_tools()
     {
-        Programs.UnionWith(["claude", "codex", "agy"]);
+        Programs.UnionWith(["claude", "codex"]);
         Answer("claude --version", "2.1.3 (Claude Code)\n");
         Answer("codex --version", "codex-cli 0.46.0\n");
-        Answer("agy --version", "1.6.4\n");
         // a timeout of the real runner comes as an AiflowError
         _answers["claude plugin list --json"] = _ => throw new AiflowError("timeout 10 s: claude plugin list");
         _answers["codex plugin list --marketplace aiflow-local --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
-        _answers["agy plugin list --json"] = _ => throw new AiflowError("timeout 10 s: agy plugin list");
 
         var (status, body) = Run("get_tools", actions: Actions(Seams));
 
@@ -299,8 +255,6 @@ public sealed class CliToolsTests : PanelCase
         Assert.Null(Row(body, "claude")["plugin"]);
         Assert.Equal("0.46.0", (string)Row(body, "codex")["version"]!);
         Assert.False((bool)Row(body, "codex")["plugin"]!["installed"]!); // «Установить» stays reachable
-        Assert.Equal("1.6.4", (string)Row(body, "antigravity")["version"]!);
-        Assert.False((bool)Row(body, "antigravity")["plugin"]!["installed"]!); // «Установить» stays reachable
     }
 
     [Theory]
@@ -324,7 +278,7 @@ public sealed class CliToolsTests : PanelCase
         var (status, body) = Run("get_tools", actions: Actions(Seams));
 
         Assert.Equal(200, status);
-        Assert.Equal(["claude", "opencode", "codex", "qwen", "antigravity", "cursor"],
+        Assert.Equal(["claude", "opencode", "codex"],
             body["tools"]!.AsArray().Select(t => (string)t!["id"]!));
     }
 
@@ -449,7 +403,7 @@ public sealed class CliToolsTests : PanelCase
     [Fact]
     public void The_wizard_enables_the_chosen_found_clis_and_keeps_the_used_ones()
     {
-        Programs.UnionWith(["claude", "codex", "agy"]);
+        Programs.UnionWith(["claude", "codex"]);
         var actions = Actions(Seams);
 
         var (status, body) = Run("finish_tools_setup", new JsonObject { ["enable"] = new JsonArray("codex") }, actions: actions);
@@ -458,9 +412,7 @@ public sealed class CliToolsTests : PanelCase
         Assert.True((bool)body["setup_done"]!);
         var tools = GlobalSettings.ReadTools();
         Assert.True(CliToolConfig.Enabled(tools, "codex"));
-        Assert.False(CliToolConfig.Enabled(tools, "antigravity"));
         Assert.True(CliToolConfig.Enabled(tools, "claude"));      // the roles run it
-        Assert.Null(CliToolConfig.Enabled(tools, "qwen"));        // not found: nothing written
     }
 
     [Fact]

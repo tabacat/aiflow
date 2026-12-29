@@ -20,6 +20,9 @@ export function declarativeAcp(opts: AcpLaunchOptions): AcpDialect {
     })
     .filter((r): r is { re: RegExp; message: string } => r !== null);
 
+  const hasSettings =
+    opts.apply_settings === true || !!opts.mode_fallbacks || !!opts.effort_aliases || opts.split_effort_suffix === true;
+
   return {
     name,
     loginHint,
@@ -40,16 +43,16 @@ export function declarativeAcp(opts: AcpLaunchOptions): AcpDialect {
       const fallback = methods.find((m) => !(m as { type?: string }).type || (m as { type?: string }).type !== "terminal");
       return fallback?.id ?? null;
     },
-    settings(launch: Launch) {
-      return {
-        mode: launch.mode,
-        modeFallbacks: opts.mode_fallbacks ?? undefined,
-        model: launch.model,
-        effort: launch.effort,
-        names: opts.effort_aliases ?? undefined,
-        splitEffortSuffix: opts.split_effort_suffix === true,
-      };
-    },
+    settings: hasSettings
+      ? (launch: Launch) => ({
+          mode: launch.mode,
+          modeFallbacks: opts.mode_fallbacks ?? undefined,
+          model: launch.model,
+          effort: launch.effort,
+          names: opts.effort_aliases ?? undefined,
+          splitEffortSuffix: opts.split_effort_suffix === true,
+        })
+      : undefined,
     prompt: opts.prompt_file_threshold && opts.prompt_file_threshold > 0
       ? (text: string, launch: Launch) => {
           if (text.length <= opts.prompt_file_threshold! || !launch.prompt_dir) {

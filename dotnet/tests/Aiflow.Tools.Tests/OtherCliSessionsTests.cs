@@ -210,31 +210,6 @@ public sealed class OtherCliSessionsTests : IDisposable
     }
 
     [Fact]
-    public void A_failed_cursor_turn_keeps_the_error()
-    {
-        var cursor = new FakeAgentCli(CliCatalog.Cursor, _root) { FailTurn = true };
-        var (sid, _) = cursor.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = "bypassPermissions" });
-
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Equal((HostedSessions.Failed, "model refused"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["error"])));
-        Assert.Contains("! model refused", HostedSessions.Shown(sid!));
-    }
-
-    [Fact]
-    public void A_bypass_cursor_session_leaves_the_config_of_the_working_copy_alone()
-    {
-        var cursor = new FakeAgentCli(CliCatalog.Cursor, _root) { Tracked = false };
-        var path = Path.Combine(_root, ".cursor", "cli.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, """{"permissions":{"allow":["Shell(*)"],"deny":[]}}""");
-        var (sid, _) = cursor.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = "bypassPermissions" });
-
-        Assert.True(cursor.Cli.Rm(sid!));
-
-        Assert.True(File.Exists(path));
-    }
-
-    [Fact]
     public void A_failed_opencode_turn_keeps_the_error()
     {
         var oc = new FakeAgentCli(CliCatalog.Opencode, _root) { FailTurn = true };
@@ -246,81 +221,13 @@ public sealed class OtherCliSessionsTests : IDisposable
     }
 
     [Fact]
-    public void A_cursor_session_runs_over_acp_names_the_rules_and_keeps_its_allow_rules_out_of_the_commits()
-    {
-        var cursor = new FakeAgentCli(CliCatalog.Cursor, _root) { Tracked = false, GitDir = ".git" };
-        Directory.CreateDirectory(Path.Combine(_root, ".git", "info"));
-        var shared = Path.Combine(_env.Dir, "shared");
-        var (sid, output) = cursor.Cli.Launch(new LaunchSpec
-        {
-            Agent = "aiflow:worker",
-            Name = "worker: a",
-            Prompt = "do it",
-            Model = "gpt-5",
-            Mode = "acceptEdits",
-            Dirs = [shared],
-        });
-
-        Assert.Equal(string.Empty, output);
-        Assert.StartsWith("cursor-", sid);
-        var first = Assert.Single(cursor.Turns);
-        Assert.Equal(["/fake/bin/cursor-agent", "--model", "gpt-5", "--trust", "acp"], Serve(first)); // no --force
-        var launch = (JsonObject)first["launch"]!;
-        Assert.Equal(("acp", "cursor", _root),
-            (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["dialect"]), JsonRead.AsString(launch["cwd"])));
-        Assert.Equal(sid, JsonRead.Str(launch["env"]!["AIFLOW_SESSION"]));
-        // the holder puts the words about the rules before the first message; the log keeps the user's own words
-        var rules = Path.Combine(HostedSessions.JobDir(sid!), "instructions.md");
-        Assert.Contains(rules, JsonRead.Str(launch["preface"]));
-        Assert.EndsWith("\n\n", JsonRead.Str(launch["preface"]));
-        Assert.Equal(HostedSessions.JobDir(sid!), JsonRead.Str(launch["prompt_dir"]));
-        Assert.Equal("do it", JsonRead.Str(first["prompt"]));
-        Assert.Contains("Cursor CLI", File.ReadAllText(rules));
-
-        var allow = ((JsonObject)AiflowJson.Read(Path.Combine(_root, ".cursor", "cli.json"))!)["permissions"]!["allow"]!.AsArray().Select(a => JsonRead.Str(a)).ToList();
-        Assert.Contains("Shell(*)", allow);
-        Assert.Contains("Write(**)", allow);
-        Assert.Contains($"Write({Slash(shared)}/**)", allow);
-        Assert.Contains("/.cursor/cli.json", File.ReadAllLines(Path.Combine(_root, ".git", "info", "exclude")));
-
-        var record = HostedSessions.Read(sid!)!;
-        Assert.Equal((HostedSessions.Idle, $"ses_{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));
-        Assert.Equal("done", HostedSessions.LastWords(sid!));
-
-        cursor.Cli.Resume(sid!, "next", new LaunchSpec());
-        Assert.Equal("next", JsonRead.Str(cursor.Turns[^1]["prompt"]));
-        Assert.Equal($"ses_{sid}", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
-        Assert.Null(cursor.Cli.Interactive(sid!));
-        Assert.False(((HolderCli)cursor.Cli).SteersMidTurn);
-
-        Assert.True(cursor.Cli.Rm(sid!));
-        Assert.False(File.Exists(Path.Combine(_root, ".cursor", "cli.json")));
-    }
-
-    [Fact]
-    public void A_cursor_session_refuses_a_tracked_config_and_bypass_needs_none()
-    {
-        var cursor = new FakeAgentCli(CliCatalog.Cursor, _root) { Tracked = true };
-        var (sid, output) = cursor.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = "acceptEdits" });
-
-        Assert.Null(sid);
-        Assert.Contains(".cursor/cli.json", output);
-        Assert.Empty(cursor.Turns);
-
-        var (bypass, _) = cursor.Cli.Launch(new LaunchSpec { Name = "y", Prompt = "go", Mode = "bypassPermissions" });
-        Assert.Contains("--force", Serve(cursor.Turns[^1]));
-        Assert.Equal(HostedSessions.Idle, JsonRead.AsString(HostedSessions.Read(bypass!)!["status"]));
-        Assert.False(File.Exists(Path.Combine(_root, ".cursor", "cli.json")));
-    }
-
-    [Fact]
     public void The_log_of_an_older_cursor_session_stays_readable()
     {
         const string sid = "cursor-0badc0de";
         HostedSessions.Write(new JsonObject
         {
             ["sid"] = sid,
-            ["tool"] = CliCatalog.Cursor,
+            ["tool"] = "cursor",
             ["cwd"] = _root,
             ["status"] = HostedSessions.Idle,
             ["thread_id"] = "chat-1",
@@ -496,7 +403,7 @@ public sealed class OtherCliSessionsTests : IDisposable
 
         var tools = SessionClis.HostedOf(_root, seams).Select(c => c.Tool).ToList();
 
-        Assert.Equal(["claude", "codex", "qwen", "antigravity", "opencode", "cursor", "custom-mycli", "custom-gone"], tools);
+        Assert.Equal(["claude", "codex", "opencode", "custom-mycli", "custom-gone"], tools);
         Assert.Equal("custom-mycli", SessionClis.ForRoot(_root, seams).Of("custom-mycli-0a1b2c3d").Tool);
         Assert.IsType<CustomEvents>(HostedEvents.ForSid("custom-mycli-0a1b2c3d"));
     }

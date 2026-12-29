@@ -48,7 +48,7 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.IsType<CodexCli>(SessionClis.OwnerOf("codex-1a2b3c4d", _root));
         Assert.Null(SessionClis.OwnerOf("a1b2c3d4", _root));
         Assert.Equal("claude", clis.Of("cursor-1a2b3c4d").Tool); // no such CLI here
-        Assert.Equal(["claude", "codex", "qwen", "antigravity", "opencode", "cursor"],
+        Assert.Equal(["claude", "codex", "opencode"],
             SessionClis.HostedOf(_root, new HostedSeams { Customs = () => [] }).Select(c => c.Tool));
         Assert.Equal("claude", SessionClis.EntryTool(new JsonObject { ["id"] = "s1" }));
         Assert.Equal("codex", SessionClis.EntryTool(new JsonObject { ["tool"] = "codex" }));

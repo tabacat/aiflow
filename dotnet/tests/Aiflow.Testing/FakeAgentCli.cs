@@ -34,8 +34,6 @@ public sealed class FakeAgentCli
         RunTurns = runTurns;
         var exe = tool switch
         {
-            CliCatalog.Antigravity => "agy",
-            CliCatalog.Cursor => "cursor-agent",
             _ when tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal) => "mycli",
             _ => tool,
         };
@@ -75,13 +73,8 @@ public sealed class FakeAgentCli
 
                 if (argv.Count == 2 && argv[1] == "--version")
                 {
-                    var version = Tool switch { CliCatalog.Claude => ClaudeVersion, CliCatalog.Antigravity => AgyVersion, _ => OpencodeVersion };
+                    var version = Tool == CliCatalog.Claude ? ClaudeVersion : OpencodeVersion;
                     return new ProcessResult([.. argv], 0, version, string.Empty);
-                }
-
-                if (argv.Count == 2 && argv[1] == "--help" && argv[0].EndsWith("agy", StringComparison.Ordinal))
-                {
-                    return new ProcessResult([.. argv], 0, AgyHelp, string.Empty);
                 }
 
                 if (argv.Count == 3 && argv[1] == "run" && argv[2] == "--help")
@@ -98,10 +91,7 @@ public sealed class FakeAgentCli
         };
         Cli = tool switch
         {
-            CliCatalog.Qwen => new QwenCli(root, Seams),
-            CliCatalog.Antigravity => new AntigravityCli(root, Seams),
             CliCatalog.Opencode => new OpencodeCli(root, Seams),
-            CliCatalog.Cursor => new CursorCli(root, Seams),
             CliCatalog.Claude => new ClaudeHolderCli(root, Seams),
             _ when tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal) => new CustomSessionCli(root, tool, custom, Seams),
             _ => throw new ArgumentException("not a CLI of this fake: " + tool, nameof(tool)),
@@ -113,12 +103,6 @@ public sealed class FakeAgentCli
 
     /// <summary>The answer of <c>claude --version</c>.</summary>
     public string ClaudeVersion { get; set; } = ClaudeHolderCli.MinVersion + " (Claude Code)";
-
-    /// <summary>The answer of <c>agy --version</c>.</summary>
-    public string AgyVersion { get; set; } = "agy 1.6.1";
-
-    /// <summary>The answer of <c>agy --help</c>.</summary>
-    public string AgyHelp { get; set; } = "Commands:\n  acp     Run as an Agent Client Protocol agent\n  models  List the models";
 
     /// <summary>The CLI the user added prints its session id (<c>session: &lt;id&gt;</c>).</summary>
     public bool PrintSession { get; set; } = true;

@@ -6,7 +6,10 @@ Plugins of the aiflow app, written like those of any other author: only with the
 
 | Folder | Plugin |
 | --- | --- |
+| `CliAntigravity` | Antigravity CLI integration (pure-C# ACP adapter, workspace staging, hooks, plugin harness, and dual-group usage limits) |
+| `CliCursor` | Cursor CLI integration (pure-C# ACP adapter with `cursor/*` extensions, prompt spill, and `.cursor/cli.json` lifecycle) |
 | `CliPi` | Pi coding agent CLI integration (`pi --mode rpc`: managed sessions, isolated read-only reviews, hooks extension, and manual harness) |
+| `CliQwen` | Qwen Code CLI integration (declarative ACP sessions, holder reviews, hooks, and extension installation) |
 | `RecurringTasks` | records with a project, a text and a schedule; each due record queues a usual task or starts an agent of a plugin |
 
 This is not [`/plugins`](../../plugins): that is the aiflow plugin for the agent CLIs.

@@ -66,8 +66,17 @@ public sealed record CliCapabilities(
 /// <summary>Co-author identity declared under <c>cli.co_author</c>.</summary>
 public sealed record CliCoAuthor(string Name, string Email);
 
+/// <summary>Soft read-guard settings declared under <c>cli.hooks.read_guard</c>.</summary>
+public sealed record CliReadGuard(int DefaultBudget, int WorkerBudget, string? ReasonTemplate);
+
 /// <summary>Hook routing declaration under <c>cli.hooks</c>.</summary>
-public sealed record CliHooks(IReadOnlyList<string> Events, bool PluginFlag);
+public sealed record CliHooks(
+    IReadOnlyList<string> Events,
+    bool PluginFlag,
+    bool SearchGuard = false,
+    bool SubagentGuardBypass = false,
+    CliReadGuard? ReadGuard = null,
+    string? SearchGuardReason = null);
 
 /// <summary>One harness declared under <c>cli.harnesses</c> (strict opt-in for install/update/MCP flags).</summary>
 public sealed record CliHarnessDescriptor(
@@ -86,12 +95,24 @@ public sealed record CliHarnessDescriptor(
     public string Description => DescriptionText.Current;
 }
 
+/// <summary>Extra limits provider declared under <c>cli.limits.extra_providers</c>.</summary>
+public sealed record CliExtraLimitsDescriptor(
+    string Provider,
+    CliText NameText,
+    IReadOnlyList<string> Windows,
+    IReadOnlyList<string> ModelPrefixes)
+{
+    public string Name => NameText.Current;
+}
+
 /// <summary>Limits provider metadata declared under <c>cli.limits</c>.</summary>
 public sealed record CliLimitsDescriptor(
     string Provider,
     CliText NameText,
     CliText? SourceLabelText,
-    IReadOnlyList<string> Windows)
+    IReadOnlyList<string> Windows,
+    IReadOnlyList<string>? ModelPrefixes = null,
+    IReadOnlyList<CliExtraLimitsDescriptor>? ExtraProviders = null)
 {
     public string Name => NameText.Current;
 
@@ -179,6 +200,10 @@ public sealed partial class CliRegistry
                 if (d.Limits is { } lim)
                 {
                     _enabledByLimitsProvider.TryAdd(lim.Provider, d);
+                    foreach (var extra in lim.ExtraProviders ?? [])
+                    {
+                        _enabledByLimitsProvider.TryAdd(extra.Provider, d);
+                    }
                 }
             }
             else
@@ -532,7 +557,34 @@ public sealed partial class CliRegistry
             return null;
         }
 
-        return new CliHooks(ParseStringList(json["events"]), ReadFlag(json, "plugin_flag", false));
+        CliReadGuard? readGuard = null;
+        if (json["read_guard"] is JsonObject rg)
+        {
+            var reasonTemplate = JsonRead.AsString(rg["reason_template"])?.Trim();
+            if (reasonTemplate is { Length: 0 })
+            {
+                reasonTemplate = null;
+            }
+
+            readGuard = new CliReadGuard(
+                ReadInt(rg, "default_budget", 3, 1, 50),
+                ReadInt(rg, "worker_budget", 6, 1, 50),
+                reasonTemplate);
+        }
+
+        var searchGuardReason = JsonRead.AsString(json["search_guard_reason"])?.Trim();
+        if (searchGuardReason is { Length: 0 })
+        {
+            searchGuardReason = null;
+        }
+
+        return new CliHooks(
+            ParseStringList(json["events"]),
+            ReadFlag(json, "plugin_flag", false),
+            ReadFlag(json, "search_guard", false),
+            ReadFlag(json, "subagent_guard_bypass", false),
+            readGuard,
+            searchGuardReason);
     }
 
     private static IReadOnlyList<CliHarnessDescriptor> ParseHarnesses(JsonNode? node, string pluginDir)
@@ -593,7 +645,7 @@ public sealed partial class CliRegistry
         }
 
         var provider = JsonRead.AsString(json["provider"]) ?? cliId;
-        if (!IsCliId(provider))
+        if (!IsProviderId(provider))
         {
             return null;
         }
@@ -601,7 +653,46 @@ public sealed partial class CliRegistry
         var name = json["name"] is not null ? CliText.Read(json["name"], provider) : cliName;
         var sourceLabel = CliText.ReadOptional(json["source_label"]);
         var windows = ParseStringList(json["windows"]);
-        return new CliLimitsDescriptor(provider, name, sourceLabel, windows);
+        var modelPrefixes = ParseStringList(json["model_prefixes"]);
+        var extraProviders = ParseExtraLimits(json["extra_providers"], provider);
+        return new CliLimitsDescriptor(
+            provider,
+            name,
+            sourceLabel,
+            windows,
+            modelPrefixes.Count > 0 ? modelPrefixes : null,
+            extraProviders.Count > 0 ? extraProviders : null);
+    }
+
+    private static IReadOnlyList<CliExtraLimitsDescriptor> ParseExtraLimits(JsonNode? node, string primaryProvider)
+    {
+        if (node is not JsonArray arr)
+        {
+            return [];
+        }
+
+        var list = new List<CliExtraLimitsDescriptor>(arr.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { primaryProvider };
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject json)
+            {
+                continue;
+            }
+
+            var provider = JsonRead.AsString(json["provider"]);
+            if (!IsProviderId(provider) || !seen.Add(provider!))
+            {
+                continue;
+            }
+
+            var name = CliText.Read(json["name"], provider!);
+            var windows = ParseStringList(json["windows"]);
+            var prefixes = ParseStringList(json["model_prefixes"]);
+            list.Add(new CliExtraLimitsDescriptor(provider!, name, windows, prefixes));
+        }
+
+        return list;
     }
 
     private static string? SafeRelativePath(string? value)
@@ -646,8 +737,18 @@ public sealed partial class CliRegistry
         && text is not ("all" or "default")
         && !DeviceName().IsMatch(text);
 
+    private static bool IsProviderId(string? text) =>
+        text is not null
+        && ProviderIdText().IsMatch(text)
+        && !text.StartsWith("custom-", StringComparison.Ordinal)
+        && text is not ("all" or "default")
+        && !DeviceName().IsMatch(text);
+
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9-]{0,31}\z")]
     private static partial Regex CliIdText();
+
+    [GeneratedRegex(@"\A[a-z0-9][a-z0-9_-]{0,31}\z")]
+    private static partial Regex ProviderIdText();
 
     [GeneratedRegex(@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z")]
     private static partial Regex DeviceName();

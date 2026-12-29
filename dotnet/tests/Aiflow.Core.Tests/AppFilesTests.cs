@@ -79,32 +79,12 @@ public sealed class AppFilesTests : IDisposable
         Assert.Equal(expected, AppFiles.Names.Where(n => n.StartsWith("plugin/", StringComparison.Ordinal)));
         Assert.Contains("plugin/codex/.agents/plugins/marketplace.json", AppFiles.Names); // dot folders too
         Assert.Contains("plugin/codex/aiflow/.codex-plugin/plugin.json", AppFiles.Names);
-        Assert.Contains("plugin/antigravity/plugin.json", AppFiles.Names);
-        Assert.Contains("plugin/antigravity/mcp_config.json", AppFiles.Names);
-        Assert.Contains("plugin/antigravity/hooks.json", AppFiles.Names);
-        Assert.Contains("plugin/antigravity/agents/explorer.md", AppFiles.Names);
-        Assert.Contains("plugin/antigravity/agents/researcher.md", AppFiles.Names);
         Assert.Contains(AppFiles.PluginContext, AppFiles.Names);
-    }
-
-    [Fact]
-    public void Antigravity_plugin_mcp_config_registers_eager_lsp_server()
-    {
-        var json = System.Text.Json.Nodes.JsonNode.Parse(AppFiles.Text("plugin/antigravity/mcp_config.json"))!;
-        var lsp = json["mcpServers"]![LspMcp.PluginServer]!;
-        Assert.Equal("aiflow", (string?)lsp["command"]);
-        Assert.Equal([LspMcp.Command, "--plugin"], lsp["args"]!.AsArray().Select(a => (string?)a));
-        foreach (var tool in LspMcp.Tools)
-        {
-            Assert.True((bool?)lsp["tools"]![tool]!["eager"]);
-        }
     }
 
     [Theory]
     [InlineData("codex", "aiflow/mcp.json")]
-    [InlineData("antigravity", "mcp_config.json")]
     [InlineData("gemini", "gemini-extension.json")]
-    [InlineData("qwen", "qwen-extension.json")]
     public void Every_cli_manifest_starts_the_aiflow_mcp_server(string tool, string file)
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(AppFiles.Text($"plugin/{tool}/{file}"))!;
@@ -117,7 +97,6 @@ public sealed class AppFilesTests : IDisposable
     [Theory]
     [InlineData("codex", "aiflow/hooks/hooks.json")]
     [InlineData("gemini", "hooks/hooks.json")]
-    [InlineData("qwen", "hooks/hooks.json")]
     public void Every_plugin_hook_names_its_cli_and_the_plugin_flag(string tool, string file)
     {
         var json = System.Text.Json.Nodes.JsonNode.Parse(AppFiles.Text($"plugin/{tool}/{file}"))!;
@@ -129,27 +108,6 @@ public sealed class AppFilesTests : IDisposable
             .ToList();
         Assert.NotEmpty(commands);
         Assert.All(commands, c => Assert.Matches($"^aiflow hook (inbox|prompt|search-guard|session-end) --cli {tool} --plugin$", c));
-        Assert.Equal(["inbox", "prompt", "search-guard", "session-end"],
-            commands.Select(c => c.Split(' ')[2]).Distinct().Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void Antigravity_plugin_hooks_name_the_cli_and_the_plugin_flag()
-    {
-        var json = System.Text.Json.Nodes.JsonNode.Parse(AppFiles.Text("plugin/antigravity/hooks.json"))!;
-        var group = json["aiflow"]!.AsObject();
-
-        var flat = new[] { "PreInvocation", "Stop" }
-            .SelectMany(e => group[e]!.AsArray())
-            .Select(h => (string)h!["command"]!);
-        var grouped = new[] { "PreToolUse", "PostToolUse" }
-            .SelectMany(e => group[e]!.AsArray())
-            .SelectMany(m => m!["hooks"]!.AsArray())
-            .Select(h => (string)h!["command"]!);
-        var commands = flat.Concat(grouped).ToList();
-
-        Assert.NotEmpty(commands);
-        Assert.All(commands, c => Assert.Matches("^aiflow hook (inbox|prompt|search-guard|session-end) --cli antigravity --plugin$", c));
         Assert.Equal(["inbox", "prompt", "search-guard", "session-end"],
             commands.Select(c => c.Split(' ')[2]).Distinct().Order(StringComparer.Ordinal));
     }

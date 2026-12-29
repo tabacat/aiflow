@@ -31,9 +31,6 @@ public sealed class AgentRunTests : IDisposable
     [InlineData(CliCatalog.Claude, true, true)]
     [InlineData(CliCatalog.Opencode, true, true)]
     [InlineData(CliCatalog.Codex, false, true)]
-    [InlineData(CliCatalog.Qwen, false, true)]
-    [InlineData(CliCatalog.Antigravity, false, true)]
-    [InlineData(CliCatalog.Cursor, false, true)]
     [InlineData("custom-mycli", false, false)]
     public void A_cli_runs_only_the_levels_it_keeps_and_the_refusal_names_it(string tool, bool read, bool write)
     {

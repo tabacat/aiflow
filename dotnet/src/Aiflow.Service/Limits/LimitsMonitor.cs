@@ -80,15 +80,6 @@ public sealed class LimitsMonitor : IPanelLimits
     private bool _codexReading;
     private IReadOnlyDictionary<string, CodexUsage.Seen> _codexSeen = new Dictionary<string, CodexUsage.Seen>();
 
-    // Antigravity: it is enabled and found, its last answer in this run of the service, why the last read gave none
-    // (with the cause that the log has), and the slot of the read
-    private bool _antigravityOn;
-    private AntigravityUsage.Answer? _antigravity;
-    private string? _antigravityReason;
-    private string? _antigravityCause;
-    private DateTimeOffset? _antigravityAskedAt;
-    private bool _antigravityReading;
-
     // the use shown per window and reset: only a redeemed limit reset lowers it within one window
     private readonly Dictionary<string, (DateTimeOffset Reset, double Used)> _shown = new(StringComparer.Ordinal);
 
@@ -133,18 +124,17 @@ public sealed class LimitsMonitor : IPanelLimits
         var settings = GlobalSettings.Read(_home);
         Poll(settings, force: false, inline: false);
         AskCodex(force: false, inline: false);
-        AskAntigravity(force: false, inline: false);
-        AskPlugins(force: false);
+        AskPlugins(force: false, inline: false);
         var limits = Compute(settings);
         var held = Hold(limits);
         bool unlimited;
-        bool agyUnlimited;
-        bool agyNo3p;
+        List<string> pluginNoLimits;
         lock (_lock)
         {
             unlimited = _codex?.State == LimitReasons.NoLimits && _codexReason is null;
-            agyUnlimited = _antigravity?.State == LimitReasons.NoLimits && _antigravityReason is null;
-            agyNo3p = _antigravity is { State: AntigravityUsage.Ok, ThirdParty: null } && _antigravityReason is null;
+            pluginNoLimits = [.. _pluginLimits.Values.SelectMany(m => m.Values)
+                .Where(p => p.Reason == LimitReasons.NoLimits)
+                .Select(p => p.Id)];
         }
 
         if (unlimited)
@@ -152,14 +142,9 @@ public sealed class LimitsMonitor : IPanelLimits
             EndCodexHold(); // when the file was busy at the read
         }
 
-        if (agyUnlimited)
+        foreach (var pid in pluginNoLimits)
         {
-            EndAntigravityHold(Subscriptions.Antigravity);
-            EndAntigravityHold(Subscriptions.Antigravity3p);
-        }
-        else if (agyNo3p)
-        {
-            EndAntigravityHold(Subscriptions.Antigravity3p);
+            EndPluginHold(pid);
         }
 
         Act(limits, settings, held);
@@ -322,7 +307,7 @@ public sealed class LimitsMonitor : IPanelLimits
         var settings = GlobalSettings.Read(_home);
         Poll(settings, force: true, inline: true);
         AskCodex(force: true, inline: true);
-        AskAntigravity(force: true, inline: true);
+        AskPlugins(force: true, inline: true);
         return WithHolds(Compute(settings));
     }
 
@@ -573,129 +558,6 @@ public sealed class LimitsMonitor : IPanelLimits
             ok ? CodexUsage.Merge(_codex!, _codexSeen) : [], Complete: ok, Account: _codex?.Account);
     }
 
-    // the Antigravity read when Antigravity CLI is enabled and found and the read is due: beside the loop, or on this thread
-    private void AskAntigravity(bool force, bool inline)
-    {
-        var exe = AntigravityUsage.Exe(_seams, _home);
-        lock (_lock)
-        {
-            _antigravityOn = exe is not null;
-            if (exe is null)
-            {
-                (_antigravity, _antigravityReason, _antigravityCause, _antigravityAskedAt) = (null, null, null, null);
-                return;
-            }
-
-            var now = Now;
-            if (_antigravityReading || (!force && _antigravityAskedAt is { } at && now - at < FetchEvery))
-            {
-                return;
-            }
-
-            _antigravityReading = true;
-            _antigravityAskedAt = now;
-        }
-
-        if (inline)
-        {
-            AntigravityFinish(exe);
-        }
-        else
-        {
-            _run(() => AntigravityFinish(exe));
-        }
-    }
-
-    private void AntigravityFinish(string exe)
-    {
-        (AntigravityUsage.Answer? Answer, string Reason, string Cause) read;
-        try
-        {
-            read = AntigravityUsage.Read(_seams, _home, exe);
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            read = (null, LimitReasons.Network, e is AiflowError ? e.Message : e.GetType().Name);
-        }
-
-        var told = false;
-        lock (_lock)
-        {
-            _antigravityReading = false;
-            if (!_antigravityOn)
-            {
-                return; // Antigravity was disabled meanwhile
-            }
-
-            if (read.Answer is { } answer)
-            {
-                (_antigravity, _antigravityReason, _antigravityCause) = (answer, null, null);
-            }
-            else
-            {
-                // no answer: the last one stays, the log has each cause once
-                told = _antigravityCause != read.Cause;
-                (_antigravityReason, _antigravityCause) = (read.Reason, read.Cause);
-            }
-        }
-
-        if (told)
-        {
-            _log($"лимиты Antigravity: запрос не удался ({read.Cause})");
-        }
-
-        if (read.Answer?.State == LimitReasons.NoLimits)
-        {
-            EndAntigravityHold(Subscriptions.Antigravity);
-            EndAntigravityHold(Subscriptions.Antigravity3p);
-        }
-        else if (read.Answer is { State: AntigravityUsage.Ok, ThirdParty: null })
-        {
-            EndAntigravityHold(Subscriptions.Antigravity3p);
-        }
-    }
-
-    // the Antigravity quota group has no limits (or the third-party group is absent): nothing to wait for
-    private void EndAntigravityHold(string subscription)
-    {
-        try
-        {
-            if (!LimitHolds.Drop(subscription, _home))
-            {
-                return;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            _log($"пауза по лимиту {Subscriptions.Name(subscription)} не снята: {e.Message}");
-            return;
-        }
-
-        _log($"лимит {Subscriptions.Name(subscription)}: у аккаунта нет квот подписки, пауза снята");
-        _holdsChanged();
-        foreach (var root in _roots())
-        {
-            _hurry(root);
-        }
-    }
-
-    // the Antigravity providers (call under the lock): primary (Gemini) always while enabled, third-party when present
-    private (ProviderData Primary, ProviderData? ThirdParty) AntigravityProviders()
-    {
-        var ok = _antigravity?.State == AntigravityUsage.Ok;
-        var status = _antigravityReason is not null ? "error" : ok ? "ok" : "no_data";
-        var reason = _antigravityReason ?? (ok ? null : _antigravity?.State);
-        var primary = new ProviderData(Subscriptions.Antigravity, Subscriptions.Name(Subscriptions.Antigravity), null,
-            AntigravityUsage.Source, status, reason, _antigravity?.At,
-            ok ? _antigravity!.Gemini : [], Complete: ok, Account: _antigravity?.Account);
-        ProviderData? thirdParty = ok && _antigravity!.ThirdParty is { } tp
-            ? new ProviderData(Subscriptions.Antigravity3p, Subscriptions.Name(Subscriptions.Antigravity3p), null,
-                AntigravityUsage.Source, status, reason, _antigravity.At,
-                tp, Complete: true, Account: _antigravity.ThirdPartyAccount)
-            : null;
-        return (primary, thirdParty);
-    }
-
     /// <summary>
     /// The key was set or deleted: the old data go, a new fetch starts at once. A fetch of the old key still in flight
     /// drops its answer and starts the fetch of the new key when it ends.
@@ -799,8 +661,6 @@ public sealed class LimitsMonitor : IPanelLimits
         ProviderData? claude;
         ProviderData opencode;
         ProviderData? codex;
-        ProviderData? agy;
-        ProviderData? agy3p;
         lock (_lock)
         {
             if (claudeOn)
@@ -826,7 +686,6 @@ public sealed class LimitsMonitor : IPanelLimits
                 : OpencodeUsage.NoKey())) with
             { Account = SubscriptionAccount.Of(Subscriptions.OpencodeGo, key) };
             codex = _codexOn ? CodexProvider() : null;
-            (agy, agy3p) = _antigravityOn ? AntigravityProviders() : (null, null);
         }
 
         List<ProviderData> providers = [];
@@ -841,23 +700,15 @@ public sealed class LimitsMonitor : IPanelLimits
             providers.Add(codex);
         }
 
-        if (agy is not null)
-        {
-            providers.Add(agy);
-        }
-
-        if (agy3p is not null)
-        {
-            providers.Add(agy3p);
-        }
-
         MergePluginProviders(providers);
         return LimitStates.Limits(providers, Now, settings.WarnPercent);
     }
 
-    private readonly Dictionary<string, (ProviderData Data, DateTimeOffset At)> _pluginLimits = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, ProviderData>> _pluginLimits = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _pluginAskedAt = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pluginReading = new(StringComparer.Ordinal);
 
-    private void AskPlugins(bool force)
+    private void AskPlugins(bool force, bool inline)
     {
         var bridge = Core.CliTools.CliBridge.Current;
         if (bridge is null)
@@ -866,77 +717,241 @@ public sealed class LimitsMonitor : IPanelLimits
         }
 
         var toolsConfig = GlobalSettings.ReadTools(_home);
-        var activeIds = new HashSet<string>(StringComparer.Ordinal);
+        var activePlugins = new HashSet<string>(StringComparer.Ordinal);
+        var toRun = new List<CliDescriptor>();
+
         foreach (var d in Core.CliTools.CliRegistry.Current.Enabled)
         {
-            if (d.Limits is not { } lim || Core.CliTools.CliToolConfig.Enabled(toolsConfig, d.CliId) == false)
+            if (d.Limits is null || Core.CliTools.CliToolConfig.Enabled(toolsConfig, d.CliId) == false)
             {
                 continue;
             }
 
-            activeIds.Add(lim.Provider);
+            activePlugins.Add(d.PluginId);
             lock (_lock)
             {
-                if (!force && _pluginLimits.TryGetValue(lim.Provider, out var cached) && Now - cached.At < TimeSpan.FromMinutes(5))
-                {
-                    continue;
-                }
-            }
-
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                var res = bridge.CallAsync(d.PluginId, "cli.limits", [], cts.Token).GetAwaiter().GetResult();
-                if (res is null)
+                var now = Now;
+                if (_pluginReading.Contains(d.PluginId)
+                    || (!force && _pluginAskedAt.TryGetValue(d.PluginId, out var askedAt) && now - askedAt < FetchEvery))
                 {
                     continue;
                 }
 
-                var state = JsonRead.AsString(res["state"]) ?? "unavailable";
-                var status = state == "ok" ? "ok" : state == "unavailable" ? "error" : "no_data";
-                var reason = state == "ok" ? null : state;
-                var windows = new List<LimitWindowData>();
-                foreach (var w in (res["windows"] as JsonArray ?? []).OfType<JsonObject>())
-                {
-                    if (JsonRead.AsString(w["key"]) is not { Length: > 0 } wKey)
-                    {
-                        continue;
-                    }
-
-                    var used = JsonRead.Float(w["used_percent"]) ?? JsonRead.Int(w["used_percent"]) ?? 0;
-                    var resetsAt = Time.ParseIso(JsonRead.AsString(w["resets_at"]));
-                    var durationMinutes = JsonRead.Int(w["duration_minutes"]) is { } dm and > 0 ? (int)dm : (int?)null;
-                    windows.Add(new LimitWindowData(wKey, used, resetsAt, DurationMinutes: durationMinutes));
-                }
-
-                var data = new ProviderData(
-                    lim.Provider,
-                    lim.Name,
-                    JsonRead.AsString(res["plan"]),
-                    $"plugin:{d.PluginId}",
-                    status,
-                    reason,
-                    Now,
-                    windows,
-                    Account: JsonRead.AsString(res["account_id"]),
-                    SourceLabel: lim.SourceLabel ?? d.Name);
-                lock (_lock)
-                {
-                    _pluginLimits[lim.Provider] = (data, Now);
-                }
+                _pluginReading.Add(d.PluginId);
+                _pluginAskedAt[d.PluginId] = now;
             }
-            catch (Exception)
-            {
-                // transient plugin RPC failure: keep previous snapshot
-            }
+
+            toRun.Add(d);
         }
 
         lock (_lock)
         {
-            foreach (var stale in _pluginLimits.Keys.Where(k => !activeIds.Contains(k)).ToList())
+            foreach (var stale in _pluginLimits.Keys.Where(k => !activePlugins.Contains(k)).ToList())
             {
                 _pluginLimits.Remove(stale);
+                _pluginAskedAt.Remove(stale);
             }
+        }
+
+        foreach (var d in toRun)
+        {
+            if (inline)
+            {
+                PluginLimitsFinish(bridge, d);
+            }
+            else
+            {
+                var captured = d;
+                _run(() => PluginLimitsFinish(bridge, captured));
+            }
+        }
+    }
+
+    private void PluginLimitsFinish(ICliPluginBridge bridge, CliDescriptor d)
+    {
+        var lim = d.Limits!;
+        JsonObject? res = null;
+        string? rpcError = null;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            res = bridge.CallAsync(d.PluginId, "cli.limits", [], cts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            rpcError = e is AiflowError ? e.Message : e.GetType().Name;
+        }
+
+        var dropHolds = new List<string>();
+        lock (_lock)
+        {
+            _pluginReading.Remove(d.PluginId);
+            _pluginLimits.TryGetValue(d.PluginId, out var prevMap);
+            prevMap ??= new Dictionary<string, ProviderData>(StringComparer.Ordinal);
+
+            if (res is null)
+            {
+                if (rpcError is not null && prevMap.Count > 0)
+                {
+                    var updated = new Dictionary<string, ProviderData>(StringComparer.Ordinal);
+                    foreach (var (pid, prev) in prevMap)
+                    {
+                        updated[pid] = prev with { Status = "error", Reason = LimitReasons.Network };
+                    }
+
+                    _pluginLimits[d.PluginId] = updated;
+                }
+
+                return;
+            }
+
+            var nextMap = new Dictionary<string, ProviderData>(StringComparer.Ordinal);
+            var primaryState = JsonRead.AsString(res["state"]) ?? LimitReasons.Unavailable;
+            prevMap.TryGetValue(lim.Provider, out var prevPrimary);
+            var primary = ParsePluginProvider(d, lim.Provider, lim.Name, lim.SourceLabel ?? d.Name, res, prevPrimary);
+            nextMap[lim.Provider] = primary;
+
+            var seenExtra = new HashSet<string>(StringComparer.Ordinal);
+            if (res["additional_providers"] is JsonArray extras)
+            {
+                foreach (var item in extras.OfType<JsonObject>())
+                {
+                    var extraId = JsonRead.AsString(item["provider"]);
+                    if (extraId is not { Length: > 0 } || extraId == lim.Provider)
+                    {
+                        continue;
+                    }
+
+                    var extraDesc = lim.ExtraProviders?.FirstOrDefault(e => e.Provider == extraId);
+                    var extraName = extraDesc?.Name ?? extraId;
+                    prevMap.TryGetValue(extraId, out var prevExtra);
+                    var extraData = ParsePluginProvider(d, extraId, extraName, lim.SourceLabel ?? d.Name, item, prevExtra);
+                    nextMap[extraId] = extraData;
+                    seenExtra.Add(extraId);
+                    if (extraData.Reason == LimitReasons.NoLimits)
+                    {
+                        dropHolds.Add(extraId);
+                    }
+                }
+            }
+
+            if (primaryState == LimitReasons.NoLimits)
+            {
+                dropHolds.Add(lim.Provider);
+                foreach (var extra in lim.ExtraProviders ?? [])
+                {
+                    dropHolds.Add(extra.Provider);
+                }
+            }
+            else if (primaryState == "ok")
+            {
+                foreach (var extra in lim.ExtraProviders ?? [])
+                {
+                    if (!seenExtra.Contains(extra.Provider))
+                    {
+                        dropHolds.Add(extra.Provider);
+                    }
+                }
+            }
+            else if (primary.Status == "error")
+            {
+                // Transient error on primary: preserve prior extra provider windows too
+                foreach (var (pid, prev) in prevMap)
+                {
+                    if (pid != lim.Provider && !nextMap.ContainsKey(pid))
+                    {
+                        nextMap[pid] = prev with { Status = "error", Reason = primary.Reason };
+                    }
+                }
+            }
+
+            _pluginLimits[d.PluginId] = nextMap;
+        }
+
+        foreach (var pid in dropHolds.Distinct(StringComparer.Ordinal))
+        {
+            EndPluginHold(pid);
+        }
+    }
+
+    private ProviderData ParsePluginProvider(
+        CliDescriptor d,
+        string providerId,
+        string providerName,
+        string sourceLabel,
+        JsonObject res,
+        ProviderData? prev)
+    {
+        var state = JsonRead.AsString(res["state"]) ?? LimitReasons.Unavailable;
+        var ok = state == "ok";
+        var isError = state is LimitReasons.Unavailable or LimitReasons.Network or LimitReasons.BadResponse;
+        var status = ok ? "ok" : isError ? "error" : "no_data";
+        var reason = ok ? null : state;
+        var complete = JsonRead.Truthy(res["complete"]);
+        var note = JsonRead.AsString(res["note"]);
+        var rawAccount = JsonRead.AsString(res["account_id"]);
+        var account = SubscriptionAccount.Of(providerId, rawAccount);
+
+        var windows = new List<LimitWindowData>();
+        foreach (var w in (res["windows"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (JsonRead.AsString(w["key"]) is not { Length: > 0 } wKey)
+            {
+                continue;
+            }
+
+            var used = JsonRead.Float(w["used_percent"]) ?? JsonRead.Int(w["used_percent"]) ?? 0;
+            var resetsAt = Time.ParseIso(JsonRead.AsString(w["resets_at"]));
+            var durationMinutes = JsonRead.Int(w["duration_minutes"]) is { } dm and > 0 ? (int)dm : (int?)null;
+            var notStarted = JsonRead.Truthy(w["not_started"]);
+            windows.Add(new LimitWindowData(wKey, used, resetsAt, NotStarted: notStarted, DurationMinutes: durationMinutes));
+        }
+
+        if (isError && windows.Count == 0 && prev is { Windows.Count: > 0 })
+        {
+            return prev with
+            {
+                Status = "error",
+                Reason = reason,
+                Note = note ?? prev.Note,
+            };
+        }
+
+        return new ProviderData(
+            providerId,
+            providerName,
+            JsonRead.AsString(res["plan"]),
+            $"plugin:{d.PluginId}",
+            status,
+            reason,
+            ok || windows.Count > 0 ? Now : prev?.FetchedAt,
+            windows,
+            Complete: complete,
+            Account: account ?? prev?.Account,
+            SourceLabel: sourceLabel,
+            Note: note);
+    }
+
+    private void EndPluginHold(string subscription)
+    {
+        try
+        {
+            if (!LimitHolds.Drop(subscription, _home))
+            {
+                return;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log($"пауза по лимиту {Subscriptions.Name(subscription)} не снята: {e.Message}");
+            return;
+        }
+
+        _log($"лимит {Subscriptions.Name(subscription)}: у аккаунта нет лимитов подписки, пауза снята");
+        _holdsChanged();
+        foreach (var root in _roots())
+        {
+            _hurry(root);
         }
     }
 
@@ -950,7 +965,7 @@ public sealed class LimitsMonitor : IPanelLimits
                 return;
             }
 
-            pluginData = [.. _pluginLimits.Values.Select(v => v.Data)];
+            pluginData = [.. _pluginLimits.Values.SelectMany(m => m.Values)];
         }
 
         foreach (var p in pluginData)

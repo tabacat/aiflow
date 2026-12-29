@@ -1,9 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Acp, type AcpDialect } from "./acp";
-import { antigravity } from "./acp-antigravity";
-import { cursor } from "./acp-cursor";
 import { declarativeAcp } from "./acp-declarative";
-import { qwen } from "./acp-qwen";
 import { type Adapter, type Ask, type Rewound, type Server, type Sink, type Source, type UsageLimit, Withdrawn } from "./adapter";
 import { Channel, ChannelProtocol, type Command, type Reply, channelPath } from "./channel";
 import { Claude, claudeServer } from "./claude";
@@ -47,17 +44,11 @@ function unknownHarness(launch: Launch): Error {
   return new Error(`the harness "${launch.harness}" is not supported by this aiflow-holder (supported: opencode, codex, acp, claude, adapter)`);
 }
 
-const AcpDialects: Record<string, () => AcpDialect> = { antigravity, cursor, qwen };
-
 function acpDialect(launch: Launch): AcpDialect {
-  if (launch.acp) {
-    return declarativeAcp(launch.acp);
+  if (!launch.acp) {
+    throw new Error("ACP launch requires launch.acp options");
   }
-  const make = AcpDialects[launch.dialect ?? ""];
-  if (!make) {
-    throw new Error(`the ACP dialect "${launch.dialect}" is not supported by this aiflow-holder (supported: ${Object.keys(AcpDialects).join(", ")})`);
-  }
-  return make();
+  return declarativeAcp(launch.acp);
 }
 
 /** The adapter for `launch.harness` and `launch.major`; an unknown harness or major is a clear launch error. */
@@ -113,7 +104,12 @@ function agentName(launch: Launch | null): string {
   }
   const harness = harnessOf(launch);
   const version = launch.version?.trim();
-  const names: Partial<Record<string, string>> = { acp: AcpDialects[launch.dialect ?? ""]?.().name ?? "the agent", claude: "Claude Code" };
+  const adapterName = typeof launch.adapter_config?.name === "string" ? launch.adapter_config.name.trim() : "";
+  const names: Partial<Record<string, string>> = {
+    acp: launch.acp?.name?.trim() || "the agent",
+    adapter: adapterName || "the agent",
+    claude: "Claude Code",
+  };
   const name = names[harness] ?? `the ${harness} server`;
   return `${name}${version ? ` (${version})` : ""}`;
 }

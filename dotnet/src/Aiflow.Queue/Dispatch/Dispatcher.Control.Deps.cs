@@ -233,7 +233,8 @@ public partial class Dispatcher
                     var sess = Sess(entry);
                     var root = JsonRead.AsString(JsonRead.Or(entry?["cwd"], JsonRead.Or(sess?["cwd"], null))) ?? mine;
                     var cli = Aiflow.Tools.Sessions.SessionClis.EntryTool(entry);
-                    var guardedCli = cli is Aiflow.Core.CliTools.CliCatalog.Claude or Aiflow.Core.CliTools.CliCatalog.Antigravity;
+                    var hooks = Aiflow.Core.CliTools.CliRegistry.Current.Find(cli)?.Hooks;
+                    var guardedCli = cli == Aiflow.Core.CliTools.CliCatalog.Claude || hooks?.SearchGuard == true;
                     var info = new JsonObject
                     {
                         ["project"] = mine,
@@ -250,9 +251,33 @@ public partial class Dispatcher
                         info["cli"] = cli;
                     }
 
-                    if (cli == Aiflow.Core.CliTools.CliCatalog.Antigravity && JsonRead.AsString(sess?["sessionId"]) is { Length: > 0 } threadId)
+                    if (hooks?.SubagentGuardBypass == true)
                     {
-                        info["thread_id"] = threadId;
+                        info["subagent_guard_bypass"] = true;
+                        if (JsonRead.AsString(sess?["sessionId"]) is { Length: > 0 } threadId)
+                        {
+                            info["thread_id"] = threadId;
+                        }
+                    }
+
+                    if (hooks?.ReadGuard is { } rg)
+                    {
+                        var rgObj = new JsonObject
+                        {
+                            ["default_budget"] = rg.DefaultBudget,
+                            ["worker_budget"] = rg.WorkerBudget,
+                        };
+                        if (rg.ReasonTemplate is { Length: > 0 })
+                        {
+                            rgObj["reason_template"] = rg.ReasonTemplate;
+                        }
+
+                        info["read_guard"] = rgObj;
+                    }
+
+                    if (hooks?.SearchGuardReason is { Length: > 0 } searchGuardReason)
+                    {
+                        info["search_guard_reason"] = searchGuardReason;
                     }
 
                     if (!string.IsNullOrEmpty(tests))

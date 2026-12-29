@@ -202,17 +202,6 @@ public static class ProcessRunner
             }
         }
 
-        if (string.Equals(name, "agy", StringComparison.OrdinalIgnoreCase))
-        {
-            var installDir = OperatingSystem.IsWindows()
-                ? Environment.GetEnvironmentVariable("LOCALAPPDATA") is { Length: > 0 } local ? Path.Combine(local, "agy", "bin") : null
-                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } home ? Path.Combine(home, ".local", "bin") : null;
-            if (installDir is not null && Which(name, installDir) is { } fromInstall)
-            {
-                return fromInstall;
-            }
-        }
-
         return null;
     }
 
