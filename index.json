@@ -50,6 +50,63 @@
           "sha256": "134a22e5095f81a03994bc15904a5f6cb8dac2940b0f2868aed5e1fbc9a2ec46"
         }
       ]
+    },
+    {
+      "id": "cli-antigravity",
+      "name": {
+        "en": "Antigravity CLI",
+        "ru": "Antigravity CLI"
+      },
+      "description": {
+        "en": "Antigravity CLI integration: pure-C# ACP adapter, workspace staging, hooks, plugin harness, and dual-group usage limits.",
+        "ru": "Интеграция Antigravity CLI: чистый C# ACP-адаптер, подготовка рабочей копии, хуки, плагин-харнесс и лимиты двух групп квот."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.7",
+          "file": "packages/cli-antigravity-1.0.0.zip",
+          "sha256": "67d56c213e8226a52f75779490c89b35c649cf8787a50213e2e4328ca60d0f2c"
+        }
+      ]
+    },
+    {
+      "id": "cli-cursor",
+      "name": {
+        "en": "Cursor CLI",
+        "ru": "Cursor CLI"
+      },
+      "description": {
+        "en": "Cursor CLI integration: pure-C# ACP adapter with cursor/* extensions, prompt spill, and .cursor/cli.json rules lifecycle.",
+        "ru": "Интеграция Cursor CLI: чистый C# ACP-адаптер с расширениями cursor/*, выгрузкой длинных промптов и правилами .cursor/cli.json."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.7",
+          "file": "packages/cli-cursor-1.0.0.zip",
+          "sha256": "c2ead3019cd1c77e2069c5fb2892a1b9f2ddf874d4a6eb16439b2c36662f50f4"
+        }
+      ]
+    },
+    {
+      "id": "cli-qwen",
+      "name": {
+        "en": "Qwen Code CLI",
+        "ru": "Qwen Code CLI"
+      },
+      "description": {
+        "en": "Qwen Code integration: ACP sessions, holder reviews, hooks, and extension installation.",
+        "ru": "Интеграция Qwen Code: сессии по ACP, ревью, хуки и установка расширения."
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "api": "1.7",
+          "file": "packages/cli-qwen-1.0.0.zip",
+          "sha256": "2d13c4dc4e515171c41bf1db5fcf3f0aa438e47b2e60d1b5bc59efe76bec4c79"
+        }
+      ]
     }
   ]
 }
