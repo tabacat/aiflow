@@ -320,7 +320,8 @@ public static partial class EnqueueCommand
     public static string Hyperlink(string url, string label) => $"\u001b]8;;{url}\u001b\\{label}\u001b]8;;\u001b\\";
 
     private static bool InAgentSession(CliContext c) =>
-        !string.IsNullOrEmpty(c.Seams.Environment("AIFLOW_SESSION"))
+        !string.IsNullOrEmpty(c.Seams.Environment("TAKT_SESSION"))
+        || !string.IsNullOrEmpty(c.Seams.Environment("AIFLOW_SESSION"))
         || !string.IsNullOrEmpty(c.Seams.Environment("CLAUDE_CODE_SESSION_ID"));
 
     private static bool IsTerminal(JsonObject t) => TaskStates.Terminal.Contains(JsonRead.Str(t["state"]));
