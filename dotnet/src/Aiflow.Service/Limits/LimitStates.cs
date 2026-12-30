@@ -57,29 +57,16 @@ public static class LimitStates
             ["name"] = p.Name,
             ["plan"] = p.Plan,
             ["source"] = p.Source,
-            ["source_label"] = p.SourceLabel ?? SourceLabelOf(p.Source),
+            ["source_label"] = p.SourceLabel ?? p.Source,
             ["status"] = p.Status,
             ["reason"] = p.Reason,
             ["account"] = p.Account,
-            ["note"] = p.Note ?? p.Id switch
-            {
-                Subscriptions.Codex => CodexNote(p),
-                _ => Note(p.Reason),
-            },
+            ["note"] = p.Note ?? Note(p),
             ["fetched_at"] = p.FetchedAt is { } at ? Time.Iso(at) : null,
             ["state"] = Worst(windows),
             ["windows"] = new JsonArray([.. windows]),
         };
     }
-
-    private static string SourceLabelOf(string source) => source switch
-    {
-        "claude_code" => Lang.L("данные из Claude Code на этом компьютере", "data from Claude Code on this computer"),
-        "claude_api" => Lang.L("от Claude по входу Claude Code, раз в 5 минут", "from Claude by the Claude Code login, every 5 minutes"),
-        "opencode_api" => Lang.L("по ключу opencode", "by the opencode key"),
-        "codex_app_server" => Lang.L("от Codex по его входу, раз в 5 минут", "from Codex by its own login, every 5 minutes"),
-        _ => source,
-    };
 
     /// <summary>The length of a window: explicit <paramref name="durationMinutes"/>, 5 h, 24 h, 7 days, or the billing month that ends at <paramref name="resetsAt"/>.</summary>
     public static TimeSpan Length(string id, DateTimeOffset? resetsAt, int? durationMinutes = null) =>
@@ -184,37 +171,35 @@ public static class LimitStates
     private static double Ahead(JsonObject w) =>
         ((double?)w["used_percent"] ?? 0) - ((int?)w["target_percent"] ?? 0);
 
-    private static string? CodexNote(ProviderData p) => p.Reason switch
+    /// <summary>The localized fallback note for a provider without an explicit note, null without a known reason.</summary>
+    public static string? Note(ProviderData p) => p.Reason switch
     {
-        LimitReasons.NoLogin => L("нет входа ChatGPT в Codex на этом компьютере: выполните codex login",
-            "Codex has no ChatGPT login on this computer: run codex login"),
-        LimitReasons.NoLimits => L("вход по ключу API: лимитов подписки нет", "login with an API key: there are no subscription limits"),
-        LimitReasons.Unavailable => L("провайдер из настроек Codex не сообщает расход подписки",
-            "the provider in the settings of Codex does not tell the usage of the subscription"),
-        LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count == 0 => L("Codex не сообщил расход", "Codex did not tell the usage"),
-        LimitReasons.Network or LimitReasons.BadResponse => L("Codex не сообщил новый расход; показаны последние данные",
-            "Codex did not tell the new usage; the last data are shown"),
-        null when p.Complete && p.Windows.Count == 0 => L("у этого плана нет лимитов на 5 часов и на неделю",
-            "this plan has no limits of 5 hours and of a week"),
-        _ => null,
+        LimitReasons.Network or LimitReasons.BadResponse when p.Windows.Count > 0 =>
+            L("источник не ответил; показаны последние данные", "the source did not answer; the last data are shown"),
+        null when p.Complete && p.Windows.Count == 0 =>
+            L("у этого плана нет лимитов", "this plan has no limits"),
+        _ => Note(p.Reason),
     };
 
-    /// <summary>The localized note of a reason of Claude or opencode, null without one.</summary>
+    /// <summary>The localized fallback note of a limit reason, null without one.</summary>
     public static string? Note(string? reason) => reason switch
     {
-        LimitReasons.NoSnapshot => L("данных ещё нет: они придут с первым ответом сессии Claude Code",
-            "no data yet: they come with the first answer of a Claude Code session"),
-        LimitReasons.NoSubscription => L("лимиты показываются только для подписки Pro, Max или Ultra",
-            "limits are shown only for a Pro, Max or Ultra subscription"),
-        LimitReasons.NoKey => L("ключ opencode Go не задан", "no opencode Go key is set"),
-        LimitReasons.Unauthorized => L("ключ opencode Go не принят", "the opencode Go key was refused"),
-        LimitReasons.NotCovered => L("ключ не входит в подписку opencode Go", "the key is not covered by opencode Go"),
+        LimitReasons.NoSnapshot => L("данных ещё нет: они появятся после первого ответа сессии",
+            "no data yet: they appear after the first answer of a session"),
+        LimitReasons.NoSubscription => L("лимиты показываются только для активной подписки",
+            "limits are shown only for an active subscription"),
+        LimitReasons.NoKey => L("ключ не задан", "no key is set"),
+        LimitReasons.Unauthorized => L("ключ не принят", "the key was refused"),
+        LimitReasons.NotCovered => L("ключ не входит в подписку", "the key is not covered by the subscription"),
+        LimitReasons.NoLogin => L("нет входа на этом компьютере: данные не запрашиваются",
+            "no login on this computer: data are not requested"),
+        LimitReasons.NoLimits => L("лимитов подписки нет", "there are no subscription limits"),
+        LimitReasons.Unavailable => L("источник не сообщает расход подписки",
+            "the source does not report subscription usage"),
         LimitReasons.Network => L("источник не ответил; показаны последние данные", "the source did not answer; the last data are shown"),
         LimitReasons.BadResponse => L("непонятный ответ источника", "the source gave an answer that cannot be read"),
-        LimitReasons.NoLogin => L("нет входа Claude Code на этом компьютере: точные данные не запрашиваются",
-            "no Claude Code login on this computer: exact data are not requested"),
-        LimitReasons.RateLimited => L("Claude просит реже спрашивать расход; показаны последние данные",
-            "Claude asked to ask for the usage less often; the last data are shown"),
+        LimitReasons.RateLimited => L("источник просит реже спрашивать расход; показаны последние данные",
+            "the source asked to query usage less often; the last data are shown"),
         _ => null,
     };
 }

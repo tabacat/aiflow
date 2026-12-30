@@ -18,12 +18,6 @@ public sealed class PlanReviewSeams
     /// <summary>Finds a program by its name; null: there is none.</summary>
     public Func<string, string?> Which { get; init; } = ProcessRunner.Which;
 
-    /// <summary>Finds the opencode program; null: there is none.</summary>
-    public Func<string?> OpencodeExe { get; init; } = () => Opencode.Exe();
-
-    /// <summary>Whether this opencode takes <c>--variant</c> (<see cref="Opencode.TakesVariant"/>).</summary>
-    public Func<string, bool> TakesVariant { get; init; } = exe => Opencode.TakesVariant(exe);
-
     /// <summary>The top of the working copy (<see cref="Reviewer.WorkTop"/>).</summary>
     public Func<string> WorkTop { get; init; } = () => Reviewer.WorkTop();
 
@@ -217,12 +211,12 @@ public static class PlanReview
         }
 
         var gh = seams.Which("gh");
-        var (tool, toolError) = ReviewerTools.Resolve(cfg, seams.Which, seams.OpencodeExe, seams.TakesVariant);
+        var (tool, toolError) = ReviewerTools.Resolve(cfg, seams.Which);
         if (string.IsNullOrEmpty(gh))
         {
             return Done("error", new JsonObject
             {
-                ["message"] = tool?.IsOpencode == false ? Lang.L("нужен gh", "gh is needed") : Lang.L("нужны gh и opencode", "gh and opencode are needed"),
+                ["message"] = Lang.L("нужен gh", "gh is needed"),
             });
         }
 
@@ -233,10 +227,6 @@ public static class PlanReview
 
         ctx.Tool = tool;
         var r = seams.Runner(gh, tool.Exe, seams.WorkTop());
-        if (ReviewerTools.LoginError(r, tool) is { } signIn)
-        {
-            return Done("error", new JsonObject { ["message"] = signIn });
-        }
 
         var tmp = Directory.CreateTempSubdirectory("takt-plan-review-").FullName;
         try

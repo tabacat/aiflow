@@ -35,30 +35,14 @@ public static partial class CoAuthor
         return read(SkipEnvVariable) == "1" || read(LegacySkipEnvVariable) == "1";
     }
 
-    private sealed record Identity(string Name, string Email);
-
-    private static readonly IReadOnlyDictionary<string, Identity> Identities = new Dictionary<string, Identity>(StringComparer.Ordinal)
-    {
-        [CliCatalog.Codex] = new("Codex", "267193182+codex@users.noreply.github.com"),
-        [CliCatalog.Opencode] = new("opencode", "219766164+opencode-agent[bot]@users.noreply.github.com"),
-    };
-
     /// <summary>
     /// Formats the co-author value (<c>&lt;DisplayName&gt; &lt;&lt;email&gt;&gt;</c>, without the <c>Co-Authored-By:</c>
-    /// prefix) for <paramref name="toolId"/> and optional <paramref name="model"/>. Returns <c>null</c> for Claude Code,
-    /// custom CLIs, and unknown tools.
+    /// prefix) for <paramref name="toolId"/> and optional <paramref name="model"/>. Returns <c>null</c> for CLIs without
+    /// a declared <c>cli.co_author</c> identity, custom CLIs, and unknown tools.
     /// </summary>
     public static string? Format(string? toolId, string? model = null)
     {
-        if (string.IsNullOrEmpty(toolId))
-        {
-            return null;
-        }
-
-        Identity? identity = CliRegistry.Current.Find(toolId)?.CoAuthor is { } pluginCoAuthor
-            ? new Identity(pluginCoAuthor.Name, pluginCoAuthor.Email)
-            : Identities.TryGetValue(toolId, out var builtIn) ? builtIn : null;
-        if (identity is null)
+        if (string.IsNullOrEmpty(toolId) || CliRegistry.Current.Find(toolId)?.CoAuthor is not { } identity)
         {
             return null;
         }

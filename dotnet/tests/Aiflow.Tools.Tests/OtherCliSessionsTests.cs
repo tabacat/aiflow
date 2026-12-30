@@ -16,14 +16,9 @@ public sealed class OtherCliSessionsTests : IDisposable
     {
         _root = Path.Combine(_env.Dir, "repo");
         Directory.CreateDirectory(_root);
-        Opencode.ForgetMajors();
     }
 
-    public void Dispose()
-    {
-        Opencode.ForgetMajors();
-        _env.Dispose();
-    }
+    public void Dispose() => _env.Dispose();
 
     private static List<string> Argv(JsonObject turn) => [.. ((JsonArray)turn["argv"]!).Select(a => JsonRead.Str(a))];
 
@@ -38,7 +33,7 @@ public sealed class OtherCliSessionsTests : IDisposable
     [Fact]
     public void An_opencode_session_runs_in_a_holder_with_its_session_config_and_the_next_message_opens_it_again()
     {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root);
+        var oc = new FakeAgentCli("opencode", _root);
         var shared = Path.Combine(_env.Dir, "shared");
         var (sid, output) = oc.Cli.Launch(new LaunchSpec
         {
@@ -57,24 +52,9 @@ public sealed class OtherCliSessionsTests : IDisposable
         var argv = Argv(first);
         Assert.Equal((FakeAgentCli.HolderExe, "--sid", sid), (argv[0], argv[^2], argv[^1]));
         Assert.Contains("--home", argv);
-        Assert.Equal(["/fake/bin/opencode", "serve", "--port", "0"], Serve(first)); // opencode 1
         var launch = (JsonObject)first["launch"]!;
-        Assert.Equal(("opencode/glm-5", "plan", 1L, 30L), (JsonRead.AsString(launch["model"]), JsonRead.AsString(launch["agent"]), JsonRead.Int(launch["major"]), JsonRead.Int(launch["idle_minutes"])));
-        Assert.StartsWith("1.", JsonRead.AsString(launch["version"])); // the holder remembers what this version cannot do
+        Assert.Equal(("opencode/glm-5", 30L), (JsonRead.AsString(launch["model"]), JsonRead.Int(launch["idle_minutes"])));
         Assert.Equal("do it", JsonRead.AsString(first["prompt"]));
-
-        // the config of the session: the rules, the MCP server, the folders
-        var job = HostedSessions.JobDir(sid!);
-        var configPath = JsonRead.Str(first["env"]![OpencodeCli.ConfigVariable]);
-        Assert.Equal(Path.Combine(job, "opencode.json"), configPath);
-        var config = (JsonObject)AiflowJson.Read(configPath)!;
-        Assert.Equal([Slash(Path.Combine(job, "instructions.md"))], config["instructions"]!.AsArray().Select(a => JsonRead.Str(a)));
-        Assert.Contains("opencode", File.ReadAllText(Path.Combine(job, "instructions.md")));
-        Assert.Equal(["aiflow", "mcp"], config["mcp"]!["takt"]!["command"]!.AsArray().Select(a => JsonRead.Str(a)));
-        var outside = (JsonObject)config["permission"]!["external_directory"]!;
-        Assert.Equal("deny", JsonRead.Str(outside["*"]));
-        Assert.Equal("allow", JsonRead.Str(outside[Slash(shared) + "/**"]));
-        Assert.Equal("allow", JsonRead.Str(outside[Slash(job)]));
 
         var record = HostedSessions.Read(sid!)!;
         Assert.Equal((HostedSessions.Idle, $"ses_{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));
@@ -91,8 +71,6 @@ public sealed class OtherCliSessionsTests : IDisposable
         oc.Cli.Resume(sid!, "next", new LaunchSpec { Mode = "bypassPermissions" });
         Assert.Equal(2, oc.Turns.Count);
         Assert.Equal("next", JsonRead.AsString(oc.Turns[^1]["prompt"]));
-        Assert.Null(oc.Turns[^1]["launch"]!["agent"]);
-        Assert.Equal("allow", JsonRead.Str(((JsonObject)AiflowJson.Read(configPath)!)["permission"]!["external_directory"]));
         Assert.Equal($"ses_{sid}", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
 
         // no TUI: the console of the session is its event log
@@ -103,7 +81,7 @@ public sealed class OtherCliSessionsTests : IDisposable
     [Fact]
     public void A_live_opencode_holder_takes_messages_answers_and_interrupts_over_its_channel()
     {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root) { KeepHolder = true };
+        var oc = new FakeAgentCli("opencode", _root) { KeepHolder = true };
         var (sid, _) = oc.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
         var holder = (HolderCli)oc.Cli;
         Assert.True(holder.Live(HostedSessions.Read(sid!)!));
@@ -146,7 +124,7 @@ public sealed class OtherCliSessionsTests : IDisposable
     [Fact]
     public void An_opencode_session_compacts_at_its_own_threshold_in_every_role()
     {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root);
+        var oc = new FakeAgentCli("opencode", _root);
         var spec = new LaunchSpec { Name = "x", Prompt = "go", Window = 400_000, WindowDefault = 400_000, WindowSetting = "planner_context" };
         var (sid, _) = oc.Cli.Launch(spec);
 
@@ -158,39 +136,6 @@ public sealed class OtherCliSessionsTests : IDisposable
         Assert.Equal((true, (string?)null), ((HolderCli)oc.Cli).Window(sid!, 150_000));
         oc.Cli.Resume(sid!, "next", spec);
         Assert.Equal(150_000L, JsonRead.Int(HostedSessions.Read(sid!)!["window"]));
-    }
-
-    [Fact]
-    public void An_opencode_session_says_why_it_cannot_start()
-    {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root) { OpencodeVersion = "unknown" };
-        var (none, why) = oc.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-        Assert.Null(none);
-        Assert.Contains("opencode", why);
-        Assert.Empty(oc.Turns);
-    }
-
-    [Fact]
-    public void Opencode_2_runs_its_own_server()
-    {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root) { OpencodeVersion = "opencode v2.1.0" };
-        var (sid, _) = oc.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-
-        Assert.Equal(["/fake/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "0"], Serve(oc.Turns[^1]));
-        Assert.Equal(2L, JsonRead.Int(oc.Turns[^1]["launch"]!["major"]));
-
-        // opencode 2 reads its own config form: rules of permissions, the MCP servers under servers
-        var config = (JsonObject)AiflowJson.Read(JsonRead.Str(oc.Turns[^1]["env"]![OpencodeCli.ConfigVariable]))!;
-        Assert.Null(config["permission"]);
-        var rules = config["permissions"]!.AsArray().Select(r => (JsonRead.Str(r!["action"]), JsonRead.Str(r["resource"]), JsonRead.Str(r["effect"]))).ToList();
-        Assert.Contains(("shell", "*", "allow"), rules);
-        Assert.Contains(("external_directory", "*", "deny"), rules);
-        var job = Slash(HostedSessions.JobDir(sid!));
-        Assert.Contains(("external_directory", job + "/*", "allow"), rules);
-        Assert.True(rules.IndexOf(("external_directory", "*", "deny")) < rules.IndexOf(("external_directory", job + "/*", "allow")));
-        var server = config["mcp"]!["servers"]!["takt"]!;
-        Assert.Equal(["aiflow", "mcp"], server["command"]!.AsArray().Select(a => JsonRead.Str(a)));
-        Assert.False((bool)server["disabled"]!);
     }
 
     [Fact]
@@ -212,7 +157,7 @@ public sealed class OtherCliSessionsTests : IDisposable
     [Fact]
     public void A_failed_opencode_turn_keeps_the_error()
     {
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _root) { FailTurn = true };
+        var oc = new FakeAgentCli("opencode", _root) { FailTurn = true };
         var (sid, _) = oc.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
 
         var record = HostedSessions.Read(sid!)!;
@@ -397,14 +342,23 @@ public sealed class OtherCliSessionsTests : IDisposable
     [Fact]
     public void The_registry_has_every_session_cli_and_the_custom_ones_with_sessions_left()
     {
-        var home = AiflowPaths.Home();
-        HostedSessions.Write(new JsonObject { ["sid"] = "custom-gone-1a2b3c4d", ["tool"] = "custom-gone", ["root"] = "x" }, home);
-        var seams = new HostedSeams { Customs = () => [FakeAgentCli.MyCli] };
+        var savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+        try
+        {
+            var home = AiflowPaths.Home();
+            HostedSessions.Write(new JsonObject { ["sid"] = "custom-gone-1a2b3c4d", ["tool"] = "custom-gone", ["root"] = "x" }, home);
+            var seams = new HostedSeams { Customs = () => [FakeAgentCli.MyCli] };
 
-        var tools = SessionClis.HostedOf(_root, seams).Select(c => c.Tool).ToList();
+            var tools = SessionClis.HostedOf(_root, seams).Select(c => c.Tool).Order(StringComparer.Ordinal).ToList();
 
-        Assert.Equal(["claude", "codex", "opencode", "custom-mycli", "custom-gone"], tools);
-        Assert.Equal("custom-mycli", SessionClis.ForRoot(_root, seams).Of("custom-mycli-0a1b2c3d").Tool);
-        Assert.IsType<CustomEvents>(HostedEvents.ForSid("custom-mycli-0a1b2c3d"));
+            Assert.Equal(["claude", "codex", "custom-gone", "custom-mycli", "opencode"], tools);
+            Assert.Equal("custom-mycli", SessionClis.ForRoot(_root, seams).Of("custom-mycli-0a1b2c3d").Tool);
+            Assert.IsType<CustomEvents>(HostedEvents.ForSid("custom-mycli-0a1b2c3d"));
+        }
+        finally
+        {
+            CliRegistry.Current = savedRegistry;
+        }
     }
 }

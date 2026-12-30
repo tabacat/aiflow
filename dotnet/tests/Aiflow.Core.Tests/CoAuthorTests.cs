@@ -2,19 +2,26 @@ using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
-public sealed class CoAuthorTests
+[Collection(LanguageCollection.Name)]
+public sealed class CoAuthorTests : IDisposable
 {
+    private readonly CliRegistry _savedRegistry = CliRegistry.Current;
+
+    public CoAuthorTests() => CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+
+    public void Dispose() => CliRegistry.Current = _savedRegistry;
+
     [Theory]
-    [InlineData(CliCatalog.Codex, "gpt-5.4", "Codex (gpt-5.4) <267193182+codex@users.noreply.github.com>")]
-    [InlineData(CliCatalog.Codex, "", "Codex <267193182+codex@users.noreply.github.com>")]
-    [InlineData(CliCatalog.Opencode, "opencode-go/deepseek-v4.1-flash", "opencode (opencode-go/deepseek-v4.1-flash) <219766164+opencode-agent[bot]@users.noreply.github.com>")]
+    [InlineData("codex", "gpt-5.4", "Codex (gpt-5.4) <267193182+codex@users.noreply.github.com>")]
+    [InlineData("codex", "", "Codex <267193182+codex@users.noreply.github.com>")]
+    [InlineData("opencode", "opencode-go/deepseek-v4.1-flash", "opencode (opencode-go/deepseek-v4.1-flash) <219766164+opencode-agent[bot]@users.noreply.github.com>")]
     public void Format_maps_verified_non_claude_clis(string toolId, string? model, string expected)
     {
         Assert.Equal(expected, CoAuthor.Format(toolId, model));
     }
 
     [Theory]
-    [InlineData(CliCatalog.Claude)]
+    [InlineData("claude")]
     [InlineData("custom-my-cli")]
     [InlineData("unknown")]
     [InlineData("")]
@@ -27,17 +34,17 @@ public sealed class CoAuthorTests
     [Fact]
     public void Format_sanitizes_angle_brackets_and_newlines_in_model()
     {
-        var formatted = CoAuthor.Format(CliCatalog.Codex, " <gpt-5>\r\n ");
+        var formatted = CoAuthor.Format("codex", " <gpt-5>\r\n ");
         Assert.Equal("Codex (gpt-5) <267193182+codex@users.noreply.github.com>", formatted);
 
-        var strippedToEmpty = CoAuthor.Format(CliCatalog.Codex, "<>\r\n  ");
+        var strippedToEmpty = CoAuthor.Format("codex", "<>\r\n  ");
         Assert.Equal("Codex <267193182+codex@users.noreply.github.com>", strippedToEmpty);
     }
 
     [Fact]
     public void AppendTrailer_adds_blank_line_after_plain_message()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var updated = CoAuthor.AppendTrailer("Fix: handle empty input\n", coAuthor);
 
         Assert.Equal($"Fix: handle empty input\n\nCo-Authored-By: {coAuthor}\n", updated);
@@ -46,7 +53,7 @@ public sealed class CoAuthorTests
     [Fact]
     public void AppendTrailer_appends_without_blank_line_to_existing_trailer_block()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var message = "Add feature\n\nSigned-off-by: Alice <alice@example.com>\n";
         var updated = CoAuthor.AppendTrailer(message, coAuthor);
 
@@ -56,7 +63,7 @@ public sealed class CoAuthorTests
     [Fact]
     public void AppendTrailer_inserts_before_trailing_comments()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var message = "Fix bug\n\n# Please enter the commit message\n# Changes to be committed:\n";
         var updated = CoAuthor.AppendTrailer(message, coAuthor);
 
@@ -66,7 +73,7 @@ public sealed class CoAuthorTests
     [Fact]
     public void AppendTrailer_inserts_before_git_scissor_line()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Opencode, "deepseek")!;
+        var coAuthor = CoAuthor.Format("opencode", "deepseek")!;
         var message = "Fix bug\n\nDetails here.\n# ------------------------ >8 ------------------------\n# Do not modify or remove the line above.\ndiff --git a/a b/a\n";
         var updated = CoAuthor.AppendTrailer(message, coAuthor);
 
@@ -78,7 +85,7 @@ public sealed class CoAuthorTests
     [Fact]
     public void AppendTrailer_preserves_crlf_line_endings()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Opencode, "deepseek")!;
+        var coAuthor = CoAuthor.Format("opencode", "deepseek")!;
         var updated = CoAuthor.AppendTrailer("Fix bug\r\n", coAuthor);
 
         Assert.Equal($"Fix bug\r\n\r\nCo-Authored-By: {coAuthor}\r\n", updated);
@@ -91,14 +98,14 @@ public sealed class CoAuthorTests
     [InlineData("\n# ------------------------ >8 ------------------------\ndiff\n")]
     public void AppendTrailer_leaves_empty_and_comment_only_messages_untouched(string message)
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         Assert.Equal(message, CoAuthor.AppendTrailer(message, coAuthor));
     }
 
     [Fact]
     public void AppendTrailer_skips_when_email_already_present_case_insensitively()
     {
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var message = "Fix bug\n\nco-authored-by: Codex <267193182+CODEX@USERS.NOREPLY.GITHUB.COM>\n";
         Assert.Equal(message, CoAuthor.AppendTrailer(message, coAuthor));
     }

@@ -1,8 +1,10 @@
 # App plugins of this repository
 
 Plugins of the Takt app, written like those of any other author: only with the public contracts
-([docs/plugins.md](../../docs/plugins.md)). The app does not contain them. A user adds the source
-`github:tabacat/claude-plugins@app-plugins` in Settings → Plugins and installs what is needed.
+([docs/plugins.md](../../docs/plugins.md)). The app does not contain them — all agent CLI integrations (`CliClaude`,
+`CliOpencode`, `CliCodex`, `CliQwen`, `CliCursor`, `CliAntigravity`, `CliPi`) live here as plugins (API 1.6–1.8) rather
+than being built into the core app. A user adds the source `github:tabacat/claude-plugins@app-plugins` in Settings →
+Plugins and installs what is needed.
 
 | Folder | Plugin |
 | --- | --- |

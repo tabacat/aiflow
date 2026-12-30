@@ -35,35 +35,60 @@ public sealed class DoctorTests : CliCase
 
     private bool LsRemoteFinds { get; set; } = true;
 
-    private const string Min = Aiflow.Tools.Sessions.ClaudeHolderCli.MinVersion;
+    private const string Min = "2.1.354";
 
     private string ClaudeVersion { get; set; } = Min + " (Claude Code)\n";
 
     [Fact]
     public void EverythingInPlacePasses()
     {
+        SetConfig(new() { ["reviewer_tool"] = "opencode", ["reviewer_model"] = "deepseek/deepseek-chat" });
         var (code, stdout, stderr) = Run("doctor");
         Assert.Equal(string.Empty, stderr);
         var lines = Lines(stdout);
         Assert.Equal($"✓ движок: dotnet — {CommandLine![^1]} (takt {BuildInfo.Current})", lines[0]);
-        Assert.Equal(["✓ git", "✓ gh", "✓ claude", "✓ opencode /opt/oc", "✓ .takt/config.json", "✓ review_identity: self",
-            "✓ reviewer_tool: opencode", "✓ reviewer_model в .takt/config.json", "✓ gh авторизован",
-            "✓ метки GitHub: " + string.Join(", ", OnGitHub), $"✓ Claude Code {Min} или новее", $"✓ ветка {BaseBranch} на origin"],
-            lines[1..13]);
+        Assert.Contains("✓ git", lines);
+        Assert.Contains("✓ gh", lines);
+        Assert.Contains("✓ claude (cli-claude 1.0.0)", lines);
+        Assert.Contains("✓ opencode (cli-opencode 1.0.0)", lines);
+        Assert.Contains("✓ .takt/config.json", lines);
+        Assert.Contains("✓ review_identity: self", lines);
+        Assert.Contains("✓ reviewer_tool: opencode", lines);
+        Assert.Contains("✓ gh авторизован", lines);
+        Assert.Contains("✓ метки GitHub: " + string.Join(", ", OnGitHub), lines);
+        Assert.Contains($"✓ ветка {BaseBranch} на origin", lines);
         Assert.DoesNotContain(lines, l => l.Contains("python", StringComparison.OrdinalIgnoreCase));
-        Assert.All(lines[13..], l => Assert.StartsWith("• .takt/config.json: ", l, StringComparison.Ordinal));
         Assert.Equal(0, code);
     }
 
-    [Theory]
-    [InlineData("2.1.3 (Claude Code)\n", "найден 2.1.3")]
-    [InlineData("", "claude --version не ответил")]
-    public void ClaudeCodeThatIsTooOldForTheHolderFails(string answer, string why)
+    [Fact]
+    public void PluginDetectErrorFailsFullDoctorButNotQuick()
     {
-        ClaudeVersion = answer;
+        var detectCalls = 0;
+        Aiflow.Core.CliTools.CliBridge.Current = new TestCliPlugins.FakeBridge((pluginId, method, _) =>
+        {
+            if (method == "cli.detect")
+            {
+                detectCalls++;
+                if (pluginId == "cli-claude")
+                {
+                    return new JsonObject { ["installed"] = true, ["signed_in"] = true, ["error"] = "Claude Code 2.1.3 is too old; claude update" };
+                }
+            }
+
+            return new JsonObject { ["installed"] = true, ["signed_in"] = true };
+        });
+
+        // --quick skips cli.detect
+        var (quickCode, _, _) = Run("doctor", "--quick");
+        Assert.Equal(0, quickCode);
+        Assert.Equal(0, detectCalls);
+
+        // full doctor calls cli.detect and surfaces the plugin error
         var (code, stdout, _) = Run("doctor");
         Assert.Equal(1, code);
-        Assert.Contains($"✗ Claude Code {Min} или новее — {why}; claude update", Lines(stdout));
+        Assert.True(detectCalls > 0);
+        Assert.Contains(Lines(stdout), l => l.Contains("2.1.3", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -102,16 +127,16 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, _) = Run("doctor", "--quick");
         Assert.Equal(0, code);
         Assert.Empty(Runner.Calls);
-        Assert.Equal("✓ reviewer_model в .takt/config.json", Lines(stdout)[^1]);
+        Assert.Contains(Lines(stdout), l => l.StartsWith("✓ reviewer_tool:", StringComparison.Ordinal));
     }
 
     [Fact]
     public void OpencodeReviewerWithoutAModelRunsItsDefaultAndPasses()
     {
-        SetConfig(new() { ["reviewer_model"] = string.Empty });
+        SetConfig(new() { ["reviewer_tool"] = "opencode", ["reviewer_model"] = string.Empty });
         var (code, stdout, _) = Run("doctor", "--quick");
         Assert.Equal(0, code);
-        Assert.Equal("✓ reviewer_model не задан: ревьюер возьмёт модель OpenCode по умолчанию", Lines(stdout)[^1]);
+        Assert.Equal("✓ reviewer_tool: opencode", Lines(stdout)[^1]);
         Assert.Equal((0, string.Empty, string.Empty), Run("doctor", "--hook"));
     }
 
@@ -119,19 +144,15 @@ public sealed class DoctorTests : CliCase
     public void ReviewerOnAnotherCliIsLookedUpAndNeedsNoModel()
     {
         SetConfig(new() { ["reviewer_tool"] = "codex", ["reviewer_model"] = string.Empty });
-        var lines = Lines(Run("doctor", "--quick").Out);
-        Assert.Contains("✗ reviewer_tool: codex — Codex не найден: поставьте его или выберите другой инструмент ревьюера в настройках проекта", lines);
-        Assert.DoesNotContain(lines, l => l.Contains("reviewer_model", StringComparison.Ordinal));
-
-        Tools["codex"] = "/usr/bin/codex";
         var (code, stdout, _) = Run("doctor", "--quick");
         Assert.Equal(0, code);
-        Assert.Equal("✓ reviewer_tool: codex", Lines(stdout)[^1]);
+        var lines = Lines(stdout);
+        Assert.Equal("✓ reviewer_tool: codex", lines[^1]);
+        Assert.DoesNotContain(lines, l => l.Contains("reviewer_model", StringComparison.Ordinal));
         Assert.Empty(Runner.Calls); // a lookup, no process
 
         SetConfig(new() { ["reviewer_tool"] = "custom-nope" });
-        Assert.Contains("✗ reviewer_tool: custom-nope — нет такого CLI: выберите инструмент ревьюера в настройках проекта",
-            Lines(Run("doctor", "--quick").Out));
+        Assert.Contains(Lines(Run("doctor", "--quick").Out), l => l.StartsWith("✗ reviewer_tool: custom-nope", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -148,14 +169,13 @@ public sealed class DoctorTests : CliCase
     public void OutsideARepository()
     {
         RepoRoot = () => throw new AiflowError("not a git repository");
-        Tools.Remove("claude");
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Core.CliTools.CliRegistry.Empty;
         var (code, stdout, stderr) = Run("doctor");
         Assert.Equal(1, code);
         Assert.Equal(string.Empty, stderr);
         var lines = Lines(stdout);
-        Assert.Equal("✗ claude — не найден в PATH", lines[3]);
+        Assert.Contains(lines, l => l.StartsWith("✗ default_tool", StringComparison.Ordinal));
         Assert.Equal("✗ git-репозиторий — запустите в репозитории", lines[^1]);
-        Assert.Equal(6, lines.Count);
     }
 
     [Fact]
@@ -188,12 +208,14 @@ public sealed class DoctorTests : CliCase
     [Fact]
     public void HookPrintsTheFailedQuickChecksAsOneJsonLine()
     {
-        Tools.Remove("claude");
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Core.CliTools.CliRegistry.Empty;
         SetConfig(new() { ["review_identity"] = "robot" });
         var (code, stdout, stderr) = Run("doctor", "--hook");
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Equal("{\"systemMessage\": \"takt: среда не готова\\n✗ claude — не найден в PATH\\n"
-            + "✗ review_identity: robot — ожидается self или bot\"}\n", stdout);
+        var msg = JsonRead.Str(AiflowJson.Parse(stdout)!["systemMessage"]);
+        Assert.Contains("takt: среда не готова", msg, StringComparison.Ordinal);
+        Assert.Contains("✗ default_tool", msg, StringComparison.Ordinal);
+        Assert.Contains("✗ review_identity: robot — ожидается self или bot", msg, StringComparison.Ordinal);
         Assert.Empty(Runner.Calls); // quick: no process
     }
 

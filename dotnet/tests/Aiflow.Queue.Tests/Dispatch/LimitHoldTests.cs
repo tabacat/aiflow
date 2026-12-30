@@ -227,7 +227,7 @@ public sealed class LimitHoldTests : GoalCase
     [InlineData("sonnet", "opencode-go/glm", "project", true)] // opencode does not take a name of Claude Code
     public void Session_moved_to_another_model_waits_for_the_subscription_of_that_model(string entry, string? record, string source, bool held)
     {
-        var opencode = new FakeAgentCli(CliCatalog.Opencode, Store.Root) { RunTurns = false };
+        var opencode = new FakeAgentCli("opencode", Store.Root) { RunTurns = false };
         Dispatcher Queue() => new(Store, new SessionClis([Claude, opencode.Cli]), Gh, Spawners);
         SetConfig(new JsonObject { ["planner_tool"] = "opencode" });
         Add("a");

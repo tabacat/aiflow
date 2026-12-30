@@ -92,12 +92,12 @@ public sealed class PluginReviewRoutingTests : IDisposable
             [GlobalSettings.ToolsKey] = new JsonObject { ["pi"] = new JsonObject { ["enabled"] = false } },
         };
 
-        var (tool, error) = ReviewerTools.Resolve(new JsonObject(), _ => null, () => null, globalConfig: disabledGlobal);
+        var (tool, error) = ReviewerTools.Resolve(new JsonObject(), _ => null, globalConfig: disabledGlobal);
         Assert.Null(tool);
         Assert.NotNull(error);
 
         var missingGlobal = new JsonObject { [GlobalSettings.DefaultReviewerTool] = "nonexistent-cli" };
-        var (missingTool, missingError) = ReviewerTools.Resolve(new JsonObject(), _ => null, () => null, globalConfig: missingGlobal);
+        var (missingTool, missingError) = ReviewerTools.Resolve(new JsonObject(), _ => null, globalConfig: missingGlobal);
         Assert.Null(missingTool);
         Assert.NotNull(missingError);
         Assert.Contains("nonexistent-cli", missingError);

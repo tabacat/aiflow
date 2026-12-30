@@ -30,7 +30,7 @@ Rules for a reader:
 
 ## Plugin adapters (`takt-adapter/1`) and declarative ACP (`launch.acp`)
 
-CLI plugins (API 1.6) run detached sessions in `takt-holder` using either:
+All agent CLIs integrate as CLI plugins (API 1.6–1.8) and run detached sessions in `takt-holder` using one of two harnesses:
 
 - **`harness: "adapter"`** with `launch.adapter_argv` (for example `takt cli-adapter --folder <verDir> --entry <dll>` or a bundled JS script): speaks `takt-adapter/1` JSON lines on stdio (`open`, `send`, `interrupt`, `reply`, `compact`, `rewind`, `context_usage`, `close` -> `opened`, `turn_started`, `part`, `asked`, `answered`, `turn_ended`, `state`, `delivered`, `free`, `reconnecting`, `logged`, `context`, `compacted`, `rewound`, `exited`).
 - **`harness: "acp"`** with declarative `launch.acp` (`auth_method`, `steers`, `resumes`, `mode_fallbacks`, `effort_aliases`, `split_effort_suffix`, `prompt_file_threshold`, `advice` regex rules) for standard ACP CLIs.
@@ -142,116 +142,51 @@ CLI reads the conversation of another one.
 ## The launch
 
 The service writes `launch` into the record, the holder reads it: `serve_argv`, `cwd` and `env` start the agent,
-`version` (when present) is the full version text of the CLI for the errors, and `harness` picks the adapter:
+`version` (when present) is the full version text of the CLI for the errors, and `harness` picks one of the two
+supported holder adapters:
 
-- `opencode` (or no field): the holder starts `launch.serve_argv` (`opencode serve`) and talks to its HTTP server;
-  `launch.major` picks the adapter of opencode 2 or 1.
-- `codex`: `launch.serve_argv` is `codex app-server`, which speaks JSON-RPC on stdio (verified on codex-cli 0.179.0).
-  `launch.codex.thread` holds the params of `thread/start` and `thread/resume` (the folder, the model, the sandbox,
-  the approval policy, the developer instructions and `config` with typed values under dotted keys) and
-  `launch.codex.turn` the extras of `turn/start` (`effort`); the holder passes them on unchanged.
-- `acp`: `launch.serve_argv` is an agent that speaks the Agent Client Protocol v1 on stdio (`cursor-agent … acp`,
-  `qwen --acp …`, `agy acp …`) and `launch.dialect` (`cursor`, `qwen` or `antigravity`) picks its extensions and its login. `launch.preface` (when
-  present) goes before the first prompt of a new conversation: the line that names the rules file. `launch.prompt_dir`
-  is the folder for the long prompts of Cursor, which go through a file. The log has the user's own words without both.
-  `thread_id` is the ACP `sessionId`; a restarted holder continues it with `session/load`, and the updates that this
-  call replays are not logged. With `antigravity` the holder calls `session/resume` when the agent offers it, and sets
-  the session before its first prompt: `launch.mode` with `session/set_mode` (absent when the command line decides the
-  mode), `launch.model` and `launch.effort` with `session/set_config_option`. A value that the agent does not offer
-  fails the session with the values that it offers.
-- `claude`: `launch.serve_argv` is the installed Claude Code (the program, or node and its script), which the holder starts
-  through the Claude Agent SDK. `launch.claude` holds the options of the SDK: `agent`, `systemPrompt` (without it the
-  preset `claude_code`), `settings`, `permissionMode`, `additionalDirectories`, `model`, `effort`, `allowedTools`, and
-  `autocompact` (tokens, at least 100000), the flag `--autocompact` of the CLI. The user, project and local settings are
-  always loaded: the installed plugins come from them. The CLI gets the environment of the holder with `launch.env` over
-  it; an empty value removes the variable. `thread_id` is the session id of Claude Code: a UUID that the service writes or
-  the holder makes before the first message. `adapter_state.started` says that the CLI knows this id: without it the
-  conversation starts under the id, with it the CLI resumes it. `adapter_state.rate_limits`
-  holds the usage windows (`five_hour`, `seven_day`: `percent`, `resets_at` in Unix seconds) and
-  `adapter_state.rate_limits_at` the ISO time they came. An `agent` that the CLI does not list, or a
-  conversation that it refuses to resume, fails the start with that reason.
+- `adapter`: the holder starts `launch.adapter_argv` and communicates over `takt-adapter/1` JSON lines on stdio.
+  CLI plugins (`CliClaude`, `CliOpencode`, `CliCodex`, `CliCursor`, `CliAntigravity`, `CliPi`) use this harness to
+  translate their CLI protocol into the unified event log, permission/question asks, token usage, context breakdowns,
+  compaction, rewind, and `adapter_state` (such as `rate_limits` or `totals`).
+- `acp`: `launch.serve_argv` is an agent that speaks the Agent Client Protocol v1 on stdio (for example `qwen --acp …`)
+  configured declaratively by `launch.acp` (`auth_method`, `steers`, `resumes`, `mode_fallbacks`, `effort_aliases`,
+  `split_effort_suffix`, `prompt_file_threshold`, `advice`). `launch.preface` (when present) goes before the first prompt
+  of a new conversation, and `launch.prompt_dir` is the folder for long prompts spilled to a file; the log keeps the user's
+  own words without both. `thread_id` is the ACP `sessionId`; a restarted holder continues it with `session/load` or
+  `session/resume` (replayed updates are not logged), and sets `launch.mode`, `launch.model`, and `launch.effort` via
+  `session/set_mode` / `session/set_config_option`.
 
-Records of an older aiflow can have the harness `antigravity` (agy in stream-json mode). Their logs are in this format
-and stay readable; the next message writes a new `launch`, and `thread_id` is resumed over ACP.
+Records of an older aiflow can have legacy harnesses (`opencode`, `codex`, `claude`, `antigravity`). Their logs are in
+`aiflow-events/1` and stay readable; the next message writes a new `launch` from the installed CLI plugin and resumes
+`thread_id`.
 
-How the codex adapter writes its events:
-
-- `turn/started` and `turn/completed` (`completed`, `interrupted`, `failed`): `turn_start` and `turn_end` with
-  `stop`, `interrupted` or `error` and the error message.
-- Items, at `item/completed`: `agentMessage` and `plan` are `text`; `reasoning` is `reasoning` (the summary, else the
-  content); `commandExecution` is the `tool` `shell` (the command, the output, the exit code as the status);
-  `fileChange` is the `tool` `apply_patch` with `diff`; `mcpToolCall` is the `tool` `<server>.<tool>`; `webSearch` is
-  `web_search`; `dynamicToolCall` keeps its name; `contextCompaction` is a `system` line. `item/started` of a tool is
-  the same `id` with the status `running`. `userMessage` is skipped (the holder writes `user` itself); deltas are not
-  logged.
-- `thread/tokenUsage/updated`: one `usage` line per turn (`<turnId>:usage`, replaced as the turn goes): the totals
-  minus the totals before the turn; `input` counts the cached tokens too (as opencode), `output` is without the
-  reasoning, `context` is the input of the last request; `cost` is 0.
-- Command, file-change and permissions approvals are `ask` `permission` (`once`, `always`, `reject`);
-  `item/tool/requestUserInput` is `ask` `question`. A text reply to a permission declines it and goes into the turn.
-  `serverRequest/resolved` is `answer` from elsewhere. An MCP elicitation is declined at once with a `system` line.
-- `account/rateLimits/updated` is no event: the usage windows of the subscription go into `adapter_state.rate_limits`,
-  `{"<window>": {"percent", "resets_at", "at"}}` with `five_hour` and `week`, `resets_at` in Unix seconds and `at`, the ISO
-  time when codex told this window. An update without a window leaves the window as it was; limits of single models are skipped.
-
-How the ACP adapter writes its events:
+How the declarative ACP adapter writes its events:
 
 - One `session/prompt` is one turn. Its stop reason ends it: `end_turn` is `stop`, `cancelled` is `interrupted`;
   `refusal`, `max_tokens` and `max_turn_requests` are `stop` after a `system` line (`stop_<reason>`); an error of the
-  request is `error` with its message. A message during a turn waits and is the next prompt; with `antigravity` it is a prompt
-  into the running turn, and the turn ends when every prompt of it has its response.
+  request is `error` with its message. A message during a turn waits and is the next prompt, unless `launch.acp.steers`
+  is true, in which case it is sent into the running turn and the turn ends when every prompt has its response.
 - The message and thought chunks are `text` and `reasoning`, written whole when something else follows them.
 - `tool_call` and `tool_call_update` are one `tool` (`<turn>:<toolCallId>`): `name` is the ACP kind (`read`, `edit`,
   `execute`, …), `title` the ACP title, `diff` comes from the diff content. The output of a running tool is written
   with its end.
-- `plan` and Cursor's `cursor/update_todos` are `plan`: the whole list of steps, with the fixed id `plan`.
+- `plan` updates are `plan`: the whole list of steps, with the fixed id `plan`.
 - `usage_update` and `PromptResponse.usage` write one `usage` line per turn (`<turn>:usage`, replaced as the turn goes):
-  `context` is `used`, `window` is `size` (when positive), and `cost` is the cost of this turn (the agent reports the
-  cost of the session; the last value is in `adapter_state.cost`). Token counts come live from
-  `usage_update._meta.antigravity.turnUsage` (when present) and at turn end from `PromptResponse.usage` (before
-  `turn_end`, keeping the turn's `context`, `window` and `cost`), normalized so `input` includes `cache_read` and
-  `output` excludes `reasoning`. An agent that sends neither `usage_update` nor `PromptResponse.usage` has no `usage`
-  lines.
-- `session/request_permission` and `cursor/create_plan` are `ask` `permission`, `cursor/ask_question` is `ask`
-  `question`. Several at once are asked one after another. ACP has no words for a refusal: a text reply to a permission
-  rejects it and becomes the next prompt (with `antigravity`: a prompt into the same turn). An interrupt answers what
-  waits with `cancelled`. An ask that is still open when its turn ends gets an `answer` with the reply `cancel`.
+  `context` is `used`, `window` is `size` (when positive), and `cost` is the cost of this turn (the last session total
+  is in `adapter_state.cost`). Token counts come from `PromptResponse.usage`, normalized so `input` includes `cache_read`
+  and `output` excludes `reasoning`.
+- `session/request_permission` is `ask` `permission`. Several at once are asked one after another. ACP has no words for
+  a refusal: a text reply to a permission rejects it and becomes the next prompt (or a prompt into the same turn when
+  `steers` is true). An interrupt answers what waits with `cancelled`. An ask that is still open when its turn ends gets
+  an `answer` with the reply `cancel`.
 - `resume_unsupported` (`system`): the agent cannot load the earlier conversation; a new one started.
   `message_not_delivered` (`system`): the session ended while a message still waited for the end of the turn, or the
   agent refused a message into the running turn.
 
-How the claude adapter writes its events:
-
-- A turn begins with the message and ends at a `result` with no queued message and no live background task. When the
-  last background task ends, the CLI tells the agent by itself, and the turn waits for that reply. The reason is `stop`,
-  `interrupted`, or `error` with the text of the CLI (an API error, a usage limit). A failed `result` with messages still
-  queued is a `system` line `turn_error`, and the turn goes on. A message during a turn joins it.
-- `text` and `reasoning` have the id `<message uuid>:<block>`. A tool call is one `tool` with the id and the name that
-  Claude Code gives it (`Bash`, `Read`, `Edit`, …); an edit has its `diff`. The steps of a subagent are not logged: its
-  call is one tool.
-- `usage`: one line per message of the main conversation (`input` counts the cached tokens too, `cost` is 0). Each
-  `result` adds one more line with the rest (subagents, helper calls, reasoning) and the cost, as differences of the
-  totals that the CLI reports; the last totals are in `adapter_state.totals`. `window` is the window of the model.
-- `context` comes from the context usage of the CLI, which answers also while a turn runs.
-- A permission request is `ask` `permission` (`once`, `always` when the CLI suggests a rule, `reject`); `AskUserQuestion`
-  is `ask` `question`. A finished plan (`ExitPlanMode`) is a `plan` line and a permission with the plan as its text.
-  Several at once are asked one after another. With the mode `dontAsk` the CLI refuses by itself and nothing is asked.
-- A question of any harness may have `descriptions`, the explanations of its options in their order. A message of the
-  queue (`send` with the source `queue`) never answers a question: it ends with the `answer` `cancel`, the agent is told
-  that a message came, and the message goes into the turn. Only one with `with_answer` leaves the question open and waits.
-- The compaction of the holder is the command `/compact`. A compaction that the CLI starts by itself is a `system` line
-  `context_compaction`.
-- The usage windows of the subscription are in `adapter_state.rate_limits`: `{"<window>": {"percent", "resets_at"}}` with
-  Unix seconds.
-
-`takt-holder once --launch <launch.json> --log <events.jsonl>` runs one turn of any harness with the prompt from
-stdin and no record or channel: it writes the events to `--log`, declines every ask, prints the last `text` of the
-turn and exits non-zero when the turn fails. The codex reviewer runs this way.
-
-`takt-holder codex-limits --cwd <folder> -- <words of codex app-server>` asks codex for the usage of its account, without a
-thread, and prints one JSON object: `{ state, plan, windows }`. `state` is `ok`, `no_login`, `no_limits` (the account is not
-ChatGPT, for example an API key) or `unavailable` (the provider in the settings of codex tells no usage); `windows` is
-`{"<window>": {"percent", "resets_at"}}` as above. When codex does not answer, the cause goes to stderr and the exit code is 1.
+`takt-holder once --launch <launch.json> --log <events.jsonl>` runs one turn of any harness (`adapter` or `acp`) with
+the prompt from stdin and no record or channel: it writes the events to `--log`, declines every ask, prints the last
+`text` of the turn and exits non-zero when the turn fails. One-shot reviewers (such as `CliCodex`) run this way.
 
 ## The holder channel, protocol 1
 

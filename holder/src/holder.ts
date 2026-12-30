@@ -3,11 +3,7 @@ import { Acp, type AcpDialect } from "./acp";
 import { declarativeAcp } from "./acp-declarative";
 import { type Adapter, type Ask, type Rewound, type Server, type Sink, type Source, type UsageLimit, Withdrawn } from "./adapter";
 import { Channel, ChannelProtocol, type Command, type Reply, channelPath } from "./channel";
-import { Claude, claudeServer } from "./claude";
-import { Codex } from "./codex";
 import { type Event, EventLog } from "./events";
-import { Opencode1 } from "./opencode1";
-import { Opencode2 } from "./opencode2";
 import {
   agentVersion,
   type EditRef,
@@ -24,8 +20,7 @@ import {
   Stopped,
   takeQueued,
 } from "./record";
-import { startServer } from "./server";
-import { startLines, startStdio } from "./stdio";
+import { startLines } from "./stdio";
 import { StdioAdapter } from "./stdio-adapter";
 
 /** What the holder needs from the world; tests put fakes in. */
@@ -41,7 +36,7 @@ export interface HolderDeps {
 }
 
 function unknownHarness(launch: Launch): Error {
-  return new Error(`the harness "${launch.harness}" is not supported by this takt-holder (supported: opencode, codex, acp, claude, adapter)`);
+  return new Error(`the harness "${launch.harness}" is not supported by this takt-holder (supported: acp, adapter)`);
 }
 
 function acpDialect(launch: Launch): AcpDialect {
@@ -51,47 +46,26 @@ function acpDialect(launch: Launch): AcpDialect {
   return declarativeAcp(launch.acp);
 }
 
-/** The adapter for `launch.harness` and `launch.major`; an unknown harness or major is a clear launch error. */
+/** The adapter for `launch.harness`; an unknown harness is a clear launch error. */
 export function adapterFor(launch: Launch, server: Server, state: Record<string, unknown> = {}): Adapter {
   switch (harnessOf(launch)) {
     case "adapter":
       return new StdioAdapter(launch, server, state);
-    case "codex":
-      return new Codex(launch, server, undefined, state);
     case "acp":
       return new Acp(launch, server, acpDialect(launch), state);
-    case "claude":
-      return new Claude(launch, server, state);
-    case "opencode":
-      break;
     default:
       throw unknownHarness(launch);
   }
-  switch (launch.major) {
-    case 2:
-      return new Opencode2(launch, server);
-    case 1:
-      return new Opencode1(launch, server, undefined, state);
-    default:
-      throw new Error(`opencode ${launch.major}.x is not supported by this takt-holder (supported: 1.x, 2.x)`);
-  }
 }
 
-/** Starts the agent's server: codex app-server, ACP agents and stdio adapters speak on stdio, opencode serves HTTP; the
- * Claude Agent SDK starts its CLI itself when the adapter opens. */
+/** Starts the agent's stdio process for ACP agents and detached plugin adapters. */
 export async function serverFor(launch: Launch): Promise<Server> {
   switch (harnessOf(launch)) {
     case "adapter":
       return startLines(launch.adapter_argv?.length ? launch.adapter_argv : launch.serve_argv, launch.cwd, launch.env);
-    case "codex":
-      return startStdio(launch.serve_argv, launch.cwd, launch.env);
     case "acp":
       acpDialect(launch); // an unknown dialect starts nothing
       return startLines(launch.serve_argv, launch.cwd, launch.env);
-    case "claude":
-      return claudeServer(launch);
-    case "opencode":
-      return startServer(launch.serve_argv, launch.cwd, launch.env, (launch.major ?? 0) >= 2);
     default:
       throw unknownHarness(launch);
   }
@@ -108,7 +82,6 @@ function agentName(launch: Launch | null): string {
   const names: Partial<Record<string, string>> = {
     acp: launch.acp?.name?.trim() || "the agent",
     adapter: adapterName || "the agent",
-    claude: "Claude Code",
   };
   const name = names[harness] ?? `the ${harness} server`;
   return `${name}${version ? ` (${version})` : ""}`;

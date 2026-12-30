@@ -201,7 +201,7 @@ public sealed class AgentCliSessionsTests : IDisposable
     [Fact]
     public void Launching_without_a_prompt_opens_holder_sessions_idle_while_custom_cli_sends_opening_prompt()
     {
-        var fake = new FakeAgentCli(CliCatalog.Opencode, _root);
+        var fake = new FakeAgentCli("opencode", _root);
         var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "coordinator", Prompt = null });
 
         Assert.Equal(string.Empty, output);
@@ -223,7 +223,7 @@ public sealed class AgentCliSessionsTests : IDisposable
     [Fact]
     public void Without_the_cli_the_launch_fails_with_a_message()
     {
-        var fake = new FakeAgentCli(CliCatalog.Opencode, _root) { Installed = false };
+        var fake = new FakeAgentCli("opencode", _root) { Installed = false };
         var (sid, output) = fake.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
         Assert.Null(sid);
         Assert.NotEmpty(output);

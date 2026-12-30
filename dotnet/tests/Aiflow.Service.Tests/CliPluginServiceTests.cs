@@ -95,7 +95,7 @@ public sealed class CliPluginServiceTests : IDisposable
     public void CliDetector_caches_plugin_detect_within_ttl_and_emits_uniform_metadata_and_builtin_session_hints()
     {
         var desc = MakePi(pluginInstall: true, pluginUpdate: true);
-        CliRegistry.Current = new CliRegistry([desc]);
+        CliRegistry.Current = new CliRegistry([desc, Aiflow.Testing.TestCliPlugins.CodexDescriptor()]);
         var bridge = new CountingBridge((_, method, _) => method switch
         {
             "cli.detect" => new JsonObject { ["installed"] = true, ["signed_in"] = true, ["version"] = "2.0.0", ["executable"] = "/usr/bin/pi" },
@@ -118,7 +118,7 @@ public sealed class CliPluginServiceTests : IDisposable
         Assert.Equal("ok", JsonRead.AsString(second["state"]));
 
         // Built-in rows preserve localized session_hint
-        var codexRow = detector.Row(CliCatalog.Codex, models: false)!;
+        var codexRow = detector.Row("codex", models: false)!;
         Assert.False(string.IsNullOrEmpty(JsonRead.AsString(codexRow["session_hint"])));
     }
 

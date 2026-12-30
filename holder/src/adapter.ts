@@ -1,7 +1,6 @@
-import type { SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { ContextEvent, Event, Question } from "./events";
 import type { Launch } from "./record";
-import type { JsonRpc, Wire } from "./stdio";
+import type { Wire } from "./stdio";
 
 /** A question or a permission that the agent waits on. */
 export interface Ask {
@@ -114,7 +113,7 @@ export interface Adapter {
   close(): Promise<void>;
 }
 
-/** A running agent server: where it listens (HTTP) or its JSON-RPC connection (stdio), and how to stop it. */
+/** A running agent server speaking lines on stdio, and how to stop it. */
 export interface Server {
   url: string;
   password: string | null;
@@ -122,12 +121,8 @@ export interface Server {
   /** Resolves with the exit code and the end of its output when the server process ends. */
   exited: Promise<{ code: number | null; tail: string }>;
   kill(): void;
-  /** The JSON-RPC connection of a server that speaks on its stdin and stdout (codex app-server). */
-  rpc?: JsonRpc;
-  /** The lines of an agent on stdio, for an adapter that puts its own protocol on them (ACP). */
+  /** The lines of an agent on stdio, for an adapter that puts its own protocol on them (ACP or stdio adapter). */
   wire?: Wire;
-  /** Starts the process for the Claude Agent SDK, which speaks with it itself; `pid` is 0 until then. */
-  spawn?: (options: SpawnOptions) => SpawnedProcess;
 }
 
 /** Makes the adapter of a launch for its started server; `state` is `adapter_state` of the record. */
@@ -165,160 +160,39 @@ export class NoAnswer extends Error {
   }
 }
 
-// the runtime has a limit of its own for a silent connection, shorter than a compaction or a quiet event stream
-const NoRuntimeLimit = { timeout: false } as RequestInit;
-
-/** A JSON client of the agent's server with basic auth; `limitMs` is the time for an answer. */
-export class Http {
-  constructor(
-    readonly base: string,
-    readonly password: string | null,
-    readonly limitMs = DefaultRequestTimeouts.call,
-    readonly user = "opencode",
-  ) {}
-
-  headers(extra?: Record<string, string>): Record<string, string> {
-    const h: Record<string, string> = { ...extra };
-    if (this.password) {
-      h.authorization = `Basic ${Buffer.from(`${this.user}:${this.password}`).toString("base64")}`;
-    }
-    return h;
-  }
-
-  /** Rejects with `NoAnswer` when the whole answer is not there in `ms`. */
-  async call(method: string, path: string, body?: unknown, ms = this.limitMs): Promise<unknown> {
-    const late = AbortSignal.timeout(ms);
-    let res: Response;
-    let text: string;
-    try {
-      res = await fetch(this.base + path, {
-        ...NoRuntimeLimit,
-        method,
-        headers: this.headers(body === undefined ? {} : { "content-type": "application/json" }),
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: late,
-      });
-      text = await res.text();
-    } catch (e) {
-      throw late.aborted ? new NoAnswer(`${method} ${path}`, ms) : e;
-    }
-    if (!res.ok) {
-      throw new Error(`${method} ${path}: HTTP ${res.status} ${text.slice(0, 300)}`);
-    }
-    if (!text) {
-      return null;
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      return text;
-    }
-  }
-
-  /**
-   * Reads a server-sent event stream until it ends or `signal` aborts; calls `onData` with each event's data.
-   * Resolves when the stream ends; rejects on a connection error. Only the headers have a time limit: an open stream
-   * may be silent for as long as the agent has nothing to say.
-   */
-  async stream(path: string, onOpen: () => void, onData: (data: string) => void, signal: AbortSignal): Promise<void> {
-    const late = new AbortController();
-    const timer = setTimeout(() => late.abort(), this.limitMs);
-    let res: Response;
-    try {
-      res = await fetch(this.base + path, {
-        ...NoRuntimeLimit,
-        headers: this.headers({ accept: "text/event-stream" }),
-        signal: AbortSignal.any([signal, late.signal]),
-      });
-    } catch (e) {
-      throw late.signal.aborted ? new NoAnswer(`GET ${path}`, this.limitMs) : e;
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!res.ok || !res.body) {
-      throw new Error(`GET ${path}: HTTP ${res.status}`);
-    }
-    onOpen();
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let data: string[] = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        return;
-      }
-      buffer += decoder.decode(value, { stream: true });
-      let nl = buffer.indexOf("\n");
-      while (nl >= 0) {
-        const line = buffer.slice(0, nl).replace(/\r$/, "");
-        buffer = buffer.slice(nl + 1);
-        if (line === "") {
-          if (data.length) {
-            onData(data.join("\n"));
-            data = [];
-          }
-        } else if (line.startsWith("data:")) {
-          data.push(line.slice(5).replace(/^ /, ""));
-        }
-        nl = buffer.indexOf("\n");
-      }
-    }
-  }
-}
-
-/**
- * Keeps an event stream open: on a drop it waits, opens it again and calls `resync` once the stream is open, so
- * nothing between the drop and the new stream is lost.
- */
-export function keepStreaming(
-  http: Http,
-  path: string,
-  onEvent: (event: Record<string, unknown>) => void,
-  resync: () => Promise<void>,
-  sink: Sink,
-  signal: AbortSignal,
-  retryMs = 500,
-): void {
-  let first = true;
-  const loop = async () => {
-    while (!signal.aborted) {
-      let error = "stream ended";
-      try {
-        await http.stream(
-          path,
-          () => {
-            if (!first) {
-              resync().catch((e) => sink.reconnecting(String(e)));
-            }
-            first = false;
-          },
-          (data) => {
-            try {
-              onEvent(JSON.parse(data));
-            } catch (e) {
-              sink.reconnecting(`bad event: ${String(e)}`);
-            }
-          },
-          signal,
-        );
-      } catch (e) {
-        error = String(e);
-      }
-      if (signal.aborted) {
-        return;
-      }
-      sink.reconnecting(error);
-      await new Promise((r) => setTimeout(r, retryMs));
-    }
-  };
-  void loop();
-}
-
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The error of a compaction that the user stopped. */
-export const CompactionStopped = "сжатие прервано";
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+/**
+ * The answer per question: a string or a list of labels goes to the first question (with several questions, a list
+ * with one entry per question goes one to each; an empty entry is a skipped question and gives an empty list); a
+ * custom text goes to the first question in place of labels.
+ */
+export function perQuestion(questions: Question[], reply: string | string[], text?: string): string[][] {
+  const labels = Array.isArray(reply) ? reply.map(str) : reply && reply !== "answer" ? [str(reply)] : [];
+  if (questions.length > 1 && labels.length === questions.length) {
+    return labels.map((l, i) => (!l ? [] : questions[i].multiple ? choicesOf(questions[i], l) : [l]));
+  }
+  const first = text ? [text] : labels;
+  return [first];
+}
+
+/** The choices of one entry, `A, B`. An option can have a comma itself; words that are no options stay one answer. */
+function choicesOf(question: Question, entry: string): string[] {
+  const options = [...question.options].sort((a, b) => b.length - a.length);
+  const choices: string[] = [];
+  let rest = entry;
+  while (rest) {
+    const option = options.find((o) => o && (rest === o || rest.startsWith(`${o}, `)));
+    if (!option) {
+      return [entry];
+    }
+    choices.push(option);
+    rest = rest.slice(option.length + 2);
+  }
+  return choices;
+}
 
 /** A short title of a tool call from its input: the command, the file, the pattern. */
 export function toolTitle(name: string, input: unknown): string {
@@ -335,30 +209,4 @@ export function toolTitle(name: string, input: unknown): string {
 
 export function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-
-/**
- * A usage event from opencode's token counts `{input, output, reasoning, cache: {read, write}}`. opencode's input does
- * not hold the cached tokens, the log's does: its input is input + cache read (the reader of the log counts
- * input - cache read as the fresh input), and the context is that + cache write. `window` is the model's context window,
- * when known.
- */
-export function usageOf(tokens: unknown, cost: unknown, id?: string, window?: number): Event {
-  const t = (tokens ?? {}) as Record<string, unknown>;
-  const cache = (t.cache ?? {}) as Record<string, unknown>;
-  const cacheRead = num(cache.read);
-  const cacheWrite = num(cache.write);
-  const input = num(t.input) + cacheRead;
-  return {
-    kind: "usage",
-    ...(id ? { id } : {}),
-    input,
-    output: num(t.output),
-    reasoning: num(t.reasoning),
-    cache_read: cacheRead,
-    cache_write: cacheWrite,
-    cost: num(cost),
-    context: input + cacheWrite,
-    ...(window ? { window } : {}),
-  };
 }

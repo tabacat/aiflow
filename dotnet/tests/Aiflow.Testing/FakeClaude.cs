@@ -18,7 +18,7 @@ public sealed class FakeClaude(TimeProvider? clock = null) : IAgentCli
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private int _made;
 
-    public string Tool => CliCatalog.Claude;
+    public string Tool => "claude";
 
     public Dictionary<string, JsonObject> Sessions { get; } = [];
 

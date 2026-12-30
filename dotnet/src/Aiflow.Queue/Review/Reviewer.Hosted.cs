@@ -30,11 +30,6 @@ public static partial class Reviewer
     public static HolderCli? ReviewerHolder(IReviewRunner r, ReviewContext ctx, HostedSeams? hosted = null)
     {
         var seams = hosted ?? new HostedSeams();
-        if (seams.OpencodeExe is null)
-        {
-            seams = seams with { OpencodeExe = () => r.Opencode };
-        }
-
         var global = GlobalSettings.ReadConfig();
         var tool = ctx.Tool?.Id ?? CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: true);
         if (string.IsNullOrEmpty(tool))
@@ -316,12 +311,6 @@ public static partial class Reviewer
                 // the verdict is in, or the attempt failed: the holder of this session is not needed any more
                 cli.Close(sid);
             }
-        }
-
-        var why = cli.Tool == CliCatalog.Opencode ? UnknownModel(r, model) : string.Empty;
-        if (why.Length > 0)
-        {
-            throw new ReviewError(why);
         }
 
         if (turnError is not null && last.Trim(Whitespace).Length == 0)

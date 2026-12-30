@@ -234,8 +234,13 @@ public static class Cli
         {
             return 1;
         }
-        Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
-        Core.CliTools.CliBridge.Current = new CliChannelBridge();
+
+        if (Core.CliTools.CliRegistry.Current.All.Count == 0)
+        {
+            Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
+        }
+
+        Core.CliTools.CliBridge.Current ??= new CliChannelBridge();
         GlobalSettings.MigrateDefaultTools();
 
         if (args.Count > 0 && args[0] == DesktopCommands.Verb)

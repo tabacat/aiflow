@@ -1,8 +1,0 @@
-{
-  "name": "takt",
-  "version": "0.0.0",
-  "description": "Takt: the task queue of background agent sessions — skills, the read-only takt MCP server and the takt hooks",
-  "skills": "./skills/",
-  "mcpServers": "./mcp.json",
-  "hooks": "./hooks/hooks.json"
-}

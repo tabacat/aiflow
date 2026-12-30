@@ -22,11 +22,8 @@ public interface IReviewRunner
     /// <summary>The environment of gh: the bot token, or the user's own authorization.</summary>
     IReadOnlyDictionary<string, string> GhEnv { get; }
 
-    /// <summary>The environment without any GitHub token (opencode, git).</summary>
+    /// <summary>The environment without any GitHub token (git).</summary>
     IReadOnlyDictionary<string, string> PlainEnv { get; }
-
-    /// <summary>The flags of the own opencode 2 server (<see cref="Core.Opencode.Private"/>); asked on first use.</summary>
-    IReadOnlyList<string> Private { get; }
 
     /// <summary>owner/name of the repository (<see cref="GH.GhRepo"/>); asked on first use.</summary>
     string Repo { get; }
@@ -52,7 +49,6 @@ public sealed class ReviewRunner : IReviewRunner
 
     private readonly Func<IReadOnlyList<string>, string?, double, IReadOnlyDictionary<string, string>?, string?, ProcessResult> _runTree;
     private readonly Action<TimeSpan>? _sleep;
-    private IReadOnlyList<string>? _private;
     private string? _repo;
 
     /// <param name="token">null: gh works with the user's own authorization (<c>review_identity: self</c>).</param>
@@ -98,8 +94,6 @@ public sealed class ReviewRunner : IReviewRunner
     public IReadOnlyDictionary<string, string> GhEnv { get; }
 
     public IReadOnlyDictionary<string, string> PlainEnv { get; }
-
-    public IReadOnlyList<string> Private => _private ??= Core.Opencode.Private(Opencode);
 
     public string Repo => _repo is { Length: > 0 } repo ? repo : _repo = GH.GhRepo(Cwd, GhEnv);
 

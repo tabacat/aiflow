@@ -61,11 +61,10 @@ internal sealed class RoundSetup : IDisposable
         var maxRounds = (JsonRead.Int(cfg["max_rounds"]) ?? 0) + (JsonRead.Int(JsonRead.Or(task?["extra_rounds"], null)) ?? 0);
 
         var gh = seams.Which("gh");
-        var (tool, toolError) = ReviewerTools.Resolve(cfg, seams.Which, seams.OpencodeExe, seams.TakesVariant);
+        var (tool, toolError) = ReviewerTools.Resolve(cfg, seams.Which);
         if (string.IsNullOrEmpty(gh))
         {
-            outcome.Error(tool?.IsOpencode == false ? Lang.L("нужен gh", "gh is needed")
-                : Lang.L("нужны gh и opencode", "gh and opencode are needed"));
+            outcome.Error(Lang.L("нужен gh", "gh is needed"));
         }
 
         if (tool is null)
@@ -77,10 +76,6 @@ internal sealed class RoundSetup : IDisposable
         var identity = ReadIdentity(cfg, outcome);
         var token = identity == "bot" ? ReadToken(seams, outcome) : null;
         var runner = seams.Runner(gh, tool.Exe, token, seams.WorkTop());
-        if (ReviewerTools.LoginError(runner, tool) is { } signIn)
-        {
-            outcome.Error(signIn);
-        }
 
         return new RoundSetup
         {

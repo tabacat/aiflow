@@ -276,9 +276,7 @@ public sealed partial class CliRegistry
     /// 1) global <c>default_tool</c> / <c>default_reviewer_tool</c>;
     /// 2) enabled capable <see cref="CliRegistry"/> plugin respecting <paramref name="toolsConfig"/>
     ///    (<c>default_on</c> desc, <c>id</c> asc);
-    /// 3) Part 2 transition fallback to enabled capable <see cref="CliCatalog"/> entries respecting
-    ///    <paramref name="toolsConfig"/>;
-    /// 4) null (caller reports <see cref="MissingPluginError"/>).
+    /// 3) null (caller reports <see cref="MissingPluginError"/>).
     /// </summary>
     public static string? ResolveDefaultTool(
         JsonObject? globalConfig,
@@ -306,16 +304,7 @@ public sealed partial class CliRegistry
             .OrderByDescending(d => d.DefaultOn)
             .ThenBy(d => d.CliId, StringComparer.Ordinal)
             .FirstOrDefault();
-        if (plugin is not null)
-        {
-            return plugin.CliId;
-        }
-
-        var capable = CliCatalog.All.Where(s => (forReviewer ? s.Reviews : s.Session) && ToolAllowed(s.Id));
-        var builtin = forReviewer
-            ? capable.OrderByDescending(s => s.Id == CliCatalog.Opencode).ThenByDescending(s => s.DefaultOn).FirstOrDefault()
-            : capable.OrderByDescending(s => s.DefaultOn).FirstOrDefault();
-        return builtin?.Id;
+        return plugin?.CliId;
     }
 
     /// <summary>Convenience overload reading <c>&lt;home&gt;/config.json</c> for global and tools config.</summary>

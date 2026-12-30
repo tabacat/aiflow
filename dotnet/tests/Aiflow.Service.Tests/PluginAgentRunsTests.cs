@@ -40,7 +40,7 @@ public sealed class PluginAgentRunsTests : PluginQueueCase
     {
         _tasks = new PluginTasks(Access, Clock);
         _runs = new PluginAgentRuns(_tasks, Access, new AgentSources(() => new PluginsFile([], [.. _installed.Values.Select(i => i.Plugin)]),
-            p => _installed[p.Id].Manifest, Folder, _runners.GetValueOrDefault, spec => _clis.GetValueOrDefault(spec.Id, CliStates.Ok)), Clock);
+            p => _installed[p.Id].Manifest, Folder, _runners.GetValueOrDefault, cliId => _clis.GetValueOrDefault(cliId, CliStates.Ok)), Clock);
         Install("acme", $"[{Reader},{Writer}]");
         Install("other", "[]", OtherTools);
     }

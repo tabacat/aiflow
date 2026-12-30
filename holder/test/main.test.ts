@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { alive } from "../src/lock";
 import type { SessionRecord } from "../src/record";
-import { until } from "./fake";
+import { until } from "./helpers";
 
-// a codex app-server that also writes lines that are not JSON: the holder repeats each on its stderr
+// a fake aiflow-adapter/1 process that also writes lines that are not JSON: the holder repeats each on its stderr
 const Agent = `
   let buf = "";
   const out = (m) => process.stdout.write("noise\\n" + JSON.stringify(m) + "\\n");
@@ -16,12 +16,16 @@ const Agent = `
     for (let nl = buf.indexOf("\\n"); nl >= 0; nl = buf.indexOf("\\n")) {
       const m = JSON.parse(buf.slice(0, nl));
       buf = buf.slice(nl + 1);
-      if (m.method === "initialize") out({ id: m.id, result: {} });
-      if (m.method === "thread/start") out({ id: m.id, result: { thread: { id: "thr_1" } } });
-      if (m.method === "turn/start") {
-        out({ id: m.id, result: { turn: { id: "turn_1" } } });
-        out({ method: "item/completed", params: { threadId: "thr_1", item: { type: "agentMessage", id: "a1", text: "answer to: " + m.params.input[0].text } } });
-        out({ method: "turn/completed", params: { threadId: "thr_1", turn: { id: "turn_1", status: "completed" } } });
+      if (m.type === "open") out({ type: "opened", id: m.id, thread_id: "thr_1", mid_turn: "never" });
+      if (m.type === "send") {
+        out({ type: "sent", id: m.id, result: "sent" });
+        out({ type: "turn_started" });
+        out({ type: "part", event: { kind: "text", id: "a1", text: "answer to: " + m.text } });
+        out({ type: "turn_ended", reason: "stop" });
+      }
+      if (m.type === "close") {
+        out({ type: "closed", id: m.id });
+        process.exit(0);
       }
     }
   });
@@ -59,13 +63,13 @@ test("a holder goes on when the service that reads its output is gone", async ()
   const home = mkdtempSync(join(tmpdir(), "aiflow-holder-main-"));
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });
-  const sid = `codex-${crypto.randomUUID().slice(0, 8)}`;
+  const sid = `adapter-${crypto.randomUUID().slice(0, 8)}`;
   const agent = join(home, "agent.js");
   const service = join(home, "service.js");
   writeFileSync(agent, Agent);
   writeFileSync(service, Service);
-  const launch = { harness: "codex", serve_argv: [process.execPath, agent], cwd: home, env: {}, codex: { thread: {}, turn: {} }, idle_minutes: 1 };
-  writeFileSync(join(dir, `${sid}.json`), JSON.stringify({ sid, tool: "codex", thread_id: null, status: "idle", cwd: home, launch }));
+  const launch = { harness: "adapter", adapter_argv: [process.execPath, agent], cwd: home, env: {}, idle_minutes: 1 };
+  writeFileSync(join(dir, `${sid}.json`), JSON.stringify({ sid, tool: "adapter", thread_id: null, status: "idle", cwd: home, launch }));
   const record = () => JSON.parse(readFileSync(join(dir, `${sid}.json`), "utf8")) as SessionRecord;
   const log = () => readFileSync(join(dir, `${sid}.jsonl`), "utf8");
 

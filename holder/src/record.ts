@@ -1,6 +1,5 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ClaudeOptions } from "./claude";
 import { whileInUse, withLock } from "./lock";
 
 /** Declarative ACP options supplied by a CLI plugin under `launch.acp`. */
@@ -35,9 +34,7 @@ export interface Launch {
   effort?: string | null;
   idle_minutes?: number | null;
   /**
-   * The agent: `opencode` (an HTTP server, the default for records without it), `codex` (`codex app-server`, JSON-RPC on
-   * stdio), `acp` (the Agent Client Protocol on stdio), `claude` (Claude Code over the Claude Agent SDK) or `adapter`
-   * (detached plugin adapter).
+   * The agent: `acp` (the Agent Client Protocol on stdio) or `adapter` (detached plugin adapter).
    */
   harness?: Harness;
   /** acp: the mode of the session by the agent's own id; absent when the command line decides it. */
@@ -48,28 +45,20 @@ export interface Launch {
   prompt_dir?: string | null;
   /** acp: the MCP servers that the agent starts for the session, given to it at each opening; none when absent. */
   mcp_servers?: { name: string; command: string; args: string[]; env?: { name: string; value: string }[] | Record<string, string> | null }[] | null;
-  /** opencode 2: the MCP server whose tools the first prompt waits for; no wait when absent. */
-  wait_mcp?: string | null;
-  /** The major version of opencode: picks its adapter; not used by other harnesses. */
-  major?: number;
-  /** The agent's own version (codex: the line of `codex --version`), for error messages and `agentVersion`. */
+  /** The agent's own version, for error messages and `agentVersion`. */
   version?: string | null;
-  /** codex: the params of `thread/start` / `thread/resume` and the extras of `turn/start`, ready from the service. */
-  codex?: { thread?: Record<string, unknown>; turn?: Record<string, unknown> } | null;
-  /** claude: the options of the Claude Agent SDK, ready from the service. */
-  claude?: ClaudeOptions | null;
 }
 
-export type Harness = "opencode" | "codex" | "acp" | "claude" | "adapter";
+export type Harness = "acp" | "adapter";
 
-/** The harness of a launch; a record of an older aiflow has none and is opencode. */
+/** The harness of a launch. */
 export function harnessOf(launch: Launch): Harness {
-  return launch.harness || "opencode";
+  return launch.harness || "adapter";
 }
 
-/** The agent and its version, as exact as the launch tells: another version can have other routes. */
+/** The agent and its version, as exact as the launch tells. */
 export function agentVersion(launch: Launch): string {
-  return `${harnessOf(launch)} ${launch.version?.trim() || launch.major || "?"}`;
+  return `${harnessOf(launch)} ${launch.version?.trim() || "?"}`;
 }
 
 export interface WaitingFor {

@@ -13,16 +13,15 @@ public sealed class CliToolConfigTests : IDisposable
     public void Dispose() => _p.Dispose();
 
     [Fact]
-    public void Claude_and_opencode_are_on_when_found_the_others_off_and_a_written_value_wins()
+    public void Enabled_reads_the_written_boolean_or_returns_null()
     {
         var tools = new JsonObject { ["opencode"] = new JsonObject { ["enabled"] = false } };
 
-        Assert.True(CliToolConfig.IsEnabled(tools, CliCatalog.Find("claude")!, found: true));
-        Assert.False(CliToolConfig.IsEnabled(tools, CliCatalog.Find("claude")!, found: false));
-        Assert.False(CliToolConfig.IsEnabled(tools, CliCatalog.Find("opencode")!, found: true));
-        Assert.False(CliToolConfig.IsEnabled(tools, CliCatalog.Find("codex")!, found: true));
+        Assert.Null(CliToolConfig.Enabled(tools, "claude"));
+        Assert.False(CliToolConfig.Enabled(tools, "opencode"));
+        Assert.Null(CliToolConfig.Enabled(tools, "codex"));
         tools["codex"] = new JsonObject { ["enabled"] = true };
-        Assert.True(CliToolConfig.IsEnabled(tools, CliCatalog.Find("codex")!, found: true));
+        Assert.True(CliToolConfig.Enabled(tools, "codex"));
     }
 
     [Fact]

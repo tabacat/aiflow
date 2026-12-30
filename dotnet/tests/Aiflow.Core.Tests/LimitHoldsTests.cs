@@ -1,17 +1,28 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
 /// <summary>The thresholds of <c>limits_approval</c>, the subscription of a turn and the holds until the permission.</summary>
+[Collection(LanguageCollection.Name)]
 public sealed class LimitHoldsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 3, 1, 10, 0, 0, TimeSpan.Zero);
 
     private readonly string _home = Path.Combine(Path.GetTempPath(), "aiflow-holds-" + Guid.NewGuid().ToString("N"));
+    private readonly CliRegistry _savedRegistry = CliRegistry.Current;
 
-    public LimitHoldsTests() => Directory.CreateDirectory(_home);
+    public LimitHoldsTests()
+    {
+        Directory.CreateDirectory(_home);
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+    }
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public void Dispose()
+    {
+        CliRegistry.Current = _savedRegistry;
+        Directory.Delete(_home, recursive: true);
+    }
 
     private static JsonObject Window(string id, double used, DateTimeOffset resets, string state = "ok") =>
         new() { ["id"] = id, ["state"] = state, ["used_percent"] = used, ["resets_at"] = Time.Iso(resets) };

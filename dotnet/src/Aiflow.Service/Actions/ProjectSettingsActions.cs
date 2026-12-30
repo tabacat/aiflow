@@ -75,7 +75,7 @@ internal sealed class ProjectSettingsActions(PanelContext context, UpdateActions
     internal (int, JsonObject) SetReviewerModel(Store store, JsonObject body, string origin)
     {
         var value = body["value"] is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : null;
-        if (value is null || value.Length > 200 || (value.Length > 0 && !OpencodeModels.ModelRegex().IsMatch(value)))
+        if (value is null || value.Length > 200 || (value.Length > 0 && !Models.ProviderModelRegex().IsMatch(value)))
         {
             return Error(400, L("модель указывается как provider/model, например deepseek/deepseek-chat",
                 "give the model as provider/model, e.g. deepseek/deepseek-chat"));

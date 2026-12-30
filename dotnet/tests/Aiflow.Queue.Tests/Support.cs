@@ -138,7 +138,6 @@ internal sealed class FakeRunner(string cwd, Func<IReadOnlyList<string>, Process
 
     public IReadOnlyDictionary<string, string> PlainEnv { get; init; } = GhAccount.CurrentEnvironment();
 
-    public IReadOnlyList<string> Private { get; init; } = [];
 
     public string Repo => "acme/webshop";
 

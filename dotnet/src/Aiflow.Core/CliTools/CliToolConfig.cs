@@ -39,9 +39,6 @@ public static class CliToolConfig
             ? v.GetValueKind() == JsonValueKind.True
             : null;
 
-    /// <summary>A known CLI is enabled: the written value, else the default of the catalogue when it is found.</summary>
-    public static bool IsEnabled(JsonObject tools, CliToolSpec spec, bool found) => Enabled(tools, spec.Id) ?? (spec.DefaultOn && found);
-
     /// <summary>The added CLIs, in the order of the file; an entry without a name or a run command is skipped.</summary>
     public static IReadOnlyList<CustomCli> Customs(JsonObject tools)
     {

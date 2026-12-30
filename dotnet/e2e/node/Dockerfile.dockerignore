@@ -6,6 +6,8 @@
 !dotnet/Directory.Build.props
 !dotnet/Directory.Packages.props
 !dotnet/src/
+!dotnet/app-plugins/Contracts.props
+!dotnet/app-plugins/CliOpencode/
 !plugins/takt/agents/
 !plugins/takt/skills/
 !plugins/takt/cli/

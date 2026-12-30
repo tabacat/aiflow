@@ -24,7 +24,6 @@ internal sealed class FakeReviewRunner(string cwd) : IReviewRunner
 
     public IReadOnlyDictionary<string, string> PlainEnv { get; } = new Dictionary<string, string>();
 
-    public IReadOnlyList<string> Private { get; } = [];
 
     public string Repo => "o/r";
 

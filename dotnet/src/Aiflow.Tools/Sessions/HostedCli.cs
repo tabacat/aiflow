@@ -42,9 +42,6 @@ public sealed record HostedSeams
 
     public Func<string, string?> Which { get; init; } = name => ProcessRunner.Which(name);
 
-    /// <summary>The opencode aiflow runs; null: <see cref="Opencode.Exe"/> with <see cref="Which"/>.</summary>
-    public Func<string?>? OpencodeExe { get; init; }
-
     /// <summary>The CLIs the user added (the <c>tools</c> key of the service file); null: <see cref="GlobalSettings.ReadTools"/>.</summary>
     public Func<IReadOnlyList<Aiflow.Core.CliTools.CustomCli>>? Customs { get; init; }
 

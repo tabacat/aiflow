@@ -179,7 +179,7 @@ public sealed partial class SessionTabs(ServiceSeams seams)
             throw new AiflowError(L("некорректный id сессии", "invalid session id"));
         }
 
-        var exe = seams.OpencodeExe();
+        var exe = seams.Which("opencode") ?? seams.Which("opencode-cli");
         if (string.IsNullOrEmpty(exe))
         {
             throw new AiflowError(L("opencode не найден", "opencode is not found"));
@@ -277,7 +277,7 @@ public sealed partial class SessionTabs(ServiceSeams seams)
             throw new AiflowError(L("некорректный id сессии", "invalid session id"));
         }
 
-        var exe = seams.OpencodeExe();
+        var exe = seams.Which("opencode") ?? seams.Which("opencode-cli");
         if (string.IsNullOrEmpty(exe))
         {
             throw new AiflowError(L("opencode не найден", "opencode is not found"));
@@ -295,8 +295,9 @@ public sealed partial class SessionTabs(ServiceSeams seams)
             ? throw new AiflowError(L("нет команды", "no command"))
             : OpenTab(cwd, command, title, string.Join(' ', command.Select(ShQuote)));
 
-    /// <summary>The command of an interactive <c>claude</c> in a terminal of the panel (it asks to trust the folder).</summary>
-    public IReadOnlyList<string> InteractiveCommand() => [seams.Which("claude") ?? "claude"];
+    /// <summary>The command of an interactive CLI in a terminal of the panel (for example to trust a folder).</summary>
+    public IReadOnlyList<string> InteractiveCommand(string tool = "claude") =>
+        [File.Exists(tool) ? tool : seams.Which(tool) ?? tool];
 
     /// <summary>
     /// The environment of a session in a terminal of the panel: the one of a terminal tab; Claude Code does not set

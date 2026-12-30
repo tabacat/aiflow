@@ -1,9 +1,0 @@
-{
-  "name": "takt",
-  "version": "0.0.0",
-  "description": "Takt: the task queue of background agent sessions — skills, the read-only takt MCP server and the takt hooks",
-  "contextFileName": "TAKT.md",
-  "mcpServers": {
-    "takt": { "command": "takt", "args": ["mcp"] }
-  }
-}

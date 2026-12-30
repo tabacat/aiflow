@@ -35,26 +35,9 @@ public static class AgentAccess
                     $"{plugin.Name} does not fit an agent with {access} access");
         }
 
-        if (CliCatalog.Find(tool) is not { } spec)
-        {
-            return tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
-                ? L($"свой CLI «{tool}» не запускает агентов плагинов: ему нельзя дать инструменты запуска",
-                    $"the own CLI “{tool}” does not run agents of plugins: it cannot get the tools of a run")
-                : L($"этот Takt не знает CLI «{tool}»", $"this Takt does not know the CLI “{tool}”");
-        }
-
-        if (access == Write)
-        {
-            return null;
-        }
-
-        return tool switch
-        {
-            CliCatalog.Claude or CliCatalog.Opencode => null,
-            CliCatalog.Codex => L("Codex не подходит агенту, который только читает: в его режиме чтения есть командная строка, и он читает весь диск",
-                "Codex does not fit an agent that only reads: its read-only mode has a shell and reads the whole disk"),
-            _ => L($"{spec.Name} не подходит агенту, который только читает: нет подтверждения, что командная строка у него закрыта",
-                $"{spec.Name} does not fit an agent that only reads: it is not confirmed that its shell is closed"),
-        };
+        return tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
+            ? L($"свой CLI «{tool}» не запускает агентов плагинов: ему нельзя дать инструменты запуска",
+                $"the own CLI “{tool}” does not run agents of plugins: it cannot get the tools of a run")
+            : L($"этот Takt не знает CLI «{tool}»", $"this Takt does not know the CLI “{tool}”");
     }
 }

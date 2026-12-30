@@ -118,9 +118,16 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         }
         finally
         {
-            if (Directory.Exists(tempHome))
+            for (var attempt = 0; attempt < 5 && Directory.Exists(tempHome); attempt++)
             {
-                Directory.Delete(tempHome, recursive: true);
+                try
+                {
+                    Directory.Delete(tempHome, recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(50);
+                }
             }
         }
     }
@@ -158,13 +165,13 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         CliBridge.Current = bridge;
 
         var stderr = new StringWriter();
-        var prevSession = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
-        var prevLegacy = Environment.GetEnvironmentVariable(CodexHook.LegacySessionVariable);
+        var prevSession = Environment.GetEnvironmentVariable(HookCommand.SessionVariable);
+        var prevLegacy = Environment.GetEnvironmentVariable(HookCommand.LegacySessionVariable);
         try
         {
-            Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, null);
+            Environment.SetEnvironmentVariable(HookCommand.LegacySessionVariable, null);
             // Fast-exit when --plugin and TAKT_SESSION is set: never calls bridge
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, "antigravity-test");
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, "antigravity-test");
             using (var skipStdin = new MemoryStream(Encoding.UTF8.GetBytes("{}")))
             {
                 var skipOut = new StringWriter();
@@ -174,7 +181,7 @@ public sealed class CliPluginBridgeHookTests : IDisposable
             }
 
             // Without AIFLOW_SESSION: forwards --plugin and --event to cli.hook_in
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, null);
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, null);
             using var stdin = new MemoryStream(Encoding.UTF8.GetBytes("{\"tool\":\"bash\"}"));
             var stdout = new StringWriter();
             var code = HookCommand.Run(["prompt", "--cli", "pi", "--plugin", "--event", "PreToolUse"], stdin, stdout, stderr, new CliSeams());
@@ -195,8 +202,8 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         }
         finally
         {
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, prevSession);
-            Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, prevLegacy);
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, prevSession);
+            Environment.SetEnvironmentVariable(HookCommand.LegacySessionVariable, prevLegacy);
         }
     }
 

@@ -43,7 +43,6 @@ internal sealed class PlanReviewFixture : IDisposable
     {
         RepoRoot = () => P.Root,
         Which = name => name,
-        OpencodeExe = () => "opencode",
         WorkTop = () => P.Root,
         Runner = (_, _, _) => Runner,
         CallReviewer = (r, ctx, pr, model, brief, tmp, idle) =>
@@ -88,11 +87,13 @@ internal sealed class PlanReviewFixture : IDisposable
 [Collection(ProcessStateCollection.Name)]
 public sealed class PlanReviewMainTests : RussianTests
 {
+    private readonly TempEnv _env = new();
     private readonly PlanReviewFixture _f = new();
 
     public override void Dispose()
     {
         _f.Dispose();
+        _env.Dispose();
         base.Dispose();
     }
 

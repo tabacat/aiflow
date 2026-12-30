@@ -9,9 +9,13 @@ namespace Aiflow.Tests.Hooks;
 public sealed class GitHookCommandTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("aiflow-git-hook-").FullName;
+    private readonly CliRegistry _savedRegistry = CliRegistry.Current;
+
+    public GitHookCommandTests() => CliRegistry.Current = TestCliPlugins.DefaultRegistry();
 
     public void Dispose()
     {
+        CliRegistry.Current = _savedRegistry;
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, recursive: true);
@@ -29,7 +33,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_appends_coauthor_trailer()
     {
         var path = WriteMsg("Add feature\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = coAuthor };
 
         var code = GitHookCommand.Run(["prepare-commit-msg", path, "message"], name => env.GetValueOrDefault(name));
@@ -42,7 +46,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_skips_when_skip_env_is_set()
     {
         var path = WriteMsg("start: task-1\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var env = new Dictionary<string, string?>
         {
             [CoAuthor.EnvVariable] = coAuthor,
@@ -59,7 +63,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_appends_coauthor_trailer_from_legacy_env()
     {
         var path = WriteMsg("Legacy env commit\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var env = new Dictionary<string, string?> { [CoAuthor.LegacyEnvVariable] = coAuthor };
 
         var code = GitHookCommand.Run(["prepare-commit-msg", path, "message"], name => env.GetValueOrDefault(name));
@@ -72,7 +76,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_skips_when_legacy_skip_env_is_set()
     {
         var path = WriteMsg("start: task-2\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var env = new Dictionary<string, string?>
         {
             [CoAuthor.LegacyEnvVariable] = coAuthor,
@@ -89,7 +93,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Prepare_commit_msg_skips_merge_commits()
     {
         var path = WriteMsg("Merge branch 'master'\n");
-        var coAuthor = CoAuthor.Format(CliCatalog.Opencode, "deepseek")!;
+        var coAuthor = CoAuthor.Format("opencode", "deepseek")!;
         var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = coAuthor };
 
         var code = GitHookCommand.Run(["prepare-commit-msg", path, "merge"], name => env.GetValueOrDefault(name));
@@ -101,7 +105,7 @@ public sealed class GitHookCommandTests : IDisposable
     [Fact]
     public void Unknown_hook_or_missing_file_exits_zero()
     {
-        var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = CoAuthor.Format(CliCatalog.Opencode, "m") };
+        var env = new Dictionary<string, string?> { [CoAuthor.EnvVariable] = CoAuthor.Format("opencode", "m") };
 
         Assert.Equal(0, GitHookCommand.Run([], name => env.GetValueOrDefault(name)));
         Assert.Equal(0, GitHookCommand.Run(["unknown-hook", Path.Combine(_dir, "missing")], name => env.GetValueOrDefault(name)));
@@ -113,7 +117,7 @@ public sealed class GitHookCommandTests : IDisposable
     {
         var path = WriteMsg("Commit via Cli\n");
         var prev = Environment.GetEnvironmentVariable(CoAuthor.EnvVariable);
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         try
         {
             Environment.SetEnvironmentVariable(CoAuthor.EnvVariable, coAuthor);

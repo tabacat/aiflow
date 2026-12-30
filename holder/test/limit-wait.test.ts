@@ -1,28 +1,26 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import type { UsageLimit } from "../src/adapter";
 import { LimitNote } from "../src/holder";
 import type { PendingMessage, SessionRecord } from "../src/record";
-import { rig, type Rig, started, until } from "./fake";
 import { acpRig } from "./fake-acp";
-import { claudeRig, type ClaudeRig } from "./fake-claude";
-import { codexRig } from "./fakeCodex";
+import { type AdapterRig, rig, started, until } from "./helpers";
 
-const S = "ses_new";
 const Words = "You've hit your usage limit. Resets at 5pm.";
-const rigs: Rig[] = [];
-afterEach(() => {
+const rigs: AdapterRig[] = [];
+afterEach(async () => {
   for (const r of rigs.splice(0)) {
-    r.fake.stop();
+    await r.stop();
+    r.cleanup();
   }
 });
 
-const ev = (type: string, data: Record<string, unknown> = {}) => ({ type, data: { sessionID: S, ...data } });
-const prompts = (r: Rig) => r.fake.calls("POST", `/api/session/${S}/prompt`).map((c) => (c.body as { text: string }).text);
-const fails = (r: Rig, message = Words) => r.fake.push(ev("session.execution.failed", { error: { message } }));
+const prompts = (r: AdapterRig) => r.adapter.sent.map((s) => s.text);
+const fails = (r: AdapterRig, message = Words, limit?: UsageLimit | null) => r.adapter.endTurn("error", message, limit);
 const message = (text: string, rest: Partial<PendingMessage> = {}): PendingMessage => ({ id: text, text, source: "panel", ...rest });
 const waiting = (r: { record(): SessionRecord }) => (r.record().pending ?? []).map(({ text, source, note }) => ({ text, source, ...(note ? { note } : {}) }));
 
-async function opened(record: Partial<SessionRecord> = {}): Promise<Rig> {
-  const r = rig(2, {}, record);
+async function opened(record: Partial<SessionRecord> = {}): Promise<AdapterRig> {
+  const r = rig({}, record);
   rigs.push(r);
   await started(r);
   return r;
@@ -31,9 +29,8 @@ async function opened(record: Partial<SessionRecord> = {}): Promise<Rig> {
 const ended = (r: { exits: number[] }) => until(() => r.exits.length > 0);
 
 /** The agent runs a tool in the turn. */
-async function works(r: Rig): Promise<void> {
-  r.fake.push(ev("session.tool.input.started", { assistantMessageID: "m", id: "t", name: "shell" }));
-  r.fake.push(ev("session.tool.called", { assistantMessageID: "m", id: "t", input: { command: "ls" } }));
+async function works(r: AdapterRig): Promise<void> {
+  r.adapter.sink?.part({ kind: "tool", id: "t", name: "shell", title: "ls", input: { command: "ls" }, status: "running" });
   await until(() => r.lines().some((l) => l.kind === "tool"));
 }
 
@@ -66,7 +63,6 @@ describe("a turn that ends at the usage limit", () => {
 
   test("keeps the messages of a start in progress in order, once each, and the note of the first attempt", async () => {
     const r = rig(
-      2,
       {},
       {
         pending: [message("one", { note: LimitNote }), message("two", { note: LimitNote, edits: { turn: 3, ref: null } }), message("go on", { source: "queue" })],
@@ -74,16 +70,14 @@ describe("a turn that ends at the usage limit", () => {
       },
     );
     rigs.push(r);
-    const route = `/api/session/${S}/prompt`;
-    r.fake.on("POST", route, async () => {
+    r.adapter.sendHandler = async () => {
       await r.store.update((x) => {
-        x.pending = [...(x.pending ?? []), message("late")]; // it came while the agent took the first ones
+        x.pending = [...(x.pending ?? []), message("late")];
       });
-      return new Response(Words, { status: 429 });
-    });
-    await started(r);
+      throw new Error(`HTTP 429 ${Words}`);
+    };
+    await r.holder.start();
     await ended(r);
-    // the second is a correction: that note is its own
     expect(prompts(r)[0].split(LimitNote).length).toBe(2);
     expect(waiting(r)).toEqual([
       { text: "one", source: "panel", note: LimitNote },
@@ -140,7 +134,7 @@ test("another error keeps the holder and loses the wait", async () => {
 test("a finished turn ends the wait", async () => {
   const r = await opened({ pending: [message("one")], limit_wait: { at: "2026-12-01T10:00:00Z", tries: 2 } });
   expect(r.record().limit_wait).toMatchObject({ tries: 2 });
-  r.fake.push(ev("session.execution.succeeded"));
+  r.adapter.endTurn("stop");
   await until(() => r.record().status === "idle");
   expect(r.record().limit_wait).toBeNull();
 });
@@ -162,61 +156,28 @@ test("a message that the adapter keeps for the next turn goes back too", async (
   expect(r.of("system").some((l) => l.code === "message_not_delivered")).toBe(false);
 });
 
-describe("Claude Code names the cause", () => {
-  async function after(kind: string | null, text: string, before: (r: ClaudeRig) => void = () => {}): Promise<ClaudeRig> {
-    const r = claudeRig();
-    r.fake.turn = (cli) => {
-      cli.init();
-      before(r);
-      if (kind) {
-        cli.send({ type: "assistant", parent_tool_use_id: null, error: kind, message: { id: "e", model: "<synthetic>", content: [{ type: "text", text }], usage: {} } });
-      }
-      cli.result({ is_error: true, result: text });
-    };
-    await r.holder.start();
+describe("adapter tri-state limit signal", () => {
+  async function after(text: string, limit?: UsageLimit | null): Promise<AdapterRig> {
+    const r = await opened();
     await r.holder.send("fix it", "panel");
+    fails(r, text, limit);
     await until(() => r.record().status === "failed");
     return r;
   }
-  const limits = (r: ClaudeRig, rate_limit_info: object) => r.fake.send({ type: "rate_limit_event", rate_limit_info });
 
-  test("the time of the refusal", async () => {
-    const r = await after("rate_limit", "Try again later", (x) => limits(x, { status: "rejected", resetsAt: 1_798_000_000 }));
+  test("explicit limit with resets_at records the reset time and returns pending message", async () => {
+    const r = await after("Try again later", { resets_at: 1_798_000_000 });
     expect(r.record().limit_wait).toMatchObject({ text: "Try again later", resets_at: 1_798_000_000 });
     await until(() => waiting(r).length === 1);
   });
 
-  test("the time of the used-up window, the latest one", async () => {
-    const r = await after("rate_limit", "Try again later", (x) =>
-      limits(x, {
-        status: "allowed",
-        unifiedWindows: {
-          five_hour: { utilization: 1, resetsAt: 1_798_000_000 },
-          seven_day: { utilization: 1, resetsAt: 1_798_500_000 },
-          other: { utilization: 0.4, resetsAt: 1_799_000_000 },
-        },
-      }),
-    );
-    expect(r.record().limit_wait?.resets_at).toBe(1_798_500_000);
+  test("explicit empty limit object triggers limit_wait even without limit words", async () => {
+    const r = await after("stopped", {});
+    expect(r.record().limit_wait).toMatchObject({ text: "stopped", tries: 1 });
   });
 
-  test("another cause is no limit, whatever its words; without a cause the words decide", async () => {
-    expect((await after("overloaded", "rate limit of the server")).record().limit_wait).toBeUndefined();
-    expect((await after(null, Words)).record().limit_wait).toMatchObject({ text: Words });
-    expect((await after("unknown", Words)).record().limit_wait).toMatchObject({ text: Words });
+  test("explicit null suppresses LimitWords fallback; undefined falls back to LimitWords", async () => {
+    expect((await after("rate limit of the server", null)).record().limit_wait).toBeUndefined();
+    expect((await after(Words, undefined)).record().limit_wait).toMatchObject({ text: Words });
   });
-});
-
-test("codex names the cause", async () => {
-  const after = async (error: object) => {
-    const r = codexRig();
-    await r.holder.start();
-    await r.holder.send("fix it", "panel");
-    r.fake.notify("turn/completed", { threadId: "thr_1", turn: { id: "turn_1", status: "failed", error } });
-    await until(() => r.record().status === "failed");
-    return r.record().limit_wait;
-  };
-  expect(await after({ message: "stopped", codexErrorInfo: "usageLimitExceeded" })).toMatchObject({ text: "stopped", tries: 1 });
-  expect(await after({ message: "http 429", codexErrorInfo: "serverOverloaded" })).toBeUndefined();
-  expect(await after({ message: Words, codexErrorInfo: null })).toMatchObject({ text: Words });
 });

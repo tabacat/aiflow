@@ -1,13 +1,20 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
 /// <summary>The options of the project settings window and the write of several keys at once.</summary>
+[Collection(LanguageCollection.Name)]
 public sealed class ProjectOptionsTests : IDisposable
 {
+    private readonly TempEnv _env = new();
     private readonly TempProject _p = new();
 
-    public void Dispose() => _p.Dispose();
+    public void Dispose()
+    {
+        _p.Dispose();
+        _env.Dispose();
+    }
 
     private static IEnumerable<string> DefaultKeys() => Settings.DefaultConfig()
         .SelectMany(kv => kv.Value is JsonObject sub ? sub.Select(s => $"{kv.Key}.{s.Key}") : [kv.Key]);
@@ -51,7 +58,7 @@ public sealed class ProjectOptionsTests : IDisposable
         Assert.True(ProjectOptions.TryGet("worker_tool.simple", out var worker));
         Assert.True(worker.Session);
         Assert.True(ProjectOptions.TryGet("reviewer_model", out var model));
-        Assert.Equal("opencode", ProjectOptions.DefaultTool(model));
+        Assert.Equal("claude", ProjectOptions.DefaultTool(model));
         Assert.True(ProjectOptions.TryGet("worker_effort.simple", out var simple));
         Assert.Equal("claude", ProjectOptions.DefaultTool(simple));
     }

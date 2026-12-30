@@ -97,14 +97,6 @@ public static class DoctorCommand
                     $"{plugin.Name} does not support reviews: choose another reviewer tool in the project settings"));
         }
 
-        var spec = Core.CliTools.CliCatalog.Find(id);
-        if (spec is not null)
-        {
-            return Check(label, Core.CliTools.CliCatalog.Locate(spec, which) is not null,
-                L($"{spec.Name} не найден: поставьте его или выберите другой инструмент ревьюера в настройках проекта",
-                    $"{spec.Name} is not found: install it or choose another reviewer tool in the project settings"));
-        }
-
         var custom = Core.CliTools.CliToolConfig.Customs(GlobalSettings.ReadTools()).FirstOrDefault(x => x.Id == id);
         if (custom is null)
         {
@@ -134,13 +126,7 @@ public static class DoctorCommand
             res.Add(Check(tool, seams.Which(tool) is not null, L("не найден в PATH", "not found in PATH")));
         }
 
-        // the agent CLIs from the catalogue of the «Tools» card: a lookup only, no process (the hook runs at every session start)
-        var claude = Core.CliTools.CliCatalog.Find(Core.CliTools.CliCatalog.Claude)!;
-        res.Add(Check(claude.Id, Core.CliTools.CliCatalog.Locate(claude, seams.Which) is not null, L("не найден в PATH", "not found in PATH")));
-        var oc = Core.CliTools.CliCatalog.Locate(Core.CliTools.CliCatalog.Find(Core.CliTools.CliCatalog.Opencode)!, seams.Which);
-        res.Add(Check(oc is not null ? $"opencode {oc}" : "opencode", oc is not null,
-            L("не найден: поставьте OpenCode или впишите путь в ~/.takt/config.json → opencode",
-                "not found: install OpenCode or write its path in ~/.takt/config.json → opencode")));
+        // installed enabled CLI plugins
         foreach (var plugin in Core.CliTools.CliRegistry.Current.Enabled)
         {
             res.Add(Check($"{plugin.CliId} ({plugin.PluginId} {plugin.PluginVersion})", true, string.Empty));
@@ -152,7 +138,6 @@ public static class DoctorCommand
         var defaultUsable = defaultTool is { Length: > 0 }
             && (Core.CliTools.CliToolConfig.Enabled(tools ?? [], defaultTool) != false)
             && (Core.CliTools.CliRegistry.Current.Find(defaultTool) is { Capabilities.Session: true }
-                || Core.CliTools.CliCatalog.Find(defaultTool) is { Session: true }
                 || Core.CliTools.CliToolConfig.Customs(tools ?? []).Any(c => c.Id == defaultTool && c.Session));
         if (!defaultUsable)
         {
@@ -194,15 +179,6 @@ public static class DoctorCommand
             }
 
             res.Add(ReviewerToolCheck(cfg, seams.Which));
-            if (Queue.Review.ReviewerTools.Id(cfg) == Core.CliTools.CliCatalog.Opencode)
-            {
-                // not an error without a model: OpenCode then runs its own default, as every other CLI does. The line says
-                // so, because that default can be the model the user ran last
-                res.Add(Check(JsonRead.Truthy(cfg["reviewer_model"])
-                    ? L("reviewer_model в .takt/config.json", "reviewer_model in .takt/config.json")
-                    : L("reviewer_model не задан: ревьюер возьмёт модель OpenCode по умолчанию",
-                        "reviewer_model is not set: the reviewer runs the default model of OpenCode"), true));
-            }
         }
 
         if (quick)
@@ -220,14 +196,51 @@ public static class DoctorCommand
             }
         }
 
-        if (seams.Which("claude") is not null)
+        if (Core.CliTools.CliBridge.Current is { } bridge)
         {
-            const string min = ClaudeHolderCli.MinVersion;
-            var p = Call(seams, ["claude", "--version"], root, 60);
-            var version = p.ExitCode == 0 ? ClaudeHolderCli.VersionOf(p.Stdout) : null;
-            res.Add(Check(L($"Claude Code {min} или новее", $"Claude Code {min} or newer"), version >= Version.Parse(min),
-                (version is null ? L("claude --version не ответил", "claude --version did not answer") : L($"найден {version}", $"found {version}"))
-                + "; claude update"));
+            foreach (var plugin in Core.CliTools.CliRegistry.Current.Enabled)
+            {
+                JsonObject? detect = null;
+                string? callError = null;
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    detect = bridge.CallAsync(plugin.PluginId, "cli.detect", new JsonObject { ["include_models"] = false }, cts.Token)
+                        .GetAwaiter().GetResult();
+                }
+                catch (Exception e)
+                {
+                    callError = e.Message;
+                }
+
+                if (callError is not null)
+                {
+                    res.Add(Check($"{plugin.CliId} detect", false, callError));
+                    continue;
+                }
+
+                if (detect is null)
+                {
+                    continue;
+                }
+
+                var installed = JsonRead.Truthy(detect["installed"]);
+                var version = JsonRead.AsString(detect["version"]);
+                var error = JsonRead.AsString(detect["error"]);
+                var label = version is { Length: > 0 } ? $"{plugin.Name} {version}" : plugin.Name;
+                if (!installed)
+                {
+                    res.Add(Check(label, false, error is { Length: > 0 } ? error : L("не найден", "not found")));
+                }
+                else if (error is { Length: > 0 })
+                {
+                    res.Add(Check(label, false, error));
+                }
+                else
+                {
+                    res.Add(Check(label, true));
+                }
+            }
         }
 
         if (store.Initialized)

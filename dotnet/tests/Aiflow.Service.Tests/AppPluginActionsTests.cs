@@ -399,6 +399,7 @@ public sealed class AppPluginActionsTests : PanelCase
         WriteAgents("1.0.0", "reader read", "writer write");
         Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
         Assert.Null(Chosen(Ok("install_app_plugin", InstallOf(Prepare()))));
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
 
         const string Reader = """{"cli":"opencode","model":"acme/large","effort":"high"}""";
         const string Writer = """{"cli":"codex","model":"","effort":""}"""; // it is not on this computer: that can change
@@ -424,6 +425,7 @@ public sealed class AppPluginActionsTests : PanelCase
         WriteAgents("1.0.0", "reader read");
         Ok("add_app_plugin_source", new JsonObject { ["value"] = Source });
         Ok("install_app_plugin", InstallOf(Prepare()));
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
         const string Old = """{"cli":"claude","model":"haiku","effort":"low"}""";
         Ok("set_app_plugin_agent", Choice(Old));
 

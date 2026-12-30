@@ -234,7 +234,7 @@ public partial class Dispatcher
                     var root = JsonRead.AsString(JsonRead.Or(entry?["cwd"], JsonRead.Or(sess?["cwd"], null))) ?? mine;
                     var cli = Aiflow.Tools.Sessions.SessionClis.EntryTool(entry);
                     var hooks = Aiflow.Core.CliTools.CliRegistry.Current.Find(cli)?.Hooks;
-                    var guardedCli = cli == Aiflow.Core.CliTools.CliCatalog.Claude || hooks?.SearchGuard == true;
+                    var guardedCli = hooks?.SearchGuard == true;
                     var info = new JsonObject
                     {
                         ["project"] = mine,
@@ -245,11 +245,8 @@ public partial class Dispatcher
                         ["mode"] = guardedCli && role != Agent ? mode : "off",
                         ["explorer"] = P.ExplorerMode(Cfg),
                         ["root"] = root,
+                        ["cli"] = cli,
                     };
-                    if (cli != Aiflow.Core.CliTools.CliCatalog.Claude)
-                    {
-                        info["cli"] = cli;
-                    }
 
                     if (hooks?.SubagentGuardBypass == true)
                     {

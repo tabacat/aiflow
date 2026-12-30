@@ -22,12 +22,6 @@ public static partial class Reviewer
     public static readonly IReadOnlyList<string> TextAliases = ["text", "issue", "message", "comment", "description", "body", "problem"];
 
     /// <summary>
-    /// The permission of the reviewer in opencode: it only reads. <paramref name="folders"/>: the attached folders it
-    /// may read outside the repository (<c>external_directory</c>); edit and bash stay denied there too.
-    /// </summary>
-    public static JsonObject Permission(IReadOnlyList<string>? folders = null) => OpencodeCli.ReviewerPermission(folders);
-
-    /// <summary>
     /// The attached folders of the reviewer role that exist: the block of its brief (a folder whose modification is
     /// later than the one recorded at the planner launch is marked) and the folders its permission allows.
     /// </summary>
@@ -127,40 +121,6 @@ public static partial class Reviewer
         }
     }
 
-    /// <summary>
-    /// The environment of opencode 1 with the agent <c>aiflow-&lt;name&gt;</c> in a separate config in
-    /// <paramref name="tmp"/> (<see cref="OpencodeCli.ReviewerConfig"/>): nothing is written to the repository. The
-    /// instructions are those of <paramref name="baseBranch"/> (<see cref="ReviewerPrompt"/>). gh of the reviewer acts
-    /// as the project's <c>gh_account</c>; <paramref name="token"/> replaces <see cref="GhAccount.Token"/>. The
-    /// reviewer itself runs in a holder (<see cref="OpencodeCli.ReviewerLaunch"/>).
-    /// </summary>
-    public static Dictionary<string, string> ReviewerConfig(IReviewRunner r, string? baseBranch, string tmp, string name = "reviewer",
-        string? templates = null, Func<string, string>? token = null, IReadOnlyList<string>? folders = null)
-    {
-        var agent = $"takt-{name}";
-        var prompt = Path.Combine(tmp, $"{agent}.md");
-        var instructions = ReviewerPrompt(r, baseBranch, name, templates);
-        File.WriteAllText(prompt, AiflowJson.TextMode(instructions), new System.Text.UTF8Encoding(false));
-        r.PlainEnv.TryGetValue(OpencodeCli.ConfigVariable, out var userCfg);
-        JsonObject cfg;
-        try
-        {
-            cfg = OpencodeCli.ReviewerConfig(OpencodeCli.UserConfig(userCfg), agent, prompt, instructions, folders ?? [], tmp, v2: false);
-        }
-        catch (AiflowError e)
-        {
-            throw new ReviewError(e.Message);
-        }
-
-        var path = Path.Combine(tmp, "opencode.json");
-        File.WriteAllText(path, AiflowJson.TextMode(AiflowJson.Indented(cfg, 1)), new System.Text.UTF8Encoding(false));
-        var (env, _) = GhAccount.Env(["gh"], r.Cwd, r.PlainEnv, token);
-        var output = new Dictionary<string, string>(env ?? r.PlainEnv, StringComparer.OrdinalIgnoreCase)
-        {
-            ["OPENCODE_CONFIG"] = path,
-        };
-        return output;
-    }
 
     /// <summary>Tokens and price of one opencode run, summed over its steps (<c>step_finish</c>).</summary>
     public static JsonObject EventsUsage(IEnumerable<JsonObject> events)
@@ -196,17 +156,10 @@ public static partial class Reviewer
     }
 
     /// <summary>
-    /// The cause of a failed reviewer when it can be named: an unknown model (opencode answers a wrong name only with
-    /// "Unexpected server error") or an error opencode reported.
+    /// The cause of a failed reviewer when it can be named from the error events.
     /// </summary>
     public static string ReviewerFailure(IReviewRunner r, string model, IReadOnlyList<JsonObject> events)
     {
-        var note = UnknownModel(r, model);
-        if (note.Length > 0)
-        {
-            return note;
-        }
-
         for (var i = events.Count - 1; i >= 0; i--)
         {
             var ev = events[i];
@@ -227,41 +180,6 @@ public static partial class Reviewer
         }
 
         return string.Empty;
-    }
-
-    /// <summary>
-    /// The note that <paramref name="model"/> is not a model opencode knows (<c>opencode models</c>, without the config of
-    /// the project, as the reviewer runs; opencode answers a wrong name only with "Unexpected server error"); "" when it
-    /// is known, not given or the list is not available.
-    /// </summary>
-    public static string UnknownModel(IReviewRunner r, string model)
-    {
-        if (model.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var env = new Dictionary<string, string>(r.PlainEnv, StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in OpencodeCli.ReviewerVariables)
-        {
-            env[key] = value;
-        }
-
-        string output;
-        try
-        {
-            output = r.Run([r.Opencode, "models"], env, check: false, timeout: 90).Stdout;
-        }
-        catch (Exception)
-        {
-            output = string.Empty;
-        }
-
-        var known = TextTools.SplitLines(ReviewerProcess.Ansi().Replace(output, string.Empty))
-            .Where(x => x.Contains('/', StringComparison.Ordinal) && !x.Trim(Whitespace).Contains(' ', StringComparison.Ordinal))
-            .Select(x => x.Trim(Whitespace))
-            .ToList();
-        return Models.UnknownModelNote(model, known);
     }
 
     /// <summary>The answer of the model: the text parts after the last tool call.</summary>
@@ -467,13 +385,13 @@ public static partial class Reviewer
             }
         }
 
-        if (ctx.Tool is { } other && (!other.IsOpencode || Core.CliTools.CliRegistry.Current.Find(other.Id)?.Capabilities.ReviewMode == "oneshot"))
+        if (ctx.Tool is { } other)
         {
             return CallOneShot(r, ctx, other, pr, rnd, model, message, brief, tmp, timeoutMinutes, plan, cancel, stream, templates);
         }
 
-        throw new ReviewError(Lang.L("ревьюер opencode не может работать в держателе сессии",
-            "the opencode reviewer cannot run in a session holder"));
+        throw new ReviewError(Lang.L("ревьюер не может работать в держателе сессии",
+            "the reviewer cannot run in a session holder"));
     }
 
     /// <summary>

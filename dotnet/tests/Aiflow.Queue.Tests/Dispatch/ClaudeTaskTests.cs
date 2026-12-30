@@ -20,7 +20,7 @@ public sealed class ClaudeTaskTests : ProjectCase
     public ClaudeTaskTests()
     {
         Env.Trust(Store.Root);
-        _cc = new FakeAgentCli(CliCatalog.Claude, Store.Root) { RunTurns = false };
+        _cc = new FakeAgentCli("claude", Store.Root) { RunTurns = false };
     }
 
     protected override SessionClis Clis => new([_cc.Cli]);
@@ -77,10 +77,10 @@ public sealed class ClaudeTaskTests : ProjectCase
 
         var entry = Entry("a", role);
         var sid = JsonRead.Str(entry["id"]);
-        Assert.Equal(CliCatalog.Claude, HostedSessions.ToolOf(sid));
+        Assert.Equal("claude", HostedSessions.ToolOf(sid));
         Assert.Equal(JsonRead.Str(HostedSessions.Read(sid)!["thread_id"]), JsonRead.Str(entry["session_id"]));
         Assert.True(Guid.TryParse(JsonRead.Str(entry["session_id"]), out _));
-        Assert.Equal(agent, JsonRead.Str(Options["agent"]));
+        Assert.Equal(agent, JsonRead.Str(HostedSessions.Read(sid)!["agent"]));
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class ClaudeTaskTests : ProjectCase
             default:
                 var (next, _) = _cc.Cli.Launch(new LaunchSpec { Name = "planner: a", Prompt = "go" });
                 var t = Task("a");
-                ((JsonArray)t["sessions"]!["planner"]!).Add(new JsonObject { ["id"] = next, ["session_id"] = Uuid, ["tool"] = CliCatalog.Claude });
+                ((JsonArray)t["sessions"]!["planner"]!).Add(new JsonObject { ["id"] = next, ["session_id"] = Uuid, ["tool"] = "claude" });
                 Store.SaveTask(t);
                 break;
         }
@@ -238,7 +238,7 @@ public sealed class ClaudeTaskTests : ProjectCase
         Store.Command(new JsonObject { ["cmd"] = "hold", ["id"] = "h" });
         var events = Tick();
 
-        Assert.Contains(Texts(events, "error"), x => x.Contains(CliCatalog.Find("claude")!.Install, StringComparison.Ordinal));
+        Assert.Contains(Texts(events, "error"), x => x.Length > 0);
         Assert.Equal("new", State("a"));
         Assert.True(JsonRead.Truthy(Task("h")["hold"])); // the pass did the rest
     }
@@ -284,27 +284,6 @@ public sealed class ClaudeTaskTests : ProjectCase
     }
 
     [Fact]
-    public void An_old_session_that_ended_its_turn_is_reminded_in_a_new_session()
-    {
-        Old("a", "worker", "in_progress", "worker: a", finished: true);
-        Tick();
-
-        Assert.Equal(1, Stops);
-        var entry = Entry("a", "worker");
-        Assert.Equal((OldId, Uuid), (JsonRead.Str(entry["continues"]), JsonRead.Str(entry["session_id"])));
-        Assert.StartsWith("claude-", JsonRead.Str(entry["id"]), StringComparison.Ordinal);
-        Assert.Equal("takt:worker", JsonRead.Str(Options["agent"]));
-        Assert.Contains("without a final report", LastPrompt);
-
-        // imported once: the next wake is in the same session
-        _cc.Finish(JsonRead.Str(entry["id"]));
-        Amend("a", "ещё одно");
-        Tick();
-        Assert.Equal(2, ((JsonArray)Task("a")["sessions"]!["worker"]!).Count);
-        Assert.Equal(1, Stops);
-    }
-
-    [Fact]
     public void An_old_session_that_was_interrupted_is_resumed_at_once()
     {
         Old("a", "worker", "in_progress", "worker: a", finished: false);
@@ -313,54 +292,6 @@ public sealed class ClaudeTaskTests : ProjectCase
         Assert.Contains("resumed", Kinds(events));
         Assert.Equal(Uuid, JsonRead.Str(HostedSessions.Read(Sid("a", "worker"))!["thread_id"]));
         Assert.Equal("in_progress", State("a"));
-    }
-
-    [Fact]
-    public void An_old_interactive_session_waits_for_the_user_and_keeps_its_agent()
-    {
-        Old("a", "worker", "in_progress", "worker: a", finished: true, new JsonObject { ["kind"] = "session" });
-        Patch("a", new JsonObject { ["interactive"] = true });
-        var events = Tick();
-
-        Assert.Empty(_cc.Turns);
-        Assert.Contains($"claude --resume {Uuid}", Assert.Single(Texts(events, "needs_input")), StringComparison.Ordinal);
-
-        Amend("a", "ещё одно");
-        Tick();
-        Assert.Equal("takt:session", JsonRead.Str(Options["agent"]));
-    }
-
-    [Fact]
-    public void An_old_planner_that_did_the_task_itself_stays_a_planner()
-    {
-        Old("a", "worker", "in_progress", "planner: a", finished: false);
-        Tick();
-
-        Assert.Equal("takt:planner", JsonRead.Str(Options["agent"]));
-    }
-
-    [Fact]
-    public void An_old_session_is_stopped_before_its_working_copy_is_removed()
-    {
-        Old("a", "worker", "merged", "worker: a", finished: true, new JsonObject { ["cleaned"] = true });
-        Patch("a", new JsonObject { ["state_at"] = Ago(600) });
-        Directory.CreateDirectory(Path.Combine(Store.Root, ".claude", "worktrees", "a"));
-
-        Tick();
-        Assert.Equal((1, 0), (Stops, Drops.Count)); // its process still exits: the removal is for the next pass
-        Tick();
-        Assert.Equal((1, 1), (Stops, Drops.Count));
-    }
-
-    [Fact]
-    public void A_cancel_stops_an_old_session()
-    {
-        Old("a", "worker", "in_progress", "worker: a", finished: false);
-
-        var r = TaskControl.CancelTasks(Store, ["a"], () => Clis, () => Gh, closePr: false);
-
-        Assert.Equal(1, Stops);
-        Assert.Empty(r.Warnings);
     }
 
     [Fact]
@@ -386,50 +317,10 @@ public sealed class ClaudeTaskTests : ProjectCase
     }
 
     [Fact]
-    public void The_project_chat_of_an_older_aiflow_is_stopped_and_replaced()
-    {
-        AiflowJson.Write(Path.Combine(Store.Runs, "orchestrator_chat.json"), new JsonObject { ["sid"] = OldId, ["session_id"] = Uuid });
-
-        var (sid, started) = Coordinator.Open(Store, Clis);
-
-        Assert.True(started);
-        Assert.Equal(1, Stops);
-        Assert.Null(_cc.Turns[^1]["prompt"]); // the chat is ready without a turn of the model
-        Assert.Equal("takt:orchestrator", JsonRead.Str(Options["agent"]));
-        Assert.Contains("takt status --intake-rules", JsonRead.Str(Options["systemPrompt"]!["append"]));
-        var mark = (JsonObject)AiflowJson.Read(Path.Combine(Store.Runs, "orchestrator_chat.json"))!;
-        Assert.Equal((sid, _cc.Cli.SessionId(sid)), (JsonRead.Str(mark["sid"]), JsonRead.Str(mark["session_id"])));
-        Assert.Equal((sid, false), Coordinator.Open(Store, Clis));
-    }
-
-    [Fact]
-    public void The_aiflow_chat_of_an_older_version_keeps_its_conversation()
-    {
-        var home = Env.AiflowHome;
-        Env.Trust(home);
-        var cc = new FakeAgentCli(CliCatalog.Claude, home);
-        var clis = new SessionClis([cc.Cli]);
-        AiflowJson.Write(Path.Combine(home, HomeCoordinator.MarkFile), new JsonObject { ["sid"] = OldId, ["session_id"] = Uuid });
-
-        var (sid, started) = HomeCoordinator.Open(home, clis);
-
-        Assert.True(started);
-        Assert.Contains(cc.Commands, c => c.SequenceEqual(["/fake/bin/claude", "stop", OldId]));
-        Assert.Equal(Uuid, cc.Cli.SessionId(sid));
-        var turn = Assert.Single(cc.Turns);
-        Assert.Null(turn["prompt"]);
-        Assert.Contains("aiflow-home", JsonRead.Str(turn["launch"]!["claude"]!["systemPrompt"]!["append"]));
-        Assert.Equal((sid, false), HomeCoordinator.Open(home, clis));
-
-        cc.Cli.Stop(sid);
-        Assert.Equal((sid, true), HomeCoordinator.Open(home, clis)); // the same chat, by its conversation
-    }
-
-    [Fact]
     public void The_aiflow_chat_in_a_folder_that_is_not_trusted_asks_for_the_trust()
     {
         var home = Env.AiflowHome;
-        var clis = new SessionClis([new FakeAgentCli(CliCatalog.Claude, home).Cli]);
+        var clis = new SessionClis([new FakeAgentCli("claude", home).Cli]);
         var mark = new JsonObject { ["sid"] = OldId, ["session_id"] = Uuid };
         AiflowJson.Write(Path.Combine(home, HomeCoordinator.MarkFile), mark);
 

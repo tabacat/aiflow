@@ -548,18 +548,16 @@ public sealed class PanelActionsTests : PanelCase
     }
 
     [Fact]
-    public void Model_list_without_opencode_is_an_error_text()
+    public void Model_list_without_opencode_plugin_is_empty()
     {
-        OpencodeFound = false;
-
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Core.CliTools.CliRegistry.Empty;
         var (_, body) = Run("get_settings");
 
         Assert.Empty((JsonArray)body["models"]!);
-        Assert.Equal("opencode не найден", JsonRead.AsString(body["models_error"]));
     }
 
     [Fact]
-    public void Reviewer_model_is_checked_against_the_opencode_list_when_there_is_one()
+    public void Reviewer_model_is_checked_as_provider_slash_model()
     {
         Assert.Equal(400, Run("set_reviewer_model", new JsonObject { ["value"] = "deepseek" }).Status);
         Assert.Equal(400, Run("set_reviewer_model", new JsonObject { ["value"] = "deepseek/deepseek-chta" }).Status);
@@ -568,6 +566,7 @@ public sealed class PanelActionsTests : PanelCase
 
         OpencodeFound = false;
         Assert.Equal(200, Run("set_reviewer_model", new JsonObject { ["value"] = "acme/any-model" }).Status);
+        Assert.Equal("acme/any-model", JsonRead.AsString(Store.Config()["reviewer_model"]));
         Assert.Equal(200, Run("set_reviewer_model", new JsonObject { ["value"] = string.Empty }).Status);
         Assert.Equal(string.Empty, JsonRead.AsString(Store.Config()["reviewer_model"]));
     }
@@ -1331,79 +1330,6 @@ public sealed class PanelActionsTests : PanelCase
         info["can_update"] = false;
         info["reason"] = "a development build";
         Assert.Equal("a development build", JsonRead.Str(Run("get_version", actions: actions).Body["version"]!["reason"]));
-    }
-
-    [Fact]
-    public void Plugin_update_runs_the_named_harness_only_from_the_panel()
-    {
-        var runner = new Aiflow.Testing.RecordingRunner(call => call.Cmd.Skip(1).SequenceEqual(["plugin", "list", "--json"])
-            ? Aiflow.Testing.RecordingRunner.Result(call, stdout: """[{"id":"takt@local"}]""")
-            : Aiflow.Testing.RecordingRunner.Result(call));
-        var actions = Actions(Seams with
-        {
-            HarnessEnv = new Harness.HarnessEnv
-            {
-                Run = runner.Run,
-                Which = name => name == "claude" ? "claude" : null,
-                Platform = "linux",
-                UserHome = Path.Combine(Project.Tmp, "user"),
-                AiflowHome = () => Path.Combine(Project.Tmp, "home"),
-                ClaudeEnvironment = () => new Dictionary<string, string>(),
-            },
-        });
-
-        // opencode is found as the panel finds it (the seam), the other CLIs on PATH
-        var harnesses = Run("get_version", actions: actions).Body["version"]!["harnesses"]!.AsArray();
-        Assert.Equal(["claude-code:True:True", "claude-desktop:False:False", "codex:False:True", "gemini:False:True", "opencode:True:True"],
-            harnesses.Select(h => $"{JsonRead.Str(h!["name"])}:{(bool)h["installed"]!}:{(bool)h["plugin"]!}"));
-        Assert.Empty(Run("get_settings", origin: "remote:bob", actions: actions).Body["version"]!["harnesses"]!.AsArray());
-
-        Assert.Equal(403, Run("update_plugin", new JsonObject { ["harness"] = "claude-code" }, origin: "remote:bob", actions: actions).Status);
-        Assert.Empty(runner.Calls);
-        var desktop = Run("update_plugin", new JsonObject { ["harness"] = "claude-desktop" }, actions: actions);
-        Assert.Equal(400, desktop.Status);
-        Assert.Contains("plugin update", JsonRead.Str(desktop.Body["error"]));
-        Assert.Equal(400, Run("update_plugin", new JsonObject { ["harness"] = "nope" }, actions: actions).Status);
-        Assert.Empty(runner.Calls);
-
-        var (status, body) = Run("update_plugin", new JsonObject { ["harness"] = "claude-code" }, actions: actions);
-        Assert.Equal(200, status);
-        Assert.StartsWith("claude plugin marketplace update local", JsonRead.Str(body["output"]), StringComparison.Ordinal);
-        Assert.Equal(["plugin list --json", "plugin marketplace update local", "plugin update takt@local"],
-            runner.Args.Select(a => string.Join(' ', a)));
-        Assert.Contains("plugin update (claude-code): claude plugin marketplace update local", LogText.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Plugin_install_runs_the_named_harness_only_from_the_panel()
-    {
-        var runner = new Aiflow.Testing.RecordingRunner();
-        var actions = Actions(Seams with
-        {
-            HarnessEnv = new Harness.HarnessEnv
-            {
-                Run = runner.Run,
-                Which = _ => null,
-                Platform = "linux",
-                UserHome = Path.Combine(Project.Tmp, "user"),
-                AiflowHome = () => Path.Combine(Project.Tmp, "home"),
-                AppVersion = "1.2.3",
-            },
-        });
-
-        Assert.Equal(403, Run("install_plugin", new JsonObject { ["harness"] = "gemini" }, origin: "remote:bob", actions: actions).Status);
-        var claude = Run("install_plugin", new JsonObject { ["harness"] = "claude-code" }, actions: actions);
-        Assert.Equal(400, claude.Status);
-        Assert.Contains("claude plugin install", JsonRead.Str(claude.Body["error"]));
-        Assert.False(Directory.Exists(Path.Combine(Project.Tmp, "home")));
-
-        // no gemini on this machine: the plugin is written, the command is left to run by hand
-        var gemini = Run("install_plugin", new JsonObject { ["harness"] = "gemini" }, actions: actions);
-        Assert.Equal(400, gemini.Status);
-        Assert.Contains("gemini extensions install", JsonRead.Str(gemini.Body["error"]));
-        Assert.Contains("plugin install (gemini): ", LogText.ToString(), StringComparison.Ordinal);
-        Assert.Equal("1.2.3", Harness.PluginStage.Version(Harness.PluginStage.PluginFolder(Path.Combine(Project.Tmp, "home"), "gemini")));
-        Assert.Empty(runner.Calls);
     }
 
     [Fact]

@@ -34,19 +34,20 @@ public sealed record PluginAgentCli(string Cli, string Model, string Effort)
             throw wrong(string.Empty, "у записи нет cli", "an entry has no cli");
         }
 
-        if (CliCatalog.Find(cli) is not { } spec)
+        if (CliRegistry.Current.Find(cli) is not { } plugin)
         {
             return new PluginAgentCli(cli, model, effort);
         }
 
-        if (effort.Length > 0 && spec.Efforts?.Contains(effort) != true)
+        var efforts = plugin.Capabilities.Efforts;
+        if (effort.Length > 0 && !efforts.Contains(effort, StringComparer.Ordinal))
         {
-            throw spec.Efforts is { } efforts
-                ? wrong(string.Empty, $"effort у {spec.Name} — одно из {string.Join(", ", efforts)}", $"the effort of {spec.Name} is one of {string.Join(", ", efforts)}")
-                : wrong(string.Empty, $"effort у {spec.Name} не настраивается", $"{spec.Name} has no effort setting");
+            throw efforts.Count > 0
+                ? wrong(string.Empty, $"effort у {plugin.Name} — одно из {string.Join(", ", efforts)}", $"the effort of {plugin.Name} is one of {string.Join(", ", efforts)}")
+                : wrong(string.Empty, $"effort у {plugin.Name} не настраивается", $"{plugin.Name} has no effort setting");
         }
 
-        if (cli == CliCatalog.Claude)
+        if (plugin.Capabilities.ModelFormat == "alias")
         {
             try
             {

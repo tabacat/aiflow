@@ -12,7 +12,7 @@ public sealed class AgentCliSessionTests : ProjectCase
 {
     public AgentCliSessionTests()
     {
-        Opencode = new FakeAgentCli(CliCatalog.Opencode, Store.Root) { RunTurns = false };
+        Opencode = new FakeAgentCli("opencode", Store.Root) { RunTurns = false };
     }
 
     private FakeAgentCli Opencode { get; }
@@ -24,7 +24,7 @@ public sealed class AgentCliSessionTests : ProjectCase
     [Fact]
     public void An_amendment_to_a_working_opencode_session_goes_into_it_at_once_and_one_time()
     {
-        var opencode = new FakeAgentCli(CliCatalog.Opencode, Store.Root) { RunTurns = false, KeepHolder = true };
+        var opencode = new FakeAgentCli("opencode", Store.Root) { RunTurns = false, KeepHolder = true };
         var dispatcher = new Dispatcher(Store, new SessionClis([Claude, opencode.Cli]), Gh, Spawners,
             mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true));
         SetConfig(new JsonObject { ["worker_tool"] = "opencode" });
@@ -73,7 +73,7 @@ public sealed class AgentCliSessionTests : ProjectCase
                 CliId: "opencode",
                 NameText: new CliText("Guarded", "Guarded"),
                 Abbr: "Gd",
-                DefaultOn: false,
+                DefaultOn: true,
                 InstallHintText: null,
                 SessionHintText: null,
                 Capabilities: new CliCapabilities(true, false, "none", true, false, false, false, 200_000, ["write"], [], [], null),

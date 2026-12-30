@@ -11,7 +11,7 @@ namespace Aiflow.Service.Actions;
 internal sealed record ConfigLayers(JsonObject Current, JsonObject Fallback);
 
 /// <summary>What the check of a role row asks; a change without such a row needs none of it.</summary>
-internal sealed record ConfigTools(Func<CliDetector> Detector, Func<OpencodeModels> Models);
+internal sealed record ConfigTools(Func<CliDetector> Detector, Func<PluginCliModels> Models);
 
 /// <summary>Checked changes of <c>.aiflow/config.json</c>: the new values and the keys that go back to the default.</summary>
 internal sealed record ConfigChange(Dictionary<string, JsonNode?> Set, List<string> Reset)
@@ -153,18 +153,18 @@ internal static class ProjectConfigSave
                     var modelVal = JsonRead.Str(normalized);
                     if (CliRegistry.Current.Find(tool) is { } pluginCli)
                     {
-                        if (modelVal.Length > 0 && pluginCli.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(modelVal))
+                        if (modelVal.Length > 0 && pluginCli.Capabilities.ModelFormat == "provider/model")
                         {
-                            error = L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+                            error = tools.Models().ToolId == tool
+                                ? ReviewerModelError(tools.Models(), modelVal)
+                                : Models.ProviderModelRegex().IsMatch(modelVal)
+                                    ? null
+                                    : L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
                         }
                         else if (modelVal.Length > 0 && pluginCli.Capabilities.FixedModels.Count > 0 && !pluginCli.Capabilities.FixedModels.Contains(modelVal, StringComparer.Ordinal))
                         {
                             error = L($"модель: одна из {string.Join(", ", pluginCli.Capabilities.FixedModels)}", $"model: one of {string.Join(", ", pluginCli.Capabilities.FixedModels)}");
                         }
-                    }
-                    else if (tool == CliCatalog.Opencode)
-                    {
-                        error = ReviewerModelError(tools.Models(), modelVal);
                     }
                 }
 
@@ -206,42 +206,20 @@ internal static class ProjectConfigSave
         private static List<JsonObject> Rows(CliDetector detector, bool probe) =>
             [.. ((probe ? detector.Tools()["tools"] : detector.Cached()) as JsonArray ?? []).OfType<JsonObject>()];
 
-        /// <summary>
-        /// Whether the installed CLI takes the effort levels of its catalogue entry: its row has <c>efforts</c>. A CLI not
-        /// detected yet is probed first.
-        /// </summary>
-        public bool TakesEffort(string id)
-        {
-            if (CliRegistry.Current.Find(id) is { } plugin)
-            {
-                return plugin.Capabilities.Efforts.Count > 0;
-            }
-
-            // only the installed opencode can lack the levels of its catalogue entry: the others need no detection
-            if (id != CliCatalog.Opencode)
-            {
-                return CliCatalog.Find(id)?.Efforts is not null;
-            }
-
-            if (_rows.All(r => JsonRead.AsString(r["id"]) != id))
-            {
-                _rows = Rows(detector, probe: true);
-            }
-
-            return _rows.FirstOrDefault(r => JsonRead.AsString(r["id"]) == id)?["efforts"] is JsonArray;
-        }
+        /// <summary>Whether the CLI takes effort levels.</summary>
+        public bool TakesEffort(string id) =>
+            CliRegistry.Current.Find(id)?.Capabilities.Efforts.Count > 0;
 
         /// <summary>The name of a CLI for a refusal; null for an unknown id.</summary>
         public string? Name(string id) =>
-            CliRegistry.Current.Find(id)?.Name ?? CliCatalog.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
+            CliRegistry.Current.Find(id)?.Name ?? _customs.FirstOrDefault(c => c.Id == id)?.Name;
 
         /// <summary>A new tool of a row: known, can run the role, connected.</summary>
         public string? ToolError(ProjectOption option, string id)
         {
             var plugin = CliRegistry.Current.Find(id);
-            var spec = plugin is null ? CliCatalog.Find(id) : null;
-            var custom = plugin is null && spec is null ? _customs.FirstOrDefault(c => c.Id == id) : null;
-            if (plugin is null && spec is null && custom is null)
+            var custom = plugin is null ? _customs.FirstOrDefault(c => c.Id == id) : null;
+            if (plugin is null && custom is null)
             {
                 return L($"нет такого CLI: {id}", $"there is no such CLI: {id}");
             }
@@ -253,12 +231,12 @@ internal static class ProjectConfigSave
                     $"the CLI “{name}” has no continuation command — add it in “Tools”");
             }
 
-            if (option.Session && custom is null && (plugin is not null ? !plugin.Capabilities.Session : spec?.Session != true))
+            if (option.Session && custom is null && !plugin!.Capabilities.Session)
             {
                 return L($"{name}: появится с запуском сессий на других CLI", $"{name}: comes with sessions on other CLIs");
             }
 
-            if (option.Key == "reviewer_tool" && (plugin is not null ? !plugin.Capabilities.Reviews : spec is { Reviews: false }))
+            if (option.Key == "reviewer_tool" && plugin is not null && !plugin.Capabilities.Reviews)
             {
                 return L($"{name} не может быть ревьюером: выберите другой инструмент", $"{name} cannot be the reviewer: choose another tool");
             }
@@ -276,15 +254,15 @@ internal static class ProjectConfigSave
         }
     }
 
-    /// <summary>The checks of <c>set_reviewer_model</c>: provider/model, and a name close to one of the opencode list is a typo.</summary>
-    public static string? ReviewerModelError(OpencodeModels models, string value)
+    /// <summary>The checks of <c>set_reviewer_model</c>: provider/model, and a name close to one of the known list is a typo.</summary>
+    public static string? ReviewerModelError(PluginCliModels models, string value)
     {
         if (value.Length == 0)
         {
             return null;
         }
 
-        if (!OpencodeModels.ModelRegex().IsMatch(value))
+        if (!Models.ProviderModelRegex().IsMatch(value))
         {
             return L("модель указывается как provider/model, например deepseek/deepseek-chat",
                 "give the model as provider/model, e.g. deepseek/deepseek-chat");

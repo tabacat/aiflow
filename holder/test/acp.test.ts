@@ -5,7 +5,7 @@ import { lineDiff } from "../src/diff";
 import { runOnce } from "../src/holder";
 import type { Launch, SessionRecord } from "../src/record";
 import { type AcpRig, acpRig, Refusal, type Turn } from "./fake-acp";
-import { until } from "./fake";
+import { until } from "./helpers";
 
 const rigs: AcpRig[] = [];
 

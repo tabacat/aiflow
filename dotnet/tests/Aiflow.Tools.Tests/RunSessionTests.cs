@@ -13,17 +13,20 @@ public sealed class RunSessionTests : IDisposable
     private readonly TempEnv _env = new();
     private readonly string _root;
 
+    private readonly CliRegistry _savedRegistry;
+
     public RunSessionTests()
     {
+        _savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
         _root = Path.Combine(_env.Dir, "repo");
         Directory.CreateDirectory(_root);
         _env.Trust(_root);
-        Opencode.ForgetMajors();
     }
 
     public void Dispose()
     {
-        Opencode.ForgetMajors();
+        CliRegistry.Current = _savedRegistry;
         _env.Dispose();
     }
 
@@ -75,54 +78,9 @@ public sealed class RunSessionTests : IDisposable
     }
 
     [Fact]
-    public void Claude_that_only_reads_has_three_tools_and_its_server_and_no_settings()
-    {
-        var (_, launch) = Start(Fake(CliCatalog.Claude), AgentAccess.Read);
-
-        var options = (JsonObject)launch["claude"]!;
-        Assert.Equal("dontAsk", JsonRead.Str(options["permissionMode"]));
-        Assert.Equal(["Read", "Grep", "Glob"], Texts(options["tools"]));
-        Assert.Equal(["mcp__takt_run"], Texts(options["allowedTools"])); // a rule for Read would open the whole disk
-        var denied = Texts(options["disallowedTools"]);
-        Assert.All(["Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Task", "Agent", "Skill", "ToolSearch"],
-            tool => Assert.Contains(tool, denied));
-        Assert.Empty(denied.Intersect(["Read", "Grep", "Glob"]));
-        Assert.Empty(Assert.IsType<JsonArray>(options["settingSources"]));
-        Assert.True((bool)options["strictMcpConfig"]!);
-        Assert.False(options.ContainsKey("additionalDirectories"));
-        Assert.False(options.ContainsKey("agent"));
-        Assert.Equal(("1", "false"), (JsonRead.Str(launch["env"]!["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]), JsonRead.Str(launch["env"]!["ENABLE_TOOL_SEARCH"])));
-        IsClaudeServer(options);
-    }
-
-    [Fact]
-    public void Claude_that_writes_is_a_worker_with_the_server_of_the_run()
-    {
-        var fake = Fake(CliCatalog.Claude);
-        var (sid, launch) = Start(fake, AgentAccess.Write);
-        var plain = fake.Cli.Launch(Spec(AgentAccess.Write) with { Run = null, Agent = null }).Sid!;
-        var worker = (JsonObject)fake.Turns.Last()["launch"]!["claude"]!;
-
-        var options = (JsonObject)launch["claude"]!;
-        IsClaudeServer(options);
-        Assert.Equal(["mcp__takt_run"], Texts(options["allowedTools"]));
-        Assert.Equal(["mcp__plugin_takt_takt"], Texts(options["disallowedTools"])); // the plugin brings it with the hooks
-        // the rest is the launch of a worker: its mode, its folders, the settings files with the hooks
-        foreach (var name in new[] { "mcpServers", "allowedTools", "disallowedTools", "systemPrompt" })
-        {
-            options.Remove(name);
-            worker.Remove(name);
-        }
-
-        Assert.Equal(worker.ToJsonString().Replace(plain, sid, StringComparison.Ordinal), options.ToJsonString());
-        Assert.Equal("acceptEdits", JsonRead.Str(options["permissionMode"]));
-        Assert.False(options.ContainsKey("settingSources"));
-    }
-
-    [Fact]
     public void The_instructions_are_only_the_text_of_the_launch()
     {
-        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode })
+        foreach (var tool in new[] { "claude", "opencode" })
         {
             var (sid, launch) = Start(Fake(tool), AgentAccess.Write);
             var record = HostedSessions.Read(sid)!;
@@ -133,88 +91,10 @@ public sealed class RunSessionTests : IDisposable
         }
     }
 
-    [Fact]
-    public void Opencode_1_that_only_reads_runs_as_an_agent_that_denies_the_rest()
-    {
-        var (sid, launch) = Start(Fake(CliCatalog.Opencode), AgentAccess.Read);
-
-        Assert.Equal(OpencodeCli.ReadAgent, JsonRead.Str(launch["agent"]));
-        Assert.All(OpencodeCli.ReviewerVariables, v => Assert.Equal(v.Value, JsonRead.Str(launch["env"]![v.Key]))); // no config of the project
-        Assert.False(launch.ContainsKey("wait_mcp"));
-        var config = File(sid, "opencode.json");
-        var (name, agent) = Assert.Single((JsonObject)config["agent"]!);
-        Assert.Equal(OpencodeCli.ReadAgent, name);
-        // the order counts: the last rule that fits wins
-        Assert.Equal("""{"*":"deny","read":{"*":"allow","mcp:*":"deny"},"grep":"allow","glob":"allow","list":"allow","takt_run_*":"allow","external_directory":"deny"}""",
-            agent!["permission"]!.ToJsonString());
-        Assert.False(config.ContainsKey("permission"));
-        var (serverName, server) = Assert.Single((JsonObject)config["mcp"]!);
-        Assert.Equal(("takt_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"])));
-        Assert.True((bool)server["enabled"]!);
-        Assert.Equal(["aiflow", "agent-mcp"], Texts(server["command"]));
-        IsEnvironment(server["environment"]);
-        Assert.Equal("""{"max_lines":100000,"max_bytes":400000}""", config["tool_output"]!.ToJsonString());
-    }
-
-    [Fact]
-    public void Opencode_2_that_only_reads_has_the_same_rights_in_its_own_words()
-    {
-        var (sid, launch) = Start(Fake(CliCatalog.Opencode, "2.2.0"), AgentAccess.Read);
-
-        Assert.Equal((OpencodeCli.ReadAgent, "takt_run"), (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["wait_mcp"])));
-        var config = File(sid, "opencode.json");
-        Assert.Equal(["* * deny", "read * allow", "grep * allow", "glob * allow", "list * allow", "takt_run_* * allow", "external_directory * deny"],
-            Rules(config["agents"]![OpencodeCli.ReadAgent]!["permissions"]));
-        var (serverName, server) = Assert.Single((JsonObject)config["mcp"]!["servers"]!);
-        Assert.Equal(("takt_run", 125_000L), (serverName, JsonRead.Int(server!["timeout"]!["execution"])));
-        Assert.False((bool)server["disabled"]!);
-        Assert.False((bool)server["codemode"]!);
-        IsEnvironment(server["environment"]);
-    }
-
-    private static List<string> Rules(JsonNode? list) =>
-        [.. ((JsonArray)list!).Select(r => $"{JsonRead.Str(r!["action"])} {JsonRead.Str(r["resource"])} {JsonRead.Str(r["effect"])}")];
-
-    [Theory]
-    [InlineData("1.19.5")]
-    [InlineData("2.2.0")]
-    public void Opencode_that_writes_has_the_server_of_the_run_and_not_the_board(string version)
-    {
-        var (sid, launch) = Start(Fake(CliCatalog.Opencode, version), AgentAccess.Write);
-
-        Assert.Null(launch["agent"]);
-        Assert.All(OpencodeCli.ReviewerVariables, v => Assert.False(((JsonObject)launch["env"]!).ContainsKey(v.Key)));
-        var config = File(sid, "opencode.json");
-        var v2 = version[0] == '2';
-        Assert.Equal("takt_run", Assert.Single((JsonObject)(v2 ? config["mcp"]!["servers"] : config["mcp"])!).Key);
-        List<string> rules = v2 ? Rules(config["permissions"])
-            : [.. ((JsonObject)config["permission"]!).Where(p => p.Value is JsonValue).Select(p => $"{p.Key} * {JsonRead.Str(p.Value)}")];
-        Assert.Contains("edit * allow", rules);
-        Assert.Contains((v2 ? "shell" : "bash") + " * allow", rules);
-        Assert.Contains("takt_run_* * allow", rules);
-        Assert.Contains("takt_takt_* * deny", rules);
-    }
-
-    [Fact]
-    public void Codex_that_writes_gets_the_server_and_the_board_is_off()
-    {
-        var fake = new FakeCodex(_root);
-        var (sid, output) = fake.Cli.Launch(Spec(AgentAccess.Write));
-
-        Assert.True(sid is not null, output);
-        var config = (JsonObject)fake.Turns.Last()["launch"]!["codex"]!["thread"]!["config"]!;
-        Assert.False((bool)config["mcp_servers.takt.enabled"]!);
-        Assert.Equal(("aiflow", 125L, "approve"), (JsonRead.Str(config["mcp_servers.takt_run.command"]),
-            JsonRead.Int(config["mcp_servers.takt_run.tool_timeout_sec"]), JsonRead.Str(config["mcp_servers.takt_run.default_tools_approval_mode"])));
-        Assert.Equal(["agent-mcp"], Texts(config["mcp_servers.takt_run.args"]));
-        IsEnvironment(config["mcp_servers.takt_run.env"]);
-        Assert.True(config.ContainsKey("hooks"));
-    }
-
     [Theory]
     [InlineData("custom-mycli", AgentAccess.Read)]
     [InlineData("custom-mycli", AgentAccess.Write)]
-    [InlineData(CliCatalog.Claude, "admin")]
+    [InlineData("claude", "admin")]
     public void A_cli_that_cannot_keep_the_level_is_refused_before_anything_starts(string tool, string access)
     {
         var fake = Fake(tool);
@@ -232,7 +112,7 @@ public sealed class RunSessionTests : IDisposable
     {
         var fake = new FakeCodex(_root);
 
-        Assert.Equal((null, AgentAccess.Refusal(CliCatalog.Codex, AgentAccess.Read)!), fake.Cli.Launch(Spec(AgentAccess.Read)));
+        Assert.Equal((null, AgentAccess.Refusal("codex", AgentAccess.Read)!), fake.Cli.Launch(Spec(AgentAccess.Read)));
         Assert.Empty(fake.Turns);
     }
 
@@ -243,18 +123,15 @@ public sealed class RunSessionTests : IDisposable
         launch.Remove("model");
         launch.Remove("variant");
         launch.Remove("effort");
-        (launch["claude"] as JsonObject)?.Remove("model");
-        (launch["claude"] as JsonObject)?.Remove("effort");
-        (launch["claude"] as JsonObject)?.Remove("resume");
         (launch["env"] as JsonObject)?.Remove(CoAuthor.EnvVariable);
-        return launch.ToJsonString().Replace("\"-m\",\"other/model\",", string.Empty, StringComparison.Ordinal) + (fake.Tool == CliCatalog.Opencode ? File(sid, "opencode.json").ToJsonString() : string.Empty);
+        return launch.ToJsonString();
     }
 
     [Theory]
-    [InlineData(CliCatalog.Claude, AgentAccess.Read)]
-    [InlineData(CliCatalog.Claude, AgentAccess.Write)]
-    [InlineData(CliCatalog.Opencode, AgentAccess.Read)]
-    [InlineData(CliCatalog.Opencode, AgentAccess.Write)]
+    [InlineData("claude", AgentAccess.Read)]
+    [InlineData("claude", AgentAccess.Write)]
+    [InlineData("opencode", AgentAccess.Read)]
+    [InlineData("opencode", AgentAccess.Write)]
     public void Every_later_start_has_the_same_rights_and_server(string tool, string access)
     {
         var fake = Fake(tool); // its holder closes after each turn: each message below is a new start
@@ -275,7 +152,7 @@ public sealed class RunSessionTests : IDisposable
         Same("a wake that names the run");
         ((HolderCli)fake.Cli).Send(sid, "and this", "panel");
         Same("a message of the panel");
-        ((HolderCli)fake.Cli).Model(sid, tool == CliCatalog.Claude ? "opus" : "other/model", string.Empty, "session");
+        ((HolderCli)fake.Cli).Model(sid, tool == "claude" ? "opus" : "other/model", string.Empty, "session");
         ((HolderCli)fake.Cli).Send(sid, "with another model", "panel");
         Same("another model");
     }
@@ -283,7 +160,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void A_resume_with_another_level_or_run_or_of_a_session_without_one_is_refused()
     {
-        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode })
+        foreach (var tool in new[] { "claude", "opencode" })
         {
             var fake = Fake(tool);
             var (sid, _) = Start(fake, AgentAccess.Read);
@@ -307,7 +184,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void A_damaged_run_block_starts_nothing()
     {
-        var fake = Fake(CliCatalog.Claude);
+        var fake = Fake("claude");
         var (sid, _) = Start(fake, AgentAccess.Read);
         HostedSessions.Update(sid, r => r["run"]!["access"] = null);
 
@@ -318,7 +195,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void The_chat_of_a_run_stays_with_its_cli()
     {
-        var fake = Fake(CliCatalog.Claude);
+        var fake = Fake("claude");
         var (sid, _) = Start(fake, AgentAccess.Read);
         var plain = fake.Cli.Launch(new LaunchSpec { Name = "worker: a", Prompt = "do it" }).Sid!;
         var cli = (HolderCli)fake.Cli;
@@ -332,7 +209,7 @@ public sealed class RunSessionTests : IDisposable
     [Fact]
     public void A_session_of_a_built_in_role_has_nothing_of_a_run()
     {
-        foreach (var tool in new[] { CliCatalog.Claude, CliCatalog.Opencode })
+        foreach (var tool in new[] { "claude", "opencode" })
         {
             var fake = Fake(tool, "2.2.0");
             var (sid, output) = fake.Cli.Launch(Spec(AgentAccess.Write) with { Run = null });
@@ -342,13 +219,6 @@ public sealed class RunSessionTests : IDisposable
             Assert.False(HostedSessions.Read(sid!)!.ContainsKey("run"));
             Assert.DoesNotContain("takt_run", launch.ToJsonString(), StringComparison.Ordinal);
             Assert.All(["mcp_servers", "wait_mcp"], name => Assert.False(launch.ContainsKey(name)));
-            Assert.All(["mcpServers", "tools", "allowedTools", "disallowedTools"], name => Assert.False((launch["claude"] as JsonObject)?.ContainsKey(name) ?? false));
-            if (tool == CliCatalog.Opencode)
-            {
-                var config = File(sid!, "opencode.json");
-                Assert.Equal("takt", Assert.Single((JsonObject)config["mcp"]!["servers"]!).Key);
-                Assert.False(config.ContainsKey("tool_output"));
-            }
         }
     }
 

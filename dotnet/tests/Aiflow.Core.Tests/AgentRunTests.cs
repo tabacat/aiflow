@@ -5,11 +5,19 @@ using Aiflow.Core.CliTools;
 namespace Aiflow.Core.Tests;
 
 /// <summary>The access levels, the files of a run and the names of its tools.</summary>
+[Collection(LanguageCollection.Name)]
 public sealed class AgentRunTests : IDisposable
 {
     private readonly TempProject _project = new();
+    private readonly CliRegistry _savedRegistry = CliRegistry.Current;
 
-    public void Dispose() => _project.Dispose();
+    public AgentRunTests() => CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+
+    public void Dispose()
+    {
+        CliRegistry.Current = _savedRegistry;
+        _project.Dispose();
+    }
 
     private AgentRunFiles Files => AgentRunFiles.Of(_project.Store, "paint");
 
@@ -22,15 +30,15 @@ public sealed class AgentRunTests : IDisposable
         Before = ["fresh"],
         After = ["complete"],
         Format = format,
-        Cli = CliCatalog.Claude,
+        Cli = "claude",
         Model = "haiku",
         Effort = "low",
     };
 
     [Theory]
-    [InlineData(CliCatalog.Claude, true, true)]
-    [InlineData(CliCatalog.Opencode, true, true)]
-    [InlineData(CliCatalog.Codex, false, true)]
+    [InlineData("claude", true, true)]
+    [InlineData("opencode", true, true)]
+    [InlineData("codex", false, true)]
     [InlineData("custom-mycli", false, false)]
     public void A_cli_runs_only_the_levels_it_keeps_and_the_refusal_names_it(string tool, bool read, bool write)
     {
@@ -38,7 +46,7 @@ public sealed class AgentRunTests : IDisposable
         {
             var refusal = AgentAccess.Refusal(tool, level);
             Assert.Equal(runs, refusal is null);
-            Assert.Contains(runs ? string.Empty : CliCatalog.Find(tool)?.Name ?? tool, refusal ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains(runs ? string.Empty : CliRegistry.Current.Find(tool)?.Name ?? tool, refusal ?? string.Empty, StringComparison.Ordinal);
         }
 
         Assert.NotNull(AgentAccess.Refusal(tool, "admin"));

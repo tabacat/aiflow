@@ -173,10 +173,19 @@ public sealed class ManifestTests
     [InlineData("\"read\"", "\"read\",\"shared\":\"yes\"", "shared")]
     public void A_broken_field_of_an_agent_is_named(string from, string to, string field)
     {
-        Assert.Contains(from, GoodAgent, StringComparison.Ordinal);
-        var error = Assert.Throws<AiflowError>(() => WithAgents($"[{GoodAgent.Replace(from, to, StringComparison.Ordinal)}]"));
+        var saved = Aiflow.Core.CliTools.CliRegistry.Current;
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
+        try
+        {
+            Assert.Contains(from, GoodAgent, StringComparison.Ordinal);
+            var error = Assert.Throws<AiflowError>(() => WithAgents($"[{GoodAgent.Replace(from, to, StringComparison.Ordinal)}]"));
 
-        Assert.Matches($@"^plugin\.json: agents: (reader: )?{System.Text.RegularExpressions.Regex.Escape(field)} ", error.Message);
+            Assert.Matches($@"^plugin\.json: agents: (reader: )?{System.Text.RegularExpressions.Regex.Escape(field)} ", error.Message);
+        }
+        finally
+        {
+            Aiflow.Core.CliTools.CliRegistry.Current = saved;
+        }
     }
 
     [Theory]

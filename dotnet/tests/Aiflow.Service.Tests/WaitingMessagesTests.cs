@@ -14,9 +14,9 @@ public sealed class WaitingMessagesTests : ServiceCase
 
     public WaitingMessagesTests()
     {
-        _agent = new FakeAgentCli(CliCatalog.Opencode, Root) { Opening = true };
+        _agent = new FakeAgentCli("opencode", Root) { Opening = true };
         Seams = Seams with { Hosted = _agent.Seams };
-        _sid = HostedSessions.NewSid(CliCatalog.Opencode);
+        _sid = HostedSessions.NewSid("opencode");
         Wait();
     }
 
@@ -24,7 +24,7 @@ public sealed class WaitingMessagesTests : ServiceCase
     private void Wait(int tries = 1, string status = HostedSessions.Failed) => HostedSessions.Write(new JsonObject
     {
         ["sid"] = _sid,
-        ["tool"] = CliCatalog.Opencode,
+        ["tool"] = "opencode",
         ["runner"] = HolderCli.Runner,
         ["format"] = HolderEvents.Format,
         ["status"] = status,

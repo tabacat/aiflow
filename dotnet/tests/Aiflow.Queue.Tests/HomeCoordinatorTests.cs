@@ -5,13 +5,21 @@ using Aiflow.Tools.Sessions;
 namespace Aiflow.Queue.Tests;
 
 /// <summary>The aiflow coordinator in the home folder: one chat, the same one while it runs, resumed when it stopped.</summary>
+[Collection(ProcessStateCollection.Name)]
 public sealed class HomeCoordinatorTests : IDisposable
 {
+    private readonly TempEnv _env = new();
     private readonly string _home = Directory.CreateTempSubdirectory("aiflow-home-coordinator-").FullName;
 
     private readonly FakeClaude _claude = new();
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public HomeCoordinatorTests() => _env.Trust(_home);
+
+    public void Dispose()
+    {
+        Directory.Delete(_home, recursive: true);
+        _env.Dispose();
+    }
 
     [Fact]
     public void First_open_launches_a_plain_chat_and_writes_the_mark()
@@ -155,11 +163,25 @@ public sealed class HomeCoordinatorTests : IDisposable
     [Fact]
     public void Launch_refused_for_trust_is_a_not_trusted_error()
     {
-        _claude.FailLaunch = true;
-        _claude.LaunchOutput = "Workspace not trusted. Run `claude` in the folder once and accept the trust prompt, then retry.";
+        var untrustedBridge = new TestCliPlugins.FakeBridge((_, method, _) => method == "cli.check_launch"
+            ? new JsonObject { ["ok"] = false, ["trusted"] = false, ["code"] = "untrusted", ["error"] = "Workspace not trusted." }
+            : new JsonObject { ["ok"] = true });
+        var cli = new PluginHolderCli(_home, TestCliPlugins.ClaudeDescriptor(), new HostedSeams { Home = _home }, untrustedBridge);
+        CliBridge.Current = untrustedBridge;
 
-        Assert.Throws<HomeCoordinator.NotTrustedError>(() => HomeCoordinator.Open(_home, new SessionClis([_claude])));
+        Assert.Throws<HomeCoordinator.NotTrustedError>(() => HomeCoordinator.Open(_home, new SessionClis([cli])));
         Assert.False(File.Exists(Path.Combine(_home, HomeCoordinator.MarkFile)));
+
+        // Non-trust launch failure (e.g. missing/old CLI) throws AiflowError, NOT NotTrustedError
+        var oldCliBridge = new TestCliPlugins.FakeBridge((_, method, _) => method == "cli.check_launch"
+            ? new JsonObject { ["ok"] = false, ["error"] = "Claude Code 2.1.0 is too old" }
+            : new JsonObject { ["ok"] = true });
+        var cliOld = new PluginHolderCli(_home, TestCliPlugins.ClaudeDescriptor(), new HostedSeams { Home = _home }, oldCliBridge);
+        CliBridge.Current = oldCliBridge;
+
+        var err = Assert.Throws<AiflowError>(() => HomeCoordinator.Open(_home, new SessionClis([cliOld])));
+        Assert.IsNotType<HomeCoordinator.NotTrustedError>(err);
+        Assert.Contains("too old", err.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -221,7 +243,7 @@ public sealed class HomeCoordinatorTests : IDisposable
             ["coordinator_model"] = "opencode-go/model",
             ["coordinator_effort"] = "high",
         });
-        var oc = new FakeAgentCli(CliCatalog.Opencode, _home, home: _home);
+        var oc = new FakeAgentCli("opencode", _home, home: _home);
         var clis = new SessionClis([_claude, oc.Cli]);
 
         var (sid, started) = HomeCoordinator.Open(_home, clis);

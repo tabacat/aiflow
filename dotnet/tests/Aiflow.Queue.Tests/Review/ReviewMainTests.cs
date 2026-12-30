@@ -100,7 +100,6 @@ public sealed class ReviewMainTests : RussianTests
     {
         RepoRoot = () => Root,
         Which = name => name,
-        OpencodeExe = () => "opencode",
         WorkTop = () => Root,
         Runner = (_, _, _, _) => _r,
         CallReviewer = (r, ctx, pr, rnd, maxRounds, model, brief, tmp, idle, timeout, cancel, resume) =>

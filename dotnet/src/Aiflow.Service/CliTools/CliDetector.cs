@@ -28,14 +28,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
     /// <summary>How long a detection stays.</summary>
     public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
-    /// <summary>The CLIs of the catalogue with an aiflow plugin, and the name of their harness.</summary>
-    public static readonly IReadOnlyDictionary<string, string> PluginHarness = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        [CliCatalog.Claude] = "claude-code",
-        [CliCatalog.Codex] = CliCatalog.Codex,
-        [CliCatalog.Opencode] = CliCatalog.Opencode,
-    };
-
     private const int MaxModels = 500;
 
     private readonly object _gate = new();
@@ -62,7 +54,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
             }
 
             var pluginDescs = CliRegistry.Current.Enabled;
-            var pluginIds = new HashSet<string>(pluginDescs.Select(d => d.CliId), StringComparer.Ordinal);
 
             var stale = new List<Action>();
             foreach (var desc in pluginDescs)
@@ -71,20 +62,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 {
                     _models.Remove(desc.CliId);
                     stale.Add(() => Keep(desc.CliId, ProbePlugin(desc)));
-                }
-            }
-
-            foreach (var spec in CliCatalog.All)
-            {
-                if (pluginIds.Contains(spec.Id))
-                {
-                    continue;
-                }
-
-                if (refresh || !_probes.TryGetValue(spec.Id, out var p) || now - p.At >= CacheFor)
-                {
-                    _models.Remove(spec.Id);
-                    stale.Add(() => Keep(spec.Id, Probe(spec)));
                 }
             }
 
@@ -115,26 +92,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 }
             }
 
-            foreach (var (id, name) in PluginHarness)
-            {
-                if (pluginIds.Contains(id))
-                {
-                    continue;
-                }
-
-                if (refresh || !_plugins.TryGetValue(id, out var plugin) || now - plugin.At >= CacheFor)
-                {
-                    stale.Add(() =>
-                    {
-                        var entry = Locate(CliCatalog.Find(id)!) is null ? null : harnesses.Get(name).InstalledPlugin();
-                        lock (_probes)
-                        {
-                            _plugins[id] = (entry, seams.Clock.GetUtcNow());
-                        }
-                    });
-                }
-            }
-
             RunAll(stale);
 
             // the models of what was found and has none yet: a second round, after the versions
@@ -142,11 +99,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
             foreach (var desc in pluginDescs.Where(UnlistedPlugin))
             {
                 lists.Add(() => ReadPluginModels(desc));
-            }
-
-            foreach (var spec in CliCatalog.All.Where(s => !pluginIds.Contains(s.Id) && Unlisted(s)))
-            {
-                lists.Add(() => ReadModels(spec));
             }
 
             foreach (var cli in customs.Where(c => c.Models is not null && !_models.ContainsKey(c.Id)))
@@ -164,14 +116,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 items.Add(Item(desc, config));
             }
 
-            foreach (var spec in CliCatalog.All)
-            {
-                if (!pluginIds.Contains(spec.Id))
-                {
-                    items.Add(Item(spec, config, harnesses));
-                }
-            }
-
             foreach (var cli in customs)
             {
                 items.Add(Item(cli));
@@ -181,7 +125,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
         }
     }
 
-    /// <summary>The row of <see cref="Tools"/> for any CLI id (plugin or built-in), or null when unknown.</summary>
+    /// <summary>The row of <see cref="Tools"/> for an enabled CLI plugin id, or null when unknown.</summary>
     public JsonObject? Row(string id, bool models)
     {
         if (CliRegistry.Current.Find(id) is { } desc)
@@ -204,36 +148,11 @@ public sealed partial class CliDetector(ServiceSeams seams)
             }
         }
 
-        return CliCatalog.Find(id) is { } spec ? Row(spec, models) : null;
+        return null;
     }
 
     /// <summary>
-    /// The row of <see cref="Tools"/> of one CLI of the catalogue (the chat of a session needs only its own). A kept
-    /// detection younger than <see cref="CacheFor"/> is used as it is, else only this CLI is probed: what was found about
-    /// the others, and its age, stays. <paramref name="models"/> false: its models are not asked for.
-    /// </summary>
-    public JsonObject Row(CliToolSpec spec, bool models)
-    {
-        var config = GlobalSettings.ReadTools();
-        lock (_gate)
-        {
-            if (!_probes.TryGetValue(spec.Id, out var p) || seams.Clock.GetUtcNow() - p.At >= CacheFor)
-            {
-                _models.Remove(spec.Id);
-                Keep(spec.Id, Probe(spec));
-            }
-
-            if (models && Unlisted(spec))
-            {
-                ReadModels(spec);
-            }
-
-            return Item(spec, config, new Harnesses(Harness()));
-        }
-    }
-
-    /// <summary>
-    /// The CLIs (enabled plugins and built-in catalogue) on which a session can start now: enabled, installed, signed in.
+    /// The enabled CLI plugins on which a session can start now: enabled, installed, signed in.
     /// </summary>
     public IReadOnlyList<(string Id, string Name)> ReadyTools()
     {
@@ -242,8 +161,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
         {
             var now = seams.Clock.GetUtcNow();
             var plugins = CliRegistry.Current.Enabled.Where(d => d.Capabilities.Session).ToList();
-            var pluginIds = new HashSet<string>(plugins.Select(d => d.CliId), StringComparer.Ordinal);
-            var specs = CliCatalog.All.Where(s => s.Session && !pluginIds.Contains(s.Id)).ToList();
 
             var stale = new List<Action>();
             foreach (var d in plugins.Where(d => !_probes.TryGetValue(d.CliId, out var p) || now - p.At >= CacheFor))
@@ -252,14 +169,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 stale.Add(() => Keep(d.CliId, ProbePlugin(d)));
             }
 
-            foreach (var s in specs.Where(s => !_probes.TryGetValue(s.Id, out var p) || now - p.At >= CacheFor))
-            {
-                _models.Remove(s.Id);
-                stale.Add(() => Keep(s.Id, Probe(s)));
-            }
-
             RunAll(stale);
-            var harnesses = new Harnesses(Harness());
             var result = new List<(string Id, string Name)>();
             foreach (var d in plugins)
             {
@@ -269,34 +179,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
                 }
             }
 
-            foreach (var s in specs)
-            {
-                if (JsonRead.AsString(Item(s, config, harnesses)["state"]) == CliStates.Ok)
-                {
-                    result.Add((s.Id, s.Name));
-                }
-            }
-
             return result;
-        }
-    }
-
-    /// <summary>
-    /// The CLIs of the catalogue on which a session can start now: enabled, installed, signed in. Only those with an old
-    /// detection are probed, all at the same time; nothing asks for their models.
-    /// </summary>
-    public IReadOnlyList<CliToolSpec> Ready()
-    {
-        var config = GlobalSettings.ReadTools();
-        lock (_gate)
-        {
-            var now = seams.Clock.GetUtcNow();
-            var specs = CliCatalog.All.Where(s => s.Session).ToList();
-            var stale = specs.Where(s => !_probes.TryGetValue(s.Id, out var p) || now - p.At >= CacheFor).ToList();
-            stale.ForEach(s => _models.Remove(s.Id));
-            RunAll([.. stale.Select(s => (Action)(() => Keep(s.Id, Probe(s))))]);
-            var harnesses = new Harnesses(Harness());
-            return [.. specs.Where(s => JsonRead.AsString(Item(s, config, harnesses)["state"]) == CliStates.Ok)];
         }
     }
 
@@ -395,12 +278,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
 
     private readonly Dictionary<string, Dictionary<string, string>> _modelLabels = new(StringComparer.Ordinal);
 
-    // the CLI was found, but its models were not asked for yet
-    private bool Unlisted(CliToolSpec spec) =>
-        spec.ModelsArgs is not null && !_models.ContainsKey(spec.Id) && _probes[spec.Id].Probe is { Path: not null, Error: null };
-
-    private void ReadModels(CliToolSpec spec) => StoreModels(spec.Id, Models([_probes[spec.Id].Probe.Path!, .. spec.ModelsArgs!], spec.Id));
-
     /// <summary>
     /// The CLIs as the last detection left them, without a probe: the rows of <see cref="Tools"/> cut to what a role row
     /// of the settings window needs (<c>id, name, state, why, models, models_at, models_error, efforts, session, reviews</c>).
@@ -425,18 +302,14 @@ public sealed partial class CliDetector(ServiceSeams seams)
         try
         {
             var pluginDescs = CliRegistry.Current.Enabled;
-            var pluginIds = new HashSet<string>(pluginDescs.Select(d => d.CliId), StringComparer.Ordinal);
-            var builtins = CliCatalog.All.Where(s => !pluginIds.Contains(s.Id)).ToList();
-            var ids = pluginDescs.Select(d => d.CliId).Concat(builtins.Select(s => s.Id)).Concat(customs.Select(c => c.Id)).ToList();
-            if (ids.Any(id => !_probes.ContainsKey(id)) || builtins.Any(Unlisted) || pluginDescs.Any(UnlistedPlugin))
+            var ids = pluginDescs.Select(d => d.CliId).Concat(customs.Select(c => c.Id)).ToList();
+            if (ids.Any(id => !_probes.ContainsKey(id)) || pluginDescs.Any(UnlistedPlugin))
             {
                 return ([], true);
             }
 
             var now = seams.Clock.GetUtcNow();
-            var harnesses = new Harnesses(Harness());
             var rows = pluginDescs.Select(d => Item(d, config))
-                .Concat(builtins.Select(s => Item(s, config, harnesses)))
                 .Concat(customs.Select(Item));
             string[] keep = ["id", "name", "state", "why", "models", "models_at", "models_error", "efforts", "session", "reviews", "model_format", "models_fixed", "models_source", "model_labels", "session_hint", "plugin_id", "plugin_installed", "harnesses"];
             return (new JsonArray([.. rows.Select(r => (JsonNode?)new JsonObject(keep.Select(k =>
@@ -506,15 +379,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
         return Models([program, .. words.Skip(1)]);
     }
 
-    /// <summary>The command that signs in to <paramref name="spec"/> in a terminal; null when it is not found.</summary>
-    public IReadOnlyList<string>? LoginCommand(CliToolSpec spec) =>
-        Locate(spec) is { } path ? [path, .. spec.LoginCommand] : null;
-
-    // where a CLI of the catalogue is: OpenCode as aiflow runs it (the seam), the others on PATH
-    private string? Locate(CliToolSpec spec) =>
-        spec.Id == CliCatalog.Opencode ? seams.OpencodeExe() : spec.Exes.Select(seams.Which).FirstOrDefault(p => p is not null);
-
-    private HarnessEnv Harness() => seams.PanelHarnessEnv with { Run = seams.Run, Which = seams.Which };
+    private HarnessEnv Harness() => seams.HarnessEnv with { Run = seams.Run, Which = seams.Which };
 
     private void Keep(string id, CliProbe probe)
     {
@@ -543,40 +408,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
         var tasks = work.Select(w => Task.Factory.StartNew(w, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
             .ToArray();
         Task.WaitAll(tasks);
-    }
-
-    /// <summary>The probe of one CLI of the catalogue: found, the version, then the login check.</summary>
-    public CliProbe Probe(CliToolSpec spec)
-    {
-        if (Locate(spec) is not { } path)
-        {
-            return new CliProbe(null, null, null, null);
-        }
-
-        var exe = spec.Exes[0];
-        var (version, error) = Call([path, .. spec.VersionArgs], $"{exe} {string.Join(' ', spec.VersionArgs)}");
-        if (error is not null)
-        {
-            return new CliProbe(path, null, null, error);
-        }
-
-        bool? signedIn = null;
-        if (spec.LoginArgs is { } login)
-        {
-            var (_, loginError) = Call([path, .. login], $"{exe} {string.Join(' ', login)}");
-            signedIn = loginError is null;
-        }
-
-        // an older opencode has no --variant: its row then has no effort levels (the save check and the reviewer follow)
-        var noEffort = false;
-        if (spec.Id == CliCatalog.Opencode && spec.Efforts is not null)
-        {
-            var (help, helpError) = Call([path, "run", "--help"], $"{exe} run --help");
-            noEffort = helpError is not null || !Opencode.HelpNamesVariant(help);
-            Opencode.RememberVariant(path, !noEffort); // the reviewer of this process reads the same answer
-        }
-
-        return new CliProbe(path, VersionOf(version), signedIn, null, noEffort);
     }
 
     // one probe: its output, or why it failed (did not start, did not answer in time, a non-zero exit)
@@ -710,96 +541,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
         };
     }
 
-    private JsonObject Item(CliToolSpec spec, JsonObject config, Harnesses? harnesses = null)
-    {
-        var probe = _probes[spec.Id].Probe;
-        var found = probe.Path is not null;
-        var enabled = CliToolConfig.IsEnabled(config, spec, found);
-        var state = !found ? CliStates.Missing
-            : !enabled ? CliStates.Off
-            : probe.Error is not null ? CliStates.Error
-            : probe.SignedIn == false ? CliStates.Login
-            : CliStates.Ok;
-        var modelsFixed = spec.ModelsArgs is null && spec.FixedModels.Count > 0;
-        var models = spec.ModelsArgs is null ? new ModelList(spec.FixedModels, null, null)
-            : _models.TryGetValue(spec.Id, out var list) ? list : new ModelList([], null, null);
-        JsonNode? plugin = null;
-        if (found && _plugins.TryGetValue(spec.Id, out var p) && p.Entry is { } entry)
-        {
-            plugin = new JsonObject { ["installed"] = entry.Installed, ["version"] = entry.Version, ["latest"] = entry.Latest };
-        }
-
-        var harnessRows = new JsonArray();
-        if (PluginHarness.TryGetValue(spec.Id, out var hName) && (harnesses ?? new Harnesses(Harness())).All.FirstOrDefault(h => h.Name == hName) is { } h)
-        {
-            var hObj = new JsonObject
-            {
-                ["id"] = h.Name,
-                ["name"] = h.Title,
-                ["plugin_install"] = h.SupportsPluginInstall,
-                ["plugin_update"] = h.SupportsPluginUpdate,
-                ["mcp_install"] = h.SupportsMcpInstall,
-            };
-            if (spec.Id == CliCatalog.Claude)
-            {
-                hObj["install_command"] = "claude plugin install takt@takt-local";
-            }
-
-            harnessRows.Add(hObj);
-        }
-
-        var modelFormat = spec.Id == CliCatalog.Claude ? "alias" : spec.Id == CliCatalog.Opencode ? "provider/model" : null;
-        JsonObject? modelLabels = spec.Id == CliCatalog.Claude
-            ? new JsonObject { ["opus"] = "Opus", ["sonnet"] = "Sonnet", ["haiku"] = "Haiku", ["fable"] = "Fable" }
-            : null;
-        var install = spec.InstallFor(seams.Platform);
-
-        return new JsonObject
-        {
-            ["id"] = spec.Id,
-            ["name"] = spec.Name,
-            ["abbr"] = spec.Abbr,
-            ["custom"] = false,
-            ["enabled"] = enabled,
-            ["state"] = state,
-            ["why"] = Why(state),
-            ["version"] = probe.Version,
-            ["path"] = probe.Path,
-            ["login"] = found ? LoginText(spec, probe) : null,
-            ["login_raw"] = spec.Id == CliCatalog.Opencode,
-            ["install"] = install,
-            ["install_hint"] = install,
-            ["session_hint"] = SessionHintOf(spec.Id),
-            ["error"] = probe.Error,
-            ["models"] = new JsonArray([.. models.Items.Select(m => (JsonNode?)m)]),
-            ["models_at"] = models.At,
-            ["models_error"] = models.Error,
-            ["models_fixed"] = modelsFixed,
-            ["model_format"] = modelFormat,
-            ["models_source"] = spec.Id == CliCatalog.Opencode ? "opencode" : null,
-            ["model_labels"] = modelLabels,
-            ["plugin"] = plugin,
-            ["plugin_id"] = null,
-            ["plugin_installed"] = true,
-            ["harnesses"] = harnessRows,
-            ["efforts"] = spec.Efforts is { } efforts && !probe.NoEffort ? new JsonArray([.. efforts.Select(e => (JsonNode?)e)]) : null,
-            ["session"] = spec.Session,
-            ["reviews"] = spec.Reviews,
-            ["agents"] = AgentRefusals(spec.Id),
-            ["used_by"] = new JsonArray(), // the panel fills it from the configs of the projects (ToolUsage)
-        };
-    }
-
-    private static string? SessionHintOf(string id) => id switch
-    {
-        CliCatalog.Codex => L(
-            "На Codex сессия спрашивает разрешение, только когда выходит из песочницы, и ждёт ответа человека. Защита поиска не работает; граница записи и команда тестов — только если Codex запускает хуки.",
-            "On Codex the session asks for approval only to leave its sandbox, and waits for a human answer. The search guard does not work; the write fence and the test command only if Codex runs hooks."),
-        CliCatalog.Opencode => L(
-            "На opencode сессия пишет в рабочей копии, папке задачи и подключённых папках без вопросов, другие папки закрыты (кроме bypassPermissions). Хуков Takt нет: ни границы записи, ни защиты поиска; правка задачи приходит со следующим ходом.",
-            "On opencode the session writes in the worktree, the job folder and the attached folders without asking; other folders are closed (except bypassPermissions). There are no Takt hooks: no write fence, no search guard; an amendment comes with the next turn."),
-        _ => null,
-    };
 
     // why the CLI cannot run an agent of a plugin with this access; null: it can
     private static JsonObject AgentRefusals(string cli) => new()
@@ -850,22 +591,6 @@ public sealed partial class CliDetector(ServiceSeams seams)
             ["reviews"] = true,
             ["agents"] = AgentRefusals(cli.Id),
             ["used_by"] = new JsonArray(),
-        };
-    }
-
-    // the login line: the check of the catalogue, the opencode Go key, or "not checked"
-    private static string LoginText(CliToolSpec spec, CliProbe probe)
-    {
-        if (spec.Id == CliCatalog.Opencode)
-        {
-            return GlobalSettings.KeySet() ? L("ключ opencode Go", "opencode Go key") : L("без ключа opencode Go", "no opencode Go key");
-        }
-
-        return probe.SignedIn switch
-        {
-            true => L("выполнен", "signed in"),
-            false => L("нужен вход", "sign-in needed"),
-            null => L("не проверяется", "not checked"),
         };
     }
 

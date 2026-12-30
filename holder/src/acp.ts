@@ -16,11 +16,10 @@ import {
   type Stream,
   type ToolCallContent,
 } from "@agentclientprotocol/sdk";
-import { type Adapter, type Ask, num, type Server, type Sink, type Source, toolTitle, Withdrawn } from "./adapter";
+import { type Adapter, type Ask, num, perQuestion, type Server, type Sink, type Source, toolTitle, Withdrawn } from "./adapter";
 import { lineDiff } from "./diff";
 import type { Diff, PlanEntry, Question } from "./events";
 import { explained } from "./events";
-import { perQuestion } from "./opencode2";
 import type { Launch } from "./record";
 import type { Wire } from "./stdio";
 import { Version } from "./version";

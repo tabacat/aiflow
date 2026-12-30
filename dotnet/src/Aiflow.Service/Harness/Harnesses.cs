@@ -17,15 +17,6 @@ public sealed class Harnesses
     /// <summary>The operation name of <see cref="IHarness.InstallMcp"/> in the errors.</summary>
     public const string McpInstall = "mcp install";
 
-    private static readonly Func<HarnessEnv, IHarness>[] Registered =
-    [
-        env => new ClaudeCodeHarness(env),
-        env => new ClaudeDesktopHarness(env),
-        env => new CodexHarness(env),
-        env => new GeminiHarness(env),
-        env => new OpenCodeHarness(env),
-    ];
-
     public Harnesses(HarnessEnv env)
     {
         var list = new List<IHarness>();
@@ -38,15 +29,6 @@ public sealed class Harnesses
                 {
                     list.Add(new PluginHarness(descriptor, h, env));
                 }
-            }
-        }
-
-        foreach (var make in Registered)
-        {
-            var builtin = make(env);
-            if (seen.Add(builtin.Name))
-            {
-                list.Add(builtin);
             }
         }
 
@@ -103,32 +85,13 @@ public sealed class Harnesses
     // the harness has no such operation: the reason and what to use instead
     private static string Refusal(IHarness harness, string operation)
     {
-        if (harness is PluginHarness pluginHarness)
-        {
-            var pluginReason = Lang.L($"у харнесса '{harness.Name}' нет операции «{operation}»", $"harness '{harness.Name}' has no operation \"{operation}\"");
-            if (operation == PluginInstall && pluginHarness.InstallCommand is { Length: > 0 } cmd)
-            {
-                return pluginReason + Lang.L($"; установка: {cmd}", $"; install: {cmd}");
-            }
-
-            return pluginReason;
-        }
-
-        if (operation == McpInstall)
-        {
-            return StagedHarness.McpWithPlugin(harness.Title, harness.Name);
-        }
-
         var reason = Lang.L($"у харнесса '{harness.Name}' нет операции «{operation}»", $"harness '{harness.Name}' has no operation \"{operation}\"");
-        return (harness.Name, operation) switch
+        if (harness is PluginHarness pluginHarness && operation == PluginInstall && pluginHarness.InstallCommand is { Length: > 0 } cmd)
         {
-            ("claude-code", PluginInstall) => reason + Lang.L(
-                "; плагин Claude Code ставится в Claude Code: claude plugin marketplace add <путь или репозиторий>, затем claude plugin install takt@<маркетплейс>",
-                "; install the Claude Code plugin in Claude Code: claude plugin marketplace add <path or repository>, then claude plugin install takt@<marketplace>"),
-            ("claude-desktop", _) => reason + Lang.L("; для приложения Claude есть только takt mcp install --harness claude-desktop",
-                "; the Claude app has only takt mcp install --harness claude-desktop"),
-            _ => reason,
-        };
+            return reason + Lang.L($"; установка: {cmd}", $"; install: {cmd}");
+        }
+
+        return reason;
     }
 
     private string KnownText() => string.Join(", ", Known);

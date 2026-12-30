@@ -28,7 +28,7 @@ internal sealed record AgentNews(bool Write, IReadOnlyList<string> Tools)
 /// <param name="Runner">The runner of a plugin that is on, or null.</param>
 /// <param name="CliState">The state of a CLI, one of <see cref="CliStates"/>. It can take seconds.</param>
 internal sealed record AgentSources(Func<PluginsFile> Plugins, Func<InstalledPlugin, PluginManifest?> Manifest, Func<InstalledPlugin, string> Folder,
-    Func<string, PluginRunner?> Runner, Func<CliToolSpec, string> CliState);
+    Func<string, PluginRunner?> Runner, Func<string, string> CliState);
 
 /// <summary>
 /// The runs of the agents that the plugins start. The <c>owner</c> has the agent: its manifest gives the instructions, the access,
@@ -77,7 +77,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     public IReadOnlyList<SharedAgent> List(string starter)
     {
         Dictionary<string, string> clis = []; // one answer for the whole list: a CLI can take seconds
-        string CliState(CliToolSpec spec) => clis.TryGetValue(spec.Id, out var state) ? state : clis[spec.Id] = sources.CliState(spec);
+        string CliState(string cliId) => clis.TryGetValue(cliId, out var state) ? state : clis[cliId] = sources.CliState(cliId);
         return [.. from plugin in sources.Plugins().Plugins
                    where plugin.Rights.Contains(PluginRights.Agents)
                    from agent in sources.Manifest(plugin)?.Agents ?? []
@@ -97,7 +97,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     /// <summary>Why a start of the agent would be refused now, in the same words; null: it can start.</summary>
     public string? Problem(string starter, string? owner, string? agent) => Problem(starter, owner, agent, sources.CliState);
 
-    private string? Problem(string starter, string? owner, string? agent, Func<CliToolSpec, string> cliState)
+    private string? Problem(string starter, string? owner, string? agent, Func<string, string> cliState)
     {
         try
         {
@@ -162,7 +162,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     /// </summary>
     /// <param name="only">The tools to leave, named as in the manifest; null: all.</param>
     /// <exception cref="AiflowError">It could not: the text says why.</exception>
-    private AgentIntake Ready(string starter, string owner, string? agent, IReadOnlyList<string>? only, Func<CliToolSpec, string> cliState)
+    private AgentIntake Ready(string starter, string owner, string? agent, IReadOnlyList<string>? only, Func<string, string> cliState)
     {
         var file = sources.Plugins();
         var plugin = Working(file, owner, sources.Runner);
@@ -261,7 +261,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     }
 
     // the first entry that can work; the state of a CLI is asked only when the others before it did not fit
-    private static PluginAgentCli CliFor(PluginAgent agent, Func<CliToolSpec, string> cliState)
+    private static PluginAgentCli CliFor(PluginAgent agent, Func<string, string> cliState)
     {
         List<string> reasons = [];
         foreach (var entry in agent.RunsOn)
@@ -278,7 +278,7 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
     }
 
     // no other CLI in its place: the user decided who works and who is paid
-    private static PluginAgentCli Chosen(PluginAgent agent, PluginAgentCli chosen, Func<CliToolSpec, string> cliState)
+    private static PluginAgentCli Chosen(PluginAgent agent, PluginAgentCli chosen, Func<string, string> cliState)
     {
         string? reason;
         try
@@ -296,8 +296,8 @@ internal sealed class PluginAgentRuns(PluginTasks tasks, PluginAccess access, Ag
             $"the user chose {NameOf(chosen)} for the agent {agent.Name}, and it cannot work: {reason}"));
     }
 
-    private static string? Obstacle(PluginAgentCli entry, PluginAgent agent, Func<CliToolSpec, string> cliState) => AgentAccess.Refusal(entry.Cli, agent.Access)
-        ?? (cliState(CliCatalog.Find(entry.Cli)!) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
+    private static string? Obstacle(PluginAgentCli entry, PluginAgent agent, Func<string, string> cliState) => AgentAccess.Refusal(entry.Cli, agent.Access)
+        ?? (cliState(entry.Cli) is var state && state != CliStates.Ok ? CliDetector.Why(state) : null);
 
-    private static string NameOf(PluginAgentCli entry) => CliCatalog.Find(entry.Cli)?.Name ?? entry.Cli;
+    private static string NameOf(PluginAgentCli entry) => CliRegistry.Current.Find(entry.Cli)?.Name ?? entry.Cli;
 }

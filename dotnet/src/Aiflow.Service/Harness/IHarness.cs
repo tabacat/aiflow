@@ -107,9 +107,6 @@ public sealed record HarnessEnv
     /// <summary>The environment of the <c>claude</c> calls (<see cref="ClaudeEnv.Env"/>).</summary>
     public Func<IReadOnlyDictionary<string, string>> ClaudeEnvironment { get; init; } = () => ClaudeEnv.Env();
 
-    /// <summary>The opencode that aiflow runs (<see cref="Opencode.Exe"/>: the service file, OpenCode Desktop, PATH), or null.</summary>
-    public Func<string?> OpencodeExe { get; init; } = () => Opencode.Exe();
-
     /// <summary>The aiflow home: the staged plugins live in <c>&lt;home&gt;/plugins/&lt;tool&gt;</c>.</summary>
     public Func<string> AiflowHome { get; init; } = AiflowPaths.Home;
 

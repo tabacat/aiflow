@@ -13,8 +13,17 @@ public static class HookCommand
     /// <summary>The names of the hooks.</summary>
     public static readonly string[] Names = ["search-guard", "message-guard", "prompt", "inbox", "statusline", "session-end"];
 
-    // the CLIs of `--cli` whose payload this command reads
-    private static readonly string[] Adapted = ["codex"];
+    /// <summary>Environment variable set in Takt-hosted sessions so plugin hooks step aside.</summary>
+    public const string SessionVariable = "TAKT_SESSION";
+
+    /// <summary>Legacy environment variable kept for sessions started before the Takt rename.</summary>
+    public const string LegacySessionVariable = "AIFLOW_SESSION";
+
+    /// <summary>Reads <see cref="SessionVariable"/>, falling back to <see cref="LegacySessionVariable"/>.</summary>
+    public static string? ReadSessionVariable() =>
+        Environment.GetEnvironmentVariable(SessionVariable) is { Length: > 0 } v
+            ? v
+            : Environment.GetEnvironmentVariable(LegacySessionVariable);
 
     /// <summary>Runs the hook named by the first argument.</summary>
     public static int Run(IReadOnlyList<string> args, Stream stdin, TextWriter stdout, TextWriter stderr, CliSeams seams)
@@ -26,16 +35,15 @@ public static class HookCommand
             return 0;
         }
 
-        // `--cli <tool>`: a hook of another CLI; `--plugin`: a hook of the aiflow plugin of that CLI, for manual work.
+        // `--cli <tool>`: a hook of a CLI plugin; `--plugin`: a hook of the aiflow plugin of that CLI, for manual work.
         // An aiflow session of that CLI has its own hooks per launch (AIFLOW_SESSION is set): the plugin hook steps
-        // aside, so a prompt is not recorded and an amendment not delivered twice. A CLI without an adapter of its
-        // payload gets no answer.
+        // aside, so a prompt is not recorded and an amendment not delivered twice.
         var at = args.ToList().IndexOf("--cli");
         var cli = at > 0 && at + 1 < args.Count ? args[at + 1] : null;
         var evAt = args.ToList().IndexOf("--event");
         var hookEvent = evAt > 0 && evAt + 1 < args.Count ? args[evAt + 1] : name;
         var plugin = args.Contains("--plugin");
-        var sessionVar = CodexHook.ReadSessionVariable();
+        var sessionVar = ReadSessionVariable();
         var pluginSkip = plugin && !string.IsNullOrEmpty(sessionVar);
 
         // Fast exit (<1ms): runs BEFORE touching CliRegistry or plugins.json. Claude Code still waits for stdin to be
@@ -56,11 +64,8 @@ public static class HookCommand
                 return RunPluginHook(pluginDesc, name, hookEvent, plugin, sessionVar, stdin, stdout, seams);
             }
 
-            if (!Adapted.Contains(cli))
-            {
-                Drain(stdin);
-                return 0;
-            }
+            Drain(stdin);
+            return 0;
         }
 
         JsonObject data;
@@ -80,34 +85,23 @@ public static class HookCommand
             return 0;
         }
 
-        // a hook of another CLI (`--cli codex|qwen|antigravity`): its payload in the shape of Claude Code, the answer in
-        // the shape of the CLI; the first refusal wins
-        var payloads = AgentCliHooks.Payloads(cli, data, CodexHook.ReadSessionVariable(), plugin);
         JsonObject? answer = null;
         try
         {
-            foreach (var one in payloads)
+            answer = name switch
             {
-                answer = name switch
-                {
-                    "search-guard" => SearchGuard.Answer(one, AiflowPaths.Home()),
-                    "message-guard" => MessageGuard.Answer(one, AiflowPaths.Home()),
-                    "prompt" => PromptHook.Record(one, seams.Time),
-                    "session-end" => SessionEndHook.Poke(one, seams),
-                    _ => InboxHook.Deliver(one, AiflowPaths.Home(), seams.Time),
-                };
-                if (answer is not null || name != "search-guard")
-                {
-                    break;
-                }
-            }
+                "search-guard" => SearchGuard.Answer(data, AiflowPaths.Home()),
+                "message-guard" => MessageGuard.Answer(data, AiflowPaths.Home()),
+                "prompt" => PromptHook.Record(data, seams.Time),
+                "session-end" => SessionEndHook.Poke(data, seams),
+                _ => InboxHook.Deliver(data, AiflowPaths.Home(), seams.Time),
+            };
         }
         catch (Exception)
         {
             answer = null; // a hook must not break the work: no answer, exit 0
         }
 
-        answer = AgentCliHooks.Answer(cli, answer);
         if (answer is not null)
         {
             stdout.Write(AiflowJson.Line(answer));

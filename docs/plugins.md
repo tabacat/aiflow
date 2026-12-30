@@ -36,7 +36,7 @@ plugin change plugins: the sources, the rights and the installs belong to the us
 | `agents.tools` | `Aiflow.Plugin.Agents.Tools` | tools that agents can call |
 | `agents` | `Aiflow.Plugin.Agents` | agents of the plugin: it starts them and reads their results |
 | `agents.shared` | `Aiflow.Plugin.Agents.Shared` | starts agents of other plugins that allow it, and reads the results |
-| `cli` | `Aiflow.Plugin.Cli` | integrates an agent CLI (sessions, reviews, hooks, harnesses, limits) |
+| `cli` | `Aiflow.Plugin.Cli` | integrates an agent CLI (sessions, reviews, hooks, harnesses, limits, launch checks, model lists) |
 | `plans.approve` (critical) | `Aiflow.Plugin.Plans.Approve` | approves plans |
 | `paths.allow` (critical) | `Aiflow.Plugin.Paths.Allow` | gives tasks the protected paths that they ask for |
 | `merge` (critical) | `Aiflow.Plugin.Merge` | sends on a pull request that stopped at the review or the merge |
@@ -46,7 +46,8 @@ With a critical right the plugin decides in place of the user, so each needs a c
 [Decisions in place of the user](#decisions-in-place-of-the-user).
 
 `secrets` is there since the API 1.0, `agents.tools` since 1.2, the critical rights since 1.3, `agents` since 1.4,
-`agents.shared` since 1.5, `cli` since 1.6, the others since 1.1: put at least that version in `api`, or the package is refused.
+`agents.shared` since 1.5, `cli` since 1.6 (extended in 1.7–1.8 with `cli.check_launch`, `work_folder` on `cli.models`,
+and capability flags), the others since 1.1: put at least that version in `api`, or the package is refused.
 
 ## From an empty project to an installed plugin
 
@@ -104,7 +105,7 @@ package: takt has them.
 | `name` | what the user sees: a text, or a text for each language of takt (see below); without it the `id` |
 | `description` | one or two sentences for the check before an install and the settings; the same forms; optional |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
-| `api` | the version of the plugin API that you use, `major.minor`; now `1.5` |
+| `api` | the version of the plugin API that you use, `major.minor`; now `1.8` |
 | `entry` | the DLL with your plugin, in the root of the package |
 | `rights` | what you use from the table above; `[]` when nothing |
 | `tools` | only with the right `agents.tools`: see [Tools for agents](#tools-for-agents) |
@@ -725,8 +726,8 @@ At most 20 agents.
 | `timeout_minutes` | the time of one attempt, 1 to 240; without it 45 |
 
 - **`runs_on`.** The first entry that works on this computer is taken: the CLI is on, installed and signed in. A CLI that this
-  takt does not know is passed over. Only `claude` and `opencode` can run an agent with `read`: takt is not sure that the
-  others keep it from more. The user can choose another CLI, model and effort for the agent in the row of the plugin. This choice takes
+  takt does not know is passed over. Only CLIs whose plugin declares read-only agent support (such as `claude` and `opencode`)
+  can run an agent with `read`: takt is not sure that the others keep it from more. The user can choose another CLI, model and effort for the agent in the row of the plugin. This choice takes
   the place of the whole list, for new runs, and stays over updates; one that cannot work is a refusal, not another CLI.
 - **Tools.** An own `write` tool does not fit an agent with `read`. One of another plugin must have `"shared": true`. Your plugin
   needs the right `agents.tools` only to declare tools of its own.
