@@ -606,6 +606,101 @@ describe("the list of sections", () => {
     await open();
     seen();
   });
+
+  const currentItems = () => within(screen.getByRole("navigation")).getAllByRole("button").filter((one) => one.getAttribute("aria-current") === "true").map((one) => one.textContent);
+
+  test("scrolling updates the current section, reaches the last card, and keeps a clicked item until the user scrolls", async () => {
+    await open();
+    const doc = document.documentElement;
+    let scrollTop = 0;
+    Object.defineProperties(doc, {
+      scrollHeight: { configurable: true, get: () => 1600 },
+      clientHeight: { configurable: true, get: () => 400 },
+      scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => (scrollTop = value) },
+    });
+    try {
+      const tops: [string, number][] = [
+        ["General", 60], ["Version", 350], ["Tools", 700], ["Plugins", 1000],
+        ["Project defaults", 1200], ["Takt server", 1320], ["Session console", 1440], ["Limits", 1520],
+      ];
+      for (const [name, top] of tops) card(name).getBoundingClientRect = () => ({ top: top - scrollTop }) as DOMRect;
+      card("Version").style.scrollMarginTop = "32px";
+      const scroll = async (top: number) => { scrollTop = top; await fireEvent.scroll(window); await settle(); };
+
+      expect(currentItems()).toEqual(["General"]);
+      await scroll(318); // Version lands at its 32 px scroll-margin-top
+      expect(currentItems()).toEqual(["Version and updates"]);
+      await scroll(700);
+      expect(currentItems()).toEqual(["Toolsnew"]); // scrolling does not dismiss the "new" badge
+      await scroll(1200); // bottom of page: short trailing card gets its turn
+      expect(currentItems()).toEqual(["Limitsnew"]);
+
+      // A click holds the picked section across programmatic scroll events until user input.
+      await fireEvent.click(item("General"));
+      await scroll(700);
+      expect(currentItems()).toEqual(["General"]);
+      await fireEvent.wheel(window);
+      await scroll(710);
+      expect(currentItems()).toEqual(["Toolsnew"]);
+    } finally {
+      delete (doc as { scrollHeight?: number }).scrollHeight;
+      delete (doc as { clientHeight?: number }).clientHeight;
+      delete (doc as { scrollTop?: number }).scrollTop;
+    }
+  });
+
+  test("tracks a scrollable ancestor and syncs when returning to the settings tab", async () => {
+    const panel = await open({}, { tab: "tasks" });
+    const box = document.querySelector<HTMLElement>(".page")!.parentElement!;
+    box.style.overflowY = "auto";
+    let scrollTop = 700;
+    Object.defineProperties(box, {
+      scrollHeight: { configurable: true, get: () => 1600 },
+      clientHeight: { configurable: true, get: () => 400 },
+      scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => (scrollTop = value) },
+    });
+    box.getBoundingClientRect = () => ({ top: 48 }) as DOMRect;
+    const tops: [string, number][] = [
+      ["General", 108], ["Version", 398], ["Tools", 748], ["Plugins", 1048],
+      ["Project defaults", 1248], ["Takt server", 1368], ["Session console", 1488], ["Limits", 1568],
+    ];
+    for (const [name, top] of tops) card(name).getBoundingClientRect = () => ({ top: top - scrollTop }) as DOMRect;
+    const scroll = async (top: number) => { scrollTop = top; await fireEvent.scroll(box); await settle(); };
+
+    // Opening the tab syncs immediately to the ancestor's current scroll position.
+    panel.ui.tab = "settings";
+    await settle();
+    expect(currentItems()).toEqual(["Toolsnew"]);
+
+    // Leaving releases a held click, so returning at scrollTop = 0 highlights the first section.
+    await fireEvent.click(item("Limits"));
+    expect(currentItems()).toEqual(["Limits"]);
+    panel.ui.tab = "tasks";
+    await settle();
+    scrollTop = 0;
+    await fireEvent.scroll(box);
+    await settle();
+    panel.ui.tab = "settings";
+    await settle();
+    expect(currentItems()).toEqual(["General"]);
+
+    // Opening a specific section from another tab keeps it highlighted across programmatic scroll.
+    panel.ui.tab = "tasks";
+    await settle();
+    panel.ui.openSettings("plugins");
+    await settle();
+    await scroll(350);
+    expect(currentItems()).toEqual(["Plugins"]);
+
+    // While on another tab, ancestor scrolls are ignored; returning syncs to the new position.
+    panel.ui.tab = "tasks";
+    await settle();
+    await scroll(1200);
+    expect(currentItems()).toEqual(["Plugins"]);
+    panel.ui.tab = "settings";
+    await settle();
+    expect(currentItems()).toEqual(["Limits"]);
+  });
 });
 
 test("the server shows only the notifications of the device and the version, and sends no action", async () => {
