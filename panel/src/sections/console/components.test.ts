@@ -677,6 +677,40 @@ describe("the chat", () => {
     expect(service.actions).toMatchObject([{}, { action: "session_interrupt" }]);
   });
 
+  test("a sent message appears in the feed while session_send is pending, transitions cleanly, and disappears on failure", async () => {
+    await open(history([], { status: "idle" }));
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+    const log = screen.getByRole("log");
+    let resolveSend = (_: object | Response) => undefined as void;
+    service.action = () => new Promise((resolve) => (resolveSend = resolve));
+
+    await fireEvent.input(field, { target: { value: "optimistic hello" } });
+    await fireEvent.keyDown(field, { key: "Enter" });
+    await tick();
+    expect(field.value).toBe("");
+    expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
+
+    resolveSend({ ok: true });
+    await settle();
+    expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
+
+    service.connections.live.openChats[0]!.session({ status: "idle", arriving: [{ id: "m1", text: "optimistic hello" }] });
+    await tick();
+    expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
+
+    // On failure, the optimistic bubble is removed and the text returns to the input field.
+    service.action = () => new Promise((resolve) => (resolveSend = resolve));
+    await fireEvent.input(field, { target: { value: "will fail" } });
+    await fireEvent.keyDown(field, { key: "Enter" });
+    await tick();
+    expect(within(log).getAllByText("will fail")).toHaveLength(1);
+
+    resolveSend(new Response(JSON.stringify({ error: "boom" }), { status: 500 }));
+    await settle();
+    expect(within(log).queryByText("will fail")).toBeNull();
+    expect(field.value).toBe("will fail");
+  });
+
   test("the chat of a plugin agent shows the model as a text, and its stopped turn can still be edited", async () => {
     const turn = [event({ kind: "turn_start" }), event({ kind: "user", text: "look", source: "panel" }), event({ kind: "turn_end", reason: "interrupted" })];
     await open(history(turn, { status: "idle", model: "opus", effort: "high", edit: { turn: 1, rewind: true } }));

@@ -189,7 +189,7 @@ public static class Cli
         if (args is ["plugin-host"])
         {
             // the process of one app plugin; only the service starts it
-            return PluginHost.HostProcess.Run(stdin, stderr);
+            return PluginHost.HostProcess.Run(stdin, stderr, detachOsStdin: stdin is not MemoryStream && !ReferenceEquals(stdin, Stream.Null));
         }
 
         if (args is [PluginHost.CliAdapterHost.Command, ..])

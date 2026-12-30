@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
@@ -27,7 +29,13 @@ public static class HostProcess
 
     private static readonly TimeSpan Connect = TimeSpan.FromSeconds(20);
 
-    public static int Run(Stream stdin, TextWriter stderr)
+    private const int StdInputHandle = -10;
+    private const uint HandleFlagInherit = 1;
+    private const uint GenericRead = 0x80000000;
+    private const uint FileShareReadWrite = 3;
+    private const uint OpenExisting = 3;
+
+    public static int Run(Stream stdin, TextWriter stderr, bool detachOsStdin = false)
     {
         var input = new StreamReader(stdin, new UTF8Encoding(false));
         if (!AiflowJson.TryParse(input.ReadLine() ?? string.Empty, out var node) || node is not JsonObject start
@@ -38,6 +46,10 @@ public static class HostProcess
         }
 
         Console.SetIn(TextReader.Null); // stdin is the life line of the process, not for the plugin
+        if (detachOsStdin && OperatingSystem.IsWindows())
+        {
+            DetachOsStdin();
+        }
         using var stopping = new CancellationTokenSource();
         var session = new Session(stopping);
         new Thread(() => EndWithService(input, session)) { IsBackground = true, Name = "takt-plugin-life" }.Start();
@@ -50,6 +62,56 @@ public static class HostProcess
             stderr.Write($"takt plugin-host: {e.Message}\n");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Detaches the OS <c>STD_INPUT_HANDLE</c> from the liveness pipe so child processes spawned with
+    /// <c>RedirectStandardInput = false</c> inherit <c>NUL</c> instead of the pipe that <c>takt-plugin-life</c>
+    /// is synchronously reading (which otherwise deadlocks in <c>npfs.sys</c> on Windows).
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void DetachOsStdin()
+    {
+        var orig = Native.GetStdHandle(StdInputHandle);
+        if (orig != 0 && orig != -1)
+        {
+            Native.SetHandleInformation(orig, HandleFlagInherit, 0);
+        }
+
+        var nul = Native.CreateFileW("NUL", GenericRead, FileShareReadWrite, 0, OpenExisting, 0, 0);
+        if (nul != 0 && nul != -1)
+        {
+            Native.SetStdHandle(StdInputHandle, nul);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static class Native
+    {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern nint GetStdHandle(int nStdHandle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetStdHandle(int nStdHandle, nint hHandle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetHandleInformation(nint hObject, uint dwMask, uint dwFlags);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern nint CreateFileW(
+            string lpFileName,
+            uint dwDesiredAccess,
+            uint dwShareMode,
+            nint lpSecurityAttributes,
+            uint dwCreationDisposition,
+            uint dwFlagsAndAttributes,
+            nint hTemplateFile);
     }
 
     private static void EndWithService(StreamReader input, Session session)
