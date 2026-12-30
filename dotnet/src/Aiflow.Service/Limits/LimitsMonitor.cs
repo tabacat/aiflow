@@ -569,9 +569,15 @@ public sealed class LimitsMonitor : IPanelLimits
             _keyGeneration++;
             _opencode = null;
             _fetchedAt = null;
+            foreach (var d in Core.CliTools.CliRegistry.Current.Enabled.Where(d => d.Limits?.RequiresKeyFile is { Length: > 0 }))
+            {
+                _pluginLimits.Remove(d.PluginId);
+                _pluginAskedAt.Remove(d.PluginId);
+            }
         }
 
         Fetch(force: true);
+        AskPlugins(force: true, inline: false);
     }
 
     // a fetch beside the loop when one is due
@@ -774,8 +780,13 @@ public sealed class LimitsMonitor : IPanelLimits
         string? rpcError = null;
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            res = bridge.CallAsync(d.PluginId, "cli.limits", [], cts.Token).GetAwaiter().GetResult();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var payload = new JsonObject
+            {
+                ["home"] = _home,
+                ["poll_api"] = GlobalSettings.Read(_home).ClaudeUsagePoll,
+            };
+            res = bridge.CallAsync(d.PluginId, "cli.limits", payload, cts.Token).GetAwaiter().GetResult();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -890,7 +901,16 @@ public sealed class LimitsMonitor : IPanelLimits
         var complete = JsonRead.Truthy(res["complete"]);
         var note = JsonRead.AsString(res["note"]);
         var rawAccount = JsonRead.AsString(res["account_id"]);
-        var account = SubscriptionAccount.Of(providerId, rawAccount);
+        var rawUser = JsonRead.AsString(res["user_id"]);
+        var account = rawUser is { Length: > 0 }
+            ? SubscriptionAccount.Of(providerId, rawAccount, rawUser)
+            : SubscriptionAccount.Of(providerId, rawAccount);
+        var source = JsonRead.AsString(res["source"]) is { Length: > 0 } customSource
+            ? customSource
+            : $"plugin:{d.PluginId}";
+        var resolvedSourceLabel = JsonRead.AsString(res["source_label"]) is { Length: > 0 } customLabel
+            ? customLabel
+            : sourceLabel;
 
         var windows = new List<LimitWindowData>();
         foreach (var w in (res["windows"] as JsonArray ?? []).OfType<JsonObject>())
@@ -917,18 +937,19 @@ public sealed class LimitsMonitor : IPanelLimits
             };
         }
 
+        var fetchedAt = Time.ParseIso(JsonRead.AsString(res["fetched_at"])) ?? (ok || windows.Count > 0 ? Now : prev?.FetchedAt);
         return new ProviderData(
             providerId,
             providerName,
             JsonRead.AsString(res["plan"]),
-            $"plugin:{d.PluginId}",
+            source,
             status,
             reason,
-            ok || windows.Count > 0 ? Now : prev?.FetchedAt,
+            fetchedAt,
             windows,
             Complete: complete,
             Account: account ?? prev?.Account,
-            SourceLabel: sourceLabel,
+            SourceLabel: resolvedSourceLabel,
             Note: note);
     }
 
@@ -1118,6 +1139,7 @@ public sealed class LimitsMonitor : IPanelLimits
         {
             var id = JsonRead.AsString(p["id"]) ?? string.Empty;
             var name = JsonRead.AsString(p["name"]) ?? id;
+            var pauseProvider = IsPauseOnExhausted(id);
             var outs = new List<DateTimeOffset>();
             foreach (var w in (p["windows"] as JsonArray ?? []).OfType<JsonObject>())
             {
@@ -1130,7 +1152,7 @@ public sealed class LimitsMonitor : IPanelLimits
                     {
                         _told.RemoveWhere(t => t.StartsWith($"{id}|{window}|", StringComparison.Ordinal));
                         Forget(id, window);
-                        if (id == "claude" && resets is { } same && Time.Iso(same) == _pausedUntil)
+                        if (pauseProvider && resets is { } same && Time.Iso(same) == _pausedUntil)
                         {
                             _pausedUntil = null;
                         }
@@ -1158,13 +1180,13 @@ public sealed class LimitsMonitor : IPanelLimits
                 var said = state != "out" && held.Any(h => h.Provider == id);
                 if (settings.DesktopNotify && !said)
                 {
-                    var pause = id == "claude" && state == "out" && settings.OnExhausted == "pause";
+                    var pause = pauseProvider && state == "out" && settings.OnExhausted == "pause";
                     toasts.Add(new ToastItem("Takt", Text(name, window, state, w, resets, pause), _link(), [],
                         Loud: false, Tag: null));
                 }
             }
 
-            if (id == "claude" && outs.Count > 0 && settings.OnExhausted == "pause")
+            if (pauseProvider && outs.Count > 0 && settings.OnExhausted == "pause")
             {
                 Pause(outs.Max());
             }
@@ -1175,6 +1197,11 @@ public sealed class LimitsMonitor : IPanelLimits
             _seams.ShowToasts(toasts);
         }
     }
+
+    private static bool IsPauseOnExhausted(string providerId) =>
+        providerId == "claude"
+        || (Core.CliTools.CliRegistry.Current.FindLimitsProvider(providerId)?.Limits is { Provider: var p, PauseOnExhausted: true }
+            && p == providerId);
 
     // limit_pause into every project of the service, once per reset
     private void Pause(DateTimeOffset until)

@@ -232,4 +232,8 @@ public static partial class Models
     /// <summary>An alias (fable, opus, sonnet, haiku) or a full id.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,63}$")]
     private static partial Regex ModelName();
+
+    /// <summary>A <c>provider/model</c> identifier (for example <c>opencode-go/deepseek-v4</c>).</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9][\w.\-]*/[\w.:@+\-/]+$")]
+    public static partial Regex ProviderModelRegex();
 }

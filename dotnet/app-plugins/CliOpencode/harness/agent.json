@@ -1,0 +1,5 @@
+{
+  "description": "Takt: puts the user's tasks into the takt queue and answers questions about its state",
+  "mode": "primary",
+  "prompt": "{file:./TAKT.md}"
+}

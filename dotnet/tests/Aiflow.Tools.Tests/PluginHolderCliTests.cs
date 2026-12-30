@@ -9,7 +9,7 @@ namespace Aiflow.Tools.Tests;
 [Collection(ProcessStateCollection.Name)]
 public sealed class PluginHolderCliTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aiflow-phc-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "takt-phc-" + Guid.NewGuid().ToString("N"));
     private readonly CliRegistry _prevRegistry = CliRegistry.Current;
 
     public PluginHolderCliTests() => Directory.CreateDirectory(_dir);
@@ -44,7 +44,8 @@ public sealed class PluginHolderCliTests : IDisposable
         bool compact = true,
         bool rewind = false,
         bool resumesCrashed = true,
-        int defaultWindow = 150_000) => new(
+        int defaultWindow = 150_000,
+        bool fixedWindow = false) => new(
             PluginId: "cli-pi",
             PluginVersion: "1.2.3",
             PluginFolder: pluginDir,
@@ -68,7 +69,8 @@ public sealed class PluginHolderCliTests : IDisposable
                 AgentAccess: ["read", "write"],
                 Efforts: ["low", "high"],
                 FixedModels: [],
-                ModelFormat: "provider/model"),
+                ModelFormat: "provider/model",
+                FixedWindow: fixedWindow),
             CoAuthor: null,
             Preamble: preamblePath is null ? null : "preamble.md",
             PreamblePath: preamblePath,
@@ -107,7 +109,7 @@ public sealed class PluginHolderCliTests : IDisposable
             _ => new JsonObject { ["harness"] = "adapter", ["adapter_argv"] = new JsonArray("pi-adapter") },
         });
 
-        var cli = new PluginHolderCli(_dir, desc, new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"] }, bridge);
+        var cli = new PluginHolderCli(_dir, desc, new HostedSeams { Home = _dir, Aiflow = () => ["takt"] }, bridge);
         Assert.Equal("pi", cli.Tool);
         Assert.False(cli.SteersMidTurn);
 
@@ -128,13 +130,13 @@ public sealed class PluginHolderCliTests : IDisposable
     {
         var pluginDir = Path.Combine(_dir, "plugin2");
         Directory.CreateDirectory(pluginDir);
-        var desc = MakeDesc(pluginDir, reviewMode: "oneshot", compact: false, rewind: false, defaultWindow: 160_000);
+        var desc = MakeDesc(pluginDir, reviewMode: "oneshot", compact: false, rewind: false, defaultWindow: 160_000, fixedWindow: true);
         CliRegistry.Current = new CliRegistry([desc]);
         var excluded = new List<string>();
         var seams = new HostedSeams
         {
             Home = _dir,
-            Aiflow = () => ["aiflow"],
+            Aiflow = () => ["takt"],
             Holder = _ => ("fake-holder", null),
             Spawn = (_, _, _) => 99999,
             Alive = _ => true,
@@ -244,7 +246,7 @@ public sealed class PluginHolderCliTests : IDisposable
         // 1. ResumesCrashed: true marks crashed_mark on dead session, false does not
         var descResume = MakeDesc(pluginDir, resumesCrashed: true, rewind: true);
         var descNoResume = MakeDesc(pluginDir, resumesCrashed: false, rewind: false);
-        var deadSeams = new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"], Holder = _ => ("fake-holder", null), Alive = _ => false, Watched = _ => false };
+        var deadSeams = new HostedSeams { Home = _dir, Aiflow = () => ["takt"], Holder = _ => ("fake-holder", null), Alive = _ => false, Watched = _ => false };
         var normRoot = ClaudeEnv.NormCase(Path.GetFullPath(_dir));
 
         var sidResume = "pi-aaaaaaaa";
@@ -263,7 +265,7 @@ public sealed class PluginHolderCliTests : IDisposable
         var spawnSeams = new HostedSeams
         {
             Home = _dir,
-            Aiflow = () => ["aiflow"],
+            Aiflow = () => ["takt"],
             Holder = _ => ("fake-holder", null),
             Spawn = (_, _, _) => 99999,
             Alive = _ => true,

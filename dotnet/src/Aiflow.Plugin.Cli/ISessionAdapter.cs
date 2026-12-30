@@ -53,6 +53,13 @@ public interface IAdapterSink
     /// <summary>Signals that the active turn ended.</summary>
     void TurnEnded(string reason, string? error = null, long? at = null, JsonObject? limit = null, string? turnRef = null);
 
+    /// <summary>Signals that the active turn ended with explicit tri-state usage-limit classification (API 1.8).</summary>
+    void TurnEnded(string reason, string? error, long? at, JsonObject? limit, bool limitKnown, string? turnRef = null) =>
+        TurnEnded(reason, error, at, limit, turnRef);
+
+    /// <summary>Notifies the holder whether the adapter is waiting on background tasks (API 1.8).</summary>
+    void SetWaiting(bool value) { }
+
     /// <summary>Persists a partial patch into <c>session.adapter_state</c>.</summary>
     void State(JsonObject patch);
 
@@ -89,6 +96,9 @@ public sealed record AdapterOpenRequest
 
     /// <summary>Full launch object from the session record.</summary>
     public JsonObject? Launch { get; init; }
+
+    /// <summary>Current turn number in the event log when opening or resuming the session (API 1.8).</summary>
+    public int? Turn { get; init; }
 }
 
 /// <summary>Metadata returned by <see cref="ISessionAdapter.OpenAsync"/>.</summary>
@@ -150,6 +160,9 @@ public sealed record AdapterCompacted
 {
     /// <summary>Estimated context tokens remaining after compaction, if known.</summary>
     public int? After { get; init; }
+
+    /// <summary>True when this CLI version does not support compaction (marks <c>compact_missing</c> in the holder).</summary>
+    public bool Unsupported { get; init; }
 }
 
 /// <summary>Parameters for <see cref="ISessionAdapter.RewindAsync"/>.</summary>
@@ -170,4 +183,10 @@ public sealed record AdapterRewound
 
     /// <summary>True if the rewind succeeded.</summary>
     public bool Rewound { get; init; }
+
+    /// <summary>Optional explanation when <see cref="Rewound"/> is false.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>Optional adapter state patch produced by the rewind.</summary>
+    public JsonObject? State { get; init; }
 }
