@@ -35,7 +35,8 @@ public sealed class OneShotReviewerTests : RussianTests
     {
         // one turn in aiflow-holder once, its launch and event log beside the prompt file
         var homes = new List<string>();
-        var codex = OneShotCommand.Build(Tool("codex", "xhigh"), Prompt, "gpt-5.5", Path.Combine(_p.Tmp, "p.md"), "/home/aiflow", "/work/repo",
+        var homeDir = Path.Combine(_p.Tmp, "home");
+        var codex = OneShotCommand.Build(Tool("codex", "xhigh"), Prompt, "gpt-5.5", Path.Combine(_p.Tmp, "p.md"), homeDir, "/work/repo",
             home =>
             {
                 homes.Add(home);
@@ -44,7 +45,7 @@ public sealed class OneShotReviewerTests : RussianTests
         var launchFile = Path.Combine(_p.Tmp, "p-launch.json");
         Assert.Equal(["/fake/aiflow-holder", "once", "--launch", launchFile, "--log", Path.Combine(_p.Tmp, "p-events.jsonl")], codex.Argv);
         Assert.Equal((Prompt, false, launchFile), (codex.Stdin, codex.UsesFile, codex.LaunchFile));
-        Assert.Equal(["/home/aiflow"], homes.Distinct());
+        Assert.Equal([homeDir], homes.Distinct());
         var launch = codex.Launch!;
         Assert.Equal(("adapter", "/work/repo"), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["cwd"])));
         var missing = Assert.Throws<ReviewError>(() =>

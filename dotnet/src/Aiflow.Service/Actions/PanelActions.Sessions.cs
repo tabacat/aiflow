@@ -74,7 +74,7 @@ public sealed partial class PanelActions
 
             var (sent, error) = cli.Send(sid, _remote ? FullPaths(text, s!) : text, "panel");
             return sent is null ? Error(409, error) : Ok(new JsonObject { ["sid"] = sid });
-        });
+        }, allowRemoteFilesWithoutHolder: true);
         handlers["session_unsend"] = (s, b, _) => SessionAction(s, b, (cli, sid, v) =>
         {
             var (text, error) = cli.Unsend(sid, JsonRead.AsString(v["id"]) ?? string.Empty);
@@ -187,7 +187,7 @@ public sealed partial class PanelActions
     // The files of a message from the server: {id, name}, their bytes come from the server. The server keeps the error of a
     // command in its database and its audit, so every error here has only the number of the file: no name, no path and no
     // text of an exception.
-    private (int, JsonObject) SendWithRemoteFiles(HolderCli cli, Store store, JsonObject body, string sid, JsonObject value)
+    private (int, JsonObject) SendWithRemoteFiles(HolderCli? cli, Store store, JsonObject body, string sid, JsonObject value)
     {
         var text = JsonRead.AsString(value["text"]) ?? string.Empty;
         if (text.Length > MaxMessage)
@@ -233,14 +233,17 @@ public sealed partial class PanelActions
 
         items.ForEach(item => _c.RemoteFiles.Taken(item.Id));
 
-        string? sent;
-        try
+        string? sent = null;
+        if (cli is not null)
         {
-            (sent, _) = cli.Send(sid, WithFiles(FullPaths(text, store), saved), "panel");
-        }
-        catch (Exception)
-        {
-            sent = null;
+            try
+            {
+                (sent, _) = cli.Send(sid, WithFiles(FullPaths(text, store), saved), "panel");
+            }
+            catch (Exception)
+            {
+                sent = null;
+            }
         }
 
         return sent is null
@@ -406,7 +409,7 @@ public sealed partial class PanelActions
     private string SessionFiles => Path.Combine(_c.HostedSeams?.Home ?? AiflowPaths.Home(), "sessions", "files");
 
     // the holder session of value.sid and its CLI; 400 for a bad request, 404 for no such session
-    private (int, JsonObject) SessionAction(Store? store, JsonObject body, Func<HolderCli, string, JsonObject, (int, JsonObject)> act)
+    private (int, JsonObject) SessionAction(Store? store, JsonObject body, Func<HolderCli, string, JsonObject, (int, JsonObject)> act, bool allowRemoteFilesWithoutHolder = false)
     {
         var value = body["value"] as JsonObject ?? [];
         var sid = JsonRead.AsString(value["sid"]) ?? string.Empty;
@@ -432,6 +435,12 @@ public sealed partial class PanelActions
         var root = store?.Root ?? JsonRead.AsString(record["root"]) ?? JsonRead.AsString(record["cwd"]) ?? seams?.Home ?? AiflowPaths.Home();
         if (SessionClis.OwnerOf(sid, root, seams) is not HolderCli cli)
         {
+            if (allowRemoteFilesWithoutHolder && _remote && JsonRead.AsString(record["runner"]) == HolderCli.Runner
+                && value["files"] is not (null or JsonArray { Count: 0 }))
+            {
+                return SendWithRemoteFiles(null, store!, body, sid, value);
+            }
+
             return Error(400, L("эта сессия не работает в держателе", "this session does not run in a holder"));
         }
 

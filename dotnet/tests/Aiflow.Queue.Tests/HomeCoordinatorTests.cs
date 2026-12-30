@@ -13,6 +13,8 @@ public sealed class HomeCoordinatorTests : IDisposable
 
     private readonly FakeClaude _claude = new();
 
+    public HomeCoordinatorTests() => _env.Trust(_home);
+
     public void Dispose()
     {
         Directory.Delete(_home, recursive: true);

@@ -19,8 +19,11 @@ public sealed class ReviewerTests : RussianTests
     private readonly TempProject _p = new();
     private readonly JsonObject _task;
 
-    public ReviewerTests() =>
+    public ReviewerTests()
+    {
+        _env.Trust(_p.Root);
         _task = Probe.AddTask(_p.Store, "a", new JsonObject { ["state"] = "in_review", ["pr"] = 7 });
+    }
 
     public override void Dispose()
     {
