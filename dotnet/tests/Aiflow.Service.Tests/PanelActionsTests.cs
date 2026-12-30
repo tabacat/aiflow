@@ -97,14 +97,42 @@ public sealed class PanelActionsTests : PanelCase
     public void Serve_ready_when_the_port_of_the_process_answers(string address)
     {
         Add("a");
-        using var listener = new TcpListener(IPAddress.Parse(address), 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        TcpListener? listener = null;
+        var port = 0;
+        var other = address == "::1" ? IPAddress.Loopback : IPAddress.IPv6Loopback;
+        for (var i = 0; i < 10; i++)
+        {
+            var candidate = new TcpListener(IPAddress.Parse(address), 0);
+            candidate.Start();
+            var p = ((IPEndPoint)candidate.LocalEndpoint).Port;
+            try
+            {
+                using var probe = new TcpListener(other, p);
+                probe.Start();
+                probe.Stop();
+            }
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+            {
+                candidate.Stop();
+                continue;
+            }
+            catch (SocketException)
+            {
+                // the other address family is unavailable, so nothing can be listening on it
+            }
+
+            listener = candidate;
+            port = p;
+            break;
+        }
+
+        Assert.NotNull(listener);
+        using var owned = listener;
         Serve(port);
 
         Assert.True(ServeReady("preview"));
 
-        listener.Stop();
+        owned.Stop();
         Assert.False(ServeReady("preview"));
         Assert.Equal(0, Wakes); // the panel asks each second: no pass of the queue
     }
