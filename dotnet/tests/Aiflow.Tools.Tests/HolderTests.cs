@@ -246,6 +246,18 @@ public sealed class HolderTests : IDisposable
         }
     }
 
+    [Fact]
+    public void HolderEvents_IsFormat_AcceptsBothTaktAndLegacyAiflowFormats()
+    {
+        Assert.Equal("takt-events/1", HolderEvents.Format);
+        Assert.Equal("aiflow-events/1", HolderEvents.LegacyFormat);
+        Assert.True(HolderEvents.IsFormat(new JsonObject { ["format"] = "takt-events/1" }));
+        Assert.True(HolderEvents.IsFormat(new JsonObject { ["format"] = "aiflow-events/1" }));
+        Assert.False(HolderEvents.IsFormat(new JsonObject { ["format"] = "other/1" }));
+        Assert.False(HolderEvents.IsFormat(new JsonObject()));
+        Assert.False(HolderEvents.IsFormat(null));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

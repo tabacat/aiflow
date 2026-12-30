@@ -31,7 +31,7 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
                 ["ok"] = true,
                 ["changed"] = false,
                 ["message"] = "already installed",
-                ["manual"] = new JsonArray("claude plugin update aiflow@local"),
+                ["manual"] = new JsonArray("claude plugin update takt@local"),
             };
         });
 
@@ -46,7 +46,7 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
 
         Assert.True(step.Ok);
         Assert.False(step.Changed);
-        Assert.Single(step.Manual, "claude plugin update aiflow@local");
+        Assert.Single(step.Manual, "claude plugin update takt@local");
         Assert.NotNull(captured);
         Assert.Equal("claude-code", captured["target"]?.GetValue<string>());
     }
@@ -54,7 +54,7 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
     [Fact]
     public void LimitsMonitor_HashesTwoPartAccountAndUserIdByteForByteWithLegacy()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-lim-p4-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-lim-p4-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         try
         {

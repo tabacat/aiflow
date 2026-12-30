@@ -37,7 +37,7 @@ describe("the console on the page", () => {
   async function open(options: ConstructorParameters<typeof Service>[0] = {}) {
     service = new Service(options);
     service.terminals = ["cache-cart-totals", "csv-export", "dark-mode"].map((task) => terminal(`t-${task}`, task));
-    localStorage.setItem("aiflow.consoles", JSON.stringify({ tabs: [], mode: "tabs" }));
+    localStorage.setItem("takt.consoles", JSON.stringify({ tabs: [], mode: "tabs" }));
     render(Frame, { panel: service.panel });
     await settle(500);
     for (const socket of service.connections.openSockets) socket.accept();
@@ -551,7 +551,7 @@ describe("the chat", () => {
 
   test("a message that the user has not typed says who it is from", async () => {
     await open(history([event({ kind: "user", text: "the task", source: "queue" }), event({ kind: "user", text: "my words", source: "panel" })]));
-    expect(screen.getAllByText("Coordinator · the aiflow queue")).toHaveLength(1);
+    expect(screen.getAllByText("Coordinator · the Takt queue")).toHaveLength(1);
     expect(screen.getByText("the task").closest(".row")!.textContent).toContain("Coordinator");
     expect(screen.getByText("my words").closest(".row")!.textContent).not.toContain("Coordinator");
   });
@@ -690,7 +690,7 @@ describe("the chat", () => {
   test("the feed signs a plugin agent with its name and avatar, and its task with the queue", async () => {
     await open(history([event({ kind: "turn_start" }), event({ kind: "user", text: "the task", source: "queue" }), event({ kind: "text", text: "hello" })]), "agent");
     const log = screen.getByRole("log");
-    expect(screen.getByText("the task").closest(".row")!.textContent).toContain("The aiflow queue");
+    expect(screen.getByText("the task").closest(".row")!.textContent).toContain("The Takt queue");
     expect(log.textContent).not.toContain("Coordinator");
     expect(within(log).getByText("Plugin agent")).toBeTruthy();
     expect(log.querySelector(".avatar")!.classList).toContain("agent");
@@ -1341,7 +1341,7 @@ describe("the chat", () => {
       expect(screen.getByText(/Will be sent .*13.* at 0?9:30/)).toBeTruthy();
     });
 
-    test("when aiflow has stopped trying, the limit is still in force and the button stays", async () => {
+    test("when Takt has stopped trying, the limit is still in force and the button stays", async () => {
       await held(null);
       expect(screen.getByText("The limit is still in force")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Send now" })).toBeTruthy();

@@ -1,13 +1,13 @@
 {
-  "name": "aiflow-local",
-  "description": "aiflow: a task queue and review pipeline for coding agents (Claude Code, opencode, Codex and other agent CLIs)",
+  "name": "takt-local",
+  "description": "Takt: a task queue and review pipeline for coding agents (Claude Code, opencode, Codex and other agent CLIs)",
   "owner": {
-    "name": "aiflow"
+    "name": "takt"
   },
   "plugins": [
     {
-      "name": "aiflow",
-      "source": "./plugins/aiflow",
+      "name": "takt",
+      "source": "./plugins/takt",
       "description": "Task queue for coding-agent sessions (Claude Code, opencode, Codex, Qwen Code, Cursor CLI and others): plan in a draft PR → approval → implementation → AI review → merge"
     }
   ]

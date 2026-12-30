@@ -9,7 +9,7 @@ namespace Aiflow.Tests;
 /// </summary>
 public sealed class PluginFilesTests
 {
-    private static readonly string Plugin = Path.Combine(RepoPaths.Root, "plugins", "aiflow");
+    private static readonly string Plugin = Path.Combine(RepoPaths.Root, "plugins", "takt");
 
     [Theory]
     [InlineData("bin")]
@@ -30,6 +30,7 @@ public sealed class PluginFilesTests
         {
             var text = File.ReadAllText(file);
             Assert.DoesNotContain("CLAUDE_PLUGIN_ROOT", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("bin/takt", text, StringComparison.Ordinal);
             Assert.DoesNotContain("bin/aiflow", text, StringComparison.Ordinal);
         }
     }
@@ -39,7 +40,7 @@ public sealed class PluginFilesTests
     {
         var mcp = AiflowJson.Parse(File.ReadAllText(Path.Combine(Plugin, ".mcp.json")));
 
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"mcpServers": {"aiflow": {"command": "aiflow", "args": ["mcp"]}}}"""), mcp));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"mcpServers": {"takt": {"command": "takt", "args": ["mcp"]}}}"""), mcp));
     }
 
     [Fact]
@@ -50,13 +51,13 @@ public sealed class PluginFilesTests
             .ToList();
 
         Assert.NotEmpty(commands);
-        Assert.All(commands, c => Assert.StartsWith("aiflow ", c, StringComparison.Ordinal));
-        Assert.Contains("aiflow hook search-guard", commands);
-        Assert.Contains("aiflow hook prompt", commands);
-        Assert.Contains("aiflow hook inbox", commands);
-        Assert.Contains(commands, c => c.StartsWith("aiflow doctor --hook --min-version ", StringComparison.Ordinal));
-        Assert.Contains("aiflow gh-env --hook", commands);
-        Assert.Contains("aiflow run --events", commands);
+        Assert.All(commands, c => Assert.StartsWith("takt ", c, StringComparison.Ordinal));
+        Assert.Contains("takt hook search-guard", commands);
+        Assert.Contains("takt hook prompt", commands);
+        Assert.Contains("takt hook inbox", commands);
+        Assert.Contains(commands, c => c.StartsWith("takt doctor --hook --min-version ", StringComparison.Ordinal));
+        Assert.Contains("takt gh-env --hook", commands);
+        Assert.Contains("takt run --events", commands);
     }
 
     [Theory]
@@ -65,7 +66,7 @@ public sealed class PluginFilesTests
     public void The_search_guard_sees_both_shells(string evt)
     {
         var hooks = AiflowJson.Parse(File.ReadAllText(Path.Combine(Plugin, "hooks", "hooks.json")));
-        var group = Assert.Single(hooks!["hooks"]![evt]!.AsArray(), g => Commands(g).Contains("aiflow hook search-guard"));
+        var group = Assert.Single(hooks!["hooks"]![evt]!.AsArray(), g => Commands(g).Contains("takt hook search-guard"));
         var tools = group!["matcher"]!.GetValue<string>().Split('|');
 
         Assert.Contains("Bash", tools);
@@ -76,7 +77,7 @@ public sealed class PluginFilesTests
     public void The_message_guard_sees_SendMessage()
     {
         var hooks = AiflowJson.Parse(File.ReadAllText(Path.Combine(Plugin, "hooks", "hooks.json")));
-        var group = Assert.Single(hooks!["hooks"]!["PreToolUse"]!.AsArray(), g => Commands(g).Contains("aiflow hook message-guard"));
+        var group = Assert.Single(hooks!["hooks"]!["PreToolUse"]!.AsArray(), g => Commands(g).Contains("takt hook message-guard"));
 
         Assert.Equal("SendMessage", group!["matcher"]!.GetValue<string>());
     }

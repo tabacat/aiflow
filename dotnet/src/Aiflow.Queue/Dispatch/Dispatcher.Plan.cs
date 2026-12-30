@@ -427,10 +427,10 @@ public partial class Dispatcher
                 ? $"{P.WhoAutoApproves(t)} turned on automatic approval for it"
                 : $"it is a step of the goal {goal}, which runs unattended";
             var text = $"Nobody will answer the Open questions of the plan of task {id}: {why}, "
-                + "and aiflow approves its plan by itself. Decide each question "
+                + "and Takt approves its plan by itself. Decide each question "
                 + "yourself: take the option you recommend, record the decision and its reason in \"Options "
                 + "considered\", and leave the section \"Open questions\" empty. Update the PR description "
-                + $"(gh pr edit {pr} --body-file <file>), then run aiflow report {id} --role planner "
+                + $"(gh pr edit {pr} --body-file <file>), then run takt report {id} --role planner "
                 + $"--status plan_ready --pr {pr} and end your turn. The questions:\n"
                 + string.Join("\n", qs.Select((q, i) => $"{i + 1}. {q}"));
             if (Wake(t, "planner", text, why: "goal_questions"))

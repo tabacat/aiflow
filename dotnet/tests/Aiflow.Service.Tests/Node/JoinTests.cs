@@ -58,7 +58,7 @@ public sealed class JoinTests : ServiceCase
         Assert.Equal(("approved", "2026-03-01T10:00:00Z"), (JsonRead.Str(status["status"]), JsonRead.Str(status["last_ok_at"])));
         Assert.Null(status["last_error"]);
         var request = Assert.Single(stub.Requests);
-        Assert.Equal(("/node/v2/pair", "2"), (request.Path, request.Headers["x-aiflow-protocol"]));
+        Assert.Equal(("/node/v2/pair", "2"), (request.Path, request.Headers["x-takt-protocol"]));
         // the code itself is neither sent nor kept
         var plain = code.Replace("-", string.Empty, StringComparison.Ordinal);
         foreach (var text in Files().Append(request.Body))

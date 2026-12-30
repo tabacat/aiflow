@@ -41,7 +41,7 @@ export function brickTasks(): Task[] {
     }),
     makeTask("agent-service", {
       ...at, title: T("Проверка ждёт службу", "A check waits for the service"), kind: "agent", state: "agent_checking", skipped: [1, 2, 4, 5, 6],
-      activity: T("проверка плагина ждёт службу aiflow", "the plugin check waits for the aiflow service"),
+      activity: T("проверка плагина ждёт службу Takt", "the plugin check waits for the Takt service"),
     }),
     makeTask("agent-stopped", {
       ...at, title: T("Агент остановлен", "A stopped agent"), kind: "agent", state: "needs_human", skipped: [1, 2, 4, 5, 6],
@@ -116,7 +116,7 @@ export function headerProjects(): Project[] {
       ],
     }),
     make("empty", {}),
-    make("broken", { error: "aiflow.json: unexpected end of file" }),
+    make("broken", { error: "takt.json: unexpected end of file" }),
   ];
 }
 

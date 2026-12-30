@@ -37,7 +37,7 @@
     /** What stands in the way of every answer, or nothing. */
     const trouble = (): Promise<object> | Response | undefined => {
       if (answers === "never") return new Promise<object>(() => undefined);
-      if (answers === "error") return json({ error: "aiflow.json: unexpected end of file" }, 500);
+      if (answers === "error") return json({ error: "takt.json: unexpected end of file" }, 500);
       if (answers === "nothing" || (answers === "once" && asked > 1)) throw new TypeError("no connection");
       return undefined;
     };
@@ -46,8 +46,8 @@
       return trouble() ?? reply(request);
     }]));
     // The page finds them as after a reload.
-    if (layout) localStorage.setItem("aiflow.dock", JSON.stringify({ v: 1, layout }));
-    if (wide) localStorage.setItem("aiflow.consoles", JSON.stringify({ ...JSON.parse(localStorage.getItem("aiflow.consoles")!), wide, mode: "tabs" }));
+    if (layout) localStorage.setItem("takt.dock", JSON.stringify({ v: 1, layout }));
+    if (wide) localStorage.setItem("takt.consoles", JSON.stringify({ ...JSON.parse(localStorage.getItem("takt.consoles")!), wide, mode: "tabs" }));
     const panel = fakePanel(routes, { mode, connections: service.connections, ...(terminal && { terminal: terminalId(terminal) }) });
     // The choices of an earlier story are in localStorage.
     Object.assign(panel.ui, { tab: "tasks", project: "", group: "" });

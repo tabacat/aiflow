@@ -76,7 +76,7 @@ public static class AppProtocol
 
         using (var key = hkcu.CreateSubKey(p.ProtocolKey))
         {
-            key.SetValue(string.Empty, "URL:aiflow");
+            key.SetValue(string.Empty, "URL:Takt");
             key.SetValue("URL Protocol", string.Empty);
         }
 

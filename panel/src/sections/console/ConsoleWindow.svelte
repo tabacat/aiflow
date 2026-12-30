@@ -10,7 +10,7 @@
   const panel = getPanel();
   const consoles = getConsoles(panel);
   const state = $derived(consoles.window?.state ?? "asking");
-  const title = $derived(consoles.active ? `${tabName(consoles.active)} · aiflow` : "aiflow");
+  const title = $derived(consoles.active ? `${tabName(consoles.active)} · Takt` : "Takt");
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
@@ -30,7 +30,7 @@
     </div>
     <div class="place">
       {#if state === "offline"}
-        {T("Окно подключится к консоли, когда служба aiflow ответит.", "The window connects to the console when the aiflow service responds.")}
+        {T("Окно подключится к консоли, когда служба Takt ответит.", "The window connects to the console when the Takt service responds.")}
       {:else if state === "missing"}
         {T("Этой консоли больше нет: её закрыли или служба перезапускалась. Сессию можно открыть снова из панели.",
           "This console is gone: it was closed or the service restarted. The session can be opened again from the panel.")}

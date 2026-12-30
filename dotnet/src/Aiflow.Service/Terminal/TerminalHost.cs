@@ -292,7 +292,7 @@ public sealed class TerminalHost : ITerminalHost, IDisposable
 
         var options = new PtyOptions
         {
-            Name = "aiflow",
+            Name = "takt",
             Cols = Cols,
             Rows = Rows,
             Cwd = request.Cwd,

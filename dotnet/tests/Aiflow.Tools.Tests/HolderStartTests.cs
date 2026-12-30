@@ -949,7 +949,7 @@ public sealed class HolderStartTests : IDisposable
         var note = NoteOf(TurnStart(1), Tool(1, "edit", "kept.cs"),
             TurnStart(2), Tool(2, "edit", "a.cs", "b.cs"), Tool(2, "write", "a.cs"), Tool(2, "read"));
 
-        Assert.StartsWith("[aiflow] ", note, StringComparison.Ordinal);
+        Assert.StartsWith("[takt] ", note, StringComparison.Ordinal);
         Assert.Equal(["- a.cs", "- b.cs"], Listed(note));
         Assert.DoesNotContain("commands", note, StringComparison.Ordinal);
     }

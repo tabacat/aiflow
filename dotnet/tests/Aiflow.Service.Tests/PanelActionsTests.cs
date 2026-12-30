@@ -577,6 +577,11 @@ public sealed class PanelActionsTests : PanelCase
         Assert.Equal(400, Run("set_explorer", new JsonObject { ["value"] = "other" }).Status);
         Assert.Equal(200, Run("set_explorer", new JsonObject { ["value"] = "project" }).Status);
         Assert.Equal("project", JsonRead.AsString(Store.Config()["explorer"]));
+        Assert.Equal(200, Run("set_explorer", new JsonObject { ["value"] = "takt" }).Status);
+        Assert.Equal("takt", JsonRead.AsString(Store.Config()["explorer"]));
+        Assert.Equal(200, Run("set_explorer", new JsonObject { ["value"] = "project" }).Status);
+        Assert.Equal(200, Run("set_explorer", new JsonObject { ["value"] = "aiflow" }).Status);
+        Assert.Equal("takt", JsonRead.AsString(Store.Config()["explorer"]));
 
         var (status, body) = Run("set_coordinator_model", new JsonObject { ["model"] = "opus", ["effort"] = "high" });
         Assert.Equal((200, "opus", "high"), (status, JsonRead.AsString(body["coordinator_model"]), JsonRead.AsString(body["coordinator_effort"])));
@@ -1113,7 +1118,7 @@ public sealed class PanelActionsTests : PanelCase
             Assert.Equal(200, status);
             Assert.Equal(PanelLinks.ProjectKey(repo), JsonRead.Str(body["key"]));
             Assert.Equal(PanelLinks.ProjectKey(repo), PanelLinks.ProjectKey(Assert.Single(registered)));
-            var cfg = (JsonObject)AiflowJson.Read(Path.Combine(repo, ".aiflow", "config.json"))!;
+            var cfg = (JsonObject)AiflowJson.Read(Path.Combine(repo, ".takt", "config.json"))!;
             Assert.Equal(("develop", 25, 4), (JsonRead.Str(cfg["base_branch"]), cfg["concurrency"]!.GetValue<int>(),
                 cfg["review_concurrency"]!.GetValue<int>()));
             Assert.Contains(".claude/worktrees/", File.ReadAllText(Path.Combine(repo, ".gitignore")), StringComparison.Ordinal);

@@ -72,7 +72,7 @@ public sealed class DesignCommandTests : CliCase
         var (code, _, err) = Run(args);
 
         Assert.Equal(1, code);
-        Assert.Contains("aiflow serve a", err, StringComparison.Ordinal);
+        Assert.Contains("takt serve a", err, StringComparison.Ordinal);
         Assert.Empty(ServeFile.Entries(Store, "a"));
         Assert.Empty(ServeFile.Entries(Store, "b"));
     }

@@ -8,7 +8,7 @@
     "en": "Qwen Code integration: ACP sessions, holder reviews, hooks, and extension installation.",
     "ru": "Интеграция Qwen Code: сессии по ACP, ревью, хуки и установка расширения."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.7",
   "entry": "CliQwen.dll",
   "rights": ["cli"],
@@ -52,8 +52,8 @@
         "id": "qwen",
         "name": "Qwen Code",
         "description": {
-          "en": "Installs the aiflow extension (skills, hooks, and MCP server) into Qwen Code.",
-          "ru": "Устанавливает расширение aiflow (навыки, хуки и MCP-сервер) в Qwen Code."
+          "en": "Installs the Takt extension (skills, hooks, and MCP server) into Qwen Code.",
+          "ru": "Устанавливает расширение Takt (навыки, хуки и MCP-сервер) в Qwen Code."
         },
         "assets": "harness",
         "plugin_install": true,

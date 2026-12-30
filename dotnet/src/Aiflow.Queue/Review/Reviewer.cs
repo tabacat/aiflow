@@ -61,7 +61,8 @@ public static partial class Reviewer
     /// </summary>
     public static string ReviewerPrompt(IReviewRunner r, string? baseBranch, string name = "reviewer", string? templates = null)
     {
-        var text = OfBase(r, baseBranch, $".opencode/aiflow-{name}.md");
+        var text = OfBase(r, baseBranch, $".opencode/takt-{name}.md")
+            ?? OfBase(r, baseBranch, $".opencode/aiflow-{name}.md");
         if (text is null && templates is not null)
         {
             text = ReadOrNull(Path.Combine(templates, $"{name}.md"));
@@ -119,6 +120,7 @@ public static partial class Reviewer
             return null;
         }
     }
+
 
     /// <summary>Tokens and price of one opencode run, summed over its steps (<c>step_finish</c>).</summary>
     public static JsonObject EventsUsage(IEnumerable<JsonObject> events)

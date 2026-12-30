@@ -30,9 +30,9 @@ public sealed class PanelSignIn(string token, TimeProvider? clock = null, UsedCo
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly UsedCodes _used = used ?? UsedCodes.Shared;
 
-    /// <summary>The cookie of this token: the panels of two aiflow homes keep their own one, a new port keeps the sign-in.</summary>
+    /// <summary>The cookie of this token: the panels of two Takt homes keep their own one, a new port keeps the sign-in.</summary>
     public string CookieName { get; } =
-        "aiflow_panel_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)))[..8];
+        "takt_panel_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)))[..8];
 
     /// <summary>
     /// A new one-time code for the panel on <paramref name="port"/>: <c>&lt;expiry&gt;.&lt;nonce&gt;.&lt;signature&gt;</c>,
@@ -91,9 +91,9 @@ public sealed class PanelSignIn(string token, TimeProvider? clock = null, UsedCo
         MaxAge = CookieAge,
     });
 
-    private string CookieValue() => Mac("aiflow panel cookie");
+    private string CookieValue() => Mac("takt panel cookie");
 
-    private string Sign(int port, string body) => Mac($"aiflow panel sign-in\n{port.ToString(CultureInfo.InvariantCulture)}\n{body}");
+    private string Sign(int port, string body) => Mac($"takt panel sign-in\n{port.ToString(CultureInfo.InvariantCulture)}\n{body}");
 
     private string Mac(string text) => Base64Url.EncodeToString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(text)));
 

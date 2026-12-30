@@ -83,13 +83,13 @@ public static class GitCoAuthorHooks
             ? parsed
             : 0;
 
-        env["AIFLOW_ORIG_GIT_CONFIG_COUNT"] = origCount.ToString(CultureInfo.InvariantCulture);
+        env["TAKT_ORIG_GIT_CONFIG_COUNT"] = origCount.ToString(CultureInfo.InvariantCulture);
         env["GIT_CONFIG_COUNT"] = (origCount + 1).ToString(CultureInfo.InvariantCulture);
         env[$"GIT_CONFIG_KEY_{origCount}"] = "core.hooksPath";
         env[$"GIT_CONFIG_VALUE_{origCount}"] = ForwardSlashes(HooksDir(home));
         env[CoAuthor.EnvVariable] = coAuthor;
-        env["AIFLOW_HOOK_BIN"] = ForwardSlashes(aiflow[0]);
-        env["AIFLOW_HOOK_DLL"] = aiflow.Count > 1 && !string.IsNullOrEmpty(aiflow[1])
+        env["TAKT_HOOK_BIN"] = ForwardSlashes(aiflow[0]);
+        env["TAKT_HOOK_DLL"] = aiflow.Count > 1 && !string.IsNullOrEmpty(aiflow[1])
             ? ForwardSlashes(aiflow[1])
             : string.Empty;
     }
@@ -98,14 +98,14 @@ public static class GitCoAuthorHooks
 
     private static string ForwardingScript(string hookName) => string.Join("\n",
         "#!/bin/sh",
-        "if [ \"${AIFLOW_IN_GIT_HOOK:-}\" != \"1\" ]; then",
-        "  orig_count=\"${AIFLOW_ORIG_GIT_CONFIG_COUNT:-0}\"",
+        "if [ \"${TAKT_IN_GIT_HOOK:-${AIFLOW_IN_GIT_HOOK:-}}\" != \"1\" ]; then",
+        "  orig_count=\"${TAKT_ORIG_GIT_CONFIG_COUNT:-${AIFLOW_ORIG_GIT_CONFIG_COUNT:-0}}\"",
         "  real_dir=$(GIT_CONFIG_COUNT=\"$orig_count\" git rev-parse --git-path hooks </dev/null 2>/dev/null)",
         "  self_dir=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)",
         "  if [ -n \"$real_dir\" ] && [ -d \"$real_dir\" ]; then",
         "    real_abs=$(CDPATH= cd -- \"$real_dir\" && pwd)",
         $"    if [ \"$real_abs\" != \"$self_dir\" ] && [ -x \"$real_abs/{hookName}\" ]; then",
-        $"      AIFLOW_IN_GIT_HOOK=1 GIT_CONFIG_COUNT=\"$orig_count\" exec \"$real_abs/{hookName}\" \"$@\"",
+        $"      TAKT_IN_GIT_HOOK=1 GIT_CONFIG_COUNT=\"$orig_count\" exec \"$real_abs/{hookName}\" \"$@\"",
         "    fi",
         "  fi",
         "fi",
@@ -113,14 +113,14 @@ public static class GitCoAuthorHooks
 
     private static string PrepareCommitMsgScript() => string.Join("\n",
         "#!/bin/sh",
-        "if [ \"${AIFLOW_IN_GIT_HOOK:-}\" != \"1\" ]; then",
-        "  orig_count=\"${AIFLOW_ORIG_GIT_CONFIG_COUNT:-0}\"",
+        "if [ \"${TAKT_IN_GIT_HOOK:-${AIFLOW_IN_GIT_HOOK:-}}\" != \"1\" ]; then",
+        "  orig_count=\"${TAKT_ORIG_GIT_CONFIG_COUNT:-${AIFLOW_ORIG_GIT_CONFIG_COUNT:-0}}\"",
         "  real_dir=$(GIT_CONFIG_COUNT=\"$orig_count\" git rev-parse --git-path hooks </dev/null 2>/dev/null)",
         "  self_dir=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)",
         "  if [ -n \"$real_dir\" ] && [ -d \"$real_dir\" ]; then",
         "    real_abs=$(CDPATH= cd -- \"$real_dir\" && pwd)",
         "    if [ \"$real_abs\" != \"$self_dir\" ] && [ -x \"$real_abs/prepare-commit-msg\" ]; then",
-        "      AIFLOW_IN_GIT_HOOK=1 GIT_CONFIG_COUNT=\"$orig_count\" \"$real_abs/prepare-commit-msg\" \"$@\"",
+        "      TAKT_IN_GIT_HOOK=1 GIT_CONFIG_COUNT=\"$orig_count\" \"$real_abs/prepare-commit-msg\" \"$@\"",
         "      rc=$?",
         "      if [ \"$rc\" -ne 0 ]; then",
         "        exit \"$rc\"",
@@ -128,11 +128,15 @@ public static class GitCoAuthorHooks
         "    fi",
         "  fi",
         "fi",
-        "if [ -n \"${AIFLOW_COAUTHOR:-}\" ] && [ \"${AIFLOW_SKIP_COAUTHOR:-}\" != \"1\" ] && [ -n \"${AIFLOW_HOOK_BIN:-}\" ]; then",
-        "  if [ -n \"${AIFLOW_HOOK_DLL:-}\" ]; then",
-        "    \"$AIFLOW_HOOK_BIN\" \"$AIFLOW_HOOK_DLL\" git-hook prepare-commit-msg \"$@\" </dev/null >/dev/null 2>&1 || true",
+        "coauthor=\"${TAKT_COAUTHOR:-${AIFLOW_COAUTHOR:-}}\"",
+        "skip_coauthor=\"${TAKT_SKIP_COAUTHOR:-${AIFLOW_SKIP_COAUTHOR:-}}\"",
+        "hook_bin=\"${TAKT_HOOK_BIN:-${AIFLOW_HOOK_BIN:-}}\"",
+        "hook_dll=\"${TAKT_HOOK_DLL:-${AIFLOW_HOOK_DLL:-}}\"",
+        "if [ -n \"$coauthor\" ] && [ \"$skip_coauthor\" != \"1\" ] && [ -n \"$hook_bin\" ]; then",
+        "  if [ -n \"$hook_dll\" ]; then",
+        "    \"$hook_bin\" \"$hook_dll\" git-hook prepare-commit-msg \"$@\" </dev/null >/dev/null 2>&1 || true",
         "  else",
-        "    \"$AIFLOW_HOOK_BIN\" git-hook prepare-commit-msg \"$@\" </dev/null >/dev/null 2>&1 || true",
+        "    \"$hook_bin\" git-hook prepare-commit-msg \"$@\" </dev/null >/dev/null 2>&1 || true",
         "  fi",
         "fi",
         "exit 0") + "\n";

@@ -5,7 +5,7 @@ using Aiflow.Core;
 namespace Aiflow.Service.Mcp;
 
 /// <summary>
-/// The two read-only tools of the MCP server: <c>aiflow_tasks</c> and <c>aiflow_usage</c>. Each gives the text for the
+/// The two read-only tools of the MCP server: <c>takt_tasks</c> and <c>takt_usage</c>. Each gives the text for the
 /// model and the data for the board drawn in the chat.
 /// </summary>
 public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
@@ -50,7 +50,7 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
         return model.Contains('/', StringComparison.Ordinal) ? Reviewer() : Other();
     }
 
-    /// <summary>The data and the text of <c>aiflow_tasks</c>.</summary>
+    /// <summary>The data and the text of <c>takt_tasks</c>.</summary>
     public (JsonObject Data, string Text) Tasks(JsonObject args)
     {
         var scope = JsonRead.AsString(args["scope"]) == "all" ? "all" : "active";
@@ -87,7 +87,7 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
 
         if (found.Count == 0)
         {
-            lines.Add(JsonRead.Truthy(args["project"]) ? "No such project in aiflow." : "aiflow has no projects yet.");
+            lines.Add(JsonRead.Truthy(args["project"]) ? "No such project in Takt." : "Takt has no projects yet.");
         }
 
         var data = new JsonObject
@@ -101,7 +101,7 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
         return (data, string.Join("\n", lines));
     }
 
-    /// <summary>The data and the text of <c>aiflow_usage</c>.</summary>
+    /// <summary>The data and the text of <c>takt_usage</c>.</summary>
     public (JsonObject Data, string Text) Usage(JsonObject args)
     {
         var days = (int)Math.Max(1, Math.Min(90, JsonRead.Int(JsonRead.Or(args["days"], 14)) ?? 14));
@@ -216,7 +216,7 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
         }
 
         var total = ExactNumbers.Round(sum, 2);
-        var lines = new List<string> { $"aiflow usage for the last {days} days: ${ExactNumbers.Fixed(total, 2)} in total." };
+        var lines = new List<string> { $"Takt usage for the last {days} days: ${ExactNumbers.Fixed(total, 2)} in total." };
         lines.AddRange(order.Select(f => $"  - {f}: ${ExactNumbers.Fixed(byModel[f].Cost, 2)}, {byModel[f].Tokens.ToString("N0", CultureInfo.InvariantCulture)} tokens"));
         if (sortedTop.Count > 0)
         {

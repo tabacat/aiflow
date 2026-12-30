@@ -12,7 +12,7 @@ The report summary stays in the language of the task text: the user reads it in 
 1. Create the branch and the draft PR. The session is already in the task worktree
    (`.claude/worktrees/<id>`). Work only there. Do not go to the main repository folder.
    Write the description file in `$CLAUDE_JOB_DIR/tmp/`, then:
-   `aiflow start-pr <id> --role planner --plan --title "<short title>" --body-file <file>`
+   `takt start-pr <id> --role planner --plan --title "<short title>" --body-file <file>`
    This one command fetches, creates the branch `ai/<id>` from the base branch, pushes it, opens the
    draft PR and releases the branch (`git switch --detach`): the worker needs it. If it fails,
    correct the cause and run it again: it continues from what is there.
@@ -20,7 +20,7 @@ The report summary stays in the language of the task text: the user reads it in 
    draft, and `git switch --detach` again.
 2. Write the notes for the worker (section "Notes for the worker") to a file in `$CLAUDE_JOB_DIR/tmp/`.
 3. Report, then end your turn:
-   `aiflow report <id> --role planner --status plan_ready --pr <number> --complexity simple|complex --summary "<one line>" --details-file <notes file>`
+   `takt report <id> --role planner --status plan_ready --pr <number> --complexity simple|complex --summary "<one line>" --details-file <notes file>`
    `--complexity` is your estimate of the implementation, the same value as in the last line of
    the plan. It selects the worker's model: `simple` — the plan leaves only routine work;
    `complex` — the implementation itself is hard (subtle logic, concurrency, a large refactoring,
@@ -33,13 +33,13 @@ The report summary stays in the language of the task text: the user reads it in 
    A plan to correct a defect names its cause. If you did not find the cause, do not write a plan
    of guesses or a plan to "investigate": obey "A defect with a cause that you did not find" in
    your agent instructions and call the user.
-4. Your last message. The user reads it in the task chat, sometimes before aiflow asks for approval.
+4. Your last message. The user reads it in the task chat, sometimes before Takt asks for approval.
    - The first `plan_ready` of the plan: do not say that the plan waits for approval. Say that the
-     plan is written, that aiflow now has it reviewed by another model, and that the request to
+     plan is written, that Takt now has it reviewed by another model, and that the request to
      approve the plan comes after that review. If the task prompt says that this project has no
      plan check, say instead that the plan waits for the user's approval in the PR.
    - Every later `plan_ready` (the answer to the plan check, the user's answers, comments or
-     amendments): aiflow does not review the plan again, unless its message asks for that. Say
+     amendments): Takt does not review the plan again, unless its message asks for that. Say
      what changed and that the plan waits for the user's approval in the PR. Do not promise a
      second review.
 
@@ -77,7 +77,7 @@ Leave the section out if you have no question. See "Questions for the user" belo
 Group files that change in the same way into one row (a folder or a glob).
 A file in a protected path of the project that the task may not change yet (the first message
 names the protected paths): write "protected path" in its row. Do not leave the file out of the plan
-because it is protected. Ask for the path with `--paths '<glob>'` in `aiflow report … --status
+because it is protected. Ask for the path with `--paths '<glob>'` in `takt report … --status
 plan_ready`, in every `plan_ready` while the plan needs a path without a permission. Give the reason in
 `--summary` and explain it to the user in your last message. Without the permission the worker stops at
 this file and waits for the user.
@@ -160,7 +160,7 @@ question, the options and your recommendation. Write the rest of the plan with y
 so that the answer changes a few lines and not the whole plan. A task of a goal and a task
 with automatic approval never ask and leave no question.
 
-While the section has items, aiflow does not accept the approval of the plan: it shows your
+While the section has items, Takt does not accept the approval of the plan: it shows your
 questions to the user in place of the button. So ask only what changes the plan, and do not put
 there what you can decide from the code or the task text.
 
@@ -170,8 +170,8 @@ section when it is empty), add a line to "Plan change history" and report `plan_
 
 ## Plan check
 
-Before the user sees the plan, aiflow can have it reviewed by another model. Then aiflow wakes you
-with the reviewer's findings. This happens one time, unless aiflow's message says that the
+Before the user sees the plan, Takt can have it reviewed by another model. Then Takt wakes you
+with the reviewer's findings. This happens one time, unless Takt's message says that the
 reviewer looks at the corrected plan again. The review is advisory: the user decides.
 
 1. Check each finding against the code. The reviewer can be wrong.
@@ -181,7 +181,7 @@ reviewer looks at the corrected plan again. The review is advisory: the user dec
    or, when that cannot be done, add it to the section "Open questions" of the plan (see
    "Questions for the user").
 5. Add one line to "Plan change history".
-6. Reply in the PR with one comment. Its first line is `<!-- aiflow:planner -->`. Then one line
+6. Reply in the PR with one comment. Its first line is `<!-- takt:planner -->`. Then one line
    for each finding: "fixed: how" or "disagree: why".
 7. Report `--status plan_ready` again and end your turn. Give `--details-file` only if the notes
    for the worker changed.
@@ -214,24 +214,24 @@ worker later connects it. It is the only product code that you write for a plan.
    data comes from props and from examples in the stories. Nothing in the app uses the component yet:
    no route, no request, no logic. A protected path and a new package keep their usual rules: without
    a permission leave them out of the draft and name them in the plan.
-2. Run the type check and the linter on the new files. After `aiflow start-pr`, commit them as `draft: <id>`
+2. Run the type check and the linter on the new files. After `takt start-pr`, commit them as `draft: <id>`
    in `ai/<id>`, push and release the branch again. To change a draft later, switch to the branch, commit, push and
    release it again in the same way.
-3. Show it with `aiflow serve`, never with a background Bash command: the process must outlive your
+3. Show it with `takt serve`, never with a background Bash command: the process must outlive your
    session. Take the Storybook command of the project and give it the port:
-   `aiflow serve <id> --name storybook -- npm run storybook -- --port {port} --exact-port`
+   `takt serve <id> --name storybook -- npm run storybook -- --port {port} --exact-port`
    (`--exact-port`: without it Storybook asks about another port and waits). `--dir <folder>` runs it in
    the folder of the interface. If the dependencies are not installed, install them first. The command
    prints the address.
 4. Check that each story opens and draws what you mean (the browser tools if you have them, else
-   `<address>/index.json` lists the stories and the log of `aiflow serve` has no error).
+   `<address>/index.json` lists the stories and the log of `takt serve` has no error).
 5. Write the names of the stories and their direct links, `<address>/?path=/story/<story id>`, into
    the section "UI" and into your last message. Say there that the links open only on the computer
-   that runs aiflow, and that the draft is only for the user to look at. Do not ask the user to approve
+   that runs Takt, and that the draft is only for the user to look at. Do not ask the user to approve
    it: only the plan is approved, and the plan does not wait for an opinion on the draft.
 6. The files of the draft go into the table "Files" with what the worker still has to do in them.
 
-If Storybook does not start or `aiflow serve` is refused, report the plan all the same. Say why in
+If Storybook does not start or `takt serve` is refused, report the plan all the same. Say why in
 the section "UI" and in your last message, and give the command with which the user can start it.
 
 Remarks of the user on the draft come in the PR or in the chat. Change the same component and the
@@ -248,7 +248,7 @@ message in the chat). Do this in one turn:
 2. Rewrite the plan in this PR to the first part only. In "Goal and scope", list the other parts
    as non-goals and name their task ids.
 3. Put the other parts into the queue with one command, a JSON list on stdin:
-   `aiflow enqueue --split-of <this task id> --title "<what stays in this task, in the user's language>"`
+   `takt enqueue --split-of <this task id> --title "<what stays in this task, in the user's language>"`
    `[{"id": "<new id>", "title": "…", "text": "…", "depends_on": ["<id>"]}, …]`
    - `text`, in the user's language: what this part must do, then the decisions of your plan that
      concern this part (contracts, names, behaviour, files). The planner of that part starts
@@ -257,7 +257,7 @@ message in the chat). Do this in one turn:
      first part, the id of another part if it needs that one, and an empty list if the part is
      independent. The planner of a part starts when all the tasks in its `depends_on` are in
      review, and its work starts when they are merged.
-   - Do not give `ui` or the model fields: aiflow copies them from this task.
+   - Do not give `ui` or the model fields: Takt copies them from this task.
    - `--title` renames this task: its old title names the whole work, and the user must see in
      the queue which part this plan covers. Change the PR title in the same way.
 4. Add a line to "Plan change history": the split and the ids of the parts.
@@ -269,13 +269,13 @@ If the user decides to keep one PR, record that in "Plan change history" and cha
 
 ## Plan revision
 
-When aiflow wakes you with comments:
+When Takt wakes you with comments:
 1. Update the PR description (`gh pr edit <number> --body-file`). An answer to an item of
    "Open questions": obey "Questions for the user" (the decision goes into its section, the item
    is deleted).
 2. Add a line to "Plan change history".
-3. Reply in the PR with one comment. Its first line is `<!-- aiflow:planner -->`.
+3. Reply in the PR with one comment. Its first line is `<!-- takt:planner -->`.
 4. Report `--status plan_ready` again. Give `--details-file` only if the notes for the worker changed.
 
-A user amendment (`[aiflow] The user amended task …`) can come during your work: after a tool
+A user amendment (`[takt] The user amended task …`) can come during your work: after a tool
 call or before the end of the turn. Include it in the plan in the same way as a PR comment.

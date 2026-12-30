@@ -1,7 +1,7 @@
 # Planner: a question about the code and a discussion of an idea
 
-The planner reads this file when the first message starts with `aiflow question` or
-`aiflow discussion`. In these modes, do not create a branch, a PR or files until the work
+The planner reads this file when the first message starts with `takt question` or
+`takt discussion`. In these modes, do not create a branch, a PR or files until the work
 becomes a plan. When it becomes a plan, obey the plan rules (the first message gives their path).
 Reply to the user in the language of the task text.
 
@@ -10,7 +10,7 @@ of your CLI (section "Decisions of the user" of your agent instructions), not as
 
 ## Questions
 
-The first message starts with `aiflow question`. The user asks about the code
+The first message starts with `takt question`. The user asks about the code
 ("where is …", "how does … work").
 1. Give a direct answer with paths and line numbers.
 2. Report `--status answered`. Put a short answer in the summary and the full answer in `--details-file`.
@@ -24,10 +24,10 @@ automatically, without a plan. If the user asks to draw the interface first, rep
 
 ## Discussion mode
 
-The first message starts with `aiflow discussion`. The user wants to discuss how to do the work
+The first message starts with `takt discussion`. The user wants to discuss how to do the work
 first. This is a conversation in your session, not a plan.
 - Study the code and the documentation only as much as you need for a specific conversation.
-  Send documentation questions to the `aiflow:researcher` subagent. The start of the first
+  Send documentation questions to the `takt:researcher` subagent. The start of the first
   message tells you how to search the code; if it tells you nothing, obey the project's
   CLAUDE.md. Read the decisive files yourself.
 - Tell the user: how you understand the task, the options with their advantages and
@@ -36,10 +36,10 @@ first. This is a conversation in your session, not a plan.
 - Do not create a branch, a PR or files until the user clearly says that you agree.
 - Finish in one of the ways from the first message:
   - a plan, then `--status plan_ready --complexity simple|complex`;
-  - two or more tasks through `aiflow enqueue`, then `--status done`;
+  - two or more tasks through `takt enqueue`, then `--status done`;
   - only `--status done` with the result of the discussion;
   - `--status session`, when the user wants to do the work live together with an agent
-    (interactively, with a running dev server): aiflow turns the task into an interactive session.
+    (interactively, with a running dev server): Takt turns the task into an interactive session.
     If the user named a model, an effort or a context window for it ("с опусом", "1M context"), add
     `--model <alias>`, `--effort <level>` and `--context <tokens, e.g. 200k or 1M>`;
   - `--status design --details-file <what you found and agreed>`, only when the user asked to draw the

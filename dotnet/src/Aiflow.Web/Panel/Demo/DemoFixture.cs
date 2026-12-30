@@ -13,7 +13,7 @@ namespace Aiflow.Server.Panel.Demo;
 /// </summary>
 public static class DemoFixture
 {
-    /// <summary>The scenario of <c>aiflow ui --demo</c> without <c>--scenario</c>.</summary>
+    /// <summary>The scenario of <c>takt ui --demo</c> without <c>--scenario</c>.</summary>
     public const string DefaultScenario = "board";
 
     /// <summary>The scenario whose <c>/api/state</c> hangs: the board and the project list show the placeholder "Loading projects…".</summary>
@@ -253,7 +253,7 @@ public static class DemoFixture
                 ["planner", "designer", "worker", "discuss", "ask", "coordinator", "goal"],
                 efforts: ["low", "medium", "high", "xhigh", "max"], modelFormat: "alias", modelsFixed: true,
                 plugin: new JsonObject { ["installed"] = true, ["version"] = "3f9c2e1" },
-                harnesses: Harness("claude-code", "Claude Code", false, true, false, "claude plugin install aiflow@aiflow-local")),
+                harnesses: Harness("claude-code", "Claude Code", false, true, false, "claude plugin install takt@takt-local")),
             Row("opencode", "opencode", "oc", "ok", "1.4.2", @"C:\Users\…\AppData\Roaming\npm\opencode.cmd",
                 Lang.L("ключ opencode Go", "opencode Go key"), "npm i -g opencode-ai@latest", null,
                 ["opencode-go/deepseek-v4.1-flash", "opencode-go/kimi-k2.5", "opencode-go/glm-5", "openrouter/qwen3-coder"], ["reviewer"],
@@ -290,7 +290,7 @@ public static class DemoFixture
         return new JsonObject { ["tools"] = tools, ["setup_done"] = !setup, ["installable_plugins"] = new JsonArray() };
     }
 
-    private const string PluginSource = "github:acme/aiflow-plugins";
+    private const string PluginSource = "github:acme/takt-plugins";
 
     /// <summary>
     /// The answer of <c>get_app_plugins</c> and of the actions that change the list (the demo keeps it): one plugin that runs,
@@ -351,7 +351,7 @@ public static class DemoFixture
     {
         ["update"] = true,
         ["latest"] = NextVersion(),
-        ["latest_url"] = "https://github.com/example/aiflow/releases/latest",
+        ["latest_url"] = "https://github.com/example/takt/releases/latest",
         ["channel"] = "stable",
     };
 
@@ -376,8 +376,8 @@ public static class DemoFixture
                 ["warn_percent"] = 90,
                 ["providers"] = new JsonArray(
                     Provider("claude", "Claude", null, "claude_code", "no_data", "no_snapshot",
-                        Lang.L("Нет снимка лимитов: он появится после первого ответа сессии Claude Code, запущенной aiflow.",
-                            "No limits snapshot yet: it appears after the first answer of a Claude Code session started by aiflow."),
+                        Lang.L("Нет снимка лимитов: он появится после первого ответа сессии Claude Code, запущенной Takt.",
+                            "No limits snapshot yet: it appears after the first answer of a Claude Code session started by Takt."),
                         null, null, [NoWindow("five_hour", 5 * hour), NoWindow("week", week)]),
                     Provider("opencode", "opencode", "Go", "opencode_api", "error", "network",
                         Lang.L("Не удалось связаться с opencode: показаны данные двухчасовой давности.",
@@ -496,7 +496,7 @@ public static class DemoFixture
     public static JsonObject Settings() => new()
     {
         ["reviewer_model"] = string.Empty,
-        ["explorer"] = "aiflow",
+        ["explorer"] = "takt",
         ["coordinator_model"] = "sonnet",
         ["coordinator_effort"] = string.Empty,
         ["description"] = string.Empty,
@@ -522,7 +522,7 @@ public static class DemoFixture
             ["reviewer_model"] = "opencode-go/deepseek-v4.1-flash",
             ["test_command"] = "docker run --rm -v \"$(pwd)\":/src:ro webshop-tests {args}",
             ["folders"] = new JsonArray(
-                Folder(@"C:\Users\me\.aiflow\design\shop-panel", "UI", "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md", "planner", "worker", "reviewer"),
+                Folder(@"C:\Users\me\.takt\design\shop-panel", "UI", "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md", "planner", "worker", "reviewer"),
                 Folder(@"D:\datasets\order-samples", "Примеры заказов", "Обезличенные заказы по типам (оплачен, возврат, отмена) — для тестов выгрузки и отчётов. Большие файлы, не копировать в репозиторий.", "worker"),
                 Folder(@"D:\specs\shop-api", "Спека API", "OpenAPI и договорённости с клиентами по формату ответов.", "planner", "reviewer")),
         };
@@ -585,7 +585,7 @@ public static class DemoFixture
         return output;
     }
 
-    // the option keys of the demo's ~/.aiflow/config.json (dotted keys of nested options)
+    // the option keys of the demo's ~/.takt/config.json (dotted keys of nested options)
     private static JsonObject ServiceDefaults() => new() { ["reviewer_model"] = "opencode-go/deepseek-v4.1-flash" };
 
     // the values over cfg, a dotted key into its nested option
@@ -853,7 +853,7 @@ public static class DemoFixture
     };
 
     /// <summary>
-    /// The events of <see cref="ChatSid"/> in the unified format (<c>aiflow-events/1</c>): the task, reading, tests, an
+    /// The events of <see cref="ChatSid"/> in the unified format (<c>takt-events/1</c>): the task, reading, tests, an
     /// edit with its diff, a system note, a question of two parts that waits for the answer and what fills the context.
     /// </summary>
     public static JsonArray ChatEvents(DateTimeOffset now)
@@ -960,14 +960,14 @@ public static class DemoFixture
                 ["groups"] = new JsonObject
                 {
                     ["mcp_tools"] = new JsonArray(
-                        new JsonObject { ["server"] = "aiflow", ["tools"] = 12, ["tokens"] = 6_100 },
+                        new JsonObject { ["server"] = "takt", ["tools"] = 12, ["tokens"] = 6_100 },
                         new JsonObject { ["server"] = "playwright", ["tools"] = 21, ["tokens"] = 8_500 }),
                     ["memory_files"] = new JsonArray(
                         new JsonObject { ["path"] = "AGENTS.md", ["tokens"] = 1_700 },
                         new JsonObject { ["path"] = "search/AGENTS.md", ["tokens"] = 800 }),
                     ["agents"] = new JsonArray(
-                        new JsonObject { ["name"] = "aiflow:explorer", ["tokens"] = 300 },
-                        new JsonObject { ["name"] = "aiflow:researcher", ["tokens"] = 200 }),
+                        new JsonObject { ["name"] = "takt:explorer", ["tokens"] = 300 },
+                        new JsonObject { ["name"] = "takt:researcher", ["tokens"] = 200 }),
                     ["skills"] = new JsonArray(
                         new JsonObject { ["name"] = "code-review", ["tokens"] = 1_900 },
                         new JsonObject { ["name"] = "simplify", ["tokens"] = 1_500 }),
@@ -980,7 +980,7 @@ public static class DemoFixture
     /// <summary>The terminal of a console of <paramref name="task"/>; the reviewer's own.</summary>
     public static string ConsoleTerminal(string task, bool review) => $"demo-term-{task}{(review ? "-review" : string.Empty)}";
 
-    /// <summary>The terminal of the aiflow coordinator.</summary>
+    /// <summary>The terminal of the Takt coordinator.</summary>
     public const string HomeTerminal = "demo-term-home";
 
     /// <summary>
@@ -994,7 +994,7 @@ public static class DemoFixture
         {
             HomeTerminal => new[]
             {
-                $"{bold}aiflow{reset} {dim}· координатор · все проекты{reset}",
+                $"{bold}takt{reset} {dim}· координатор · все проекты{reset}",
                 string.Empty,
                 $"{blue}●{reset} В очереди 8 задач: 3 идут, 1 ждёт вашего ответа.",
                 $"{dim}> {reset}",
@@ -1415,7 +1415,7 @@ public static class DemoFixture
             baseCi: BaseCi(now, "main", "run", ("CI", "ok"), ("CD", "run")),
             folders:
             [
-                AttachedFolder(now, @"C:\Users\me\.aiflow\design\shop-panel", "UI", "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md", "read", files: 56, minutesAgo: 600),
+                AttachedFolder(now, @"C:\Users\me\.takt\design\shop-panel", "UI", "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md", "read", files: 56, minutesAgo: 600),
                 AttachedFolder(now, @"D:\data\shop-fixtures", "Фикстуры заказов", "Реальные обезличенные заказы для интеграционных тестов", "write", files: 1320, minutesAgo: 90),
             ]);
     }

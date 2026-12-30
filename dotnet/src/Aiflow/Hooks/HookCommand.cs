@@ -13,8 +13,17 @@ public static class HookCommand
     /// <summary>The names of the hooks.</summary>
     public static readonly string[] Names = ["search-guard", "message-guard", "prompt", "inbox", "statusline", "session-end"];
 
-    /// <summary>Environment variable set in aiflow-hosted sessions so plugin hooks step aside.</summary>
-    public const string SessionVariable = "AIFLOW_SESSION";
+    /// <summary>Environment variable set in Takt-hosted sessions so plugin hooks step aside.</summary>
+    public const string SessionVariable = "TAKT_SESSION";
+
+    /// <summary>Legacy environment variable kept for sessions started before the Takt rename.</summary>
+    public const string LegacySessionVariable = "AIFLOW_SESSION";
+
+    /// <summary>Reads <see cref="SessionVariable"/>, falling back to <see cref="LegacySessionVariable"/>.</summary>
+    public static string? ReadSessionVariable() =>
+        Environment.GetEnvironmentVariable(SessionVariable) is { Length: > 0 } v
+            ? v
+            : Environment.GetEnvironmentVariable(LegacySessionVariable);
 
     /// <summary>Runs the hook named by the first argument.</summary>
     public static int Run(IReadOnlyList<string> args, Stream stdin, TextWriter stdout, TextWriter stderr, CliSeams seams)
@@ -22,7 +31,7 @@ public static class HookCommand
         var name = args.Count > 0 ? args[0] : string.Empty;
         if (!Names.Contains(name))
         {
-            stderr.Write($"aiflow hook: unknown hook `{name}`; known: {string.Join(", ", Names)}\n");
+            stderr.Write($"takt hook: unknown hook `{name}`; known: {string.Join(", ", Names)}\n");
             return 0;
         }
 
@@ -34,7 +43,7 @@ public static class HookCommand
         var evAt = args.ToList().IndexOf("--event");
         var hookEvent = evAt > 0 && evAt + 1 < args.Count ? args[evAt + 1] : name;
         var plugin = args.Contains("--plugin");
-        var sessionVar = Environment.GetEnvironmentVariable(SessionVariable);
+        var sessionVar = ReadSessionVariable();
         var pluginSkip = plugin && !string.IsNullOrEmpty(sessionVar);
 
         // Fast exit (<1ms): runs BEFORE touching CliRegistry or plugins.json. Claude Code still waits for stdin to be

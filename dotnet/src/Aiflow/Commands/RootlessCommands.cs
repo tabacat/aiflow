@@ -149,7 +149,7 @@ public static class RootlessCommands
 
         if (parts.Count > 0)
         {
-            c.Print("aiflow: " + string.Join(", ", parts));
+            c.Print("takt: " + string.Join(", ", parts));
         }
 
         return 0;

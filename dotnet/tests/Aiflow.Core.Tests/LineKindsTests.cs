@@ -62,8 +62,15 @@ public sealed class LineKindsTests
     [Fact]
     public void OtherIsShownOnlyWhenThereIsSome()
     {
-        Assert.Equal("<!-- aiflow:lines -->\n**Lines added:** 4 code · 0 tests · 0 docs (3 removed)\n<!-- /aiflow:lines -->", Block(4));
+        Assert.Equal("<!-- takt:lines -->\n**Lines added:** 4 code · 0 tests · 0 docs (3 removed)\n<!-- /takt:lines -->", Block(4));
         Assert.Contains("0 docs · 1204 other (3 removed)", Block(4, 1204), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LegacyAiflowLinesBlockIsReplacedInPlace()
+    {
+        var legacy = "<!-- aiflow:lines -->\n**Lines added:** 2 code · 0 tests · 0 docs (1 removed)\n<!-- /aiflow:lines -->\n\n## Goal\nBody";
+        Assert.Equal(Block(7) + "\n\n## Goal\nBody", LineKinds.WithBlock(legacy, Block(7)));
     }
 
     [Theory]

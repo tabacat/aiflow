@@ -60,6 +60,36 @@ public sealed class GitHookCommandTests : IDisposable
     }
 
     [Fact]
+    public void Prepare_commit_msg_appends_coauthor_trailer_from_legacy_env()
+    {
+        var path = WriteMsg("Legacy env commit\n");
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
+        var env = new Dictionary<string, string?> { [CoAuthor.LegacyEnvVariable] = coAuthor };
+
+        var code = GitHookCommand.Run(["prepare-commit-msg", path, "message"], name => env.GetValueOrDefault(name));
+
+        Assert.Equal(0, code);
+        Assert.Equal($"Legacy env commit\n\nCo-Authored-By: {coAuthor}\n", File.ReadAllText(path, new UTF8Encoding(false)));
+    }
+
+    [Fact]
+    public void Prepare_commit_msg_skips_when_legacy_skip_env_is_set()
+    {
+        var path = WriteMsg("start: task-2\n");
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
+        var env = new Dictionary<string, string?>
+        {
+            [CoAuthor.LegacyEnvVariable] = coAuthor,
+            [CoAuthor.LegacySkipEnvVariable] = "1",
+        };
+
+        var code = GitHookCommand.Run(["prepare-commit-msg", path, "message"], name => env.GetValueOrDefault(name));
+
+        Assert.Equal(0, code);
+        Assert.Equal("start: task-2\n", File.ReadAllText(path, new UTF8Encoding(false)));
+    }
+
+    [Fact]
     public void Prepare_commit_msg_skips_merge_commits()
     {
         var path = WriteMsg("Merge branch 'master'\n");

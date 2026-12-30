@@ -53,7 +53,7 @@ public static class NodeAdminEndpoints
         if (string.IsNullOrWhiteSpace(options.Value.PublicOrigin))
         {
             return ApiError.Result(
-                StatusCodes.Status503ServiceUnavailable, "not_configured", "Aiflow:PublicOrigin is not set on the server.");
+                StatusCodes.Status503ServiceUnavailable, "not_configured", "Takt:PublicOrigin is not set on the server.");
         }
 
         var user = AuditLog.ActorOf(context.User);

@@ -117,11 +117,11 @@ public sealed class GhEnvTests : CliCase
     {
         Assert.Equal(
             "gh() { local _t; _t=\"$(command gh auth token --hostname github.com --user anon-cat 2>/dev/null)\" "
-            + "&& [ -n \"$_t\" ] || { echo 'aiflow: аккаунт gh anon-cat (gh_account проекта) не авторизован: gh auth login' >&2; "
+            + "&& [ -n \"$_t\" ] || { echo 'takt: аккаунт gh anon-cat (gh_account проекта) не авторизован: gh auth login' >&2; "
             + "return 1; }; GH_TOKEN=\"$_t\" command gh \"$@\"; }; export -f gh 2>/dev/null || true\n",
             GhEnvCommand.Line("anon-cat"));
         SetLang("en");
-        Assert.Contains("echo 'aiflow: the gh account anon-cat (gh_account of the project) is not signed in: gh auth login' >&2",
+        Assert.Contains("echo 'takt: the gh account anon-cat (gh_account of the project) is not signed in: gh auth login' >&2",
             GhEnvCommand.Line("anon-cat"), StringComparison.Ordinal);
     }
 
@@ -129,6 +129,15 @@ public sealed class GhEnvTests : CliCase
     public void WrapperRefusesToRunGhWhenTheAccountIsNotSignedIn()
     {
         var bash = ProcessRunner.Which("bash");
+        if (OperatingSystem.IsWindows() && bash is not null && bash.Contains("System32", StringComparison.OrdinalIgnoreCase))
+        {
+            var gitBash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe");
+            if (File.Exists(gitBash))
+            {
+                bash = gitBash;
+            }
+        }
+
         Skip.If(bash is null, "bash is needed");
         // a fake gh: auth token of an unknown account fails, any other call prints GH_TOKEN
         var fake = Path.Combine(Tmp, "bin");
@@ -144,7 +153,9 @@ public sealed class GhEnvTests : CliCase
         var path = fake.Replace('\\', '/');
         if (OperatingSystem.IsWindows() && path.Length > 1 && path[1] == ':')
         {
-            path = "/" + char.ToLowerInvariant(path[0]) + path[2..];
+            var drive = char.ToLowerInvariant(path[0]);
+            var rest = path[2..];
+            path = $"/{drive}{rest}:/mnt/{drive}{rest}";
         }
 
         foreach (var (login, wantCode, want) in new[] { ("good", 0, "token=tok-good"), ("bad", 1, string.Empty) })

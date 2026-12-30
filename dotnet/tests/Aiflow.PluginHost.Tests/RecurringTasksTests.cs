@@ -27,7 +27,7 @@ public sealed class RecurringTasksTests : IDisposable
         var project = PluginProject.Of(_project.Root);
         _plugins = new AppPlugins(new ServiceSeams
         {
-            PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow"), "plugin-host"],
+            PluginCommand = [Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "takt.exe" : "takt"), "plugin-host"],
             PluginTimes = new PluginTimes { Restarts = [] },
             OwnVersion = "9.0.0",
         }, _home, () => { }, _ => { }, new PluginAccess(() => [project], _ => { }, toasts, () => new ToastPanel(string.Empty)),

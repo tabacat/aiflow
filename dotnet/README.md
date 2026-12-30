@@ -1,9 +1,9 @@
-# aiflow hub
+# takt hub
 
-Server for aiflow nodes: ASP.NET Core (.NET 10) minimal API with SQLite storage. It lives in `dotnet/` of
-`claude-plugins` next to the plugin (`plugins/aiflow/`); its history came over from the former `aiflow-server`
+Server for takt nodes: ASP.NET Core (.NET 10) minimal API with SQLite storage. It lives in `dotnet/` of
+`claude-plugins` next to the plugin (`plugins/takt/`); its history came over from the former `takt-server`
 repository. The hub is the library `src/Aiflow.Web` (the C# namespaces are still `Aiflow.Server`); the executable
-`aiflow` (`src/Aiflow`) starts it with `aiflow up --foreground --hub`. The same solution is the whole aiflow app that
+`takt` (`src/Aiflow`) starts it with `takt up --foreground --hub`. The same solution is the whole takt app that
 the installer puts on the user's machine and that the plugin's hooks call from `PATH`. Hub milestones: settings,
 database schema, `GET /healthz`, Docker image and CI (S1); user sign-in through OIDC, group policy, antiforgery and the audit log (S2); node authentication (S3); node snapshots, commands and the
 user state/action API (S4); the server panel (S5); the end-to-end test with a real node (S6).
@@ -18,48 +18,48 @@ holds what the test projects share: `FakeClaude`, `FakeGh`, `RecordingRunner`, `
 
 | Project | Contents |
 | --- | --- |
-| `src/Aiflow.Core` | `Lang` (interface language, `L(ru, en)`), `LDict`, `AiflowPaths` (aiflow home, the session texts), `AppFiles` (the texts built into the app and their copies in `~/.aiflow/app/<version>/`), `BuildInfo` (the app version); `Time`, `AiflowJson` (the JSON format of the aiflow files), `JsonRead` (JSON values as text, numbers and true or false), `ExactNumbers` (rounding of the exact binary value), `TextTools` (quoting, lines, close matches), `ProcessInfo`, `ProcessRunner`, `Globs`, `AiflowError`; `TaskStates`, `Settings`, `Models` (with `ProviderModelRegex()`), `TaskKeys`, `TaskIntake`; `Store`, `FileLock`, `Reports`; `Events` (event routing and the seen file), `ServeFile` (`serve.json` of a task, `Alive`, `View`: the dev servers of a task, read-only), `Deps` (dependencies between tasks and projects), `Goals` (`Rounds`), `PanelLinks` with `IPanelLinks` (the panel links of the service: its URL, the link of a task, the registered protocol), `RealPath` (paths with the links followed: the same path, a path inside a folder), `Ci` (CI summaries), `Amendments`, `PlanApproval` with `IPlanGh`, `ProtectedPaths`, `HumanCodes`, `Comments` (markers, bot logins, the limit regex), `AfterMerge`, `VersionInfo` (GitHub address and commit SHA helpers; the app version is `BuildInfo`, the update info of the panel is `AppUpdate.Info` in `Aiflow.Service`); `BuildInfo.Version`, `ProcessRunner.Need`/`RepoRoot`, `Models.UnknownModelNote`; `RunProcess` (the injectable process run), `GhAccount` (the `gh` account of a project and its token), `GhRetry` (retries of `gh` after network failures), `Labels` (queue labels); `CliTools/` (`CliRegistry`: active CLI plugin descriptors; `CliCatalog`: `CliStatus` and `CustomPrefix`; `CliToolConfig`: the `tools` key of the service file and the checks of an added CLI; `ToolUsage`: which projects and defaults chose a CLI in their `*_tool` keys) |
-| `src/Aiflow.Tools` | `ClaudeEnv`; `Sessions/` (the session abstraction: `IAgentCli` with `LaunchSpec`, `SessionClis` (the CLI of a role, the owner CLI of a session id, one merged session map), `HostedSessions` (the records, event logs and job folders of sessions aiflow runs itself in `<home>/sessions/hosted/`, id `<tool>-<8hex>`), `HostedCli` with `HostedSeams`, `DetachedProcess` (starts the process of a session, gives its output lines and its end to the starter, which alone writes the log), `HolderCli` (a session that the program `aiflow-holder` of `holder/` holds: the launch in the record, the copy of the program under `<home>/holder/`, the channel commands send, answer, interrupt and close), `PluginHolderCli` (runs any plugin-provided CLI through `CliBridge` + `aiflow-holder`, including `CheckLaunch` via `cli.check_launch` and `ReviewerLaunch`), `CustomSessionCli` (a CLI the user added: its run and continuation templates, the session id found by its expression, the history in the prompt file when there is no id), `HostedEvents` and `HostedEventReaders` (the readers of the event logs of each CLI, `HolderEvents` for the unified format `aiflow-events/1` of `protocol/session-events/`, plus archival readers `LegacyEvents` for older formats; the plain output of an added CLI is wrapped line by line), `HostedTurn` (one turn of `aiflow agent-host`: the event log, tokens, the end of the turn)); `IGh`/`GH` (`gh` calls, PR GraphQL batches, CI runs, labels), `PrGraphql`, `FailedTests` (the failed tests of a CI log); `Prices` (model prices and the cost of usage), `Usage` (token usage of tasks, the reviewer and the coordinator), `Transcripts` (archival Claude transcripts: usage, the conversation, background commands), `ApiErrors` (the usage limit and API errors at the end of a session), `OpencodeMessages` (archival opencode database reader) |
-| `src/Aiflow.Queue` | `Prompts` (the texts of every session: planner, worker, review, CI fix, resume, amendments, goals, the search rule, dependencies between tasks and projects, `set_after`); `MergeWorkflows` (the workflows of a merge commit); `Review`: `ReviewContext` (the state of a review run and `phase.json`), `ReviewRunner` (`gh` and reviewer execution), `ReviewerProcess` (the event stream of `opencode run`), `Reviewer` (hosted holder reviews via `PluginHolderCli.ReviewerLaunch` and one-shot read-only runs in `Reviewer.OneShot.cs`), `OneShotCommand` (the argv, stdin or prompt file of a one-shot run via CLI plugins or a custom template; `ReviewerTools`: checks the reviewer CLI via `CliRegistry` + custom CLI), `ReviewTexts` (markers, human comments, amendments in the brief), `PlanReview` (`aiflow review-plan`), `CiChecks` (the checks of CI, the wait, `CiWatch`, infrastructure failures, logs), `MergeHelpers` (merge, `patch_id`, `diff_lines`, the final verdict, the streak of equal outcomes), `Threads` (the bot's reviews, the code threads and their verdicts), `ReviewPublish` (findings, the review body and its comments), `ReviewRound` (`aiflow review`: one round with CI, the reviewer, the verdict and the merge); `Dispatcher` (the queue pass, sessions, reports, the planner and implementation stages, the scheduler, needs_human and the retry, discussions and questions, goals, the review queue and the review stages, the merge, PR states and lines, the GitHub outage check, the finished tasks, the worktrees and after_merge, the base branch: whether it is on origin, its CI, the CI runners, the red-branch pause and its repair), `DispatchSpawners`, `MissingTool`, `Coordinator` (the coordinator chat), `HomeCoordinator` (home coordinator chat with `cli.check_launch` trust check); `Dispatch/ServeProcesses` (the dev servers of `aiflow serve`: check, stop, spawn, and the start part `ServeProcesses.Start.cs`: `Start`, `WaitReady`, `FreePort`, `CheckName`, `JoinCommand`) |
-| `src/Aiflow.View` | the statistics (`Stats`, `Daily`), the formatters (`Formats`), the panel state (`ViewState`; the sessions of a task by board step in `BoardSessions`, the pauses and the red base branch in `QueueHolds`) and the text of `aiflow status` (`Status`) |
+| `src/Aiflow.Core` | `Lang` (interface language, `L(ru, en)`), `LDict`, `AiflowPaths` (takt home, the session texts), `AppFiles` (the texts built into the app and their copies in `~/.takt/app/<version>/`), `BuildInfo` (the app version); `Time`, `AiflowJson` (the JSON format of the takt files), `JsonRead` (JSON values as text, numbers and true or false), `ExactNumbers` (rounding of the exact binary value), `TextTools` (quoting, lines, close matches), `ProcessInfo`, `ProcessRunner`, `Globs`, `AiflowError`; `TaskStates`, `Settings`, `Models` (with `ProviderModelRegex()`), `TaskKeys`, `TaskIntake`; `Store`, `FileLock`, `Reports`; `Events` (event routing and the seen file), `ServeFile` (`serve.json` of a task, `Alive`, `View`: the dev servers of a task, read-only), `Deps` (dependencies between tasks and projects), `Goals` (`Rounds`), `PanelLinks` with `IPanelLinks` (the panel links of the service: its URL, the link of a task, the registered protocol), `RealPath` (paths with the links followed: the same path, a path inside a folder), `Ci` (CI summaries), `Amendments`, `PlanApproval` with `IPlanGh`, `ProtectedPaths`, `HumanCodes`, `Comments` (markers, bot logins, the limit regex), `AfterMerge`, `VersionInfo` (GitHub address and commit SHA helpers; the app version is `BuildInfo`, the update info of the panel is `AppUpdate.Info` in `Aiflow.Service`); `BuildInfo.Version`, `ProcessRunner.Need`/`RepoRoot`, `Models.UnknownModelNote`; `RunProcess` (the injectable process run), `GhAccount` (the `gh` account of a project and its token), `GhRetry` (retries of `gh` after network failures), `Labels` (queue labels); `CliTools/` (`CliRegistry`: active CLI plugin descriptors; `CliCatalog`: `CliStatus` and `CustomPrefix`; `CliToolConfig`: the `tools` key of the service file and the checks of an added CLI; `ToolUsage`: which projects and defaults chose a CLI in their `*_tool` keys) |
+| `src/Aiflow.Tools` | `ClaudeEnv`; `Sessions/` (the session abstraction: `IAgentCli` with `LaunchSpec`, `SessionClis` (the CLI of a role, the owner CLI of a session id, one merged session map), `HostedSessions` (the records, event logs and job folders of sessions takt runs itself in `<home>/sessions/hosted/`, id `<tool>-<8hex>`), `HostedCli` with `HostedSeams`, `DetachedProcess` (starts the process of a session, gives its output lines and its end to the starter, which alone writes the log), `HolderCli` (a session that the program `takt-holder` of `holder/` holds: the launch in the record, the copy of the program under `<home>/holder/`, the channel commands send, answer, interrupt and close), `PluginHolderCli` (runs any plugin-provided CLI through `CliBridge` + `takt-holder`, including `CheckLaunch` via `cli.check_launch` and `ReviewerLaunch`), `CustomSessionCli` (a CLI the user added: its run and continuation templates, the session id found by its expression, the history in the prompt file when there is no id), `HostedEvents` and `HostedEventReaders` (the readers of the event logs of each CLI, `HolderEvents` for the unified format `takt-events/1` of `protocol/session-events/`, plus archival readers `LegacyEvents` for older formats; the plain output of an added CLI is wrapped line by line), `HostedTurn` (one turn of `takt agent-host`: the event log, tokens, the end of the turn)); `IGh`/`GH` (`gh` calls, PR GraphQL batches, CI runs, labels), `PrGraphql`, `FailedTests` (the failed tests of a CI log); `Prices` (model prices and the cost of usage), `Usage` (token usage of tasks, the reviewer and the coordinator), `Transcripts` (archival Claude transcripts: usage, the conversation, background commands), `ApiErrors` (the usage limit and API errors at the end of a session), `OpencodeMessages` (archival opencode database reader) |
+| `src/Aiflow.Queue` | `Prompts` (the texts of every session: planner, worker, review, CI fix, resume, amendments, goals, the search rule, dependencies between tasks and projects, `set_after`); `MergeWorkflows` (the workflows of a merge commit); `Review`: `ReviewContext` (the state of a review run and `phase.json`), `ReviewRunner` (`gh` and reviewer execution), `ReviewerProcess` (the event stream of `opencode run`), `Reviewer` (hosted holder reviews via `PluginHolderCli.ReviewerLaunch` and one-shot read-only runs in `Reviewer.OneShot.cs`), `OneShotCommand` (the argv, stdin or prompt file of a one-shot run via CLI plugins or a custom template; `ReviewerTools`: checks the reviewer CLI via `CliRegistry` + custom CLI), `ReviewTexts` (markers, human comments, amendments in the brief), `PlanReview` (`takt review-plan`), `CiChecks` (the checks of CI, the wait, `CiWatch`, infrastructure failures, logs), `MergeHelpers` (merge, `patch_id`, `diff_lines`, the final verdict, the streak of equal outcomes), `Threads` (the bot's reviews, the code threads and their verdicts), `ReviewPublish` (findings, the review body and its comments), `ReviewRound` (`takt review`: one round with CI, the reviewer, the verdict and the merge); `Dispatcher` (the queue pass, sessions, reports, the planner and implementation stages, the scheduler, needs_human and the retry, discussions and questions, goals, the review queue and the review stages, the merge, PR states and lines, the GitHub outage check, the finished tasks, the worktrees and after_merge, the base branch: whether it is on origin, its CI, the CI runners, the red-branch pause and its repair), `DispatchSpawners`, `MissingTool`, `Coordinator` (the coordinator chat), `HomeCoordinator` (home coordinator chat with `cli.check_launch` trust check); `Dispatch/ServeProcesses` (the dev servers of `takt serve`: check, stop, spawn, and the start part `ServeProcesses.Start.cs`: `Start`, `WaitReady`, `FreePort`, `CheckName`, `JoinCommand`) |
+| `src/Aiflow.View` | the statistics (`Stats`, `Daily`), the formatters (`Formats`), the panel state (`ViewState`; the sessions of a task by board step in `BoardSessions`, the pauses and the red base branch in `QueueHolds`) and the text of `takt status` (`Status`) |
 | `src/Aiflow.Web` | one web server in two modes (see "Web server modes"): the hub (panel, `/api/*`, `/node/v2/*`, sign-in, audit, database; entry `HubHost.Run(args)`) and the local mode of the service; the action registry `ActionRegistry`; the GET routes of the local panel `Modes/LocalRoutes` (tray, daily, script log, version, the chat app preview and data) and the interface `IPanelTools` that the service implements; the panel page, the build of [`panel/`](../panel) |
-| `src/Aiflow.Service` | `ServiceClient` (the client of the commands: aiflow home, the registered projects, the global config, the panel and notify tokens, `PanelAction`, `Poke`, `Forget`, `CompareVersions`); `AppUpdate` (the app releases on GitHub: check, Velopack update on Windows, the `install.sh` command on Linux); `Agentation` (the agentation source: its webhook and its event stream) and `EventAdapters` (the event sources of the service); `Mcp/` (`McpServer`, `McpTools`, `McpProjects`: the MCP server of the Claude app, run by `aiflow mcp`); the local service: `ServiceState` (lock, info, spawn, stop, ensure), `ServiceHost` (the loop, the project passes, the pipe answers, the event sink), `PanelHost` (the panel in the service), `ReleaseCheck` (a newer app release), `EventRelay` (the session monitor), `ToastTexts`/`ToastQueue`, `SessionCache`, `ServiceSeams`; the panel actions: `Actions/` (`PanelActions`: the handler table, with the handlers by subject in `PanelActions.*.cs`, for example the tool actions and `upgrade_prompt` rows in `PanelActions.Tools.cs`; `UpdateActions`, `NodeActions`, `ProjectSettingsActions`, `MachineSettingsActions`, `ActionReplies`, `PanelContext`, `ActionTexts`, `RemoteState`), `CliTools/CliDetector` (probes enabled CLI plugins via `CliRegistry`/`CliBridge`, in parallel, kept 60 s), `Limits/` (`LimitsMonitor` polling plugin `cli.limits` endpoints, `LimitStates` with generic reason notes, `SubscriptionAccount`), `Harness/` (`Harnesses` resolving plugin harnesses, `PluginStage.StageShared`) and `Desktop/` (`SessionTabs`, `WindowFocus`, `Opener`, `PluginCliModels` per-folder `cli.models` cache, `Launcher`); `PanelTools` (`IPanelTools` of the local panel: the MCP tools, the chat app page); the node of a hub: `Node/` (`NodeFiles`, `NodeIdentity`, `NodePairing`, `NodeHttp`, `NodeCli`, `PanelNode`: the key, `aiflow node join|status|leave`, the node in the panel) and `NodeClient` (the node threads of the service); `Desktop/` also has the desktop entries (`Autostart`, `AppProtocol`, `DesktopVerb`) and the installer parts (`InstallHooks`, `UserPath`, `LegacyCleanup`) |
+| `src/Aiflow.Service` | `ServiceClient` (the client of the commands: takt home, the registered projects, the global config, the panel and notify tokens, `PanelAction`, `Poke`, `Forget`, `CompareVersions`); `AppUpdate` (the app releases on GitHub: check, Velopack update on Windows, the `install.sh` command on Linux); `Agentation` (the agentation source: its webhook and its event stream) and `EventAdapters` (the event sources of the service); `Mcp/` (`McpServer`, `McpTools`, `McpProjects`: the MCP server of the Claude app, run by `takt mcp`); the local service: `ServiceState` (lock, info, spawn, stop, ensure), `ServiceHost` (the loop, the project passes, the pipe answers, the event sink), `PanelHost` (the panel in the service), `ReleaseCheck` (a newer app release), `EventRelay` (the session monitor), `ToastTexts`/`ToastQueue`, `SessionCache`, `ServiceSeams`; the panel actions: `Actions/` (`PanelActions`: the handler table, with the handlers by subject in `PanelActions.*.cs`, for example the tool actions and `upgrade_prompt` rows in `PanelActions.Tools.cs`; `UpdateActions`, `NodeActions`, `ProjectSettingsActions`, `MachineSettingsActions`, `ActionReplies`, `PanelContext`, `ActionTexts`, `RemoteState`), `CliTools/CliDetector` (probes enabled CLI plugins via `CliRegistry`/`CliBridge`, in parallel, kept 60 s), `Limits/` (`LimitsMonitor` polling plugin `cli.limits` endpoints, `LimitStates` with generic reason notes, `SubscriptionAccount`), `Harness/` (`Harnesses` resolving plugin harnesses, `PluginStage.StageShared`) and `Desktop/` (`SessionTabs`, `WindowFocus`, `Opener`, `PluginCliModels` per-folder `cli.models` cache, `Launcher`); `PanelTools` (`IPanelTools` of the local panel: the MCP tools, the chat app page); the node of a hub: `Node/` (`NodeFiles`, `NodeIdentity`, `NodePairing`, `NodeHttp`, `NodeCli`, `PanelNode`: the key, `takt node join|status|leave`, the node in the panel) and `NodeClient` (the node threads of the service); `Desktop/` also has the desktop entries (`Autostart`, `AppProtocol`, `DesktopVerb`) and the installer parts (`InstallHooks`, `UserPath`, `LegacyCleanup`) |
 | `src/Aiflow.Plugin`, `src/Aiflow.Plugin.Secrets` | the contracts of the app plugins ([docs/plugins.md](../docs/plugins.md)): the base one and one assembly for each right. Public from the first release: within a major of the API they only grow; their assembly version is that major |
 | `src/Aiflow.Plugin.Sdk` | no code: the NuGet package of the contracts (`ref/` only), a file of each release |
 | `app-plugins/` | the app plugins that this repository publishes ([README](app-plugins/README.md)); the app does not contain them |
-| `src/Aiflow.PluginHost` | what a plugin process does (`aiflow plugin-host`, `HostProcess`), the check `aiflow --check-plugin <folder>`, the load context, the list of rights `PluginRights`, the check of a package without loading it (`PackageInspector`), the JSON channel `PluginConnection` |
-| `src/Aiflow` | the executable `aiflow`: `Cli.Run` with `CliSeams`, the argument parser `Args/` (every command, its help in English only, grouped by purpose, and its usage errors); `aiflow` with no arguments is `aiflow up --open`; `--version`, `up --hub`, `review-plan --pr N`, `review --pr N`, `setup-worktree`, `after-merge`, `drop-worktree` (`WorktreeCommands`); `Commands/`: `report`, `status`, `stats`, `tick`, `after`, `approve`, `reply`, `model`, `amend`, `enqueue`, `init`, `doctor`, `gh-env`, `intake-rules` (and `status --intake-rules`), `chat`, `run`, `service`, `up`, `down`, `stop`, `ui`, `projects`, `forget` (`ServiceCommands`), `serve` (`ServeCommand`); `mcp` (`McpServer`); `Hooks/`: the hooks of Claude Code `aiflow hook search-guard` (the search guard and the write fence), `aiflow hook prompt`, `aiflow hook inbox`; a parsed command without a handler is an internal error (exit 1) |
+| `src/Aiflow.PluginHost` | what a plugin process does (`takt plugin-host`, `HostProcess`), the check `takt --check-plugin <folder>`, the load context, the list of rights `PluginRights`, the check of a package without loading it (`PackageInspector`), the JSON channel `PluginConnection` |
+| `src/Aiflow` | the executable `takt`: `Cli.Run` with `CliSeams`, the argument parser `Args/` (every command, its help in English only, grouped by purpose, and its usage errors); `takt` with no arguments is `takt up --open`; `--version`, `up --hub`, `review-plan --pr N`, `review --pr N`, `setup-worktree`, `after-merge`, `drop-worktree` (`WorktreeCommands`); `Commands/`: `report`, `status`, `stats`, `tick`, `after`, `approve`, `reply`, `model`, `amend`, `enqueue`, `init`, `doctor`, `gh-env`, `intake-rules` (and `status --intake-rules`), `chat`, `run`, `service`, `up`, `down`, `stop`, `ui`, `projects`, `forget` (`ServiceCommands`), `serve` (`ServeCommand`); `mcp` (`McpServer`); `Hooks/`: the hooks of Claude Code `takt hook search-guard` (the search guard and the write fence), `takt hook prompt`, `takt hook inbox`; a parsed command without a handler is an internal error (exit 1) |
 
-`aiflow --version` prints the app version, which CI passes with `-p:Version=` (`.github/scripts/app-version.sh`):
+`takt --version` prints the app version, which CI passes with `-p:Version=` (`.github/scripts/app-version.sh`):
 - a stable release `MAJOR.MINOR.PATCH`: the previous stable tag of `AppVersionPrefix` (`Directory.Build.props`) plus
   one, or `MAJOR.MINOR.0` for a new prefix;
 - a pre-release `<next stable>-<n>.g<sha7>` (for example `2.3.0-12.gabc1234`): `n` counts the commits from 1 (the
   commit of the previous stable tag, or the commit that changed the prefix, is 1) and the short commit. It sorts above the previous stable release
   and below the next one (SemVer).
 
-A local build is `0.0.0-dev`: it never asks for an update and `aiflow doctor --hook --min-version` never warns about
+A local build is `0.0.0-dev`: it never asks for an update and `takt doctor --hook --min-version` never warns about
 it. The service writes the numeric version to `service.json`, `/api/state.version` and the node's `plugin_version`,
 and the full version to `build` (`ping`, `service.json`): a pre-release service is replaced by a newer pre-release of
 the same `MAJOR.MINOR.PATCH`.
 
 The texts the sessions read are built into `Aiflow.Core` as resources: `AppFiles/prompts/*` (planner rules),
-`AppFiles/templates/*` (`aiflow init`, reviewer prompts) and files linked from the plugin: `agents/*.md`, the skills
-under `plugin/skills/` (`aiflow intake-rules` prints `plugin/skills/intake/SKILL.md`), and the shared `plugin/AIFLOW.md`
-(from `plugins/aiflow/cli/`). `AppFiles.FilePath` writes one to `~/.aiflow/app/<version>/` when a session needs it as a
-file; `PluginStage.StageShared` stages shared skills and `AIFLOW.md` into `~/.aiflow/plugins/shared/` for CLI plugins.
+`AppFiles/templates/*` (`takt init`, reviewer prompts) and files linked from the plugin: `agents/*.md`, the skills
+under `plugin/skills/` (`takt intake-rules` prints `plugin/skills/intake/SKILL.md`), and the shared `plugin/TAKT.md`
+(from `plugins/takt/cli/`). `AppFiles.FilePath` writes one to `~/.takt/app/<version>/` when a session needs it as a
+file; `PluginStage.StageShared` stages shared skills and `TAKT.md` into `~/.takt/plugins/shared/` for CLI plugins.
 Nothing reads the plugin folder at run time.
 
 ### Binaries and start time
 
-`dotnet publish src/Aiflow -c Release -r <rid>` builds a self-contained single-file ReadyToRun `aiflow` for `win-x64`,
+`dotnet publish src/Aiflow -c Release -r <rid>` builds a self-contained single-file ReadyToRun `takt` for `win-x64`,
 `linux-x64` and `linux-arm64`; macOS is not built (the settings apply only with a runtime identifier; the Docker image
 publishes without one and runs on the runtime of its base image). The CI job `publish` builds the three on native
 runners with the version of the job `version`, runs each with `--version` and measures the start time. Windows: the
-Velopack package (`vpk pack`, pack id `aiflow`, no Velopack shortcuts): `aiflow-<version>-win-x64-Setup.exe` (renamed after `vpk pack`), the full `.nupkg`
-and the update feed. Linux: `aiflow-<rid>.tar.gz` with the binary alone at its root (with the exec bit). The jobs
+Velopack package (`vpk pack`, pack id `takt`, no Velopack shortcuts): `takt-<version>-win-x64-Setup.exe` (renamed after `vpk pack`), the full `.nupkg`
+and the update feed. Linux: `takt-<rid>.tar.gz` with the binary alone at its root (with the exec bit). The jobs
 `install-linux` and `install-windows` install them (`install.sh` from a local copy of the release; `Setup.exe
---silent`), check what the install leaves (PATH, the `Run` value, `aiflow://`, the Start menu item) and, on Windows,
-uninstall and check that it is gone and `~/.aiflow` stays.
+--silent`), check what the install leaves (PATH, the `Run` value, `takt://`, the Start menu item) and, on Windows,
+uninstall and check that it is gone and `~/.takt` stays.
 
 The job `upload-release` puts all of it and `Aiflow.Plugin.Sdk.<version>.nupkg` with [`install.sh`](install.sh) and `SHA256SUMS` (`sha256sum` format) into a
 draft release, which users do not see, while the checks and the install tests still run. The job `release` makes the
@@ -73,31 +73,31 @@ attestation of GitHub (keyless, the identity of the workflow run); check a downl
   after the new one is published), is never marked latest, and an older build never replaces the pre-release of a newer
   commit. `install.sh` finds its
   tag through the GitHub API; take the script itself from `master`:
-  `curl -fsSL https://raw.githubusercontent.com/tabacat/claude-plugins/master/dotnet/install.sh | AIFLOW_CHANNEL=prerelease sh`;
+  `curl -fsSL https://raw.githubusercontent.com/tabacat/claude-plugins/master/dotnet/install.sh | TAKT_CHANNEL=prerelease sh`;
 - a manual run of the workflow `dotnet` on `master` with `stable`: the release `<version>` (tag and title; `app-v<version>`
   before 2.0), marked latest (`releases/latest/download/`), then the hub image `<version>` and `latest`
   (`hub-image.yml`; a push to `master` tags only `edge` and the commit).
 
 It also deletes the `build-*` releases of the earlier delivery. The update channel (`update_channel` in
-`~/.aiflow/config.json`: `stable` by default or `prerelease`; `aiflow update --channel`, the panel's general settings)
+`~/.takt/config.json`: `stable` by default or `prerelease`; `takt update --channel`, the panel's general settings)
 decides what the app offers: `stable` only the latest stable release, `prerelease` also the pre-release (Velopack
-`GithubSource` with pre-releases; Linux: `AIFLOW_CHANNEL=prerelease` for `install.sh`). Back on `stable`, a
+`GithubSource` with pre-releases; Linux: `TAKT_CHANNEL=prerelease` for `install.sh`). Back on `stable`, a
 pre-release install waits for the next stable release (no downgrade).
 
 The Windows installer runs the install hook of the app (`VelopackApp` in `Program.cs`, `Desktop/InstallHooks`): the
-user PATH gets `%LocalAppData%\aiflow\current`, then the `Run` value `aiflow`, `HKCU\Software\Classes\aiflow`, the
-Start menu item `Programs\aiflow\aiflow.lnk` (`aiflow desktop open` through `conhost --headless`), the cleanup of the
+user PATH gets `%LocalAppData%\takt\current`, then the `Run` value `takt`, `HKCU\Software\Classes\takt`, the
+Start menu item `Programs\takt\takt.lnk` (`takt desktop open` through `conhost --headless`), the cleanup of the
 old delivery (`Desktop/LegacyCleanup`, also at every service start) and the service start. The uninstall hook takes
-all of it back; `~/.aiflow` stays. Updates: `aiflow update [--check]`, the panel actions `check_update`/`update_app`
+all of it back; `~/.takt` stays. Updates: `takt update [--check]`, the panel actions `check_update`/`update_app`
 and the 6-hour check of the service, never silent.
 
-The hooks call the binary as `aiflow hook search-guard`, `aiflow hook prompt` and `aiflow hook inbox`
+The hooks call the binary as `takt hook search-guard`, `takt hook prompt` and `takt hook inbox`
 (`src/Aiflow/Hooks`). Each exits before it reads any project when it has nothing to do: `search-guard` and `inbox`
-when `guard/` or `inbox/` of the aiflow home is empty, `prompt` when the state folder does not exist.
+when `guard/` or `inbox/` of the takt home is empty, `prompt` when the state folder does not exist.
 
-Start time of `aiflow --version` (median of 20 runs after 2 warm-up runs):
+Start time of `takt --version` (median of 20 runs after 2 warm-up runs):
 
-| Platform | `aiflow --version` |
+| Platform | `takt --version` |
 | --- | --- |
 | Windows 11, x64 (local machine) | 28 ms |
 | Linux x64 (Docker on the same machine) | 16 ms |
@@ -108,9 +108,9 @@ Start time of `aiflow --version` (median of 20 runs after 2 warm-up runs):
 The CI numbers come from the job `publish` (its step summary has them for every run); shared runners vary from run
 to run.
 
-Time of a hook call that has nothing to do (an empty aiflow home; the input is piped through `bash`, median of 20
-runs after 2 warm-up runs, Windows 11 x64, a busy local machine where `aiflow --version` took 73 ms in the same
-measure): `aiflow hook search-guard` 65 ms, `aiflow hook prompt` 87 ms, `aiflow hook inbox` 91 ms. A hook costs about
+Time of a hook call that has nothing to do (an empty takt home; the input is piped through `bash`, median of 20
+runs after 2 warm-up runs, Windows 11 x64, a busy local machine where `takt --version` took 73 ms in the same
+measure): `takt hook search-guard` 65 ms, `takt hook prompt` 87 ms, `takt hook inbox` 91 ms. A hook costs about
 one start of the binary.
 
 ## Web server modes
@@ -124,12 +124,12 @@ only read the request and call it).
   from the node snapshots (`NodeProjects`), the actions become node commands (`NodeCommands`). Everything below.
 - Local (`AuthMode.Local(token, port)`, for the local service): Kestrel listens on
   `127.0.0.1:<port>` only. A request whose `Host` (without the port) is not `127.0.0.1` or `localhost` gets `403`
-  (`{"error":"forbidden"}` on `/api/*`, the text `forbidden` elsewhere); a `POST` without the header `X-Aiflow-Token`
+  (`{"error":"forbidden"}` on `/api/*`, the text `forbidden` elsewhere); a `POST` without the header `X-Takt-Token`
   equal to the token of the service gets `403 {"error":"forbidden"}`. Every other request needs the sign-in cookie or
   that header (`PanelSignIn`): without them a page (`/`, `/terminal/{id}`) answers `401` with the sign-in page, the
   rest `403`; the static files, the PWA files and `/signin` are public. `/signin?code=…` takes a one-time code (5
   minutes, one use, signed with the token and bound to the port) and sets the cookie. `GET /` is the panel page in `local`
-  mode with the token, the language of this machine (`AIFLOW_LANG`, else `lang` of `~/.aiflow/config.json`) and the CSP
+  mode with the token, the language of this machine (`TAKT_LANG`, else `lang` of `~/.takt/config.json`) and the CSP
   with `worker-src 'self'`. No accounts, database, health check, rate limits or node routes: they answer `404`. The
   body of `/api/action` has no 64 KB cap; bad JSON is `400 {"error": "<parser message>"}`. The projects come from
   their folders (`LocalProjects`, the panel state of `Aiflow.View`), the actions run in-process (`LocalActions`:
@@ -138,11 +138,11 @@ only read the request and call it).
   `projects`): the link of this machine to a hub from `IPanelNode`, or `null`; the hub state has no such key. A call that does not come from the panel (`origin` is not `panel`, a node relay) gets fixed
   codes: `400 bad_command` (not an object, unknown action), `403 local_only` (an action the hub may not send),
   `404 unknown_project` (unknown, not initialized or `remote: false` in its config), the same for `tick`.
-  `open_session`, `open_orchestrator` and `open_reviewer` open a terminal tab (Windows Terminal window `aiflow`, else
+  `open_session`, `open_orchestrator` and `open_reviewer` open a terminal tab (Windows Terminal window `takt`, else
   `cmd`; Terminal on macOS; `x-terminal-emulator`, `gnome-terminal`, `konsole` or `xterm` on Linux); `open_url` opens only
   `http`/`https` links; `open_folder` opens the project root in the file manager; `open_attached_folder` (`value`: a
   path) opens only a folder from the project's `folders` that is on disk.
-  Attached folders (`folders` of `.aiflow/config.json`, `AttachedFolders` in `Aiflow.Core`): folders outside the
+  Attached folders (`folders` of `.takt/config.json`, `AttachedFolders` in `Aiflow.Core`): folders outside the
   repository with `path`, `label`, `description`, `access` (`read`/`write`) and `roles` (`planner`, `worker`,
   `reviewer`). A launch of such a role gets a prompt block and `--add-dir` for each folder on disk (a missing one is
   `folder_missing` in the task log); `write` folders are extra roots of the write fence; the opencode reviewer gets the
@@ -152,15 +152,15 @@ only read the request and call it).
   `GET /api/live?token=` is the one WebSocket of the page (`LiveRoutes`): the state of `/api/state`, first whole and then
   only what changed, and the new events of each open chat. The state is built once for all pages, on a change of the
   queue, when a page asks and every 5 s. The service panel (`AuthMode.Local(token, port)`, `service: true` in `/api/state`) also has
-  `POST /api/notify` (and its `OPTIONS` preflight, CORS `*`): the notify token in `X-Aiflow-Token` or `?token=`
+  `POST /api/notify` (and its `OPTIONS` preflight, CORS `*`): the notify token in `X-Takt-Token` or `?token=`
   (else `403`), one event or a list, the query fields added to each; the panel token is not accepted there. The
-  one-project panel of `aiflow ui` passes `service: false`: no `/api/notify`. The service runs the panel in its own
+  one-project panel of `takt ui` passes `service: false`: no `/api/notify`. The service runs the panel in its own
   process (`PanelHost`, `127.0.0.1:<ui_port>`); a busy port leaves the service without a panel, `panel_error` in
   `service.json` says why, and it tries again every 30 s. A changed `ui_port` (`set_ui_port`, or the file) moves the
   panel to the new port on the next pass, without a restart; `0` closes it.
 
-Settings are layered: built-in defaults ← the service file `~/.aiflow/config.json` (project options that are not
-project-only; dicts merge one level deep) ← the project's `.aiflow/config.json`. A missing or damaged service file
+Settings are layered: built-in defaults ← the service file `~/.takt/config.json` (project options that are not
+project-only; dicts merge one level deep) ← the project's `.takt/config.json`. A missing or damaged service file
 gives built-in ← project. `ui_port` and `tick_seconds` are service settings only; the same keys in a project file are
 ignored. Every write to the service file holds `config.lock`. The panel edits the defaults with `get_default_config` /
 `set_default_config` and the service settings with `set_ui_port` (answers `{ui_port, url}`) and `set_tick_seconds`;
@@ -183,10 +183,10 @@ embeds both (`Panel.targets`, see "Build and test").
 
 `GET /` serves the page in `server` mode to a signed-in user of the allowed group (others: OIDC redirect or `403`).
 The server replaces `__AIFLOW_MODE__`, `__AIFLOW_TOKEN__` (antiforgery request token), `__AIFLOW_LANG__`
-(`Aiflow__Lang`) and `__AIFLOW_NONCE__` (16 random bytes per request, base64) and sends a strict
+(`Takt__Lang`) and `__AIFLOW_NONCE__` (16 random bytes per request, base64) and sends a strict
 `Content-Security-Policy` with the same nonce (`script-src 'nonce-…'`, `frame-ancestors 'none'`). The start fails
 if the page lacks one of the placeholders or refers to a file that is not embedded. `/manifest.webmanifest`
-(language of `Aiflow__Lang`), `/icon-192.png`, `/icon-512.png` and `/icon-maskable-512.png` are anonymous, and so are `GET /assets/{file}` (the scripts, styles and fonts of the page; the names have
+(language of `Takt__Lang`), `/icon-192.png`, `/icon-512.png` and `/icon-maskable-512.png` are anonymous, and so are `GET /assets/{file}` (the scripts, styles and fonts of the page; the names have
 a content hash, so they are cached for a year) and `GET /licenses/{file}` (the licences of what the page contains); any
 other name is `404`. Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
 and `X-Frame-Options: DENY`.
@@ -210,7 +210,7 @@ device". It is made for the panel installed on an Android phone. Each device cho
   a browser shows its own in place of a push that shows nothing.
 - The server finds the new events in the snapshots of the nodes. An event is sent once. An event
   older than 15 minutes is sent only while its task still waits for the user, so a computer that connects again repeats nothing.
-- The server needs outbound https to the push services of `Aiflow__PushHosts`: `fcm.googleapis.com` for Chrome and
+- The server needs outbound https to the push services of `Takt__PushHosts`: `fcm.googleapis.com` for Chrome and
   `updates.push.services.mozilla.com` for Firefox by default. When a browser uses another one, turning on fails and the
   message names the host: add it to the setting.
 - The messages are encrypted for the browser (RFC 8291); a push service sees only the size and the time. The server signs with
@@ -222,7 +222,7 @@ device". It is made for the panel installed on an Android phone. Each device cho
   with its settings. A log out removes it, and so do 60 days without an open page.
 
 The node protocol is v2; [`protocol/README.md`](protocol/README.md) has the messages, the signatures and the test vectors.
-Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another version, and on every path under
+Every node request carries `X-Takt-Protocol: 2`; without it, or with another version, and on every path under
 `/node/v1/` the server answers `426 {"error":"unsupported_protocol","message","supported":[2]}`. Errors are
 `{"error","message"}`.
 
@@ -244,7 +244,7 @@ Every node request carries `X-Aiflow-Protocol: 2`; without it, or with another v
 - The key of the server is the file `<DataDir>/node-server-key.pem`, made at the first start and readable by its owner only.
   Every connected computer accepts only this key: **back it up with the database**. Without the file the server makes a new
   one and every computer has to be connected again; an unreadable file stops the start.
-- Without `Aiflow__PublicOrigin` pairing and sessions answer `503 not_configured`.
+- Without `Takt__PublicOrigin` pairing and sessions answer `503 not_configured`.
 - Sessions are in memory. After a restart the nodes make new ones by themselves; revoking a node ends its sessions at
   once. The user cookie is ignored on `/node/`.
 - Rate limits (fixed window of one minute, `429 rate_limited` with `Retry-After`): per client IP — pair 10, session 20;
@@ -297,7 +297,7 @@ files of messages on their way to a computer.
 - The node opens one socket, `GET /node/v2/live`, and keeps it. Its messages are in
   [`protocol/README.md`](protocol/README.md#chats).
 - A page opens one socket, `GET /api/live`, with its first chat: a signed-in user, and an `Origin` of this server
-  (`Aiflow__PublicOrigin`, or the host of the request). The page sends `chat {sub, project, sid, after}` and
+  (`Takt__PublicOrigin`, or the host of the request). The page sends `chat {sub, project, sid, after}` and
   `chat_end {sub}`, with `project` = `<node_id>/<key>`. The hub sends `events {sub, events}`, `session {sub, status}`,
   `gone {sub}` (no such session, or not of this project), `offline {sub}` (the node has no socket; the chat goes on by
   itself when it has) and `closed {sub, reason}` (`off`: switched off on that computer, `revoked`, `limit`: more than 20
@@ -324,7 +324,7 @@ files of messages on their way to a computer.
 
 ## Panel demo mode (developers)
 
-`aiflow ui --demo [--scenario NAME] [--port N] [--open]` serves the local panel page with fixture data, to compare
+`takt ui --demo [--scenario NAME] [--port N] [--open]` serves the local panel page with fixture data, to compare
 the UI with the design without a queue. It runs in the foreground until Ctrl+C, also outside a repository, on
 `127.0.0.1:8766` by default. It never starts or calls the service, reads and writes no queue, and keeps its panel
 token in memory: no `ui.pid`, no `panel.token`. An action answers success with the notice "demo mode: the action was
@@ -345,7 +345,7 @@ not run" and runs nothing.
 | `offlinestale` | the first state answers the board, then the connection breaks: the page keeps the last board dimmed under the banner "Служба не отвечает. Ниже — данные на hh:mm" |
 | `console` | tasks for every console state: a working, a waiting and an idle session, past review rounds, a failed session, a task that waits for another and has no session, and a goal with two rounds. Only here do the open actions answer with a terminal, `/api/terminals` lists the opened ones, and `/api/terminal/{id}/ws` sends canned output and `size`. Input is ignored |
 
-`GET /?demo=NAME` sets the cookie `aiflow_demo` of the browser, so one running demo shows every scenario: the command
+`GET /?demo=NAME` sets the cookie `takt_demo` of the browser, so one running demo shows every scenario: the command
 prints a link for each. An unknown name gives the scenario of the command. The fixtures live in
 `src/Aiflow.Web/Panel/Demo/DemoFixture.cs`; a new scenario is one entry of `Scenarios`.
 
@@ -364,7 +364,7 @@ dotnet test
 ```
 
 The image builds from the repository root (it embeds two texts of the plugin); `Dockerfile.dockerignore` lets in only the
-build inputs. Its entrypoint is `dotnet aiflow.dll up --foreground --hub`:
+build inputs. Its entrypoint is `dotnet takt.dll up --foreground --hub`:
 
 ```
 docker build -f dotnet/Dockerfile .
@@ -377,15 +377,15 @@ server image from `Dockerfile`. A PR also checks that the Windows publish keeps 
 new push to it cancels its older run. A push to `master` builds the app packages, tests their install and publishes the
 release `<version>`, then the new versions of [`app-plugins/`](app-plugins/README.md) into the branch `app-plugins`; its run
 is never cancelled.
-[`.github/workflows/hub-image.yml`](../.github/workflows/hub-image.yml) publishes `ghcr.io/tabacat/aiflow` on a push to
+[`.github/workflows/hub-image.yml`](../.github/workflows/hub-image.yml) publishes `ghcr.io/tabacat/takt` on a push to
 `master` (tags `edge` and `sha-<short>`) and on `v*` tags (`<version>`, `<major>.<minor>`, `latest`).
 
 ## End-to-end test
 
-`e2e/` runs the whole chain in docker compose: the server image behind nginx with TLS, and a real aiflow node
+`e2e/` runs the whole chain in docker compose: the server image behind nginx with TLS, and a real takt node
 with a stub project. The node is the build of `src/Aiflow` of the working tree on `PATH`, as the installed app, in an
 image without Python.
-The scenario: a code from `/api/nodes/pairings` → `aiflow node join` with it → the snapshot in `/api/state` →
+The scenario: a code from `/api/nodes/pairings` → `takt node join` with it → the snapshot in `/api/state` →
 `pause` through `/api/action` and the node's queue is paused → `enqueue` and the task is in the snapshot → the history of a
 prepared session and a new event of it come through the WebSockets (again after the restart below) → a file of just
 under 10 MB goes with a message through nginx to the disk of the node and leaves the server → stop the
@@ -403,15 +403,15 @@ It builds the images (both from the repository root context), runs every step wi
 step), prints `docker compose logs` of all services on failure and always ends with `docker compose down -v` and the
 removal of the node image. A run takes a few minutes. `E2E_PORT` changes the host port of nginx (default `8443`, bound
 to `127.0.0.1`; in GitHub Actions a free port); `E2E_KEEP=1` leaves the containers and the node image for a look around
-(then `docker compose -p aiflow-e2e down -v --rmi local` and `docker image rm aiflow-e2e-node`). The test network takes
+(then `docker compose -p takt-e2e down -v --rmi local` and `docker image rm takt-e2e-node`). The test network takes
 a `/24` of `10.213.0.0/16` that no Docker network on the host uses, and in GitHub Actions the compose project is named
 after the run, so parallel runs on one Docker host do not collide.
 
 The protocol contract, the panel and the node of the end-to-end test all come from the same commit: there is nothing
 to bump.
 
-Test sign-in: the server in the test runs with `ASPNETCORE_ENVIRONMENT=E2E` and `Aiflow__TestAuth=true`.
-`POST /e2e/login {"user": "<name>", "groups": ["aiflow"]}` then signs in the normal cookie session (`204`); the rest is
+Test sign-in: the server in the test runs with `ASPNETCORE_ENVIRONMENT=E2E` and `Takt__TestAuth=true`.
+`POST /e2e/login {"user": "<name>", "groups": ["takt"]}` then signs in the normal cookie session (`204`); the rest is
 the real path: the group policy, `GET /api/session` and the antiforgery token, the `login` audit entry. OIDC is not
 registered, and a page without a session answers `401`. It is safe because it cannot be turned on by accident: the
 flag works only together with the `E2E` environment, the flag in any other environment stops the start, a loud
@@ -423,18 +423,18 @@ warning is logged at start, and without the flag `/e2e/login` does not exist and
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `Aiflow__PublicOrigin` | none | Public origin, `https://host` without path and trailing `/`. Validated at start when set. |
-| `Aiflow__KnownProxies` | empty | Comma-separated IPs or CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted. Empty: only loopback is trusted. An invalid entry stops the start. |
-| `Aiflow__DataDir` | `/data` in the image, `./data` otherwise | Folder with the SQLite file `aiflow.db`, the DataProtection keys in `keys/` and the files of chat messages on their way in `files/` (at most 500 MB, for minutes; no backup needed). |
-| `Aiflow__Lang` | `en` | Panel language (`ru` or `en`; another value stops the start): the page, the manifest and `lang` of `GET /api/state`; never taken from a node. The notifications have it too. |
-| `Aiflow__PushHosts` | `fcm.googleapis.com,updates.push.services.mozilla.com` | Comma-separated exact host names of the push services that the server may call (see "Notifications"). An entry with a scheme, a port, a path or `*` stops the start. |
-| `ConnectionStrings__Aiflow` | `Data Source=<DataDir>/aiflow.db` | Overrides the database connection string. |
+| `Takt__PublicOrigin` | none | Public origin, `https://host` without path and trailing `/`. Validated at start when set. |
+| `Takt__KnownProxies` | empty | Comma-separated IPs or CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted. Empty: only loopback is trusted. An invalid entry stops the start. |
+| `Takt__DataDir` | `/data` in the image, `./data` otherwise | Folder with the SQLite file `takt.db`, the DataProtection keys in `keys/` and the files of chat messages on their way in `files/` (at most 500 MB, for minutes; no backup needed). |
+| `Takt__Lang` | `en` | Panel language (`ru` or `en`; another value stops the start): the page, the manifest and `lang` of `GET /api/state`; never taken from a node. The notifications have it too. |
+| `Takt__PushHosts` | `fcm.googleapis.com,updates.push.services.mozilla.com` | Comma-separated exact host names of the push services that the server may call (see "Notifications"). An entry with a scheme, a port, a path or `*` stops the start. |
+| `ConnectionStrings__Takt` | `Data Source=<DataDir>/takt.db` | Overrides the database connection string. |
 | `Oidc__Authority` | none, **required** | OIDC issuer URL (Authelia), absolute `https://` URI. |
 | `Oidc__ClientId` | none, **required** | OIDC client id. |
 | `Oidc__ClientSecretFile` | none, **required** | Path to a readable file with the client secret, never the secret itself. Read once at start, surrounding whitespace trimmed. |
-| `Oidc__AllowedGroups` | `aiflow` | Comma-separated groups; a user needs at least one of them. Compared case-sensitively. |
+| `Oidc__AllowedGroups` | `takt` | Comma-separated groups; a user needs at least one of them. Compared case-sensitively. |
 | `Oidc__GroupsClaim` | `groups` | Claim with the user's groups (ID token or userinfo). |
-| `Aiflow__TestAuth` | `false` | Test sign-in for the end-to-end test instead of OIDC (see "End-to-end test"). Allowed only with `ASPNETCORE_ENVIRONMENT=E2E`; in any other environment the start fails. Never set it on a real server. |
+| `Takt__TestAuth` | `false` | Test sign-in for the end-to-end test instead of OIDC (see "End-to-end test"). Allowed only with `ASPNETCORE_ENVIRONMENT=E2E`; in any other environment the start fails. Never set it on a real server. |
 | `ASPNETCORE_URLS` | `http://+:8080` (image) | Listen address. |
 
 On start the app creates the data folder and applies all pending EF Core migrations. If a migration fails, the process exits.
@@ -451,8 +451,8 @@ docker compose up -d
 curl http://127.0.0.1:8080/healthz
 ```
 
-See [`docker-compose.yml`](docker-compose.yml). It runs the published image `ghcr.io/tabacat/aiflow:edge` (the latest
-build of `master`); put a `sha-<short>` tag there to pin one build. It publishes the port on `127.0.0.1` only: put a reverse proxy in front. `AIFLOW_PORT` changes the host port.
+See [`docker-compose.yml`](docker-compose.yml). It runs the published image `ghcr.io/tabacat/takt:edge` (the latest
+build of `master`); put a `sha-<short>` tag there to pin one build. It publishes the port on `127.0.0.1` only: put a reverse proxy in front. `TAKT_PORT` changes the host port.
 The image has no shell and no curl, so the compose file has no `healthcheck`; use `/healthz` from the proxy or a monitor.
 
 ### nginx
@@ -460,7 +460,7 @@ The image has no shell and no curl, so the compose file has no `healthcheck`; us
 ```nginx
 server {
     listen 443 ssl;
-    server_name aiflow.example.com;
+    server_name takt.example.com;
 
     # ssl_certificate ...; ssl_certificate_key ...;
 
@@ -478,7 +478,7 @@ server {
 }
 ```
 
-Set `Aiflow__KnownProxies` to the address nginx connects from (for nginx on the host and a published port, the Docker bridge gateway, for example `172.16.0.0/12`). Headers from other addresses are ignored.
+Set `Takt__KnownProxies` to the address nginx connects from (for nginx on the host and a published port, the Docker bridge gateway, for example `172.16.0.0/12`). Headers from other addresses are ignored.
 
 The three WebSocket lines are for the chats. An installation from before the chats needs them added once. Both sides send a
 ping every 20 s, so the default `proxy_read_timeout` of 60 s is enough.
@@ -491,17 +491,17 @@ nginx refuses a larger file, and the page names this line.
 Add a client to the Authelia configuration (`identity_providers.oidc.clients`):
 
 ```yaml
-- client_id: aiflow
-  client_name: aiflow
+- client_id: takt
+  client_name: takt
   client_secret: '$pbkdf2-sha512$...'   # hash of the secret stored in Oidc__ClientSecretFile
   public: false
   authorization_policy: two_factor
   redirect_uris:
-    - https://aiflow.example.com/signin-oidc
+    - https://takt.example.com/signin-oidc
   scopes: [openid, profile, email, groups]
 ```
 
-Users in a group listed in `Oidc__AllowedGroups` (default `aiflow`) are allowed in.
+Users in a group listed in `Oidc__AllowedGroups` (default `takt`) are allowed in.
 
 The cookies are `Secure`: sign-in works only over HTTPS (behind nginx with `X-Forwarded-Proto: https` from a known proxy),
 not on a plain `http://` local run.
@@ -509,7 +509,7 @@ not on a plain `http://` local run.
 ## Sign-in and the user API
 
 - Sign-in: OIDC authorization code with PKCE (`S256`), callback `/signin-oidc`. Claims come from the ID token and the
-  userinfo endpoint; tokens are not stored. The session is the cookie `__Host-aiflow` (`HttpOnly`, `Secure`,
+  userinfo endpoint; tokens are not stored. The session is the cookie `__Host-takt` (`HttpOnly`, `Secure`,
   `SameSite=Lax`). It lasts 30 days from the sign-in, also after the browser is closed, and then ends whatever the
   activity: the next sign-in reads the groups again. Group membership is read at sign-in only: a user removed from
   the group in Authelia keeps access until the session ends, at most 30 days. A change of `Oidc__AllowedGroups`
@@ -521,15 +521,15 @@ not on a plain `http://` local run.
   session redirect to Authelia; without a group they answer `403`.
 - Path split: `/node/*` never reads the user cookie; `/api/*` and pages accept only the cookie session.
   `/healthz` is anonymous.
-- Antiforgery: every `/api/*` request other than `GET`, `HEAD`, `OPTIONS` needs the header `X-Aiflow-Token` with the
-  token from `GET /api/session` (bound to the user and to the cookie `__Host-aiflow-af`); otherwise
+- Antiforgery: every `/api/*` request other than `GET`, `HEAD`, `OPTIONS` needs the header `X-Takt-Token` with the
+  token from `GET /api/session` (bound to the user and to the cookie `__Host-takt-af`); otherwise
   `400 {"error":"antiforgery"}`.
 
 | Endpoint | Answer |
 | --- | --- |
-| `GET /api/session` | `{"user": "<preferred_username>", "name": "<name or null>", "token": "<antiforgery token>"}`. The panel calls it at load and sends `token` as `X-Aiflow-Token` on every `POST`. |
+| `GET /api/session` | `{"user": "<preferred_username>", "name": "<name or null>", "token": "<antiforgery token>"}`. The panel calls it at load and sends `token` as `X-Takt-Token` on every `POST`. |
 | `POST /api/logout` | `200 {}`; ends the session and removes the devices of this sign-in that get notifications. |
-| `GET /api/push` | `{"public_key"}`: the key for the subscription of a browser. `503 not_configured` without `Aiflow__PublicOrigin`. |
+| `GET /api/push` | `{"public_key"}`: the key for the subscription of a browser. `503 not_configured` without `Takt__PublicOrigin`. |
 | `POST /api/push/devices` `{"endpoint", "p256dh", "auth"}` | Adds the browser: `{"id", "events", "projects", "last_error"}`. `events` are of `question, plan, human, failure` (the default), `finished, queue`; `projects`: keys `<node_id>/<project_key>`, `null` = all. `400 push_host`: the push service is not allowed. At most 20 devices of a user: the one that was not open for the longest time goes. Audit: `push.on` (`{device, host}`). |
 | `POST /api/push/devices/sync` `{"endpoint"}` | The device of this browser, which goes on with the current sign-in; the page sends it at load. `404`: the user has no such device. |
 | `PATCH` · `DELETE /api/push/devices/{id}` | Changes `events` and `projects`; removes the device (audit: `push.off`). A device of another user is `404`. |
@@ -537,7 +537,7 @@ not on a plain `http://` local run.
 | `POST /api/push/devices/{id}/test` | Sends a test notification, which changes without a sound to "The test is over" after 60 s. `502 push_failed` with the reason. |
 | `GET /api/audit?before=<id>&limit=<n>` | `{"entries": [{"id", "at", "actor", "ip", "action", "details"}], "next": <id or null>}`. Newest first; `before` is an exclusive entry-id cursor; `limit` defaults to 50 and is clamped to 1..200; pass `next` as `before` for the next page. Invalid values: `400`. |
 | `GET /api/nodes` | `{"nodes": [{"id", "fingerprint", "name", "status", "created_at", "approved_at", "approved_by", "last_seen", "online", "plugin_version"}]}`; `fingerprint` = first 20 characters of `id` in groups of 4. `status` is `outdated` or `approved`, in this order, then by name. A revoked node is not in the list. |
-| `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Aiflow__PublicOrigin`). Audit: `node.pairing_created`. |
+| `POST /api/nodes/pairings` | `200 {"id", "code", "origin", "expires_at"}`: a one-time code for a computer; no other answer has the code. `429 too_many_codes` (10 wait already), `503 not_configured` (no `Takt__PublicOrigin`). Audit: `node.pairing_created`. |
 | `GET /api/nodes/pairings/{id}` | `{"status": "waiting" \| "used" \| "expired", "node"?}`; `node` is the computer that used the code. An unknown id is `expired`. |
 | `POST /api/nodes/{id}/revoke` · `/rename` `{"name"}` | `200` with the node. `404 not_found`; `409 conflict` (already revoked); rename: name trimmed, 1–64 characters, no control characters, else `400 bad_request`. A revoked node's sessions end at once, and it leaves the list; its key stays refused. Audit: `node.revoke` (`{node_id, name}`), `node.rename` (`{node_id, from, to}`) with the user and IP. |
 | `GET /api/state` | `{"version", "lang", "service": true, "now", "projects": [...]}`: the projects of every approved node with a snapshot, `key` = `<node_id>/<project_key>`, each with `node: {"id", "name", "online", "last_seen", "plugin_version", "snapshot_at", "live"}`; `online` = seen within 90 s, `live` = its chat socket is open. `chats: true` of a project: its chats can be opened; `chat_files: true`: their messages can have files (an older app does not send it). An offline node keeps its last snapshot. |
@@ -546,7 +546,7 @@ not on a plain `http://` local run.
 | `GET /api/commands/{id}` | `{"id", "status", "project", "action", "task", "created_at", "expires_at", "delivered_at", "issued_by", "result"}`; `result` is `{"ok", "data", "error"}` or `null`. |
 | `GET /api/settings?project=<node_id>/<key>` | `get_settings` through the node, answered like `POST /api/action`. `test_command` and `worktree_setup` are always removed. |
 
-Some options of a project are changed only on its machine, in the local panel or in `.aiflow/config.json`. They are the
+Some options of a project are changed only on its machine, in the local panel or in `.takt/config.json`. They are the
 commands that run there and the rules of approval and merge: `protected_paths`, `goal_keep_paths`, `plan_check`,
 `goal_auto_approve`, `review_identity`, `nit_rounds`, `max_diff_chars`, `review_shared_files`, `require_ci`, `ci_appear_minutes`,
 `watch_integration`, `wait_workflows`, `labels.*`, `base_branch`, `gh_account`, `permission_mode`. `get_project_config`
@@ -560,4 +560,4 @@ the actor is `preferred_username` (or `sub`), the IP is the client address after
 Commands add `command.issue`, `command.rejected`, `command.result` (actor `node:<id>`) and `command.expired`
 (actor `server`, exactly once per command). Notifications add `push.on` and `push.off`.
 
-> **Warning:** do not put Authelia forward-auth (`auth_request`) on the aiflow host. The server authenticates users through OIDC and nodes through their own keys; a forward-auth gate in front would block the node requests.
+> **Warning:** do not put Authelia forward-auth (`auth_request`) on the takt host. The server authenticates users through OIDC and nodes through their own keys; a forward-auth gate in front would block the node requests.

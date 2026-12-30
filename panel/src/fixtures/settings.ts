@@ -13,7 +13,7 @@ export const settingsRoutes = (handlers: Handlers = {}, sent?: Record<string, un
   ...fakeActions({ ...settingsActions(), ...handlers }, sent),
 });
 
-const SOURCE = "github:acme/aiflow-plugins";
+const SOURCE = "github:acme/takt-plugins";
 export const pluginsAnswer = (): PluginsAnswer => ({
   plugins: [
     { id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: SOURCE, enabled: true, state: "running", rights: ["secrets", "tasks.create"], task_limit: 10 },
@@ -38,7 +38,7 @@ export const enrichTool = (tool: ToolsAnswer["tools"][number]): ToolsAnswer["too
       model_format: "alias",
       models_fixed: true,
       model_labels: { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" },
-      harnesses: [{ id: "claude-code", name: "Claude Code", plugin_install: false, plugin_update: true, mcp_install: false, install_command: "claude plugin install aiflow@aiflow-local" }],
+      harnesses: [{ id: "claude-code", name: "Claude Code", plugin_install: false, plugin_update: true, mcp_install: false, install_command: "claude plugin install takt@takt-local" }],
     };
   }
   if (tool.id === "opencode") {

@@ -14,7 +14,7 @@ import { findLink, pick, windowAddress } from "./address.ts";
 import { openChannel, type Message } from "./channel.ts";
 import { PreviewView, type Page } from "./view.svelte.ts";
 
-const KEY = "aiflow.preview";
+const KEY = "takt.preview";
 const ANSWER_MS = 500;
 
 /** What the user chose for a task. */
@@ -228,7 +228,7 @@ export class Previews {
     const { project, task } = shown;
     const key = keyOf(project, task);
     const size = `popup,width=${Math.max(480, width || 1100)},height=${Math.max(360, height || 760)}`;
-    const opened = window.open(windowAddress(page), `aiflow-preview-${key}`, size);
+    const opened = window.open(windowAddress(page), `takt-preview-${key}`, size);
     if (!opened) return toast(T("Окно не открылось: браузер не разрешил всплывающее окно", "The window did not open: the browser blocked the popup"));
     this.#opened.set(key, opened);
     this.#out.add(key);

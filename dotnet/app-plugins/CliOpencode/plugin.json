@@ -8,7 +8,7 @@
     "en": "opencode integration: pure-C# v1/v2 HTTP+SSE adapter, holder reviews, plugin & MCP harness, and opencode Go usage limits.",
     "ru": "Интеграция opencode: чистый C# HTTP+SSE адаптер для v1 и v2, ревью в держателе, харнесс плагина и MCP, лимиты opencode Go."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.8",
   "entry": "CliOpencode.dll",
   "rights": ["cli"],
@@ -46,8 +46,8 @@
         "id": "opencode",
         "name": "opencode",
         "description": {
-          "en": "Installs aiflow skills, agent, and MCP server into opencode configuration.",
-          "ru": "Устанавливает навыки, агента и MCP-сервер aiflow в конфигурацию opencode."
+          "en": "Installs Takt skills, agent, and MCP server into opencode configuration.",
+          "ru": "Устанавливает навыки, агента и MCP-сервер Takt в конфигурацию opencode."
         },
         "assets": "harness",
         "plugin_install": true,

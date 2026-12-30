@@ -8,7 +8,7 @@ export interface PluginsAnswer extends ActionResult {
   sources: PluginSource[];
 }
 
-/** A plugin of the app: a DLL that runs in a process of its own. Not the aiflow plugin of an agent CLI (`Tool.plugin`). */
+/** A plugin of the app: a DLL that runs in a process of its own. Not the Takt plugin of an agent CLI (`Tool.plugin`). */
 export interface AppPlugin {
   id: string;
   name: string;
@@ -27,7 +27,7 @@ export interface AppPlugin {
   agents?: PluginAgent[];
   checks?: PluginCheck[];
   cli?: PluginCliMeta;
-  /** A newer version in the source that this aiflow can run. */
+  /** A newer version in the source that this Takt can run. */
   latest?: string;
 }
 
@@ -85,7 +85,7 @@ export interface OfferedPlugin {
   description: string;
   version: string;
   source: string;
-  /** Why this aiflow cannot run any version of it. */
+  /** Why this Takt cannot run any version of it. */
   incompatible?: string;
 }
 
@@ -96,7 +96,7 @@ export interface PluginSource {
   /** Its first reading takes long: the next answer has more. */
   reading?: boolean;
   error?: string;
-  /** The entries of its catalog that this aiflow cannot read, with the reason. */
+  /** The entries of its catalog that this Takt cannot read, with the reason. */
   skipped?: string[];
 }
 
@@ -119,7 +119,7 @@ export interface PluginPackage {
   agents?: PluginAgent[];
   checks?: PluginCheck[];
   cli?: PluginCliMeta;
-  /** What its code reaches by itself, without the API of aiflow. */
+  /** What its code reaches by itself, without the API of Takt. */
   touches: ("network" | "files" | "processes" | "native")[];
   /** The installed version. Only for an update. */
   from?: string;

@@ -67,7 +67,7 @@ public partial class Dispatcher
         var rel = Path.GetRelativePath(Store.Root, Store.Runs);
         var @base = rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || Path.IsPathRooted(rel)
-            ? ".aiflow"
+            ? Store.StateDirName
             : rel.Replace('\\', '/');
         var id = JsonRead.Str(t["id"]);
         return i is { } n ? $"{@base}/{id}/after_merge/{n}.log" : $"{@base}/{id}/after_merge.log";
@@ -156,8 +156,8 @@ public partial class Dispatcher
 
             AfterMerging = false;
             Emit(t, "after_merge_failed", Lang.L(
-                $"{id}: команды после мержа прервались без итога; журнал — .aiflow/{id}/after_merge.log",
-                $"{id}: the after-merge commands stopped without a result; log: .aiflow/{id}/after_merge.log"), key: key);
+                $"{id}: команды после мержа прервались без итога; журнал — {Store.StateDirName}/{id}/after_merge.log",
+                $"{id}: the after-merge commands stopped without a result; log: {Store.StateDirName}/{id}/after_merge.log"), key: key);
             return true;
         }
 

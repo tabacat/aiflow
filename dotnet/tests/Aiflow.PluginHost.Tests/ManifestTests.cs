@@ -230,8 +230,8 @@ public sealed class ManifestTests
     [Theory]
     [InlineData("1.0", null)]
     [InlineData("1.2", null)]
-    [InlineData("1.3", "aiflow")]
-    [InlineData("2.0", "aiflow")]
+    [InlineData("1.3", "takt")]
+    [InlineData("2.0", "takt")]
     [InlineData("0.9", "plugin")]
     public void The_api_version_says_which_side_to_update(string api, string? update)
     {
@@ -245,8 +245,8 @@ public sealed class ManifestTests
             return;
         }
 
-        var updateAiflow = problem!.Contains("Обновите aiflow", StringComparison.Ordinal) || problem.Contains("Update aiflow", StringComparison.Ordinal);
-        Assert.Equal(update == "aiflow", updateAiflow);
+        var updateTakt = problem!.Contains("Обновите Takt", StringComparison.Ordinal) || problem.Contains("Update Takt", StringComparison.Ordinal);
+        Assert.Equal(update == "takt", updateTakt);
     }
 
     [Theory]

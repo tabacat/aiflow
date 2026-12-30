@@ -1,9 +1,9 @@
 {
-  "name": "aiflow-desktop",
-  "productName": "aiflow",
+  "name": "takt-desktop",
+  "productName": "Takt",
   "version": "0.0.0",
   "private": true,
-  "description": "The desktop window of the aiflow panel (Windows)",
+  "description": "The desktop window of the Takt panel (Windows)",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",

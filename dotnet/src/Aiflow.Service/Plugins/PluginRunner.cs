@@ -106,13 +106,13 @@ public sealed class PluginRunner
             restarts = failure.Worked >= _launch.Times.Clear ? 0 : restarts;
             if (failure.Final || restarts >= _launch.Times.Restarts.Count)
             {
-                _launch.Log.Write("[aiflow] " + L($"плагин остановлен: {failure.Reason}", $"the plugin is stopped: {failure.Reason}"));
+                _launch.Log.Write("[takt] " + L($"плагин остановлен: {failure.Reason}", $"the plugin is stopped: {failure.Reason}"));
                 Set(Failed, failure.Reason);
                 return;
             }
 
             var wait = _launch.Times.Restarts[restarts++];
-            _launch.Log.Write("[aiflow] " + L($"{failure.Reason}; перезапуск через {wait.TotalSeconds:0} с",
+            _launch.Log.Write("[takt] " + L($"{failure.Reason}; перезапуск через {wait.TotalSeconds:0} с",
                 $"{failure.Reason}; restart in {wait.TotalSeconds:0} s"));
             Set(Starting, failure.Reason);
             try
@@ -277,7 +277,7 @@ public sealed class PluginRunner
         catch (Exception e) when (e is PluginCallException or OperationCanceledException)
         {
             // it failed to stop or takes too long: its processes are killed now
-            _launch.Log.Write("[aiflow] " + (e is OperationCanceledException
+            _launch.Log.Write("[takt] " + (e is OperationCanceledException
                 ? L($"плагин не остановился за {_launch.Times.Stop.TotalSeconds:0} с", $"the plugin did not stop in {_launch.Times.Stop.TotalSeconds:0} s")
                 : e.Message));
         }

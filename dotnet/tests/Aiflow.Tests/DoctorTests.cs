@@ -46,12 +46,12 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, stderr) = Run("doctor");
         Assert.Equal(string.Empty, stderr);
         var lines = Lines(stdout);
-        Assert.Equal($"✓ движок: dotnet — {CommandLine![^1]} (aiflow {BuildInfo.Current})", lines[0]);
+        Assert.Equal($"✓ движок: dotnet — {CommandLine![^1]} (takt {BuildInfo.Current})", lines[0]);
         Assert.Contains("✓ git", lines);
         Assert.Contains("✓ gh", lines);
         Assert.Contains("✓ claude (cli-claude 1.0.0)", lines);
         Assert.Contains("✓ opencode (cli-opencode 1.0.0)", lines);
-        Assert.Contains("✓ .aiflow/config.json", lines);
+        Assert.Contains("✓ .takt/config.json", lines);
         Assert.Contains("✓ review_identity: self", lines);
         Assert.Contains("✓ reviewer_tool: opencode", lines);
         Assert.Contains("✓ gh авторизован", lines);
@@ -100,8 +100,8 @@ public sealed class DoctorTests : CliCase
         Assert.Equal(1, code);
         var all = DoctorCommand.LabelNames(Store);
         Assert.Contains("✗ метки GitHub: " + string.Join(", ", all) + " — нет в репозитории: " + string.Join(", ", all.Skip(1))
-            + " — aiflow init создаст их", Lines(stdout));
-        Assert.Contains($"✗ ветка {BaseBranch} на origin — git push origin {BaseBranch} или поправьте base_branch в .aiflow/config.json", Lines(stdout));
+            + " — takt init создаст их", Lines(stdout));
+        Assert.Contains($"✗ ветка {BaseBranch} на origin — git push origin {BaseBranch} или поправьте base_branch в .takt/config.json", Lines(stdout));
     }
 
     [Fact]
@@ -159,10 +159,10 @@ public sealed class DoctorTests : CliCase
     public void EngineLineWithoutTheCommandLineAndInEnglish()
     {
         CommandLine = null;
-        Assert.Equal($"✓ движок: dotnet — ? (aiflow {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
+        Assert.Equal($"✓ движок: dotnet — ? (takt {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
         CommandLine = ["dotnet", "/opt/aiflow/aiflow.dll"];
         SetLang("en");
-        Assert.Equal($"✓ engine: dotnet — /opt/aiflow/aiflow.dll (aiflow {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
+        Assert.Equal($"✓ engine: dotnet — /opt/aiflow/aiflow.dll (takt {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, stderr) = Run("doctor", "--hook");
         Assert.Equal((0, string.Empty), (code, stderr));
         var msg = JsonRead.Str(AiflowJson.Parse(stdout)!["systemMessage"]);
-        Assert.Contains("aiflow: среда не готова", msg, StringComparison.Ordinal);
+        Assert.Contains("takt: среда не готова", msg, StringComparison.Ordinal);
         Assert.Contains("✗ default_tool", msg, StringComparison.Ordinal);
         Assert.Contains("✗ review_identity: robot — ожидается self или bot", msg, StringComparison.Ordinal);
         Assert.Empty(Runner.Calls); // quick: no process
@@ -237,7 +237,7 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, _) = Run("doctor");
         Assert.Equal(1, code);
         var lines = Lines(stdout);
-        Assert.Contains("✗ .aiflow/config.json — выполните aiflow init", lines);
+        Assert.Contains("✗ .takt/config.json — выполните takt init", lines);
         Assert.DoesNotContain(lines, l => l.Contains("reviewer_model", StringComparison.Ordinal) || l.Contains("метки", StringComparison.Ordinal));
     }
 

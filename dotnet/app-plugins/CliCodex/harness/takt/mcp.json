@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "takt": { "command": "takt", "args": ["mcp"] }
+  }
+}

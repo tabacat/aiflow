@@ -105,7 +105,7 @@ internal sealed class RoundOutcome(ReviewContext ctx, TextWriter stdout)
         Finish("human_input", data: new JsonObject
         {
             ["comments"] = new JsonArray([.. human.Select(h => h.DeepClone())]),
-            ["message"] = why + "do what each item asks. Answer an item with a comment_id in its thread: aiflow reply --pr "
+            ["message"] = why + "do what each item asks. Answer an item with a comment_id in its thread: takt reply --pr "
                 + $"{ctx.Pr} --comment-id <id> --body-file <file>. Answer the others with one PR comment that starts with "
                 + "<!-- ai-review-reply -->. Then run the review again (this did not use a round)",
         });

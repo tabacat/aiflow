@@ -21,16 +21,16 @@ internal delegate Task<AgyCommandResult> AgyCommandRunner(
 
 public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
 {
-    public const string Group = "aiflow";
+    public const string Group = "takt";
     public const string GuardedTools = "run_command|write_file|edit_file|read_file";
     public const string PostGuardedTools = "run_command|write_file|edit_file";
     public const int InlineRules = 28_000;
     public static readonly Version MinVersion = new(1, 5, 31);
 
-    private const string WorkspacePlugin = "aiflow-session";
-    private const string ManagedLspServer = "aiflow-lsp";
-    private const string PluginName = "aiflow";
-    private const string StampFile = "aiflow-version";
+    private const string WorkspacePlugin = "takt-session";
+    private const string ManagedLspServer = "takt-lsp";
+    private const string PluginName = "takt";
+    private const string StampFile = "takt-version";
     private const string SignedInPrefix = "Signed in as ";
     private const int MaxModels = 500;
 
@@ -175,10 +175,10 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
 
         var jobDir = !string.IsNullOrEmpty(request.JobDir)
             ? request.JobDir
-            : Path.Combine(Path.GetTempPath(), "aiflow-antigravity", request.SessionId);
+            : Path.Combine(Path.GetTempPath(), "takt-antigravity", request.SessionId);
         Directory.CreateDirectory(jobDir);
 
-        var rulesPath = Path.Combine(jobDir, "aiflow-rules.md");
+        var rulesPath = Path.Combine(jobDir, "takt-rules.md");
         var instructions = request.SystemPrompt ?? string.Empty;
         File.WriteAllText(rulesPath, instructions, new UTF8Encoding(false));
 
@@ -205,7 +205,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             serveArgv.Add("--dangerously-skip-permissions");
         }
 
-        var adapterArgv = new List<string>(aiflowArgv ?? ["aiflow"])
+        var adapterArgv = new List<string>(aiflowArgv ?? ["takt"])
         {
             "cli-adapter",
             "--folder",
@@ -222,7 +222,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         };
         if (aiflowArgv is { Count: > 0 })
         {
-            adapterConfig["aiflow_exe"] = aiflowArgv[0];
+            adapterConfig["takt_exe"] = aiflowArgv[0];
         }
 
         var effort = string.IsNullOrWhiteSpace(request.Effort)
@@ -344,7 +344,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 var denied = new JsonObject
                 {
                     ["decision"] = "deny",
-                    ["reason"] = specific["permissionDecisionReason"]?.DeepClone() ?? "aiflow",
+                    ["reason"] = specific["permissionDecisionReason"]?.DeepClone() ?? "takt",
                 };
                 return Task.FromResult(new CliHookOutResult { OutputJson = denied.ToJsonString(), ExitCode = 0 });
             }
@@ -534,7 +534,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         }
 
         return rules.Length <= InlineRules
-            ? "<aiflow-instructions>\n" + rules + "\n</aiflow-instructions>\n\n"
+            ? "<takt-instructions>\n" + rules + "\n</takt-instructions>\n\n"
             : $"Your instructions are in the file {rulesPath}. Read the whole file first and follow it for the whole conversation.\n\n";
     }
 
@@ -923,7 +923,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             {
                 file["name"] = WorkspacePlugin;
                 file["version"] = "0.0.0";
-                file["description"] = "Managed aiflow session MCP servers";
+                file["description"] = "Managed Takt session MCP servers";
             });
             excludePaths.Add(manifestRel);
         }
@@ -936,7 +936,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             {
                 var servers = file["mcpServers"] as JsonObject ?? new JsonObject();
                 file["mcpServers"] = servers;
-                servers["aiflow"] = new JsonObject
+                servers["takt"] = new JsonObject
                 {
                     ["command"] = aiflowArgv[0],
                     ["args"] = new JsonArray([.. aiflowArgv.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
@@ -1030,8 +1030,10 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         {
             if (file["mcpServers"] is JsonObject servers)
             {
+                servers.Remove("takt");
                 servers.Remove("aiflow");
                 servers.Remove(ManagedLspServer);
+                servers.Remove("aiflow-lsp");
             }
         });
     }
@@ -1065,7 +1067,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
     private async Task<CliHarnessActionResult> InstallOrUpdatePluginAsync(CliHarnessActionRequest request, CancellationToken cancellationToken)
     {
         var version = ReadPluginVersion();
-        var stageDir = Path.Combine(_context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "aiflow-cli-antigravity"), "staged", "antigravity");
+        var stageDir = Path.Combine(_context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "takt-cli-antigravity"), "staged", "antigravity");
         try
         {
             StageHarnessPlugin(stageDir, version, request.SharedAssetsDir, ResolveAiflowArgv(request.AiflowArgv, request.AiflowExe));
@@ -1116,7 +1118,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
                 CopyDirectory(skillsSrc, Path.Combine(stageDir, "skills"));
             }
 
-            var contextSrc = Path.Combine(sharedAssetsDir, "AIFLOW.md");
+            var contextSrc = Path.Combine(sharedAssetsDir, "TAKT.md");
             if (File.Exists(contextSrc))
             {
                 var rulesDir = Path.Combine(stageDir, "rules");
@@ -1143,7 +1145,7 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
             && JsonNode.Parse(File.ReadAllText(mcpPath, Encoding.UTF8)) is JsonObject mcpJson
             && mcpJson["mcpServers"] is JsonObject servers)
         {
-            servers["aiflow"] = new JsonObject
+            servers["takt"] = new JsonObject
             {
                 ["command"] = aiflowArgv[0],
                 ["args"] = new JsonArray([.. aiflowArgv.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),

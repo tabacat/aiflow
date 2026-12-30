@@ -47,7 +47,7 @@ public sealed class AgentTools(IReadOnlyList<PluginTool> declared, string packag
     /// <summary>Kills the scripts that still run.</summary>
     internal void Kill() => _calls.Kill();
 
-    private static ScriptCall ScriptOf(ToolCall call) => new(call.Input, [("AIFLOW_TOOL", call.Tool), .. ScriptCall.Context(call.Context.Project,
+    private static ScriptCall ScriptOf(ToolCall call) => new(call.Input, [("TAKT_TOOL", call.Tool), ("AIFLOW_TOOL", call.Tool), .. ScriptCall.Context(call.Context.Project,
         call.Context.ProjectFolder, call.Context.Task, call.Context.WorkFolder, call.Context.Plugin, call.Context.Agent)]);
 
     private static ToolResult Cut(ToolResult result)
@@ -58,6 +58,6 @@ public sealed class AgentTools(IReadOnlyList<PluginTool> declared, string packag
         }
 
         var end = char.IsHighSurrogate(result.Text[MaxAnswer - 1]) ? MaxAnswer - 1 : MaxAnswer;
-        return result with { Text = result.Text[..end] + "\n" + L($"[aiflow: ответ обрезан до {MaxAnswer} знаков]", $"[aiflow: the answer is cut to {MaxAnswer} characters]") };
+        return result with { Text = result.Text[..end] + "\n" + L($"[takt: ответ обрезан до {MaxAnswer} знаков]", $"[takt: the answer is cut to {MaxAnswer} characters]") };
     }
 }

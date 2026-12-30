@@ -19,9 +19,10 @@ public static class AuthSetup
     public const string CookieScheme = CookieAuthenticationDefaults.AuthenticationScheme;
     public const string OidcScheme = "oidc";
     public const string UserPolicy = "user";
-    public const string SessionCookie = "__Host-aiflow";
-    public const string AntiforgeryCookie = "__Host-aiflow-af";
-    public const string AntiforgeryHeader = "X-Aiflow-Token";
+    public const string SessionCookie = "__Host-takt";
+    public const string AntiforgeryCookie = "__Host-takt-af";
+    public const string AntiforgeryHeader = "X-Takt-Token";
+    public const string LegacyAntiforgeryHeader = "X-Aiflow-Token";
     public const string UserNameClaim = "preferred_username";
     public const string SubjectClaim = "sub";
 

@@ -1,5 +1,5 @@
 {
-  "description": "aiflow: puts the user's tasks into the aiflow queue and answers questions about its state",
+  "description": "Takt: puts the user's tasks into the takt queue and answers questions about its state",
   "mode": "primary",
-  "prompt": "{file:./AIFLOW.md}"
+  "prompt": "{file:./TAKT.md}"
 }

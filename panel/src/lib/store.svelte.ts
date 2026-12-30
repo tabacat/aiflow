@@ -86,7 +86,7 @@ export class Store {
     const before = this.state;
     if (now.lang && toLang(now.lang) !== lang()) {
       setLang(toLang(now.lang)); // changed here, in another window or by a command
-      writeText("aiflow.lang", lang());
+      writeText("takt.lang", lang());
     }
     this.trouble = null;
     this.dataAt = Date.now();

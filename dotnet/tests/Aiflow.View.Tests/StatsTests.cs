@@ -161,7 +161,7 @@ public sealed class StatsTests : ViewCase
         });
         var text = Stats.Text("repo", Stats.Build(Store, 30, null, Clock));
         Assert.EndsWith("\n", text);
-        Assert.StartsWith("aiflow · repo · статистика за 30 дн\n", text);
+        Assert.StartsWith("takt · repo · статистика за 30 дн\n", text);
         Assert.Contains("Уходили к человеку: 1 из 1 (100%), всего 1 раз", text);
         Assert.Contains("CI не удалось починить", text);
         Assert.Contains("От постановки до готовности: медиана 1.0 ч", text);
@@ -172,7 +172,7 @@ public sealed class StatsTests : ViewCase
     public void AnEmptyPeriodHasAShortText()
     {
         Assert.Equal(
-            "aiflow · repo · статистика за всё время\nЗадач за это время нет.\n",
+            "takt · repo · статистика за всё время\nЗадач за это время нет.\n",
             Stats.Text("repo", Stats.Build(Store, 0, null, Clock)));
     }
 

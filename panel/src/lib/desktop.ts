@@ -15,6 +15,7 @@ export interface DesktopBridge {
 
 declare global {
   interface Window {
+    taktDesktop?: DesktopBridge;
     aiflowDesktop?: DesktopBridge;
   }
 }
@@ -61,6 +62,6 @@ function badgeImage(count: number): string {
 
 export function setBadge(desktop: DesktopBridge | undefined, count: number): void {
   if (desktop?.setBadge)
-    desktop.setBadge(count, count ? badgeImage(count) : "", count ? T(`aiflow: ждут вас — ${count}`, `aiflow: waiting for you: ${count}`) : "");
+    desktop.setBadge(count, count ? badgeImage(count) : "", count ? T(`Takt: ждут вас — ${count}`, `Takt: waiting for you: ${count}`) : "");
   else if (navigator.setAppBadge) (count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined);
 }

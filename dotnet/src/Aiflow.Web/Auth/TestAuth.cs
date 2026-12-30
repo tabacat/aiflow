@@ -9,7 +9,7 @@ namespace Aiflow.Server.Auth;
 
 /// <summary>
 /// Test sign-in for the end-to-end test: <c>POST /e2e/login</c> signs a user into the normal cookie session
-/// without OIDC. It exists only with <c>Aiflow:TestAuth=true</c> in the environment <see cref="EnvironmentName"/>;
+/// without OIDC. It exists only with <c>Takt:TestAuth=true</c> in the environment <see cref="EnvironmentName"/>;
 /// the flag in any other environment stops the start.
 /// </summary>
 public static class TestAuth
@@ -33,14 +33,14 @@ public static class TestAuth
         if (!environment.IsEnvironment(EnvironmentName))
         {
             throw new InvalidOperationException(
-                $"Aiflow:TestAuth is allowed only in the '{EnvironmentName}' environment, not in '{environment.EnvironmentName}'.");
+                $"Takt:TestAuth is allowed only in the '{EnvironmentName}' environment, not in '{environment.EnvironmentName}'.");
         }
 
         return true;
     }
 
     /// <summary>
-    /// <c>POST /e2e/login</c> <c>{"user": "&lt;name&gt;", "groups": ["aiflow"]}</c>: a cookie session with the claims
+    /// <c>POST /e2e/login</c> <c>{"user": "&lt;name&gt;", "groups": ["takt"]}</c>: a cookie session with the claims
     /// <c>preferred_username</c>, <c>sub</c> and the groups claim; <c>204</c>. The rest is the real path:
     /// the user policy, antiforgery and the <c>login</c> audit entry.
     /// </summary>

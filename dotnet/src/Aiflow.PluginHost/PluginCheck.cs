@@ -7,10 +7,10 @@ using Aiflow.Plugin.Agents.Tools;
 namespace Aiflow.PluginHost;
 
 /// <summary>
-/// <c>aiflow --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
+/// <c>takt --check-plugin &lt;folder&gt;</c>: loads the plugin of an unpacked package in this process with the rights of its
 /// <c>plugin.json</c>, starts it, asks for its page when it has a tab, stops it, then makes the check of the install. With
 /// <c>--tool &lt;name&gt; [--input &lt;file&gt;]</c> it also calls one tool and prints the answer. For authors and for CI, which
-/// runs it in the published single file. The aiflow home is not touched: the API has no projects, tasks and events, and what the
+/// runs it in the published single file. The takt home is not touched: the API has no projects, tasks and events, and what the
 /// plugin queues or shows goes to the output. No agent and no check runs.
 /// </summary>
 public static class PluginCheck
@@ -21,7 +21,7 @@ public static class PluginCheck
     /// <param name="input">The file with its arguments; null: <c>{}</c>.</param>
     public static int Run(string folder, TextWriter stdout, TextWriter stderr, string? tool = null, string? input = null)
     {
-        var data = Path.Combine(Path.GetTempPath(), $"aiflow-check-plugin-{Guid.NewGuid():N}"); // its own: checks can run side by side in one process
+        var data = Path.Combine(Path.GetTempPath(), $"takt-check-plugin-{Guid.NewGuid():N}"); // its own: checks can run side by side in one process
         try
         {
             var manifest = PluginManifest.Read(folder);
@@ -42,8 +42,8 @@ public static class PluginCheck
 
             foreach (var agent in manifest.Agents.Where(a => a.RunsOn.All(c => AgentAccess.Refusal(c.Cli, a.Access) is not null)))
             {
-                // no refusal: an entry can be for a newer aiflow
-                stdout.Write(Lang.L($"[check] агента {agent.Name} этот aiflow не запустит: ", $"[check] this aiflow cannot run the agent {agent.Name}: ")
+                // no refusal: an entry can be for a newer Takt
+                stdout.Write(Lang.L($"[check] агента {agent.Name} этот Takt не запустит: ", $"[check] this Takt cannot run the agent {agent.Name}: ")
                     + string.Join("; ", agent.RunsOn.Select(c => $"{c.Cli}: {AgentAccess.Refusal(c.Cli, agent.Access)}")) + "\n");
             }
 
@@ -161,7 +161,7 @@ public static class PluginCheck
         Task.Run(() => plugin.StopAsync(CancellationToken.None)).WaitAsync(Limit).GetAwaiter().GetResult();
     }
 
-    /// <summary>Asks the tab server for the page, for the script of aiflow and once for the plugin itself.</summary>
+    /// <summary>Asks the tab server for the page, for the script of Takt and once for the plugin itself.</summary>
     private static async Task RequestPageAsync(string folder, PluginManifest manifest, TabHandler tab, ConsoleLog log, CancellationToken stopping)
     {
         if (PackageInspector.NoPage(folder, manifest) is { } missing)
@@ -172,7 +172,7 @@ public static class PluginCheck
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         await using var server = await TabServer.StartAsync(folder, token, tab, log, stopping).ConfigureAwait(false);
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-        foreach (var path in new[] { string.Empty, "aiflow.js", "api/" })
+        foreach (var path in new[] { string.Empty, "takt.js", "api/" })
         {
             // the server listens on 127.0.0.1 only: by the name a computer can try IPv6 first and wait
             using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{server.Port}/{token}/{path}");

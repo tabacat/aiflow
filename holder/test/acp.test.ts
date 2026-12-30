@@ -43,7 +43,7 @@ test("a new session: the handshake, the thread id, the prompt and the end of the
   expect(r.fake.params("initialize")[0]).toMatchObject({
     protocolVersion: 1,
     clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    clientInfo: { name: "aiflow-holder" },
+    clientInfo: { name: "takt-holder" },
   });
   expect(r.fake.params("session/new")[0]).toEqual({ cwd: r.home, mcpServers: [] });
   expect(r.record().thread_id).toBe("acp_1");
@@ -53,7 +53,7 @@ test("a new session: the handshake, the thread id, the prompt and the end of the
   await settled(r, "idle");
 });
 
-const mcp_servers = [{ name: "aiflow_run", command: "aiflow", args: ["agent-mcp"], env: [{ name: "AIFLOW_RUN_TASK", value: "paint" }] }];
+const mcp_servers = [{ name: "takt_run", command: "takt", args: ["agent-mcp"], env: [{ name: "TAKT_RUN_TASK", value: "paint" }] }];
 
 test("the servers of the launch go into a new session and into a loaded one", async () => {
   const fresh = rig({ mcp_servers });
@@ -568,7 +568,7 @@ test("an ACP launch without launch.acp is a clear launch error", async () => {
 test("declarative launch.acp gates session settings on apply_settings and normalizes mcp_servers env objects", async () => {
   const noSettings = rig({
     model: "qwen3-coder",
-    mcp_servers: [{ name: "aiflow", command: "aiflow", args: ["mcp"], env: { FOO: "bar" } }],
+    mcp_servers: [{ name: "takt", command: "takt", args: ["mcp"], env: { FOO: "bar" } }],
     acp: { name: "Qwen Code", auth_method: "openai" },
   });
   await noSettings.holder.start();
@@ -577,7 +577,7 @@ test("declarative launch.acp gates session settings on apply_settings and normal
   expect(noSettings.fake.params("session/new")).toEqual([
     {
       cwd: noSettings.home,
-      mcpServers: [{ name: "aiflow", command: "aiflow", args: ["mcp"], env: [{ name: "FOO", value: "bar" }] }],
+      mcpServers: [{ name: "takt", command: "takt", args: ["mcp"], env: [{ name: "FOO", value: "bar" }] }],
     },
   ]);
 

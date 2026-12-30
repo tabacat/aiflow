@@ -10,7 +10,7 @@ public readonly record struct Price(double Input, double Output, double CacheRea
 /// <summary>
 /// Anthropic API prices and the cost of a usage record. A cache write is priced from the input price: ×1.25 for
 /// 5 minutes, ×2 for an hour. It is an estimate of "what it would cost on the API": on a subscription
-/// tokens are not paid for. Own prices are in <c>~/.aiflow/config.json</c>:
+/// tokens are not paid for. Own prices are in <c>~/.takt/config.json</c>:
 /// <c>"prices": {"&lt;model id prefix&gt;": {"input": …, "output": …, "cache_read": …}}</c>. A model takes the price of
 /// the longest prefix of its id.
 /// </summary>
@@ -39,7 +39,7 @@ public static class Prices
         new("deepseek-v4.1-flash", new(0.15, 0.60, 0.003)), new("deepseek-flash", new(0.15, 0.60, 0.003)),
     ];
 
-    /// <summary>The built-in prices plus own ones from <c>~/.aiflow/config.json</c>.</summary>
+    /// <summary>The built-in prices plus own ones from <c>~/.takt/config.json</c>.</summary>
     public static OrderedDictionary<string, Price> Table()
     {
         var table = new OrderedDictionary<string, Price>(StringComparer.Ordinal);

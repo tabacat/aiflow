@@ -30,8 +30,8 @@ public sealed class CoordinatorTests : ProjectCase
         Assert.True(started);
         Assert.Empty(Claude.Launched);
         var record = Aiflow.Tools.Sessions.HostedSessions.Read(sid)!;
-        Assert.Equal(("aiflow:orchestrator", "gpt-5.2"), (JsonRead.AsString(record["agent"]), JsonRead.AsString(record["model"])));
-        Assert.Contains("aiflow status --intake-rules", JsonRead.Str(record["instructions"]));
+        Assert.Equal(("takt:orchestrator", "gpt-5.2"), (JsonRead.AsString(record["agent"]), JsonRead.AsString(record["model"])));
+        Assert.Contains("takt status --intake-rules", JsonRead.Str(record["instructions"]));
         Assert.False(record.ContainsKey("cache_setting")); // the chat waits for the user: no cache option
         Assert.Equal((sid, false), Coordinator.Open(Store, clis));
         Assert.Single(codex.Turns);
@@ -50,10 +50,10 @@ public sealed class CoordinatorTests : ProjectCase
         var (sid, started) = Open();
         Assert.True(started);
         var run = LastLaunched;
-        Assert.Equal("aiflow:orchestrator", JsonRead.Str(run["agent"]));
+        Assert.Equal("takt:orchestrator", JsonRead.Str(run["agent"]));
         Assert.Null(run["prompt"]);
-        Assert.Contains("aiflow status --intake-rules", JsonRead.Str(run["system"]));
-        Assert.Contains("aiflow search", JsonRead.Str(run["system"])); // the past is answered here, not queued
+        Assert.Contains("takt status --intake-rules", JsonRead.Str(run["system"]));
+        Assert.Contains("takt search", JsonRead.Str(run["system"])); // the past is answered here, not queued
         Assert.Contains($"project {Path.GetFileName(Project.Root)}", JsonRead.Str(run["system"]));
         Claude.Sessions[sid]["name"] = "db-schema-cache"; // Claude Code renamed the chat itself
         Claude.Sessions[sid]["state"] = "done";
@@ -65,9 +65,9 @@ public sealed class CoordinatorTests : ProjectCase
     public void ChatsOfThisFolderNotMarkedAreReplaced()
     {
         Claude.Sessions["plain"] = Session("plain", "webshop");
-        Claude.Sessions["old"] = Session("old", "aiflow");
-        Claude.Sessions["busy"] = Session("busy", "aiflow", state: "working");
-        Claude.Sessions["far"] = Session("far", "aiflow", cwd: Path.Combine(Env.Dir, "elsewhere"));
+        Claude.Sessions["old"] = Session("old", "takt");
+        Claude.Sessions["busy"] = Session("busy", "takt", state: "working");
+        Claude.Sessions["far"] = Session("far", "takt", cwd: Path.Combine(Env.Dir, "elsewhere"));
         AiflowJson.Write(Path.Combine(Store.Runs, "orchestrator.json"), new JsonObject { ["session_id"] = "uuid-plain" });
         var (sid, started) = Open();
         Assert.True(started);
@@ -254,7 +254,7 @@ public sealed class CoordinatorUsageTests : ProjectCase
         Claude.Sessions["old"] = new JsonObject
         {
             ["id"] = "old",
-            ["name"] = "aiflow",
+            ["name"] = "takt",
             ["state"] = "done",
             ["sessionId"] = "uuid-old",
             ["cwd"] = Project.Root,

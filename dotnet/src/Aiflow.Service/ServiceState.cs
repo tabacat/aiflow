@@ -140,7 +140,7 @@ public sealed class ServiceState(ServiceSeams? seams = null)
             return;
         }
 
-        var exe = Seams.Executable ?? throw new AiflowError(Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+        var exe = Seams.Executable ?? throw new AiflowError(Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
         var command = viaHelper ? $"\"{exe}\" service --spawn" : $"\"{exe}\" service";
         var env = new SortedDictionary<string, string>(ClaudeEnv.Env(), StringComparer.OrdinalIgnoreCase);
         Seams.Start(command, Home, Path.Combine(Home, "service.log"), env);
@@ -339,7 +339,7 @@ public sealed class ServiceState(ServiceSeams? seams = null)
     private static AiflowError NotStarted()
     {
         var log = Path.Combine(Home, "service.log");
-        return new AiflowError(Lang.L($"служба aiflow не запустилась, см. {log}", $"the aiflow service did not start, see {log}"));
+        return new AiflowError(Lang.L($"служба Takt не запустилась, см. {log}", $"the Takt service did not start, see {log}"));
     }
 
     /// <summary>The pid of a session monitor of an older version that holds the project, or 0.</summary>
@@ -446,7 +446,7 @@ public sealed class ServiceState(ServiceSeams? seams = null)
     /// </summary>
     public static string? DesktopShell(string? baseDir = null)
     {
-        var path = Path.Combine(baseDir ?? AppContext.BaseDirectory, "desktop", "aiflow-desktop.exe");
+        var path = Path.Combine(baseDir ?? AppContext.BaseDirectory, "desktop", "takt-desktop.exe");
         return File.Exists(path) ? path : null;
     }
 
@@ -475,19 +475,19 @@ public sealed class ServiceState(ServiceSeams? seams = null)
             List<string> command = [shell, $"--url={url}"];
             if (!string.IsNullOrEmpty(aiflowExe))
             {
-                command.Add($"--aiflow-exe={aiflowExe}");
+                command.Add($"--takt-exe={aiflowExe}");
             }
 
             command.Add($"--home={Home}");
             if ((startShell?.Invoke(command) ?? false) || start(command))
             {
-                return Lang.L("окно aiflow", "the aiflow window");
+                return Lang.L("окно Takt", "the Takt window");
             }
         }
 
         if (!url.Contains('#', StringComparison.Ordinal) && !PanelSignIn.IsLink(url) && installedApp() is { } app && shellOpen(app))
         {
-            return Lang.L("приложение aiflow", "the aiflow app");
+            return Lang.L("приложение Takt", "the Takt app");
         }
 
         url = signIn?.Invoke(url) ?? url;

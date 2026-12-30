@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Aiflow.Core;
 
-/// <summary>Project settings: the defaults of <c>.aiflow/config.json</c> and the notification level.</summary>
+/// <summary>Project settings: the defaults of <c>.takt/config.json</c> and the notification level.</summary>
 public static class Settings
 {
     // Store.Config and Store.MigrateConfig give the keys in this order. The panel port and the queue pass interval are
@@ -50,7 +50,7 @@ public static class Settings
           "worker_context": 220000,
           "worker_opus_effort": "medium",
           "worker_cache_ttl": "",
-          "explorer": "aiflow",
+          "explorer": "takt",
           "search_guard": "deny",
           "description": "",
           "wait_workflows": true,
@@ -92,10 +92,10 @@ public static class Settings
           "after_merge": [],
           "labels": {"approved": "plan-approved", "needs_human": "needs-human", "retry": "retry"},
           "goal_keep_paths": [
-            ".aiflow/**", ".claude/**", ".opencode/**", "**/*.env*", "**/payments/**", "infra/**"
+            ".takt/**", ".claude/**", ".opencode/**", "**/*.env*", "**/payments/**", "infra/**"
           ],
           "protected_paths": [
-            ".github/**", ".claude/**", ".opencode/**", ".aiflow/**",
+            ".github/**", ".claude/**", ".opencode/**", ".takt/**",
             "design/**", "components/ui/**",
             "**/migrations/**", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "poetry.lock",
             "pyproject.toml", "package.json", "tsconfig*.json", ".eslintrc*", "eslint.config.*",
@@ -161,7 +161,7 @@ public static class Settings
     public static bool NotifyStatus(JsonObject cfg) => NotifyLevel(cfg) is "important" or "all";
 
     /// <summary>
-    /// Values in <c>.aiflow/config.json</c> that were the defaults of earlier versions: advice key → text. aiflow does
+    /// Values in <c>.takt/config.json</c> that were the defaults of earlier versions: advice key → text. Takt does
     /// not change them (the user may have chosen them), it tells about them once.
     /// </summary>
     public static Dictionary<string, string> StaleSettings(JsonObject user)
@@ -195,10 +195,10 @@ public static class Settings
         {
             output["base_fix"] = Lang.L(
                 "\"base_fix\": \"auto\" — умолчание прежних версий: когда базовая ветка красная и после "
-                + "перезапуска сборки, aiflow сам ставит задачу на починку. Теперь умолчание — \"ask\": aiflow "
+                + "перезапуска сборки, Takt сам ставит задачу на починку. Теперь умолчание — \"ask\": Takt "
                 + "спрашивает вас уведомлением, поставить такую задачу или продолжить ревью и мерж",
                 "\"base_fix\": \"auto\" was the default of earlier versions: when the base branch is red after "
-                + "the build rerun too, aiflow adds a fix task itself. The default is now \"ask\": aiflow asks "
+                + "the build rerun too, Takt adds a fix task itself. The default is now \"ask\": Takt asks "
                 + "you in a notification whether to add that task or to continue review and merge");
         }
 

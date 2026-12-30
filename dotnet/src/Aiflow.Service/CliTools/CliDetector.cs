@@ -541,6 +541,7 @@ public sealed partial class CliDetector(ServiceSeams seams)
         };
     }
 
+
     // why the CLI cannot run an agent of a plugin with this access; null: it can
     private static JsonObject AgentRefusals(string cli) => new()
     {

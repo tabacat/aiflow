@@ -23,7 +23,7 @@ public sealed class DefaultConfigActionsTests : PanelCase
         var (status, body) = Run("get_default_config");
 
         Assert.Equal(200, status);
-        Assert.Equal(("~/.aiflow/config.json", "defaults"), (JsonRead.AsString(body["file"]), JsonRead.AsString(body["mode"])));
+        Assert.Equal(("~/.takt/config.json", "defaults"), (JsonRead.AsString(body["file"]), JsonRead.AsString(body["mode"])));
         var options = Options(body);
         Assert.DoesNotContain(options.Keys, ProjectOptions.IsProjectOnly);
         Assert.Equal((9, 5, true), ((int)options["max_rounds"]!["value"]!, (int)options["max_rounds"]!["default"]!,

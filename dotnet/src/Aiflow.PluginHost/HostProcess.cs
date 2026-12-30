@@ -10,7 +10,7 @@ using Aiflow.Plugin.Agents.Tools;
 namespace Aiflow.PluginHost;
 
 /// <summary>
-/// The process of one plugin (<c>aiflow plugin-host</c>; only the service starts it). The first line of stdin is
+/// The process of one plugin (<c>takt plugin-host</c>; only the service starts it). The first line of stdin is
 /// <c>{pipe, token}</c>. The process connects to the pipe, sends the token and gets <c>{id, version, folder, entry, data,
 /// language, rights, tab_token}</c>; then the service calls <c>start</c>, <c>ping</c>, <c>tool</c> (<c>{call, limit_ms}</c> →
 /// <c>{text, is_error}</c>), <c>check</c> (<c>{call, limit_ms}</c> → <c>{outcome, reason}</c>) and <c>stop</c>, and the plugin
@@ -33,21 +33,21 @@ public static class HostProcess
         if (!AiflowJson.TryParse(input.ReadLine() ?? string.Empty, out var node) || node is not JsonObject start
             || JsonRead.AsString(start["pipe"]) is not { Length: > 0 } pipe || JsonRead.AsString(start["token"]) is not { Length: > 0 } token)
         {
-            stderr.Write("aiflow plugin-host: only the aiflow service starts it\n");
+            stderr.Write("takt plugin-host: only the takt service starts it\n");
             return 2;
         }
 
         Console.SetIn(TextReader.Null); // stdin is the life line of the process, not for the plugin
         using var stopping = new CancellationTokenSource();
         var session = new Session(stopping);
-        new Thread(() => EndWithService(input, session)) { IsBackground = true, Name = "aiflow-plugin-life" }.Start();
+        new Thread(() => EndWithService(input, session)) { IsBackground = true, Name = "takt-plugin-life" }.Start();
         try
         {
             return session.RunAsync(pipe, token).GetAwaiter().GetResult();
         }
         catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or InvalidDataException)
         {
-            stderr.Write($"aiflow plugin-host: {e.Message}\n");
+            stderr.Write($"takt plugin-host: {e.Message}\n");
             return 1;
         }
     }

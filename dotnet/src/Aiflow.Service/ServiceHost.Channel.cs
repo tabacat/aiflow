@@ -84,7 +84,7 @@ public sealed partial class ServiceHost
                     return ServiceChannel.Error(e.Message);
                 }
             case "stop":
-                LogLine("служба aiflow: команда stop");
+                LogLine("служба Takt: команда stop");
                 RequestStop();
                 return new JsonObject { ["ok"] = true };
             default:

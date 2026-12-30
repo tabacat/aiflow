@@ -22,9 +22,9 @@ public static partial class LineKinds
     /// <summary>Lock files, generated files, snapshots, vendored code, images, and what the file list does not cover.</summary>
     public const string Other = "other";
 
-    public const string BlockStart = "<!-- aiflow:lines -->";
+    public const string BlockStart = "<!-- takt:lines -->";
 
-    public const string BlockEnd = "<!-- /aiflow:lines -->";
+    public const string BlockEnd = "<!-- /takt:lines -->";
 
     public static IReadOnlyList<string> All { get; } = [Code, Tests, Docs, Other];
 
@@ -116,7 +116,7 @@ public static partial class LineKinds
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DocsRegex();
 
-    [GeneratedRegex(@"^<!-- aiflow:lines -->[ \t]*\r?\n(?:(?!<!-- aiflow:lines -->).*\n){0,10}?<!-- /aiflow:lines -->",
+    [GeneratedRegex(@"^<!-- (?:takt|aiflow):lines -->[ \t]*\r?\n(?:(?!<!-- (?:takt|aiflow):lines -->).*\n){0,10}?<!-- /(?:takt|aiflow):lines -->",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex BlockRegex();
 

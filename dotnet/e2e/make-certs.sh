@@ -1,5 +1,5 @@
 #!/bin/sh
-# A throwaway CA and a server certificate for the end-to-end test (aiflow.test, localhost and the proxy address
+# A throwaway CA and a server certificate for the end-to-end test (takt.test, localhost and the proxy address
 # in the test network, E2E_PROXY_IP), valid 2 days.
 set -eu
 cd /certs
@@ -9,16 +9,16 @@ if [ -f server.crt ] && [ -f ca.crt ]; then
 fi
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
-    -keyout ca.key -out ca.crt -subj "/CN=aiflow e2e CA" \
+    -keyout ca.key -out ca.crt -subj "/CN=takt e2e CA" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -addext "subjectKeyIdentifier=hash"
 
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-    -keyout server.key -out server.csr -subj "/CN=aiflow.test"
+    -keyout server.key -out server.csr -subj "/CN=takt.test"
 
 cat > server.ext <<EOF
-subjectAltName=DNS:aiflow.test,DNS:localhost,IP:127.0.0.1${E2E_PROXY_IP:+,IP:$E2E_PROXY_IP}
+subjectAltName=DNS:takt.test,DNS:localhost,IP:127.0.0.1${E2E_PROXY_IP:+,IP:$E2E_PROXY_IP}
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
 extendedKeyUsage=serverAuth

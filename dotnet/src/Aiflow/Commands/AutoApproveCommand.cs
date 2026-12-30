@@ -13,7 +13,7 @@ namespace Aiflow.Commands;
 public static class AutoApproveCommand
 {
     // a Claude session has the second one, a session of another CLI the first
-    private static readonly string[] SessionVariables = ["AIFLOW_SESSION", "CLAUDE_CODE_SESSION_ID"];
+    private static readonly string[] SessionVariables = ["TAKT_SESSION", "AIFLOW_SESSION", "CLAUDE_CODE_SESSION_ID"];
 
     /// <summary>
     /// "project/id" is a task of a neighbour. <c>--all</c>: every unfinished task of this project. Exit code 1 when a named task cannot have automatic approval; the other named tasks are changed.
@@ -25,8 +25,8 @@ public static class AutoApproveCommand
         var on = !c.Args.Flag("off");
         if (all == ids.Count > 0)
         {
-            throw new AiflowError(L("нужны id задач или --all, что-то одно: aiflow auto-approve <id>…",
-                "give task ids or --all, one of them: aiflow auto-approve <id>…"));
+            throw new AiflowError(L("нужны id задач или --all, что-то одно: takt auto-approve <id>…",
+                "give task ids or --all, one of them: takt auto-approve <id>…"));
         }
 
         if (on)

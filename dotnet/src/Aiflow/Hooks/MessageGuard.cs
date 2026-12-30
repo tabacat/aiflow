@@ -38,7 +38,8 @@ public static partial class MessageGuard
         }
 
         var address = Ref().Replace(to, string.Empty);
-        var named = address.Equals(HomeCoordinator.Name, StringComparison.OrdinalIgnoreCase);
+        var named = address.Equals(HomeCoordinator.Name, StringComparison.OrdinalIgnoreCase)
+            || address.Equals("aiflow-home", StringComparison.OrdinalIgnoreCase);
         if (!named && OwnSubagent(data, to))
         {
             return null;
@@ -47,19 +48,19 @@ public static partial class MessageGuard
         if (named || IsHomeSession(address, homeSession) || IsHomeSession(address, Text(mark, "sid"))
             || IsHomeSocket(to, homeSession))
         {
-            return SearchGuard.Deny(Reason($"`{to}` is the user's own chat aiflow-home: no session writes to it"));
+            return SearchGuard.Deny(Reason($"`{to}` is the user's own chat takt-home: no session writes to it"));
         }
 
         return AiflowSession(data, sid, home)
-            ? SearchGuard.Deny(Reason($"a message to `{to}` was refused: aiflow sessions do not write to other sessions"))
+            ? SearchGuard.Deny(Reason($"a message to `{to}` was refused: Takt sessions do not write to other sessions"))
             : null;
     }
 
     /// <summary>The text of the refusal.</summary>
     public static string Reason(string what) =>
-        $"aiflow: {what}. SendMessage is only for your own subagents. \"Coordinator\" and \"orchestrator\" mean the "
-        + "orchestrator of this project. To give it work, queue the tasks yourself: read `aiflow status --intake-rules`, "
-        + "then `aiflow enqueue` (JSON on stdin); to add to a task, `aiflow amend <id> --file <file>`. If that does not "
+        $"takt: {what}. SendMessage is only for your own subagents. \"Coordinator\" and \"orchestrator\" mean the "
+        + "orchestrator of this project. To give it work, queue the tasks yourself: read `takt status --intake-rules`, "
+        + "then `takt enqueue` (JSON on stdin); to add to a task, `takt amend <id> --file <file>`. If that does not "
         + "fit, tell the user in your reply. Do not look for another way.";
 
     private static bool OwnSubagent(JsonObject data, string to)
@@ -115,7 +116,8 @@ public static partial class MessageGuard
             return true;
         }
 
-        if (HookIO.StrOr(data, "agent_type").StartsWith("aiflow:", StringComparison.Ordinal)
+        var agentType = HookIO.StrOr(data, "agent_type");
+        if ((agentType.StartsWith("takt:", StringComparison.Ordinal) || agentType.StartsWith("aiflow:", StringComparison.Ordinal))
             && !JsonRead.Truthy(HookIO.Get(data, "agent_id")))
         {
             return true;

@@ -55,7 +55,7 @@ internal sealed class ClaudeHarnessHelper(
             foreach (var item in arr.OfType<JsonObject>())
             {
                 var id = item["id"]?.GetValue<string>();
-                if (id is not null && id.StartsWith("aiflow@", StringComparison.Ordinal))
+                if (id is not null && id.StartsWith("takt@", StringComparison.Ordinal))
                 {
                     var version = ShortVersion(item["version"]?.GetValue<string>());
                     return new CliHarnessStatus
@@ -85,7 +85,7 @@ internal sealed class ClaudeHarnessHelper(
             {
                 Ok = false,
                 Changed = false,
-                Error = "Claude Desktop only supports MCP installation: run `aiflow mcp install --harness claude-desktop`",
+                Error = "Claude Desktop only supports MCP installation: run `takt mcp install --harness claude-desktop`",
             };
         }
 
@@ -102,11 +102,11 @@ internal sealed class ClaudeHarnessHelper(
             {
                 Ok = false,
                 Changed = false,
-                Error = "aiflow plugin is not installed in Claude Code",
+                Error = "takt plugin is not installed in Claude Code",
                 Manual =
                 [
                     "claude plugin marketplace add <path or repository of the marketplace>",
-                    "claude plugin install aiflow@<marketplace>",
+                    "claude plugin install takt@<marketplace>",
                 ],
             };
         }
@@ -121,15 +121,15 @@ internal sealed class ClaudeHarnessHelper(
             {
                 ok = false;
                 manual.Add($"claude plugin marketplace update {mp}");
-                manual.Add($"claude plugin update aiflow@{mp}");
+                manual.Add($"claude plugin update takt@{mp}");
                 continue;
             }
 
-            var (pCode, _, _) = await runProcess(exe, ["plugin", "update", $"aiflow@{mp}"], null, 300_000, ct).ConfigureAwait(false);
+            var (pCode, _, _) = await runProcess(exe, ["plugin", "update", $"takt@{mp}"], null, 300_000, ct).ConfigureAwait(false);
             if (pCode != 0)
             {
                 ok = false;
-                manual.Add($"claude plugin update aiflow@{mp}");
+                manual.Add($"claude plugin update takt@{mp}");
             }
             else
             {
@@ -141,8 +141,8 @@ internal sealed class ClaudeHarnessHelper(
         {
             Ok = ok,
             Changed = changed,
-            Message = ok ? "Updated aiflow plugin in Claude Code (open sessions keep old hooks until restarted)" : null,
-            Error = ok ? null : "failed to update aiflow plugin in Claude Code",
+            Message = ok ? "Updated takt plugin in Claude Code (open sessions keep old hooks until restarted)" : null,
+            Error = ok ? null : "failed to update takt plugin in Claude Code",
             Manual = manual.Count > 0 ? manual : null,
         };
     }
@@ -151,7 +151,7 @@ internal sealed class ClaudeHarnessHelper(
     {
         var argv = request.AiflowArgv is { Count: > 0 }
             ? [.. request.AiflowArgv, "mcp"]
-            : new List<string> { request.AiflowExe ?? "aiflow", "mcp" };
+            : new List<string> { request.AiflowExe ?? "takt", "mcp" };
         var command = argv[0];
         var args = argv.Skip(1).ToList();
 
@@ -173,29 +173,29 @@ internal sealed class ClaudeHarnessHelper(
             {
                 Ok = true,
                 Changed = false,
-                Message = "aiflow MCP server is already declared by the aiflow plugin: nothing changed",
+                Message = "takt MCP server is already declared by the takt plugin: nothing changed",
             };
         }
 
-        var (getCode, _, _) = await runProcess(exe, ["mcp", "get", "aiflow"], null, 15_000, ct).ConfigureAwait(false);
+        var (getCode, _, _) = await runProcess(exe, ["mcp", "get", "takt"], null, 15_000, ct).ConfigureAwait(false);
         if (getCode == 0)
         {
             return new CliHarnessActionResult
             {
                 Ok = true,
                 Changed = false,
-                Message = "aiflow MCP server is already in Claude Code",
+                Message = "takt MCP server is already in Claude Code",
             };
         }
 
-        var addArgs = new List<string> { "mcp", "add", "--transport", "stdio", "--scope", "user", "aiflow", "--", command };
+        var addArgs = new List<string> { "mcp", "add", "--transport", "stdio", "--scope", "user", "takt", "--", command };
         addArgs.AddRange(args);
         var (addCode, _, addErr) = await runProcess(exe, addArgs, null, 30_000, ct).ConfigureAwait(false);
         return new CliHarnessActionResult
         {
             Ok = addCode == 0,
             Changed = addCode == 0,
-            Message = addCode == 0 ? "Added aiflow MCP server to Claude Code" : null,
+            Message = addCode == 0 ? "Added takt MCP server to Claude Code" : null,
             Error = addCode == 0 ? null : string.IsNullOrWhiteSpace(addErr) ? "claude mcp add failed" : addErr.Trim(),
         };
     }
@@ -239,9 +239,9 @@ internal sealed class ClaudeHarnessHelper(
                     root["mcpServers"] = servers;
                 }
 
-                if (!JsonNode.DeepEquals(servers["aiflow"], entry))
+                if (!JsonNode.DeepEquals(servers["takt"], entry))
                 {
-                    servers["aiflow"] = entry.DeepClone();
+                    servers["takt"] = entry.DeepClone();
                     var text = root.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal);
                     if (hadTrailingNl && !text.EndsWith('\n'))
                     {
@@ -263,7 +263,7 @@ internal sealed class ClaudeHarnessHelper(
             Ok = true,
             Changed = anyChanged,
             Path = candidates[0],
-            Message = anyChanged ? $"Updated aiflow MCP server in {candidates[0]}" : $"aiflow MCP server is already configured in {candidates[0]}",
+            Message = anyChanged ? $"Updated takt MCP server in {candidates[0]}" : $"takt MCP server is already configured in {candidates[0]}",
         };
     }
 
@@ -286,9 +286,9 @@ internal sealed class ClaudeHarnessHelper(
             foreach (var item in arr.OfType<JsonObject>())
             {
                 var id = item["id"]?.GetValue<string>();
-                if (id is not null && id.StartsWith("aiflow@", StringComparison.Ordinal))
+                if (id is not null && id.StartsWith("takt@", StringComparison.Ordinal))
                 {
-                    var mp = id["aiflow@".Length..];
+                    var mp = id["takt@".Length..];
                     if (mp.Length > 0 && !list.Contains(mp, StringComparer.Ordinal))
                     {
                         list.Add(mp);

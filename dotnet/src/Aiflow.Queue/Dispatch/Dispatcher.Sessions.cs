@@ -59,7 +59,7 @@ public partial class Dispatcher
                 .Replace("{pr}", JsonRead.Str(t["pr"]), StringComparison.Ordinal);
             var text = $"You ended your turn on task {id} without a final report, so the queue does not know the "
                 + "result. If the work is not complete, complete it. If you need a reply or a decision from a human, "
-                + $"run aiflow report {id} --role {role} --status blocked --summary \"<what you need>\" (for a protected "
+                + $"run takt report {id} --role {role} --status blocked --summary \"<what you need>\" (for a protected "
                 + "path add --paths '<glob>'). " + finish
                 + P.GoalRefusedNote(t);
             if (Wake(t, role, text, why: "nudge"))
@@ -125,7 +125,7 @@ public partial class Dispatcher
                 : $"{P.WhoAutoApproves(t)} turned on automatic approval for it";
             var text = $"Nobody will answer the question of task {id}: {unattended}. "
                 + "Take the option that you recommend, record the decision and its reason (in the plan or the PR), go "
-                + $"on and do not ask again. A protected path is not asked for here: run aiflow report {id} --role {role} "
+                + $"on and do not ask again. A protected path is not asked for here: run takt report {id} --role {role} "
                 + "--status blocked --paths '<glob>' --summary \"<why>\".";
             if (Fresh(e) || HeldWake(t, role))
             {
@@ -280,7 +280,7 @@ public partial class Dispatcher
         var window = Models.ContextChoice(Cfg, t, role);
         var spec = new LaunchSpec
         {
-            Agent = $"aiflow:{agent ?? role}",
+            Agent = $"takt:{agent ?? role}",
             Name = name,
             Prompt = prompt,
             Model = JsonRead.AsString(model),
@@ -360,9 +360,9 @@ public partial class Dispatcher
         if (output.Contains("not trusted", StringComparison.OrdinalIgnoreCase))
         {
             Pause("trust", null, Lang.L("папка репозитория не помечена как доверенная: "
-                + "откройте в ней claude интерактивно и примите доверие, затем aiflow resume",
+                + "откройте в ней claude интерактивно и примите доверие, затем takt resume",
                 "the repository folder is not trusted: open claude in it interactively "
-                + "and accept the trust prompt, then run aiflow resume"));
+                + "and accept the trust prompt, then run takt resume"));
         }
     }
 
@@ -377,8 +377,8 @@ public partial class Dispatcher
 
         // a session of `aiflow agent-host` (an older one, a CLI the user added) has no channel to type into
         return HostedSessions.Read(sid) is { } record && !HolderEvents.IsFormat(record)
-            ? $"aiflow session-view {sid}"
-            : $"aiflow session-events {sid} --chat";
+            ? $"takt session-view {sid}"
+            : $"takt session-events {sid} --chat";
     }
 
     /// <summary>Adds a new session entry of the role.</summary>
@@ -497,7 +497,7 @@ public partial class Dispatcher
     {
         var name = JsonRead.AsString(entry["name"]) ?? string.Empty;
         var started = name.Contains(':') ? name[..name.IndexOf(':')] : role;
-        return "aiflow:" + (started == "planner" ? started : role == "worker" && TaskStates.IsInteractive(t) ? "session" : role);
+        return "takt:" + (started == "planner" ? started : role == "worker" && TaskStates.IsInteractive(t) ? "session" : role);
     }
 
     /// <summary>

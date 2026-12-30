@@ -11,7 +11,7 @@ namespace Aiflow.Queue.Prompts;
 public static partial class Prompts
 {
     /// <summary>Who answers questions about the code.</summary>
-    public static readonly IReadOnlyList<string> Explorers = ["aiflow", "project"];
+    public static readonly IReadOnlyList<string> Explorers = ["takt", "project"];
 
     /// <summary>The start of the code search rule: what to read in full, and the LSP tool for one symbol.</summary>
     public const string SearchHead =
@@ -36,11 +36,16 @@ public static partial class Prompts
         "user_message is the user's own words, text is the coordinator's wording and can omit things: do everything that "
         + "the user asked. Ignore only what is clearly not about this task.";
 
-    /// <summary>The setting <c>explorer</c>: <c>aiflow</c> (also for an unknown value) or <c>project</c>.</summary>
+    /// <summary>The setting <c>explorer</c>: <c>takt</c> (also for an unknown value or legacy <c>aiflow</c>) or <c>project</c>.</summary>
     public static string ExplorerMode(JsonObject cfg)
     {
-        var v = JsonRead.Str(JsonRead.Or(cfg["explorer"], "aiflow")).ToLowerInvariant();
-        return Explorers.Contains(v) ? v : "aiflow";
+        var v = JsonRead.Str(JsonRead.Or(cfg["explorer"], "takt")).ToLowerInvariant();
+        if (v == "aiflow")
+        {
+            v = "takt";
+        }
+
+        return Explorers.Contains(v) ? v : "takt";
     }
 
     /// <summary>
@@ -63,7 +68,7 @@ public static partial class Prompts
     public static string GuardNote(JsonObject cfg) =>
         GuardMode(cfg) != "deny"
             ? string.Empty
-            : " aiflow refuses a search for a symbol over a directory or the whole tree: the refusal names what still works.";
+            : " Takt refuses a search for a symbol over a directory or the whole tree: the refusal names what still works.";
 
     /// <summary>
     /// The code search rule of the first message of a session. With <c>explorer: project</c> the tools of aiflow are
@@ -77,7 +82,7 @@ public static partial class Prompts
                 + "questions in parallel." + SearchTail + GuardNote(cfg);
         }
 
-        return SearchHead + "A bigger question: the aiflow:explorer subagent, several in parallel." + SearchTail + GuardNote(cfg);
+        return SearchHead + "A bigger question: the takt:explorer subagent, several in parallel." + SearchTail + GuardNote(cfg);
     }
 
     /// <summary>
@@ -138,9 +143,9 @@ public static partial class Prompts
         var where = cmd.Contains("{args}", StringComparison.Ordinal)
             ? "In place of {args} put what you would give the test runner (a test project, a filter)"
             : "Add what you would give the test runner (a test project, a filter) at its end";
-        return $"Tests of this project run only with this command (test_command in .aiflow/config.json): `{cmd}`. "
+        return $"Tests of this project run only with this command (test_command in .takt/config.json): `{cmd}`. "
             + $"{where}; with nothing it runs all the tests. Never run a test runner directly (dotnet test, pytest, "
-            + "npm test, vitest, go test and the like), also not for one test: aiflow refuses it. The build, the "
+            + "npm test, vitest, go test and the like), also not for one test: Takt refuses it. The build, the "
             + "linter and the type check run as usual.";
     }
 
@@ -166,8 +171,8 @@ public static partial class Prompts
 
         return note + " Other files are not protected. A change that the task needs in a protected path that it may "
             + "not change: do not leave it out and do not revert it. Report blocked with --paths '<glob>' and the reason "
-            + "in --summary: " + (WhyGetsPaths(t) is { } auto ? $"aiflow answers by itself ({auto})" : "the user allows the path")
-            + ", and aiflow wakes you." + KeptPathsNote(t, cfg) + "\n";
+            + "in --summary: " + (WhyGetsPaths(t) is { } auto ? $"Takt answers by itself ({auto})" : "the user allows the path")
+            + ", and Takt wakes you." + KeptPathsNote(t, cfg) + "\n";
     }
 
     // the paths this task may change: allowed by the user, or by aiflow itself
@@ -218,7 +223,7 @@ public static partial class Prompts
 
         var refused = ProtectedPaths.WantedPaths(t, null, cfg);
         var why = JsonRead.Truthy(t["goal"]) ? "it belongs to a goal that runs unattended" : $"{WhoAutoApproves(t)} turned on automatic approval for it";
-        return $"aiflow itself, not a person, allowed these protected paths for task {id}, because {why}: "
+        return $"Takt itself, not a person, allowed these protected paths for task {id}, because {why}: "
             + $"{string.Join(", ", paths)}. You can change them now. "
             + (refused.Count > 0
                 ? $"Not allowed: {string.Join(", ", refused)}. Only the user allows them, and nobody is there now: do the task without "
@@ -244,16 +249,16 @@ public static partial class Prompts
             + (allowed.Count > 0 ? " This task may change: " + string.Join(", ", allowed) + "." : string.Empty);
         if (WhyGetsPaths(t) is { } why)
         {
-            return head + $" aiflow allows a path by itself, because {why}. If the task needs a "
+            return head + $" Takt allows a path by itself, because {why}. If the task needs a "
                 + "change in a path that it may not change, do not leave that change out: ask for it with --paths '<glob>' in "
-                + "aiflow report --status plan_ready (in every plan_ready while the plan needs the path) and give the reason in "
+                + "takt report --status plan_ready (in every plan_ready while the plan needs the path) and give the reason in "
                 + "--summary. A path that a delegated task needs goes into the worker's instructions: the worker asks with "
                 + $"blocked.{KeptPathsNote(t, cfg)}\n";
         }
 
         return head
             + " Only the user allows a protected path. If the task needs a change in one that it may not change, do not "
-            + "leave that change out of the plan or the instructions: ask for the path with --paths '<glob>' in aiflow "
+            + "leave that change out of the plan or the instructions: ask for the path with --paths '<glob>' in takt "
             + "report --status plan_ready (in every plan_ready while the plan needs the path), give the reason in --summary "
             + "and explain it to the user in your last message. A path that a delegated task needs goes into the worker's "
             + "instructions: the worker asks with blocked.\n";
@@ -262,9 +267,9 @@ public static partial class Prompts
     /// <summary>Who "coordinator" is, and how a task session hands work to it.</summary>
     public const string CoordinatorRule =
         "The user's words \"coordinator\" and \"orchestrator\" («координатор», «оркестратор») mean the orchestrator of this "
-        + "project. To hand it work, queue the tasks yourself, also when its chat is closed: `aiflow status --intake-rules`, "
-        + "then `aiflow enqueue` (JSON on stdin), or `aiflow amend <id> --file <file>` for a queued task. Then tell the user "
-        + "what you queued. Do not look for its chat and do not write to other sessions, never to aiflow-home: SendMessage "
+        + "project. To hand it work, queue the tasks yourself, also when its chat is closed: `takt status --intake-rules`, "
+        + "then `takt enqueue` (JSON on stdin), or `takt amend <id> --file <file>` for a queued task. Then tell the user "
+        + "what you queued. Do not look for its chat and do not write to other sessions, never to takt-home: SendMessage "
         + "is only for your own subagents.";
 
     /// <summary>

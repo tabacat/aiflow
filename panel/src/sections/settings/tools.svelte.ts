@@ -1,4 +1,4 @@
-// The agent CLIs that aiflow starts sessions with. The card and the wizard of the first run share this list.
+// The agent CLIs that Takt starts sessions with. The card and the wizard of the first run share this list.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { toast, toastError } from "../../kit/toast.svelte.ts";
 import { ApiError, isSilent, type Api } from "../../lib/api.ts";
@@ -16,7 +16,7 @@ export interface NewTool {
   session_re: string;
 }
 
-/** What goes on, or has happened, with the aiflow plugin of a tool. */
+/** What goes on, or has happened, with the Takt plugin of a tool. */
 export type PluginNews = { kind: "busy" } | { kind: "installed" | "updated" } | { kind: "error"; message: string };
 
 const message = (error: unknown): string => (error as Error).message;

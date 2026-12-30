@@ -29,21 +29,21 @@ const LIGHT = { bg: "#EEF0ED", color: "#FFFFFF", symbolColor: "#1C211D" };
 const DARK = { bg: "#111613", color: "#1A211C", symbolColor: "#EEF2EF" };
 
 const args = parseArgs(process.argv);
-const defaultHome = resolve(join(homedir(), ".aiflow"));
-// absolute always: app.setPath throws on a relative path; an empty AIFLOW_HOME counts as unset
-const home = resolve(args.home || process.env.AIFLOW_HOME || defaultHome);
-// the window bounds and the cache stay in the aiflow home, never in the browser profile of the user
+const defaultHome = resolve(join(homedir(), ".takt"));
+// absolute always: app.setPath throws on a relative path; an empty TAKT_HOME/AIFLOW_HOME counts as unset
+const home = resolve(args.home || process.env.TAKT_HOME || process.env.AIFLOW_HOME || defaultHome);
+// the window bounds and the cache stay in the Takt home, never in the browser profile of the user
 app.setPath("userData", join(home, "desktop"));
-app.setAppUserModelId("aiflow.desktop");
+app.setAppUserModelId("takt.desktop");
 // Chromium gives one address six HTTP/1.1 connections for all windows together: a long request must not hold up the others
 app.commandLine.appendSwitch("ignore-connections-limit", "127.0.0.1,localhost");
 // the windows of a check lie under those of the user: they must draw at full speed there too
 if (args.background) app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
-/** aiflow.exe: the one that started the shell, else `..\aiflow.exe` next to the shell folder. */
-function aiflowExe(given: string | undefined): string | undefined {
+/** takt.exe: the one that started the shell, else `..\takt.exe` next to the shell folder. */
+function taktExe(given: string | undefined): string | undefined {
   if (given) return given;
-  const near = join(dirname(process.execPath), "..", "aiflow.exe");
+  const near = join(dirname(process.execPath), "..", "takt.exe");
   return existsSync(near) ? near : undefined;
 }
 
@@ -53,7 +53,7 @@ let target = args.url ? ready.accept(args.url) : undefined;
 // the `#…` of a click on the jump list until the panel is there to get it. Not a part of `target`: that address is
 // loaded again after a restart of the service, and the chat must open once
 let link = panelLink(args);
-let exe = aiflowExe(args.aiflowExe);
+let exe = taktExe(args.taktExe);
 let win: BrowserWindow | null = null;
 let retry: NodeJS.Timeout | null = null;
 let waiting = false;
@@ -225,7 +225,7 @@ function startUp(): void {
       detached: true,
       stdio: "ignore",
       windowsHide: true,
-      env: same ? process.env : { ...process.env, AIFLOW_HOME: home },
+      env: same ? process.env : { ...process.env, TAKT_HOME: home },
     }).unref();
   } catch {
     // not started: the waiting page stays, the next open tries again
@@ -269,7 +269,7 @@ function panelWindowOptions(): Electron.BrowserWindowConstructorOptions {
   return {
     minWidth: 480,
     minHeight: 360,
-    title: "aiflow",
+    title: "Takt",
     backgroundColor: t.bg,
     icon: join(__dirname, "..", "assets", "icon.ico"),
     // transparent and not hidden: the page of a hidden window stops drawing, and a check would see another panel
@@ -282,7 +282,7 @@ function panelWindowOptions(): Electron.BrowserWindowConstructorOptions {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: false,
-      additionalArguments: [`--aiflow-desktop-version=${app.getVersion()}`],
+      additionalArguments: [`--takt-desktop-version=${app.getVersion()}`],
     },
   };
 }
@@ -359,9 +359,9 @@ function createWindow(url: string | undefined): BrowserWindow {
   if (process.platform === "win32") {
     // a window pinned to the taskbar starts the shell itself: it finds the service or starts it
     w.setAppDetails({
-      appId: "aiflow.desktop",
+      appId: "takt.desktop",
       relaunchCommand: `"${process.execPath}"`,
-      relaunchDisplayName: "aiflow",
+      relaunchDisplayName: "Takt",
       appIconPath: process.execPath,
     });
   }
@@ -481,13 +481,13 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", (_event, argv) => {
     const next = parseArgs(argv);
-    if (next.aiflowExe) exe = next.aiflowExe;
+    if (next.taktExe) exe = next.taktExe;
     link = panelLink(next) ?? link;
     reopen(next.url);
   });
 
   // the colours of the title bar from any panel window (the main one, a torn-off console): its own overlay
-  ipcMain.on("aiflow:title-bar", (event, value: unknown) => {
+  ipcMain.on("takt:title-bar", (event, value: unknown) => {
     const sender = BrowserWindow.fromWebContents(event.sender);
     if (!sender || sender.isDestroyed() || !isPanel(event.senderFrame?.url ?? "", origin())) return;
     const v = value as { color?: unknown; symbolColor?: unknown } | null;
@@ -496,7 +496,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   // the coloured badge on the taskbar button of the window that sent it (the black one of navigator.setAppBadge is not wanted)
-  ipcMain.on("aiflow:badge", (event, value: unknown) => {
+  ipcMain.on("takt:badge", (event, value: unknown) => {
     const sender = BrowserWindow.fromWebContents(event.sender);
     if (!sender || sender.isDestroyed() || !isPanel(event.senderFrame?.url ?? "", origin())) return;
     const v = (value ?? {}) as { count?: unknown; dataUrl?: unknown; description?: unknown };
@@ -511,7 +511,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   // the folder of a new project ("Add project" of the panel): the system picker over the panel window
-  ipcMain.handle("aiflow:pick-folder", async (event): Promise<string | null> => {
+  ipcMain.handle("takt:pick-folder", async (event): Promise<string | null> => {
     const sender = BrowserWindow.fromWebContents(event.sender);
     if (!sender || sender.isDestroyed() || !isPanel(event.senderFrame?.url ?? "", origin())) return null;
     const picked = await dialog.showOpenDialog(sender, { properties: ["openDirectory"] });
@@ -520,10 +520,10 @@ if (!app.requestSingleInstanceLock()) {
 
   // the projects of the panel and what the user opens there: the jump list
   const jump = jumpList();
-  ipcMain.on("aiflow:projects", (event, value: unknown) => {
+  ipcMain.on("takt:projects", (event, value: unknown) => {
     if (isPanel(event.senderFrame?.url ?? "", origin())) jump?.setProjects(value);
   });
-  ipcMain.on("aiflow:project-opened", (event, key: unknown) => {
+  ipcMain.on("takt:project-opened", (event, key: unknown) => {
     if (isPanel(event.senderFrame?.url ?? "", origin())) jump?.opened(key);
   });
 

@@ -79,7 +79,7 @@ public abstract partial class PluginSource
         {
             // the handler of the seam follows no redirect by itself
             using var http = new HttpClient(seams.PluginHttp()) { Timeout = TimeSpan.FromMinutes(10) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("aiflow");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("takt");
             for (var hop = 0; hop <= 5; hop++)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, address);

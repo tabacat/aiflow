@@ -62,16 +62,16 @@ public sealed class RunSessionTests : IDisposable
     private void IsEnvironment(JsonNode? env) => Assert.Equal(
         new JsonObject
         {
-            ["AIFLOW_HOME"] = _env.AiflowHome,
-            ["AIFLOW_RUN_ROOT"] = _root,
-            ["AIFLOW_RUN_TASK"] = "paint",
-            ["AIFLOW_RUN_SECRET"] = Secret,
+            ["TAKT_HOME"] = _env.AiflowHome,
+            ["TAKT_RUN_ROOT"] = _root,
+            ["TAKT_RUN_TASK"] = "paint",
+            ["TAKT_RUN_SECRET"] = Secret,
         }.ToJsonString(), env!.ToJsonString());
 
     private void IsClaudeServer(JsonNode options)
     {
         var (name, server) = Assert.Single((JsonObject)options["mcpServers"]!);
-        Assert.Equal("aiflow_run", name);
+        Assert.Equal("takt_run", name);
         Assert.Equal(("stdio", "aiflow", 125_000L), (JsonRead.Str(server!["type"]), JsonRead.Str(server["command"]), JsonRead.Int(server["timeout"])));
         Assert.Equal(["agent-mcp"], Texts(server["args"]));
         IsEnvironment(server["env"]);
@@ -217,7 +217,7 @@ public sealed class RunSessionTests : IDisposable
             var launch = (JsonObject)fake.Turns.Last()["launch"]!;
 
             Assert.False(HostedSessions.Read(sid!)!.ContainsKey("run"));
-            Assert.DoesNotContain("aiflow_run", launch.ToJsonString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("takt_run", launch.ToJsonString(), StringComparison.Ordinal);
             Assert.All(["mcp_servers", "wait_mcp"], name => Assert.False(launch.ContainsKey(name)));
         }
     }

@@ -76,7 +76,7 @@ public sealed record DesktopPlaces
     /// <summary>The binary the entries run, or the error that says why there is none.</summary>
     public string NeedBinary() => Binary() ?? throw new AiflowError(Platform == "macos"
         ? Lang.L("нет сборки .NET для macOS", "no .NET build for macOS")
-        : Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+        : Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
 }
 
 /// <summary>
@@ -85,8 +85,11 @@ public sealed record DesktopPlaces
 /// </summary>
 public static class Autostart
 {
-    /// <summary>The autostart shortcut: not <c>aiflow.lnk</c>, the shortcut of the installed app.</summary>
-    public const string StartupLnkName = "aiflow service.lnk";
+    /// <summary>The autostart shortcut: not <c>Takt.lnk</c>, the shortcut of the installed app.</summary>
+    public const string StartupLnkName = "Takt service.lnk";
+
+    /// <summary>Legacy autostart shortcut removed on upgrade.</summary>
+    public const string LegacyStartupLnkName = "aiflow service.lnk";
 
     /// <summary>
     /// The entry of <c>mcpServers</c> in <c>claude_desktop_config.json</c>: the installed binary with <c>mcp</c>.
@@ -152,14 +155,14 @@ public static class Autostart
                 var conhost = p.Conhost();
                 var plain = DesktopCommands.ServiceLine(null, exe);
                 var (target, arguments) = conhost is null ? (exe, plain[(exe.Length + 3)..]) : (conhost, "--headless " + plain);
-                WriteShortcut(p, StartupLnk(p), target, arguments, "aiflow service");
+                WriteShortcut(p, StartupLnk(p), target, arguments, "Takt service");
             }
             else
             {
                 File.Delete(StartupLnk(p));
             }
 
-            return $@"HKCU\{p.RunKey} → aiflow; {StartupLnk(p)}";
+            return $@"HKCU\{p.RunKey} → takt; {StartupLnk(p)}";
         }
 
         var desktop = DesktopFile(p);
@@ -302,7 +305,8 @@ public static class Autostart
     /// </summary>
     public static bool StartWmi(DesktopPlaces p, string commandLine, string cwd)
     {
-        if (!string.IsNullOrEmpty(p.Variable("AIFLOW_HOME")) || (p.Which("powershell.exe") ?? p.Which("powershell")) is not { } ps)
+        if (!string.IsNullOrEmpty(p.Variable("TAKT_HOME")) || !string.IsNullOrEmpty(p.Variable("AIFLOW_HOME"))
+            || (p.Which("powershell.exe") ?? p.Which("powershell")) is not { } ps)
         {
             return false;
         }
@@ -310,10 +314,10 @@ public static class Autostart
         try
         {
             var env = Environ();
-            env["AIFLOW_SPAWN_CMD"] = commandLine;
-            env["AIFLOW_SPAWN_CWD"] = cwd;
+            env["TAKT_SPAWN_CMD"] = commandLine;
+            env["TAKT_SPAWN_CWD"] = cwd;
             const string script = "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-                + "@{CommandLine=$env:AIFLOW_SPAWN_CMD; CurrentDirectory=$env:AIFLOW_SPAWN_CWD}; exit [int]$r.ReturnValue";
+                + "@{CommandLine=$env:TAKT_SPAWN_CMD; CurrentDirectory=$env:TAKT_SPAWN_CWD}; exit [int]$r.ReturnValue";
             return p.Run([ps, "-NoProfile", "-NonInteractive", "-Command", script], null, 40, env).ExitCode == 0;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or AiflowError or RunTimeoutException
@@ -323,7 +327,7 @@ public static class Autostart
         }
     }
 
-    /// <summary>The value <c>aiflow</c> of the <c>Run</c> key, or null (Windows).</summary>
+    /// <summary>The value <c>takt</c> of the <c>Run</c> key, or null (Windows).</summary>
     public static string? RunValue(DesktopPlaces p)
     {
         if (!OperatingSystem.IsWindows())
@@ -334,7 +338,7 @@ public static class Autostart
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(p.RunKey);
-            return key?.GetValue("aiflow") is { } value ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) : null;
+            return key?.GetValue("takt") is { } value ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
         {
@@ -352,11 +356,11 @@ public static class Autostart
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(p.RunKey);
         if (value is not null)
         {
-            key.SetValue("aiflow", value, Microsoft.Win32.RegistryValueKind.String);
+            key.SetValue("takt", value, Microsoft.Win32.RegistryValueKind.String);
         }
         else
         {
-            key.DeleteValue("aiflow", throwOnMissingValue: false);
+            key.DeleteValue("takt", throwOnMissingValue: false);
         }
     }
 
@@ -387,11 +391,11 @@ public static class Autostart
     private static string DesktopFileText(string exe)
     {
         var exec = $"{DesktopQuote(exe)} {DesktopCommands.Verb} service";
-        return $"[Desktop Entry]\nType=Application\nName=aiflow\nExec={exec}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n";
+        return $"[Desktop Entry]\nType=Application\nName=Takt\nExec={exec}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n";
     }
 
     /// <summary>The autostart desktop file of Linux.</summary>
-    public static string DesktopFile(DesktopPlaces p) => Path.Combine(p.UserHome, ".config", "autostart", "aiflow.desktop");
+    public static string DesktopFile(DesktopPlaces p) => Path.Combine(p.UserHome, ".config", "autostart", "takt.desktop");
 
     private static Dictionary<string, string> Environ()
     {

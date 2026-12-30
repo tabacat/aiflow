@@ -33,7 +33,7 @@
   {#snippet template(args)}{@render frame({ ...args, status: "failed", error: T("Плагин не отвечает 60 с", "The plugin does not answer for 60 s") })}{/snippet}
 </Story>
 <Story name="Not compatible">
-  {#snippet template(args)}{@render frame({ ...args, status: "incompatible", error: T("Плагин собран для API 2.0, в этом aiflow — 1.1. Обновите aiflow.", "The plugin is built for the API 2.0, this aiflow has 1.1. Update aiflow.") })}{/snippet}
+  {#snippet template(args)}{@render frame({ ...args, status: "incompatible", error: T("Плагин собран для API 2.0, в этом Takt — 1.1. Обновите Takt.", "The plugin is built for the API 2.0, this Takt has 1.1. Update Takt.") })}{/snippet}
 </Story>
 <Story name="Waits for consent" args={{ status: "consent" }} />
 <Story name="Panel on localhost" args={{ status: "foreign" }} />

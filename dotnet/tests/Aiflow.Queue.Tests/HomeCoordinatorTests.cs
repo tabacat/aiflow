@@ -199,7 +199,7 @@ public sealed class HomeCoordinatorTests : IDisposable
     {
         HomeCoordinator.Open(_home, new SessionClis([_claude]));
 
-        var skill = Path.Combine(_home, ".claude", "skills", "aiflow-home", "SKILL.md");
+        var skill = Path.Combine(_home, ".claude", "skills", "takt-home", "SKILL.md");
         Assert.Equal(AppFiles.Text(AppFiles.HomeSkill), File.ReadAllText(skill));
     }
 

@@ -21,8 +21,8 @@ public static class DoctorCommand
             if (OlderThan(c.Args.Str("min_version"), BuildInfo.Current) is { } needed)
             {
                 // in any folder: the plugin needs this app version, whatever the project is
-                bad.Add(L($"✗ приложение aiflow {BuildInfo.Current} старше нужной плагину версии {needed} — обновите: aiflow update",
-                    $"✗ the aiflow app {BuildInfo.Current} is older than the version {needed} the plugin needs: run aiflow update"));
+                bad.Add(L($"✗ приложение Takt {BuildInfo.Current} старше нужной плагину версии {needed} — обновите: takt update",
+                    $"✗ the Takt app {BuildInfo.Current} is older than the version {needed} the plugin needs: run takt update"));
             }
 
             if (root is not null && c.Store(root).Initialized)
@@ -32,7 +32,7 @@ public static class DoctorCommand
 
             if (bad.Count > 0)
             {
-                var message = L("aiflow: среда не готова", "aiflow: the environment is not ready") + "\n" + string.Join("\n", bad);
+                var message = L("takt: среда не готова", "takt: the environment is not ready") + "\n" + string.Join("\n", bad);
                 c.Print(AiflowJson.Line(new JsonObject { ["systemMessage"] = message }));
             }
 
@@ -74,7 +74,7 @@ public static class DoctorCommand
     public static (bool Ok, string Line) EngineCheck(CliSeams seams)
     {
         var path = seams.Command() is { Count: > 0 } cmd ? cmd[^1] : "?";
-        return Check(L($"движок: dotnet — {path} (aiflow {BuildInfo.Current})", $"engine: dotnet — {path} (aiflow {BuildInfo.Current})"), true);
+        return Check(L($"движок: dotnet — {path} (takt {BuildInfo.Current})", $"engine: dotnet — {path} (takt {BuildInfo.Current})"), true);
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ public static class DoctorCommand
         }
 
         var store = c.Store(root);
-        res.Add(Check(".aiflow/config.json", store.Initialized, L("выполните aiflow init", "run aiflow init")));
+        res.Add(Check(".takt/config.json", store.Initialized, L("выполните takt init", "run takt init")));
         var identity = JsonRead.Str(JsonRead.Or(store.Config()["review_identity"], "self"));
         if (identity == "bot")
         {
@@ -248,10 +248,10 @@ public static class DoctorCommand
             var b = JsonRead.Str(store.Config()["base_branch"]);
             var p = Call(seams, ["git", "ls-remote", "--heads", "origin", BranchName.FullRef(b)], root, 30);
             res.Add(Check(L($"ветка {b} на origin", $"branch {b} on origin"), p.ExitCode == 0 && p.Stdout.Trim().Length > 0,
-                L($"git push origin {b} или поправьте base_branch в .aiflow/config.json",
-                    $"git push origin {b} or correct base_branch in .aiflow/config.json")));
+                L($"git push origin {b} или поправьте base_branch в .takt/config.json",
+                    $"git push origin {b} or correct base_branch in .takt/config.json")));
             // not errors of the environment: settings of earlier versions worth a look
-            res.AddRange(store.Advice().Values.Select(text => (true, "• .aiflow/config.json: " + text)));
+            res.AddRange(store.Advice().Values.Select(text => (true, "• .takt/config.json: " + text)));
         }
 
         return res;
@@ -283,7 +283,7 @@ public static class DoctorCommand
         var missing = have is null ? [] : names.Where(n => !have.Contains(n)).ToList();
         var hint = have is not null
             ? L("нет в репозитории: ", "missing in the repository: ") + string.Join(", ", missing)
-              + L(" — aiflow init создаст их", " — aiflow init creates them")
+              + L(" — takt init создаст их", " — takt init creates them")
             : L("список меток не прочитан: ", "could not read the labels: ") + Cut((p.Stderr.Length > 0 ? p.Stderr : p.Stdout).Trim(), 200);
         return Check(L("метки GitHub: ", "GitHub labels: ") + string.Join(", ", names), have is not null && missing.Count == 0, hint);
     }

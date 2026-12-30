@@ -434,6 +434,16 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
             await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "plugin", "web", "manifest.ru.webmanifest")),
             manifest.Body);
         Assert.Equal(HttpStatusCode.OK, (await host.BrowseAsync("/icon-192.png")).Status);
+
+        var favicon = await host.BrowseAsync("/favicon.svg");
+        Assert.Equal(HttpStatusCode.OK, favicon.Status);
+        Assert.Equal("image/svg+xml", favicon.Response.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("<svg", favicon.Body, StringComparison.Ordinal);
+
+        using var legacy = new HttpRequestMessage(HttpMethod.Get, "/api/state");
+        legacy.Headers.Add(LocalAuth.LegacyTokenHeader, LocalHost.Token);
+        using var legacyResponse = await host.Client.SendAsync(legacy);
+        Assert.Equal(HttpStatusCode.OK, legacyResponse.StatusCode);
     }
 
     [Fact]
@@ -457,8 +467,11 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
         Assert.True(manifest.Response.Headers.CacheControl?.NoStore, "the browser must not keep the manifest of the old language");
         offline = await host.GetAsync("/offline.html");
         Assert.Contains("<html lang=\"en\">", offline.Body, StringComparison.Ordinal);
+        Assert.Contains("<title>Takt</title>", offline.Body, StringComparison.Ordinal);
+        Assert.Contains("href=\"/favicon.svg\"", offline.Body, StringComparison.Ordinal);
+        Assert.Contains("href=\"/icon-192.png\"", offline.Body, StringComparison.Ordinal);
         Assert.Contains("<main lang=\"ru\" hidden>", offline.Body, StringComparison.Ordinal);
-        Assert.Contains("The aiflow service is not running", offline.Body, StringComparison.Ordinal);
+        Assert.Contains("The Takt service is not running", offline.Body, StringComparison.Ordinal);
         Assert.DoesNotContain('\r', offline.Body);
     }
 
@@ -470,8 +483,10 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
         var worker = await host.BrowseAsync("/sw.js");
 
         Assert.Equal(HttpStatusCode.OK, worker.Status);
-        Assert.StartsWith("const CACHE = \"aiflow-v2\";\n", worker.Body, StringComparison.Ordinal);
+        Assert.StartsWith("const CACHE = \"takt-v1\";\n", worker.Body, StringComparison.Ordinal);
         Assert.Contains("caches.match(\"/offline.html\")", worker.Body, StringComparison.Ordinal);
+        Assert.Contains("n.startsWith(\"aiflow-\")", worker.Body, StringComparison.Ordinal);
+        Assert.Contains("n.startsWith(\"takt-\")", worker.Body, StringComparison.Ordinal);
         Assert.Contains("caches.delete(n)", worker.Body, StringComparison.Ordinal); // the page of an older version goes
     }
 

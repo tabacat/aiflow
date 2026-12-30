@@ -46,7 +46,7 @@ internal sealed class SessionChat(string sid, HolderCli cli, string? home, TextW
             Input.CompleteAdding();
         }
     })
-    { IsBackground = true, Name = "aiflow-chat-input" }.Start();
+    { IsBackground = true, Name = "takt-chat-input" }.Start();
 
     /// <summary>
     /// Takes an event before it is printed; true: the chat shows it itself (an open ask, with numbered options).

@@ -1,7 +1,7 @@
-# Session events, format `aiflow-events/1`
+# Session events, format `takt-events/1`
 
 The event log of a session that a holder runs (`runner: "holder"` in `<home>/sessions/hosted/<sid>.json`): one JSON
-line per event in `<sid>.jsonl`. The record names the format as `format: "aiflow-events/1"`.
+line per event in `<sid>.jsonl`. The record names the format as `format: "takt-events/1"` (readers also accept legacy `format: "aiflow-events/1"`).
 
 - `event.schema.json`: the JSON Schema of one line.
 - `examples/turn.jsonl`: one turn with a tool call, a permission question and its answer, then a breakdown of the context.
@@ -10,7 +10,7 @@ Rules for a reader:
 
 - `seq` rises through the whole file, also across restarts of the holder. A reader that follows the log asks for the
   lines after the last `seq` it has (`{"type": "chat", "sub": 1, "sid": "<sid>", "after": <seq>}` in the WebSocket
-  `GET /api/live` of the panel, `aiflow session-events <sid> --follow`).
+  `GET /api/live` of the panel, `takt session-events <sid> --follow`).
 - A line with an `id` replaces an earlier line with the same `id`: a text that grows, a tool that ends. The history
   (`GET /api/session/<sid>/history`) keeps the last line of each id.
 - The tokens of a turn are the sum of its `usage` lines (the last line of each id); a turn counts after its `turn_end`.
@@ -28,11 +28,11 @@ Rules for a reader:
   `turn_end` belong to it.
 - A field that the reader does not know is ignored. A change that a reader of version 1 cannot ignore is version 2.
 
-## Plugin adapters (`aiflow-adapter/1`) and declarative ACP (`launch.acp`)
+## Plugin adapters (`takt-adapter/1`) and declarative ACP (`launch.acp`)
 
-All agent CLIs integrate as CLI plugins (API 1.6–1.8) and run detached sessions in `aiflow-holder` using one of two harnesses:
+All agent CLIs integrate as CLI plugins (API 1.6–1.8) and run detached sessions in `takt-holder` using one of two harnesses:
 
-- **`harness: "adapter"`** with `launch.adapter_argv` (for example `aiflow cli-adapter --folder <verDir> --entry <dll>` or a bundled JS script): speaks `aiflow-adapter/1` JSON lines on stdio (`open`, `send`, `interrupt`, `reply`, `compact`, `rewind`, `context_usage`, `close` -> `opened`, `turn_started`, `part`, `asked`, `answered`, `turn_ended`, `state`, `delivered`, `free`, `reconnecting`, `logged`, `context`, `compacted`, `rewound`, `exited`).
+- **`harness: "adapter"`** with `launch.adapter_argv` (for example `takt cli-adapter --folder <verDir> --entry <dll>` or a bundled JS script): speaks `takt-adapter/1` JSON lines on stdio (`open`, `send`, `interrupt`, `reply`, `compact`, `rewind`, `context_usage`, `close` -> `opened`, `turn_started`, `part`, `asked`, `answered`, `turn_ended`, `state`, `delivered`, `free`, `reconnecting`, `logged`, `context`, `compacted`, `rewound`, `exited`).
 - **`harness: "acp"`** with declarative `launch.acp` (`auth_method`, `steers`, `resumes`, `mode_fallbacks`, `effort_aliases`, `split_effort_suffix`, `prompt_file_threshold`, `advice` regex rules) for standard ACP CLIs.
 
 ## Messages that wait
@@ -184,13 +184,13 @@ How the declarative ACP adapter writes its events:
   `message_not_delivered` (`system`): the session ended while a message still waited for the end of the turn, or the
   agent refused a message into the running turn.
 
-`aiflow-holder once --launch <launch.json> --log <events.jsonl>` runs one turn of any harness (`adapter` or `acp`) with
+`takt-holder once --launch <launch.json> --log <events.jsonl>` runs one turn of any harness (`adapter` or `acp`) with
 the prompt from stdin and no record or channel: it writes the events to `--log`, declines every ask, prints the last
 `text` of the turn and exits non-zero when the turn fails. One-shot reviewers (such as `CliCodex`) run this way.
 
 ## The holder channel, protocol 1
 
-A named pipe (Windows) or a Unix socket `aiflow-holder-<sid>`, for the current user only; the record has its path in
+A named pipe (Windows) or a Unix socket `takt-holder-<sid>`, for the current user only; the record has its path in
 `holder.channel` and a token in `holder.token`. JSON lines; each command gets one reply `{"ok": true}` or
 `{"ok": false, "error": "…"}`.
 

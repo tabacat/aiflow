@@ -252,7 +252,7 @@ test("contextUsage maps SDK getContextUsage into ContextEvent", async () => {
       { id: "compact_buffer", tokens: 10000 },
     ],
     mcpTools: [
-      { serverName: "aiflow", tokens: 500, isLoaded: true },
+      { serverName: "takt", tokens: 500, isLoaded: true },
       { serverName: "lazy", tokens: 0, isLoaded: false },
     ],
   });
@@ -268,7 +268,7 @@ test("contextUsage maps SDK getContextUsage into ContextEvent", async () => {
     { key: "system_prompt", tokens: 3000 },
     { key: "autocompact_buffer", tokens: 10000 },
   ]);
-  assert.deepEqual((ctx?.groups as Record<string, unknown>).mcp_tools, [{ server: "aiflow", tools: 1, tokens: 500 }]);
+  assert.deepEqual((ctx?.groups as Record<string, unknown>).mcp_tools, [{ server: "takt", tools: 1, tokens: 500 }]);
   assert.deepEqual((ctx?.groups as Record<string, unknown>).mcp_deferred, [{ server: "lazy", tools: 1 }]);
   assert.equal(contextOf(null), null);
   await adapter.close();

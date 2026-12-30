@@ -1,4 +1,4 @@
-// The look of the panel for the page of a plugin: aiflow.js makes the variables `--aiflow-<name>` of it. The names are a promise to the
+// The look of the panel for the page of a plugin: takt.js makes the variables `--takt-<name>` of it. The names are a promise to the
 // authors of plugins (docs/plugins.md), the variables of the panel behind them can change.
 const COLORS = {
   bg: "--bg", surface: "--surface", "surface-2": "--surface-2", ink: "--ink", muted: "--muted", line: "--line", "line-strong": "--line-strong",

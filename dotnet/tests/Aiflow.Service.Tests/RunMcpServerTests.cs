@@ -69,7 +69,7 @@ public sealed class RunMcpServerTests : ServiceCase
 
         client.Send(1, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
         var hello = client.Next()["result"]!;
-        Assert.Equal(("2025-06-18", "aiflow_run"), (JsonRead.Str(hello["protocolVersion"]), JsonRead.Str(hello["serverInfo"]!["name"])));
+        Assert.Equal(("2025-06-18", "takt_run"), (JsonRead.Str(hello["protocolVersion"]), JsonRead.Str(hello["serverInfo"]!["name"])));
 
         client.Send(2, "tools/list");
         var tools = (JsonArray)client.Next()["result"]!["tools"]!;
@@ -155,7 +155,7 @@ public sealed class RunMcpServerTests : ServiceCase
 
         var answer = client.Next();
         Assert.True(IsError(answer));
-        Assert.Contains("служба aiflow не отвечает", Text(answer), StringComparison.Ordinal);
+        Assert.Contains("служба Takt не отвечает", Text(answer), StringComparison.Ordinal);
     }
 
     [Fact]

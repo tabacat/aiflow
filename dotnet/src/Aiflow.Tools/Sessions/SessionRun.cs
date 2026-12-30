@@ -14,14 +14,19 @@ namespace Aiflow.Tools.Sessions;
 /// <param name="ToolSeconds">The largest time limit of the tools of the run.</param>
 public sealed record SessionRun(string Access, string Task, string Secret, int ToolSeconds)
 {
-    /// <summary>The hidden command of aiflow with the MCP server of a run.</summary>
+    /// <summary>The hidden command of Takt with the MCP server of a run.</summary>
     public const string Command = "agent-mcp";
 
     // what that command reads; an agent CLI can clean the environment of its servers, so the home is among them
-    public const string HomeVariable = "AIFLOW_HOME";
-    public const string RootVariable = "AIFLOW_RUN_ROOT";
-    public const string TaskVariable = "AIFLOW_RUN_TASK";
-    public const string SecretVariable = "AIFLOW_RUN_SECRET";
+    public const string HomeVariable = "TAKT_HOME";
+    public const string RootVariable = "TAKT_RUN_ROOT";
+    public const string TaskVariable = "TAKT_RUN_TASK";
+    public const string SecretVariable = "TAKT_RUN_SECRET";
+
+    public const string LegacyHomeVariable = "AIFLOW_HOME";
+    public const string LegacyRootVariable = "AIFLOW_RUN_ROOT";
+    public const string LegacyTaskVariable = "AIFLOW_RUN_TASK";
+    public const string LegacySecretVariable = "AIFLOW_RUN_SECRET";
 
     private const string Field = "run";
 

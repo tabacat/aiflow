@@ -261,7 +261,7 @@ public sealed class AgentRunTests : IDisposable
     [Fact]
     public void The_pipe_of_the_runs_is_not_that_of_the_service()
     {
-        Assert.Equal($"aiflow-run-{ServiceInstance.Key(_project.Home)}", ServiceInstance.RunPipeName(_project.Home));
+        Assert.Equal($"takt-run-{ServiceInstance.Key(_project.Home)}", ServiceInstance.RunPipeName(_project.Home));
         Assert.NotEqual(ServiceInstance.PipeName(_project.Home), ServiceInstance.RunPipeName(_project.Home));
     }
 }

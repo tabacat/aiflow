@@ -97,7 +97,7 @@ public sealed class ServiceCommandTests : CliCase
     {
         FakeRunning();
 
-        var (code, _, _) = Run("url", "aiflow://panel");
+        var (code, _, _) = Run("url", "takt://panel");
 
         Assert.Equal(0, code);
         Assert.Equal(["show http://127.0.0.1:8765/"], _desktop); // the running service opens the window
@@ -109,7 +109,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run();
 
         Assert.Equal(0, code);
-        Assert.Contains("Служба aiflow 1.0.0 работает", output, StringComparison.Ordinal);
+        Assert.Contains("Служба Takt 1.0.0 работает", output, StringComparison.Ordinal);
         Assert.Single(_started);
         Assert.Equal(["show http://127.0.0.1:8765/"], _desktop);
     }
@@ -133,7 +133,7 @@ public sealed class ServiceCommandTests : CliCase
 
         Assert.Equal(0, code);
         Assert.Equal(
-            $"Проект repo добавлен в службу.\nСлужба aiflow 1.0.0 работает (pid {Environment.ProcessId}); проектов: 1; панель: http://127.0.0.1:8765/\n",
+            $"Проект repo добавлен в службу.\nСлужба Takt 1.0.0 работает (pid {Environment.ProcessId}); проектов: 1; панель: http://127.0.0.1:8765/\n",
             output);
         Assert.Single(_started);
     }
@@ -146,7 +146,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("up");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("Служба aiflow 1.0.0 работает", output, StringComparison.Ordinal);
+        Assert.StartsWith("Служба Takt 1.0.0 работает", output, StringComparison.Ordinal);
         Assert.Contains("проектов: 0", output, StringComparison.Ordinal);
     }
 
@@ -157,7 +157,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("up");
 
-        Assert.StartsWith("repo не инициализирован (aiflow init) — в службу не добавлен.\n", output, StringComparison.Ordinal);
+        Assert.StartsWith("repo не инициализирован (takt init) — в службу не добавлен.\n", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("up", "--autostart");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("Проект repo добавлен в службу.\nАвтозапуск при входе в систему включён: autostart-place\nСлужба aiflow",
+        Assert.StartsWith("Проект repo добавлен в службу.\nАвтозапуск при входе в систему включён: autostart-place\nСлужба Takt",
             output, StringComparison.Ordinal);
         Assert.Equal([true], Autostarts);
         Assert.Single(_started);
@@ -194,7 +194,7 @@ public sealed class ServiceCommandTests : CliCase
     {
         var (_, output, _) = Run("down", "--no-autostart");
 
-        Assert.Equal("Автозапуск выключен: autostart-place\nСлужба aiflow не запущена.\n", output);
+        Assert.Equal("Автозапуск выключен: autostart-place\nСлужба Takt не запущена.\n", output);
         Assert.Equal([false], Autostarts);
     }
 
@@ -207,7 +207,7 @@ public sealed class ServiceCommandTests : CliCase
         Assert.Equal(
             "Проект repo добавлен в службу.\n"
             + "Автозапуск при входе в систему включён: autostart-place\n"
-            + $"Служба aiflow 1.0.0 работает (pid {Environment.ProcessId}); панель: {Base}\n"
+            + $"Служба Takt 1.0.0 работает (pid {Environment.ProcessId}); панель: {Base}\n"
             + "Установите приложение: в открывшейся панели нажмите «Установить приложение» (Edge или Chrome). "
             + "Оно появится в меню «Пуск» со своим значком и окном.\n",
             output);
@@ -229,7 +229,7 @@ public sealed class ServiceCommandTests : CliCase
 
     // what aiflow ui prints for a browser that it does not open itself
     private static string UiOutput(int port) =>
-        $"^Панель aiflow: http://127\\.0\\.0\\.1:{port}/\nВход в браузере \\(одноразовая ссылка, действует 5 минут\\): {SignInLink(port)}\n$";
+        $"^Панель Takt: http://127\\.0\\.0\\.1:{port}/\nВход в браузере \\(одноразовая ссылка, действует 5 минут\\): {SignInLink(port)}\n$";
 
     [Fact]
     public void App_with_the_app_installed_opens_it()
@@ -238,7 +238,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("app");
 
-        Assert.EndsWith($"; панель: {Base}\nПриложение aiflow уже установлено: открываю.\n", output, StringComparison.Ordinal);
+        Assert.EndsWith($"; панель: {Base}\nПриложение Takt уже установлено: открываю.\n", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Команда aiflow", output, StringComparison.Ordinal);
         Assert.Equal(["show " + Base], _desktop);
     }
@@ -250,7 +250,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("app", "--no-open");
 
-        Assert.EndsWith("Приложение aiflow уже установлено.\n", output, StringComparison.Ordinal);
+        Assert.EndsWith("Приложение Takt уже установлено.\n", output, StringComparison.Ordinal);
         Assert.Empty(_desktop);
     }
 
@@ -262,7 +262,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("app");
 
-        Assert.EndsWith($"; панель: {Base}\nОткрываю окно aiflow.\n", output, StringComparison.Ordinal);
+        Assert.EndsWith($"; панель: {Base}\nОткрываю окно Takt.\n", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Установите приложение", output, StringComparison.Ordinal);
         Assert.Equal(["show " + Base], _desktop);
     }
@@ -274,7 +274,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("app", "--no-open");
 
-        Assert.EndsWith("Окно aiflow установлено вместе с приложением.\n", output, StringComparison.Ordinal);
+        Assert.EndsWith("Окно Takt установлено вместе с приложением.\n", output, StringComparison.Ordinal);
         Assert.Empty(_desktop);
     }
 
@@ -300,9 +300,9 @@ public sealed class ServiceCommandTests : CliCase
         Assert.Equal(0, code);
         Assert.Equal(
             "Автозапуск выключен: autostart-place\n"
-            + "Адреса aiflow://… больше не открываются службой.\n"
+            + "Адреса takt://… больше не открываются службой.\n"
             + "Само приложение удаляется в его окне: меню «…» → «Параметры приложения» → «Удалить», либо в параметрах Windows, раздел «Приложения».\n"
-            + $"Служба продолжает работать до aiflow down. Значок рядом с часами: \"tray\": false в {Path.Combine(Env.AiflowHome, "config.json")}.\n",
+            + $"Служба продолжает работать до takt down. Значок рядом с часами: \"tray\": false в {Path.Combine(Env.AiflowHome, "config.json")}.\n",
             output);
         Assert.Equal([false], Autostarts);
         Assert.Equal(["drop shortcut", "protocol False"], _desktop);
@@ -326,7 +326,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("down");
 
-        Assert.Equal("Служба aiflow остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — aiflow up или /aiflow:resume.\n", output);
+        Assert.Equal("Служба Takt остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — takt up или /takt:resume.\n", output);
         Assert.Equal([(Environment.ProcessId, true)], _killed);
     }
 
@@ -335,7 +335,7 @@ public sealed class ServiceCommandTests : CliCase
     {
         var (_, output, _) = Run("down");
 
-        Assert.Equal("Служба aiflow не запущена.\n", output);
+        Assert.Equal("Служба Takt не запущена.\n", output);
     }
 
     [Theory]
@@ -351,7 +351,7 @@ public sealed class ServiceCommandTests : CliCase
 
         Assert.Equal(1, code);
         Assert.Empty(output);
-        Assert.Equal($"aiflow: не удалось остановить службу aiflow (pid {Environment.ProcessId}): она продолжает работать\n", err);
+        Assert.Equal($"takt: не удалось остановить службу Takt (pid {Environment.ProcessId}): она продолжает работать\n", err);
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class ServiceCommandTests : CliCase
     {
         var (_, output, _) = Run("projects");
 
-        Assert.Equal("Служба: не запущена; автозапуск: выключен\nПроектов нет: aiflow up в каталоге проекта.\n", output);
+        Assert.Equal("Служба: не запущена; автозапуск: выключен\nПроектов нет: takt up в каталоге проекта.\n", output);
     }
 
     [Fact]
@@ -394,7 +394,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, _, err) = Run("forget");
 
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: укажите путь проекта или запустите внутри него\n", err);
+        Assert.Equal("takt: укажите путь проекта или запустите внутри него\n", err);
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("stop");
 
-        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит aiflow up или /aiflow:resume.\n", output);
+        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
         Assert.Contains("\"stopped\"", File.ReadAllText(Path.Combine(Store.Runs, "events.jsonl")), StringComparison.Ordinal);
     }
 
@@ -425,7 +425,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("stop");
 
         Assert.Equal(0, code);
-        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит aiflow up или /aiflow:resume.\n", output);
+        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
         Assert.Equal([(Environment.ProcessId, true)], _killed);
     }
 
@@ -449,7 +449,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("down");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("Служба aiflow остановлена.", output, StringComparison.Ordinal);
+        Assert.StartsWith("Служба Takt остановлена.", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -484,7 +484,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("ui", "--stop");
 
         Assert.Equal(0, code);
-        Assert.Equal("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: aiflow down.\n", output);
+        Assert.Equal("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: takt down.\n", output);
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, _, err) = Run("ui", "--port", "9999");
 
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: панель одного проекта (--port) запускается внутри его репозитория", err, StringComparison.Ordinal);
+        Assert.StartsWith("takt: панель одного проекта (--port) запускается внутри его репозитория", err, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -506,7 +506,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("run", "--events");
 
         Assert.Equal(1, code);
-        Assert.Equal("[aiflow] репозиторий не инициализирован: выполните aiflow init\n", output);
+        Assert.Equal("[takt] репозиторий не инициализирован: выполните takt init\n", output);
     }
 
     [Fact]
@@ -525,7 +525,7 @@ public sealed class ServiceCommandTests : CliCase
     {
         var (_, output, _) = Run("ui", "--stop");
 
-        Assert.Equal("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: aiflow down.\n", output);
+        Assert.Equal("Отдельно запущенной панели нет. Общая панель останавливается вместе со службой: takt down.\n", output);
     }
 
     [Fact]
@@ -544,7 +544,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("ui", "--open");
 
         Assert.Equal(0, code);
-        Assert.Equal("Панель aiflow: http://127.0.0.1:8765/ (открыта: окно aiflow)\n", output); // no link: the window is signed in
+        Assert.Equal("Панель Takt: http://127.0.0.1:8765/ (открыта: окно aiflow)\n", output); // no link: the window is signed in
         Assert.Equal(["show http://127.0.0.1:8765/"], _desktop);
     }
 
@@ -586,7 +586,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, err) = Run("ui", "--port", "9999");
 
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: порт 9999 не разрешён системой", err, StringComparison.Ordinal);
+        Assert.StartsWith("takt: порт 9999 не разрешён системой", err, StringComparison.Ordinal);
         Assert.DoesNotContain("повтор", err, StringComparison.Ordinal); // the command does not try again
         Assert.Empty(output);
         Assert.False(File.Exists(Path.Combine(Root, ".aiflow", "ui.pid")));

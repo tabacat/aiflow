@@ -1,4 +1,4 @@
-// The version of aiflow and its update.
+// The version of Takt and its update.
 import { isSilent } from "../../lib/api.ts";
 import { T } from "../../lib/lang.svelte.ts";
 import { perPanel, type Panel } from "../../lib/panel.svelte.ts";

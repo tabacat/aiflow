@@ -8,11 +8,11 @@
 </script>
 
 <div class="line">
-  <span class="text">{T("Те же настройки, что у проекта: модели, ревью, CI, сессии, хранение. Их получают новые проекты при подключении и новые опции при обновлении aiflow; свои значения проектов не меняются.",
-    "The same settings as a project's: models, review, CI, sessions, storage. New projects get these values when they are connected, and new options get them when aiflow updates; the projects' own values do not change.")}</span>
+  <span class="text">{T("Те же настройки, что у проекта: модели, ревью, CI, сессии, хранение. Их получают новые проекты при подключении и новые опции при обновлении Takt; свои значения проектов не меняются.",
+    "The same settings as a project's: models, review, CI, sessions, storage. New projects get these values when they are connected, and new options get them when Takt updates; the projects' own values do not change.")}</span>
   <Button variant="primary" onclick={() => openProjectSettings(panel, null)}>{T("Настройки по умолчанию", "Default settings")}</Button>
 </div>
-<span class="hint">{T("Хранятся в", "Stored in")} <code>~/.aiflow/config.json</code>{T("; свои значения проекта — в его", "; a project's own values are in its")} <code>.aiflow/config.json</code>.</span>
+<span class="hint">{T("Хранятся в", "Stored in")} <code>~/.takt/config.json</code>{T("; свои значения проекта — в его", "; a project's own values are in its")} <code>.takt/config.json</code>.</span>
 
 <style>
   .line { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }

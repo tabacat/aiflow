@@ -137,8 +137,8 @@ public static class HostedCommands
         var sid = JsonRead.Str(record["sid"]);
         if (HolderCli.FixedLaunch(record))
         {
-            throw new AiflowError(L($"{sid} — сессия ревьюера, она только для чтения: aiflow session-events {sid} --follow",
-                $"{sid} is a reviewer session, it is read-only: aiflow session-events {sid} --follow"));
+            throw new AiflowError(L($"{sid} — сессия ревьюера, она только для чтения: takt session-events {sid} --follow",
+                $"{sid} is a reviewer session, it is read-only: takt session-events {sid} --follow"));
         }
 
         if (SessionClis.OwnerOf(sid, JsonRead.Str(record["root"]), c.Seams.Hosted) is not HolderCli cli)

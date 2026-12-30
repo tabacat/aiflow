@@ -978,7 +978,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
             return;
         }
 
-        var command = _seams.PluginCommand ?? [_seams.Executable ?? "aiflow", "plugin-host"];
+        var command = _seams.PluginCommand ?? [_seams.Executable ?? "takt", "plugin-host"];
         _runners[plugin.Id] = new PluginRunner(new PluginLaunch(command, plugin, _store.Package(plugin), _store.Data(plugin.Id),
             new PluginApiCalls(plugin.Rights, _store.Secrets(plugin.Id), QueueCalls(plugin)), new PluginLog(_store.Log(plugin.Id)), _seams.PluginTimes), _changed);
     }

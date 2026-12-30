@@ -19,12 +19,18 @@ public sealed record NodeCall(NodeSession Session, string RequestId, byte[] Body
 /// </summary>
 public static class SealedRequests
 {
-    public const string SessionHeader = "X-Aiflow-Session";
+    public const string SessionHeader = "X-Takt-Session";
 
-    public const string RequestHeader = "X-Aiflow-Request";
+    public const string LegacySessionHeader = "X-Aiflow-Session";
+
+    public const string RequestHeader = "X-Takt-Request";
+
+    public const string LegacyRequestHeader = "X-Aiflow-Request";
 
     /// <summary>The seal of a request for a WebSocket, which has no body: base64url of an empty sealed body.</summary>
-    public const string SealHeader = "X-Aiflow-Seal";
+    public const string SealHeader = "X-Takt-Seal";
+
+    public const string LegacySealHeader = "X-Aiflow-Seal";
 
     public const string ContentType = "application/octet-stream";
 
@@ -59,8 +65,8 @@ public static class SealedRequests
         var request = context.Request;
         var services = context.RequestServices;
         var sessions = services.GetRequiredService<NodeSessions>();
-        var requestId = request.Headers[RequestHeader].ToString();
-        if (sessions.Find(request.Headers[SessionHeader].ToString()) is not { } session)
+        var requestId = ReadHeader(request, RequestHeader, LegacyRequestHeader);
+        if (sessions.Find(ReadHeader(request, SessionHeader, LegacySessionHeader)) is not { } session)
         {
             return UnknownSession();
         }
@@ -106,12 +112,18 @@ public static class SealedRequests
     {
         try
         {
-            return Task.FromResult<byte[]?>(Base64Url.DecodeFromChars(context.Request.Headers[SealHeader].ToString()));
+            return Task.FromResult<byte[]?>(Base64Url.DecodeFromChars(ReadHeader(context.Request, SealHeader, LegacySealHeader)));
         }
         catch (FormatException)
         {
             return Task.FromResult<byte[]?>([]);
         }
+    }
+
+    private static string ReadHeader(HttpRequest request, string primary, string legacy)
+    {
+        var value = request.Headers[primary].ToString();
+        return value.Length > 0 ? value : request.Headers[legacy].ToString();
     }
 
     /// <summary>401: the node makes a new session and tries once more.</summary>

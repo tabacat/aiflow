@@ -14,5 +14,5 @@ export function parseBadge(count: unknown, dataUrl: unknown, description: unknow
   if (count === 0) return { count: 0 };
   if (typeof dataUrl !== "string" || dataUrl.length > MAX_DATA_URL || !PNG_DATA_URL.test(dataUrl)) return null;
   const text = typeof description === "string" && description.length <= MAX_DESCRIPTION ? description : "";
-  return { count, dataUrl, description: text || `aiflow: ${count}` };
+  return { count, dataUrl, description: text || `Takt: ${count}` };
 }

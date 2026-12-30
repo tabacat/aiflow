@@ -25,8 +25,8 @@ public static class SearchCommand
         var around = c.Args.Str("around");
         if (around is not null == query.Length > 0)
         {
-            throw new AiflowError(Lang.L("нужны слова для поиска или --around <ref>, что-то одно: aiflow search экспорт csv",
-                "give the words to find or --around <ref>, one of them: aiflow search csv export"));
+            throw new AiflowError(Lang.L("нужны слова для поиска или --around <ref>, что-то одно: takt search экспорт csv",
+                "give the words to find or --around <ref>, one of them: takt search csv export"));
         }
 
         var projects = Projects(c);
@@ -50,8 +50,8 @@ public static class SearchCommand
         var terms = SearchText.Terms(query);
         if (terms.Count == 0)
         {
-            throw new AiflowError(Lang.L("в запросе нет слов длиннее одной буквы; пример: aiflow search экспорт csv",
-                "the query has no word longer than one letter; example: aiflow search csv export"));
+            throw new AiflowError(Lang.L("в запросе нет слов длиннее одной буквы; пример: takt search экспорт csv",
+                "the query has no word longer than one letter; example: takt search csv export"));
         }
 
         var scope = Scope(c, projects, current);
@@ -71,8 +71,8 @@ public static class SearchCommand
     {
         if (store is null || SearchQuery.Around(store, reference, current, Neighbours, Neighbours) is not { } got)
         {
-            throw new AiflowError(Lang.L($"нет сообщения {AiflowJson.Line(reference)}: возьмите ref из квадратных скобок в выводе aiflow search",
-                $"there is no message {AiflowJson.Line(reference)}: take the ref in square brackets from the output of aiflow search"));
+            throw new AiflowError(Lang.L($"нет сообщения {AiflowJson.Line(reference)}: возьмите ref из квадратных скобок в выводе takt search",
+                $"there is no message {AiflowJson.Line(reference)}: take the ref in square brackets from the output of takt search"));
         }
 
         return Output(c, projects, current).Around(got.Target, got.Group, State(store, new SearchScope([got.Group.Project]), projects), c.Args.Flag("json"));

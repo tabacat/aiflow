@@ -19,7 +19,7 @@
   const panel = getPanel();
   const { store, ui, server, desktop } = panel;
 
-  const title = $derived((head.single && store.state?.projects[0]?.name) || "aiflow");
+  const title = $derived((head.single && store.state?.projects[0]?.name) || "Takt");
   const status = $derived(head.status);
   const waiting = $derived(waitingCount(store.state));
   const steps = $derived(stepCounts(panel));
@@ -27,7 +27,47 @@
 
 <header class={{ desktop }}>
   <div class="in">
-    <h1>{title}</h1>
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="takt-hd-light" x1="4" y1="28" x2="28" y2="4" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#B45309" />
+            <stop offset="55%" stop-color="#D97706" />
+            <stop offset="100%" stop-color="#F59E0B" />
+          </linearGradient>
+          <mask id="takt-hm-light">
+            <rect width="32" height="32" fill="white" />
+            <path d="M5 27 L27 5" stroke="black" stroke-width="6.6" stroke-linecap="round" />
+          </mask>
+          <linearGradient id="takt-hd-dark" x1="4" y1="28" x2="28" y2="4" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#D97706" />
+            <stop offset="55%" stop-color="#FBBF24" />
+            <stop offset="100%" stop-color="#FEF08A" />
+          </linearGradient>
+          <mask id="takt-hm-dark">
+            <rect width="32" height="32" fill="white" />
+            <path d="M5 27 L27 5" stroke="black" stroke-width="6.6" stroke-linecap="round" />
+          </mask>
+        </defs>
+        <g class="light">
+          <g mask="url(#takt-hm-light)">
+            <rect x="2" y="5" width="15" height="4.8" rx="2.4" fill="#334155" />
+            <rect x="6.5" y="13.6" width="19" height="4.8" rx="2.4" fill="#334155" />
+            <rect x="13" y="22.2" width="17" height="4.8" rx="2.4" fill="#334155" />
+          </g>
+          <path d="M4.2 27.8 C3.1 26.7, 3.4 24.8, 4.7 23.5 L26.2 3.6 C27.1 2.8, 28.4 2.9, 29 3.5 C29.6 4.1, 29.7 5.4, 28.9 6.3 L9 27.8 C7.7 29.1, 5.3 28.9, 4.2 27.8 Z" fill="url(#takt-hd-light)" />
+        </g>
+        <g class="dark">
+          <g mask="url(#takt-hm-dark)">
+            <rect x="2" y="5" width="15" height="4.8" rx="2.4" fill="#F1F5F9" />
+            <rect x="6.5" y="13.6" width="19" height="4.8" rx="2.4" fill="#F1F5F9" />
+            <rect x="13" y="22.2" width="17" height="4.8" rx="2.4" fill="#F1F5F9" />
+          </g>
+          <path d="M4.2 27.8 C3.1 26.7, 3.4 24.8, 4.7 23.5 L26.2 3.6 C27.1 2.8, 28.4 2.9, 29 3.5 C29.6 4.1, 29.7 5.4, 28.9 6.3 L9 27.8 C7.7 29.1, 5.3 28.9, 4.2 27.8 Z" fill="url(#takt-hd-dark)" />
+        </g>
+      </svg>
+      <h1>{title}</h1>
+    </div>
     <div class="tabs" role="tablist" tabindex="-1" aria-label={T("Разделы панели", "Panel sections")} onkeydown={(event) => moveChoice(event, "[role=tab]")}>
       {#each ui.tabs as tab (tab)}
         <button type="button" role="tab" id="tab-{tab}" aria-controls="panel-{tab}" aria-selected={ui.tab === tab} tabindex={ui.tab === tab ? 0 : -1}
@@ -57,6 +97,17 @@
     position: relative; z-index: 30; flex: none; padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--rule); box-shadow: var(--sh-head);
   }
   .in { min-height: 64px; display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 8px 0; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; }
+  .brand-mark { width: 24px; height: 24px; flex: none; display: block; }
+  .brand-mark .dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .brand-mark .light { display: none; }
+    .brand-mark .dark { display: inline; }
+  }
+  :global(:root[data-theme="light"]) .brand-mark .light { display: inline; }
+  :global(:root[data-theme="light"]) .brand-mark .dark { display: none; }
+  :global(:root[data-theme="dark"]) .brand-mark .light { display: none; }
+  :global(:root[data-theme="dark"]) .brand-mark .dark { display: inline; }
   h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; outline: none; }
   .tabs button {

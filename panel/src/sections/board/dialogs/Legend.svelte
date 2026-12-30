@@ -30,8 +30,8 @@
   <p class="note">{T("Метка «держит…» и зависимости в бруске подсвечивают связанные задачи.", "The “holds…” chip and the dependencies in a brick highlight the related tasks.")}</p>
   <p class="foot">
     {T("Пауза — у каждого проекта своя: работающие сессии доделают ход, новые не стартуют. Добавить проект —", "Pause is per project: running sessions finish their turn, new ones do not start. To add a project, run")}
-    <code>aiflow up</code>{T(" в его каталоге; остановить службу и эту панель —", " in its folder; to stop the service and this panel,")}
-    <code>aiflow down</code>{T("; работающие сессии и тогда доделают ход, остановить сессию — снять её задачу.", ". Running sessions finish their turn even then; to stop a session, cancel its task.")}
+    <code>takt up</code>{T(" в его каталоге; остановить службу и эту панель —", " in its folder; to stop the service and this panel,")}
+    <code>takt down</code>{T("; работающие сессии и тогда доделают ход, остановить сессию — снять её задачу.", ". Running sessions finish their turn even then; to stop a session, cancel its task.")}
   </p>
 </Dialog>
 

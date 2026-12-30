@@ -20,7 +20,7 @@ export interface AcpLaunchOptions {
 /** What the service writes for the holder: how to start the agent's server and the session in it. */
 export interface Launch {
   serve_argv: string[];
-  /** adapter: command line for an `aiflow-adapter/1` stdio adapter process. */
+  /** adapter: command line for a `takt-adapter/1` stdio adapter process. */
   adapter_argv?: string[] | null;
   /** adapter: opaque configuration object passed to the adapter in `open`. */
   adapter_config?: Record<string, unknown> | null;

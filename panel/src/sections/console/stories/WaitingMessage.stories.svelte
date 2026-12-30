@@ -5,7 +5,7 @@
   import WaitingMessage from "../chat/WaitingMessage.svelte";
 
   type Args = ComponentProps<typeof WaitingMessage>;
-  const FROM = "Координатор · очередь aiflow";
+  const FROM = "Координатор · очередь Takt";
   const AMENDMENT = "The user amended task `search-suggest`:\n\nAmendment 1 (user, 2026-12-26 14:05):\nПодсказки нужны и для **пустого запроса**: покажи последние пять.";
   const nothing = () => {};
 

@@ -41,7 +41,7 @@ function device() {
   };
   const fetch = async (path: string, init: RequestInit = {}) => {
     const route = `${init.method ?? "GET"} ${path}`;
-    sent.push({ route, body: init.body ? JSON.parse(init.body as string) : undefined, token: new Headers(init.headers).get("X-Aiflow-Token") });
+    sent.push({ route, body: init.body ? JSON.parse(init.body as string) : undefined, token: new Headers(init.headers).get("X-Takt-Token") });
     return (routes[route] ?? (() => json({ error: "not_found" }, 404)))();
   };
   new Function("self", "fetch", SCRIPT)(self, fetch);

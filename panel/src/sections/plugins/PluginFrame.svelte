@@ -31,7 +31,7 @@
     switch (status) {
       case "off": return { title: T(`Плагин «${name}» выключен`, `The plugin "${name}" is off`), text: T("Его страница появится здесь, когда вы его включите.", "Its page appears here when you turn it on.") };
       case "failed": return { title: T(`Плагин «${name}» остановлен после сбоев`, `The plugin "${name}" is stopped after failures`), text: "" };
-      case "incompatible": return { title: T(`Плагин «${name}» не подходит к этому aiflow`, `The plugin "${name}" does not fit this aiflow`), text: "" };
+      case "incompatible": return { title: T(`Плагин «${name}» не подходит к этому Takt`, `The plugin "${name}" does not fit this Takt`), text: "" };
       case "consent": return { title: T(`Плагин «${name}» ждёт вашего согласия`, `The plugin "${name}" needs your consent`), text: T("Новая версия просит новые права, а прежняя не работает.", "The new version asks for new rights, and the old one does not run.") };
       case "silent": return { title: T("Страница плагина не отвечает", "The page of the plugin does not answer"), text: T("Плагин работает, но его страница не загрузилась. Причина может быть в его журнале.", "The plugin runs, but its page has not loaded. The reason can be in its log.") };
       case "foreign": return { title: T("Здесь страница плагина не откроется", "The page of the plugin does not open here"), text: T("Откройте панель по адресу 127.0.0.1, а не localhost: так плагину не достанется ваш вход в панель.", "Open the panel at 127.0.0.1, not at localhost: so the plugin does not get your sign-in to the panel.") };

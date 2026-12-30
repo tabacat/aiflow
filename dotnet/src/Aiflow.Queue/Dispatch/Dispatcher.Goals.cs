@@ -124,8 +124,8 @@ public partial class Dispatcher
         }
         else if (st == "done" && AgeMinutes(JsonRead.Or(Sess(e)?["updatedAt"], t["state_at"])) > 2)
         {
-            Nudge(t, "planner", "goal_working", Lang.L("сессия цели закончила ход без aiflow report",
-                "the goal session ended its turn without aiflow report"));
+            Nudge(t, "planner", "goal_working", Lang.L("сессия цели закончила ход без takt report",
+                "the goal session ended its turn without takt report"));
         }
         else if (st == "blocked")
         {

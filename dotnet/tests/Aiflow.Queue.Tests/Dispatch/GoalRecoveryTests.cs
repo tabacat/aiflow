@@ -23,7 +23,7 @@ public sealed class GoalStopTests : GoalCase
         Assert.Equal("needs_human", State("a")); // the two minutes are not over
         var row = LiveRow("a");
         Assert.Null(row["needs"]);
-        Assert.Contains("aiflow скоро повторит сам", JsonRead.Str(row["activity"]));
+        Assert.Contains("Takt скоро повторит сам", JsonRead.Str(row["activity"]));
         Assert.Equal(0, GoalWakes);
 
         RetryTimeCame("a");
@@ -397,7 +397,7 @@ public sealed class GoalResolveTests : GoalCase
         Assert.Equal([".github/workflows/ci.yml"], Granted("a"));
         Assert.Equal("planning", State("a"));
         Assert.False(Task("a").ContainsKey("goal_retries"));
-        Assert.Contains("aiflow (не человек) разрешил", Woken(Sid("a", "planner")));
+        Assert.Contains("Takt (не человек) разрешил", Woken(Sid("a", "planner")));
     }
 
     [Fact]
@@ -514,10 +514,10 @@ public sealed class GoalPathTests : GoalCase
         Assert.DoesNotContain("needs_human", Kinds(events));
         Assert.Equal([Ci], Granted("a"));
         Assert.Empty((JsonArray)Task("a")["allowed_protected_paths"]!);
-        Assert.Contains(Store.Task("a")!["history"]!.AsArray(), h => JsonRead.Str(h!["note"]).Contains($"aiflow разрешил защищённые пути (задача цели): {Ci}"));
+        Assert.Contains(Store.Task("a")!["history"]!.AsArray(), h => JsonRead.Str(h!["note"]).Contains($"Takt разрешил защищённые пути (задача цели): {Ci}"));
         Tick();
         Assert.Equal("planning", State("a"));
-        Assert.Contains($"aiflow (не человек) разрешил этой задаче защищённые пути: {Ci}", LastResumed);
+        Assert.Contains($"Takt (не человек) разрешил этой задаче защищённые пути: {Ci}", LastResumed);
         Assert.False(Task("a").ContainsKey("goal_retries"));
         Assert.Equal(0, GoalWakes);
         Assert.Equal([Ci], ((JsonArray)LiveRow("a")["allowed_paths"]!).Select(x => JsonRead.Str(x)));
@@ -538,7 +538,7 @@ public sealed class GoalPathTests : GoalCase
         Assert.Equal("needs_human", State("a"));
         Assert.Equal(1, GoalWakes);
         Assert.Contains($"it asks for the paths {path}", LastResumed);
-        Assert.Contains("Only the user allows .aiflow/**", LastResumed);
+        Assert.Contains("Only the user allows .takt/**", LastResumed);
     }
 
     [Fact]
@@ -580,7 +580,7 @@ public sealed class GoalPathTests : GoalCase
         if (inTheCard)
         {
             Assert.Contains("Nobody will answer the question", LastResumed);
-            Assert.Contains("aiflow report a --role planner --status blocked --paths '<glob>'", LastResumed);
+            Assert.Contains("takt report a --role planner --status blocked --paths '<glob>'", LastResumed);
         }
     }
 

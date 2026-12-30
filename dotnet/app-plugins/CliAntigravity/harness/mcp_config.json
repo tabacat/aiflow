@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "aiflow": { "command": "aiflow", "args": ["mcp"] },
+    "takt": { "command": "takt", "args": ["mcp"] },
     "lsp": {
-      "command": "aiflow",
+      "command": "takt",
       "args": ["lsp-mcp", "--plugin"],
       "tools": {
         "lsp_definition": { "eager": true },

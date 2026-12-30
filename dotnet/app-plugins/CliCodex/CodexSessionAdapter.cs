@@ -385,7 +385,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
         var optOut = new JsonArray([.. QuietNotifications.Select(n => (JsonNode?)n)]);
         await CallRpcAsync("initialize", new JsonObject
         {
-            ["clientInfo"] = new JsonObject { ["name"] = "aiflow-holder", ["title"] = "aiflow", ["version"] = "1.0.0" },
+            ["clientInfo"] = new JsonObject { ["name"] = "takt-holder", ["title"] = "Takt", ["version"] = "1.0.0" },
             ["capabilities"] = new JsonObject
             {
                 ["experimentalApi"] = true,
@@ -1052,7 +1052,7 @@ public sealed class CodexSessionAdapter : ISessionAdapter
 
         var (_, initErr) = await RpcAsync("initialize", new JsonObject
         {
-            ["clientInfo"] = new JsonObject { ["name"] = "aiflow-holder", ["title"] = "aiflow", ["version"] = "1.0.0" },
+            ["clientInfo"] = new JsonObject { ["name"] = "takt-holder", ["title"] = "Takt", ["version"] = "1.0.0" },
             ["capabilities"] = new JsonObject { ["experimentalApi"] = true },
         }).ConfigureAwait(false);
         if (initErr is not null)

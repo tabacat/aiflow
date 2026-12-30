@@ -20,7 +20,7 @@ internal delegate Task<CursorCommandResult> CursorCommandRunner(
 public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
 {
     public const string ConfigFile = ".cursor/cli.json";
-    private const string RunRule = "Mcp(aiflow_run:*)";
+    private const string RunRule = "Mcp(takt_run:*)";
     private const int MaxModels = 500;
 
     private static readonly JsonSerializerOptions WriteIndented = new()
@@ -157,7 +157,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
 
         var jobDir = !string.IsNullOrEmpty(request.JobDir)
             ? request.JobDir
-            : Path.Combine(Path.GetTempPath(), "aiflow-cursor", request.SessionId);
+            : Path.Combine(Path.GetTempPath(), "takt-cursor", request.SessionId);
         Directory.CreateDirectory(jobDir);
 
         var rulesPath = Path.Combine(jobDir, "instructions.md");
@@ -173,7 +173,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
             {
                 return Task.FromResult(new CliLaunchResult
                 {
-                    Error = $"the project tracks {ConfigFile} in git: aiflow does not write the rules of the Cursor session there — untrack the file or choose the mode bypassPermissions",
+                    Error = $"the project tracks {ConfigFile} in git: Takt does not write the rules of the Cursor session there — untrack the file or choose the mode bypassPermissions",
                 });
             }
 
@@ -203,7 +203,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
 
         var aiflowArgv = request.AiflowArgv is { Count: > 0 }
             ? request.AiflowArgv
-            : !string.IsNullOrEmpty(request.AiflowExe) ? [request.AiflowExe] : ["aiflow"];
+            : !string.IsNullOrEmpty(request.AiflowExe) ? [request.AiflowExe] : ["takt"];
         var adapterArgv = new List<string>(aiflowArgv)
         {
             "cli-adapter",
@@ -395,7 +395,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
 
     private string SessionsFilePath()
     {
-        var dir = _dataDirOverride ?? _context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "aiflow-cli-cursor");
+        var dir = _dataDirOverride ?? _context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "takt-cli-cursor");
         return Path.Combine(dir, "sessions.json");
     }
 

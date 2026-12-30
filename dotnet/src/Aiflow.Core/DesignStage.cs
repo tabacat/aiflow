@@ -4,7 +4,7 @@ namespace Aiflow.Core;
 
 /// <summary>
 /// The stage "interface design" (state <c>designing</c>) before the planner: whether the project has it
-/// (<c>ui_preview</c> of <c>.aiflow/config.json</c>), whether a task still has it ahead, and what may be asked for.
+/// (<c>ui_preview</c> of <c>.takt/config.json</c>), whether a task still has it ahead, and what may be asked for.
 /// </summary>
 public static class DesignStage
 {
@@ -14,7 +14,7 @@ public static class DesignStage
     /// <summary>The session role.</summary>
     public const string Role = "designer";
 
-    /// <summary>The only process name of <c>aiflow serve</c> during the stage.</summary>
+    /// <summary>The only process name of <c>takt serve</c> during the stage.</summary>
     public const string PreviewName = "preview";
 
     /// <summary>The command of the UI preview; empty when the project has none.</summary>
@@ -50,8 +50,8 @@ public static class DesignStage
 
     /// <summary>Why the project has no stage, for a refusal.</summary>
     public static string NoPreviewText() => Lang.L(
-        "у проекта не задан предпросмотр интерфейса (ui_preview.command в .aiflow/config.json, «Настройки → Сессии задач»): этапа «дизайн интерфейса» нет",
-        "the project has no UI preview (ui_preview.command in .aiflow/config.json, Settings → Task sessions): there is no stage \"interface design\"");
+        "у проекта не задан предпросмотр интерфейса (ui_preview.command в .takt/config.json, «Настройки → Сессии задач»): этапа «дизайн интерфейса» нет",
+        "the project has no UI preview (ui_preview.command in .takt/config.json, Settings → Task sessions): there is no stage \"interface design\"");
 
     /// <summary>
     /// Why a planner's report <c>design</c> is refused for this task now, or null when it is accepted: while the planner
@@ -79,8 +79,8 @@ public static class DesignStage
         var approval = TaskApproval.Of(t);
         if (approval.Plan || approval.PlanHeldSince is not null || state == "approved")
         {
-            return Lang.L("план уже одобрен: дизайн меняют правкой к задаче (aiflow amend)",
-                "the plan is already approved: change the design with an amendment (aiflow amend)");
+            return Lang.L("план уже одобрен: дизайн меняют правкой к задаче (takt amend)",
+                "the plan is already approved: change the design with an amendment (takt amend)");
         }
 
         if (state == "plan_check")

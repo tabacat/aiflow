@@ -12,12 +12,12 @@ public sealed class PluginHarnessTests : CliCase
     {
         var dir = PluginStage.StageShared(Env.AiflowHome, Version);
 
-        Assert.True(File.Exists(Path.Combine(dir, "AIFLOW.md")));
+        Assert.True(File.Exists(Path.Combine(dir, "TAKT.md")));
         Assert.True(Directory.Exists(Path.Combine(dir, "skills")));
         Assert.Equal(Version, PluginStage.Version(dir));
 
         // Second call with same version is a no-op
-        var stampPath = Path.Combine(dir, "aiflow-version");
+        var stampPath = Path.Combine(dir, PluginStage.Stamp);
         var firstWrite = File.GetLastWriteTimeUtc(stampPath);
         PluginStage.StageShared(Env.AiflowHome, Version);
         Assert.Equal(firstWrite, File.GetLastWriteTimeUtc(stampPath));

@@ -90,7 +90,7 @@ internal sealed class RoundSetup : IDisposable
             MaxRounds = maxRounds,
             Identity = identity,
             Pr = pr,
-            Tmp = Directory.CreateTempSubdirectory("aiflow-review-").FullName,
+            Tmp = Directory.CreateTempSubdirectory("takt-review-").FullName,
         };
     }
 
@@ -197,8 +197,8 @@ internal sealed class RoundSetup : IDisposable
         if (identity is null || !ReviewRound.Identities.Contains(identity))
         {
             var shown = node is JsonValue v && v.GetValueKind() == JsonValueKind.String ? TextTools.Quoted(identity!) : JsonRead.Str(node);
-            outcome.Error(Lang.L($"review_identity в .aiflow/config.json: {shown}, ожидается self или bot",
-                $"review_identity in .aiflow/config.json: {shown}, self or bot is expected"));
+            outcome.Error(Lang.L($"review_identity в .takt/config.json: {shown}, ожидается self или bot",
+                $"review_identity in .takt/config.json: {shown}, self or bot is expected"));
         }
 
         return identity;

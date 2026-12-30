@@ -12,8 +12,8 @@ public static class Labels
     public static readonly IReadOnlyList<(string Key, string Color, string Description)> Specs =
     [
         ("approved", "0E8A16", "The plan is approved, it can be implemented"),
-        ("needs_human", "D93F0B", "aiflow: needs a human"),
-        ("retry", "1D76DB", "aiflow: retry the task"),
+        ("needs_human", "D93F0B", "Takt: needs a human"),
+        ("retry", "1D76DB", "Takt: retry the task"),
     ];
 
     /// <summary>

@@ -35,13 +35,13 @@ public sealed class GhShimTests : IDisposable
         Assert.False(File.Exists(ps1));
 
         var shText = File.ReadAllText(sh, Encoding.UTF8);
-        Assert.StartsWith("#!/bin/sh\n# aiflow-gh-shim\n", shText, StringComparison.Ordinal);
+        Assert.StartsWith("#!/bin/sh\n# takt-gh-shim\n", shText, StringComparison.Ordinal);
         Assert.DoesNotContain("\r\n", shText, StringComparison.Ordinal);
         Assert.Contains("'gh-shim' '--user' 'tabacat' '--shim-dir'", shText, StringComparison.Ordinal);
         Assert.EndsWith(" -- \"$@\"\n", shText, StringComparison.Ordinal);
 
         var cmdText = File.ReadAllText(cmd, Encoding.UTF8);
-        Assert.StartsWith("@echo off\r\nrem aiflow-gh-shim\r\n", cmdText, StringComparison.Ordinal);
+        Assert.StartsWith("@echo off\r\nrem takt-gh-shim\r\n", cmdText, StringComparison.Ordinal);
         Assert.Contains("\"C:\\Program Files\\aiflow\\aiflow.exe\" \"gh-shim\" \"--user\" \"tabacat\" \"--shim-dir\"", cmdText, StringComparison.Ordinal);
         Assert.EndsWith(" -- %*\r\nexit /b %ERRORLEVEL%\r\n", cmdText, StringComparison.Ordinal);
 

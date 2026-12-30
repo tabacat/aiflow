@@ -14,7 +14,7 @@ export default {
   "model_source": "project",
   "mode": null,
   "thread_id": "ses_demo",
-  "turn_at": "2026-12-28T13:27:20+00:00",
+  "turn_at": "2026-12-30T04:49:43+00:00",
   "ended_at": null,
   "error": null,
   "window": 200000,
@@ -29,7 +29,7 @@ export default {
   {
    "v": 1,
    "seq": 1,
-   "at": "2026-12-28T13:18:20+00:00",
+   "at": "2026-12-30T04:40:43+00:00",
    "turn": 1,
    "kind": "turn_start",
    "model": "deepseek/deepseek-v4",
@@ -39,7 +39,7 @@ export default {
   {
    "v": 1,
    "seq": 2,
-   "at": "2026-12-28T13:18:20+00:00",
+   "at": "2026-12-30T04:40:43+00:00",
    "turn": 1,
    "kind": "user",
    "id": "msg_u1",
@@ -49,7 +49,7 @@ export default {
   {
    "v": 1,
    "seq": 3,
-   "at": "2026-12-28T13:19:20+00:00",
+   "at": "2026-12-30T04:41:43+00:00",
    "turn": 1,
    "kind": "text",
    "id": "prt_x1",
@@ -58,7 +58,7 @@ export default {
   {
    "v": 1,
    "seq": 4,
-   "at": "2026-12-28T13:19:20+00:00",
+   "at": "2026-12-30T04:41:43+00:00",
    "turn": 1,
    "kind": "tool",
    "id": "prt_t1",
@@ -73,7 +73,7 @@ export default {
   {
    "v": 1,
    "seq": 5,
-   "at": "2026-12-28T13:21:20+00:00",
+   "at": "2026-12-30T04:43:43+00:00",
    "turn": 1,
    "kind": "tool",
    "id": "prt_t2",
@@ -96,7 +96,7 @@ export default {
   {
    "v": 1,
    "seq": 6,
-   "at": "2026-12-28T13:23:20+00:00",
+   "at": "2026-12-30T04:45:43+00:00",
    "turn": 1,
    "kind": "tool",
    "id": "prt_t3",
@@ -111,7 +111,7 @@ export default {
   {
    "v": 1,
    "seq": 7,
-   "at": "2026-12-28T13:23:20+00:00",
+   "at": "2026-12-30T04:45:43+00:00",
    "turn": 1,
    "kind": "usage",
    "id": "step_1",
@@ -127,7 +127,7 @@ export default {
   {
    "v": 1,
    "seq": 8,
-   "at": "2026-12-28T13:24:20+00:00",
+   "at": "2026-12-30T04:46:43+00:00",
    "turn": 1,
    "kind": "system",
    "code": "restarted",
@@ -136,7 +136,7 @@ export default {
   {
    "v": 1,
    "seq": 9,
-   "at": "2026-12-28T13:26:20+00:00",
+   "at": "2026-12-30T04:48:43+00:00",
    "turn": 1,
    "kind": "text",
    "id": "prt_x2",
@@ -145,7 +145,7 @@ export default {
   {
    "v": 1,
    "seq": 10,
-   "at": "2026-12-28T13:27:20+00:00",
+   "at": "2026-12-30T04:49:43+00:00",
    "turn": 1,
    "kind": "ask",
    "id": "que_1",
@@ -182,7 +182,7 @@ export default {
   {
    "v": 1,
    "seq": 11,
-   "at": "2026-12-28T13:27:20+00:00",
+   "at": "2026-12-30T04:49:43+00:00",
    "turn": 1,
    "kind": "usage",
    "id": "step_2",
@@ -198,7 +198,7 @@ export default {
   {
    "v": 1,
    "seq": 12,
-   "at": "2026-12-28T13:27:20+00:00",
+   "at": "2026-12-30T04:49:43+00:00",
    "turn": 1,
    "kind": "context",
    "id": "context",
@@ -241,7 +241,7 @@ export default {
    "groups": {
     "mcp_tools": [
      {
-      "server": "aiflow",
+      "server": "takt",
       "tools": 12,
       "tokens": 6100
      },
@@ -263,11 +263,11 @@ export default {
     ],
     "agents": [
      {
-      "name": "aiflow:explorer",
+      "name": "takt:explorer",
       "tokens": 300
      },
      {
-      "name": "aiflow:researcher",
+      "name": "takt:researcher",
       "tokens": 200
      }
     ],

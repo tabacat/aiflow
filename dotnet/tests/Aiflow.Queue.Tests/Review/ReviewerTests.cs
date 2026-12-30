@@ -286,7 +286,7 @@ public sealed class ReviewerTests : RussianTests
         Assert.Equal(2, fake.Turns.Count); // the reply in text, then the repair in the same session
         var sid = JsonRead.Str(fake.Turns[0]["sid"]);
         Assert.Equal(cli.Tool, HostedSessions.ToolOf(sid));
-        Assert.Equal((sid, "aiflow-reviewer"), (JsonRead.Str(fake.Turns[1]["sid"]), JsonRead.Str(fake.Turns[1]["launch"]!["agent"])));
+        Assert.Equal((sid, "takt-reviewer"), (JsonRead.Str(fake.Turns[1]["sid"]), JsonRead.Str(fake.Turns[1]["launch"]!["agent"])));
         Assert.Equal(cli.Tool, JsonRead.Str(HostedSessions.Read(sid, _p.Home)!["tool"]));
         Assert.All(Usage.ReviewerRuns(_p.Store, "a"), run => Assert.Equal(sid, JsonRead.Str(run["hosted_sid"])));
     }

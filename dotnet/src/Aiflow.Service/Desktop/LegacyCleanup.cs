@@ -63,6 +63,105 @@ public static class LegacyCleanup
             done.Add(Path.Combine(p.Programs(), "aiflow.lnk"));
         }
 
+        // Legacy aiflow OS registrations and files removed on rename to Takt.
+        var legacyToast = Path.Combine(home, "aiflow-toast.ico");
+        if (File.Exists(legacyToast))
+        {
+            try
+            {
+                File.Delete(legacyToast);
+                done.Add(legacyToast);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        var legacyTray = Path.Combine(home, "tray.ps1");
+        if (File.Exists(legacyTray))
+        {
+            try
+            {
+                if (File.ReadAllText(legacyTray, Encoding.UTF8).Contains(@"Local\aiflow-tray", StringComparison.Ordinal))
+                {
+                    File.Delete(legacyTray);
+                    done.Add(legacyTray);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        if (p.Windows)
+        {
+            var legacyStartup = Path.Combine(p.Programs(), "Startup", Autostart.LegacyStartupLnkName);
+            if (File.Exists(legacyStartup))
+            {
+                File.Delete(legacyStartup);
+                done.Add(legacyStartup);
+            }
+
+            var legacyStartMenu = Path.Combine(p.Programs(), "aiflow", "aiflow.lnk");
+            if (File.Exists(legacyStartMenu))
+            {
+                File.Delete(legacyStartMenu);
+                done.Add(legacyStartMenu);
+                var legacyFolder = Path.GetDirectoryName(legacyStartMenu)!;
+                if (Directory.Exists(legacyFolder) && !Directory.EnumerateFileSystemEntries(legacyFolder).Any())
+                {
+                    Directory.Delete(legacyFolder);
+                }
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                var legacyCurrent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aiflow", "current");
+                if (UserPath.Set(p, legacyCurrent, add: false))
+                {
+                    done.Add("PATH: " + legacyCurrent);
+                }
+
+                try
+                {
+                    using var runKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(p.RunKey, writable: true);
+                    if (runKey?.GetValue("aiflow") is not null)
+                    {
+                        runKey.DeleteValue("aiflow", throwOnMissingValue: false);
+                        done.Add($@"HKCU\{p.RunKey} -> aiflow");
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                }
+
+                foreach (var legacyKey in new[] { PanelLinks.LegacyProtocolKey, ToastAppId.LegacyKey })
+                {
+                    try
+                    {
+                        using var existing = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(legacyKey);
+                        if (existing is not null)
+                        {
+                            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(legacyKey, throwOnMissingSubKey: false);
+                            done.Add(@"HKCU\" + legacyKey);
+                        }
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                    {
+                    }
+                }
+            }
+        }
+        else
+        {
+            var legacyDesktop = Path.Combine(p.UserHome, ".config", "autostart", "aiflow.desktop");
+            if (File.Exists(legacyDesktop))
+            {
+                File.Delete(legacyDesktop);
+                done.Add(legacyDesktop);
+            }
+        }
+
         if (!rewriteEntries || p.Binary() is null)
         {
             return done;
@@ -77,7 +176,7 @@ public static class LegacyCleanup
         if (p.Windows && PanelLinks.RegisteredCommand(p.ProtocolKey) is { Length: > 0 } registered
             && registered != AppProtocol.Command(p) && AppProtocol.Register(p, true))
         {
-            done.Add("aiflow://");
+            done.Add("takt://");
         }
 
         return done;

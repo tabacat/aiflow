@@ -1,4 +1,4 @@
-// The words of the page in both languages. aiflow.js sets the language of the root element, also while the page is open.
+// The words of the page in both languages. takt.js sets the language of the root element, also while the page is open.
 const russian = () => document.documentElement.lang === "ru";
 export const T = (ru, en) => (russian() ? ru : en);
 
@@ -70,7 +70,7 @@ export function problem(code, reason) {
     case "too_many": return T("Записей уже 100, больше нельзя", "There are 100 records already, no more are allowed");
     case "gone": return T("Этой записи больше нет", "This record is gone");
     case "unfinished": return T("Предыдущая задача ещё не закончена:", "The previous task is not finished:");
-    case "no_project": return T("Проекта этой записи нет в aiflow", "aiflow does not have the project of this record");
+    case "no_project": return T("Проекта этой записи нет в Takt", "Takt does not have the project of this record");
     case "unknown": return T("Запись сделана более новой версией плагина: обновите плагин", "A newer version of the plugin made this record: update the plugin");
     case "changed": return T("Запись только что изменилась, попробуйте ещё раз", "The record has just changed, try again");
     default: return T("Не получилось. Причина может быть в журнале плагина", "It did not work. The reason can be in the log of the plugin");

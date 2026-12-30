@@ -450,8 +450,8 @@ public static partial class ReviewTexts
     /// </summary>
     public static string ProtectedPathFinding(string id, string file) =>
         "A change to a protected path without a permission in the task. If the task needs this change, do not revert "
-        + $"it: keep it in the branch, run aiflow report with --status blocked --paths '{file}' and why the task needs it "
-        + $"in --summary, and end your turn. A human allows the path: `aiflow allow-path {id} '{file}'` (a "
+        + $"it: keep it in the branch, run takt report with --status blocked --paths '{file}' and why the task needs it "
+        + $"in --summary, and end your turn. A human allows the path: `takt allow-path {id} '{file}'` (a "
         + "button in the panel). Revert only a change that the task does not need, and say so in your reply.";
 
     /// <summary>The task went without a plan: the planner gave it to the worker or did it itself.</summary>
@@ -481,8 +481,8 @@ public static partial class ReviewTexts
 
     /// <summary>The message of a review while the queue is paused.</summary>
     public static string PauseMessage(IEnumerable<string> reasons) =>
-        $"the aiflow queue is paused ({string.Join(", ", reasons)}): the review and the merge wait. End your turn with "
-        + "one line. aiflow wakes you when the queue continues";
+        $"the Takt queue is paused ({string.Join(", ", reasons)}): the review and the merge wait. End your turn with "
+        + "one line. Takt wakes you when the queue continues";
 
     /// <summary>The reason of a paused round whose reviewer waits for the permission of the user (<see cref="LimitHolds"/>).</summary>
     public const string LimitApproval = "limit_approval";
@@ -490,7 +490,7 @@ public static partial class ReviewTexts
     /// <summary>The message of a round whose reviewer runs on the held subscription <paramref name="provider"/>.</summary>
     public static string LimitMessage(string provider) =>
         $"the reviewer runs on the subscription {Subscriptions.Name(provider)}, its use reached the threshold of the user, and new "
-        + "turns wait for the user's permission. End your turn with one line. aiflow starts the review after the permission";
+        + "turns wait for the user's permission. End your turn with one line. Takt starts the review after the permission";
 
     /// <summary>
     /// The task is on hold and must not be merged. The fresh task file: the hold may have come during the review.
@@ -504,7 +504,7 @@ public static partial class ReviewTexts
     /// <summary>The message of a review whose task is on hold.</summary>
     public static string HoldMessage() =>
         "the task is on hold (paused by the user): the merge is postponed and auto-merge is off. End your turn "
-        + "with one line. aiflow wakes you when the task is resumed";
+        + "with one line. Takt wakes you when the task is resumed";
 
     /// <summary>
     /// Is the commit in the working copy: without it the reviewer cannot see what changed after the last round.

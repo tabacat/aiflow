@@ -8,7 +8,7 @@
     "en": "Cursor CLI integration: pure-C# ACP adapter with cursor/* extensions, prompt spill, and .cursor/cli.json rules lifecycle.",
     "ru": "Интеграция Cursor CLI: чистый C# ACP-адаптер с расширениями cursor/*, выгрузкой длинных промптов и правилами .cursor/cli.json."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.7",
   "entry": "CliCursor.dll",
   "rights": ["cli"],
@@ -23,8 +23,8 @@
       "ru": "Установите Cursor CLI: curl https://cursor.com/install -fsS | bash (Windows: irm 'https://cursor.com/install?win32=true' | iex)"
     },
     "session_hint": {
-      "en": "On Cursor CLI the permission rules of the session go into .cursor/cli.json of the worktree and stay out of commits (if the project tracks that file, choose bypassPermissions). There are no aiflow hooks; an amendment comes with the next turn. Cursor reports no tokens.",
-      "ru": "На Cursor CLI правила разрешений сессии пишутся в .cursor/cli.json рабочей копии и не попадают в коммиты (если проект хранит этот файл в git, нужен режим bypassPermissions). Хуков aiflow нет; правка задачи приходит со следующим ходом. Токены Cursor не сообщает."
+      "en": "On Cursor CLI the permission rules of the session go into .cursor/cli.json of the worktree and stay out of commits (if the project tracks that file, choose bypassPermissions). There are no Takt hooks; an amendment comes with the next turn. Cursor reports no tokens.",
+      "ru": "На Cursor CLI правила разрешений сессии пишутся в .cursor/cli.json рабочей копии и не попадают в коммиты (если проект хранит этот файл в git, нужен режим bypassPermissions). Хуков Takt нет; правка задачи приходит со следующим ходом. Токены Cursor не сообщает."
     },
     "capabilities": {
       "session": true,

@@ -225,8 +225,8 @@ public sealed class PushApiTests : IDisposable
     public void Start_fails_on_a_push_host_that_is_not_a_name()
     {
         var error = Assert.ThrowsAny<Exception>(
-            () => new Nodes.NodeTestHost(configure: b => b.UseSetting("Aiflow:PushHosts", "https://push.example.com")));
+            () => new Nodes.NodeTestHost(configure: b => b.UseSetting("Takt:PushHosts", "https://push.example.com")));
 
-        Assert.Contains("Aiflow:PushHosts", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Takt:PushHosts", error.ToString(), StringComparison.Ordinal);
     }
 }

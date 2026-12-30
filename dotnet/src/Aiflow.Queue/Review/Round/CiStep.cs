@@ -105,7 +105,7 @@ internal sealed class CiStep
         {
             ["message"] = "there is a conflict with the base branch, and GitHub runs no CI for the PR until it is "
                 + "resolved: merge the base branch into the PR branch and resolve it (no rebase, no force push), "
-                + "tests, push and aiflow review again",
+                + "tests, push and takt review again",
         });
     }
 

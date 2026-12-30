@@ -21,7 +21,7 @@ public sealed record LspCommandCandidate(
 
 /// <summary>
 /// Built-in multi-language LSP configuration with optional JSON overrides from
-/// <c>&lt;home&gt;/lsp.json</c> and <c>&lt;cwd&gt;/.aiflow/lsp.json</c>.
+/// <c>&lt;home&gt;/lsp.json</c> and <c>&lt;cwd&gt;/.takt/lsp.json</c> (fallback <c>.aiflow/lsp.json</c>).
 /// </summary>
 public sealed class LspConfig
 {
@@ -44,6 +44,7 @@ public sealed class LspConfig
         var userHome = home ?? AiflowPaths.Home();
         ApplyFile(map, Path.Combine(userHome, "lsp.json"));
         ApplyFile(map, Path.Combine(cwd, ".aiflow", "lsp.json"));
+        ApplyFile(map, Path.Combine(cwd, ".takt", "lsp.json"));
         return new LspConfig(map, which);
     }
 

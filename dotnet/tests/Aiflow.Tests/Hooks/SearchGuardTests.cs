@@ -257,8 +257,8 @@ public sealed class SearchGuardHookTests : HookCase
     [Fact]
     public void PluginExplorerIsNamedWhenTheProjectHasNone()
     {
-        GuardOf(explorer: "aiflow");
-        Assert.Contains("aiflow:explorer", JsonRead.Str(Specific(After())["additionalContext"]));
+        GuardOf(explorer: "takt");
+        Assert.Contains("takt:explorer", JsonRead.Str(Specific(After())["additionalContext"]));
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class SearchGuardHookTests : HookCase
             ["task"] = "a",
             ["role"] = "planner",
             ["mode"] = "deny",
-            ["explorer"] = "aiflow",
+            ["explorer"] = "takt",
             ["root"] = root,
             ["cli"] = "claude",
             ["window"] = entry["window"]!.DeepClone(), // the launch window of the session: the statusline shows it

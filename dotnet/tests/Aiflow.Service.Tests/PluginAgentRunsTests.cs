@@ -226,7 +226,7 @@ public sealed class PluginAgentRunsTests : PluginQueueCase
         _runners.Remove("other");
 
         Change("other", p => p with { Api = new PluginApi(PluginApi.Current.Major + 1, 0) });
-        await Refused("aiflow");
+        await Refused("Takt");
         Change("other", p => p with { Api = PluginApi.Current, Rights = ["secrets"] });
         await Refused("look");
         Change("other", p => p with { Rights = ["agents.tools"], Enabled = false });

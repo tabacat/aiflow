@@ -140,7 +140,7 @@ public sealed class AfterMergeTests : ProjectCase
         var events = Tick();
         Assert.Equal("lost", JsonRead.Str(Am("a")["status"]));
         Assert.Equal("fail", JsonRead.Str(Am("a")["scripts"]![0]!["status"]));
-        Assert.Equal(["a: команды после мержа прервались без итога; журнал — .aiflow/a/after_merge.log"],
+        Assert.Equal(["a: команды после мержа прервались без итога; журнал — .takt/a/after_merge.log"],
             Texts(events, "after_merge_failed"));
     }
 
@@ -247,7 +247,7 @@ public sealed class WorktreeEnglishEventsTests : ProjectCase
         Tick();
         AiflowJson.Write(Path.Combine(Project.Root, ".aiflow", "a", "setup.json"),
             new JsonObject { ["status"] = "failed", ["at"] = Time.Iso(), ["command"] = "install", ["code"] = 1 });
-        Assert.Equal(["a: the worktree setup failed on the command `install` (exit code 1). The task goes on; log: .aiflow/a/setup.log"],
+        Assert.Equal(["a: the worktree setup failed on the command `install` (exit code 1). The task goes on; log: .takt/a/setup.log"],
             Texts(Tick(), "error"));
     }
 

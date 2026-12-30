@@ -31,8 +31,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const saved = () => JSON.parse(localStorage.getItem("aiflow.consoles")!);
-const save = (tabs: object[], more = {}) => localStorage.setItem("aiflow.consoles", JSON.stringify({ tabs, active: null, wide: false, mode: "tabs", ...more }));
+const saved = () => JSON.parse(localStorage.getItem("takt.consoles")!);
+const save = (tabs: object[], more = {}) => localStorage.setItem("takt.consoles", JSON.stringify({ tabs, active: null, wide: false, mode: "tabs", ...more }));
 const savedTab = (task: string | null, more = {}) =>
   ({ project: "shop-api", task, sid: task && `c-${task}-work`, terminal: task && `t-${task}`, kind: "attach", role: null, live: true, pinned: false, ...more });
 const keys = () => consoles.tabs.map((tab) => tab.task ?? tab.project);
@@ -405,7 +405,7 @@ describe("sessions with places of their own", () => {
     const { ui } = service.panel;
     expect(ui.places).toHaveLength(2);
     service.terminals = before.filter((one) => one.id !== `t-${DARK}`);
-    localStorage.setItem("aiflow.consoles", JSON.stringify({ ...saved(), tabs: saved().tabs.filter((tab: { task: string }) => tab.task !== DARK) }));
+    localStorage.setItem("takt.consoles", JSON.stringify({ ...saved(), tabs: saved().tabs.filter((tab: { task: string }) => tab.task !== DARK) }));
     await service.panel.store.load();
     consoles = getConsoles(service.panel);
     stop = consoles.start();
@@ -459,7 +459,7 @@ describe("after a reload", () => {
   });
 
   test.each(["{broken", "null", "[]", '{"tabs":7}', '{"tabs":[null,{},{"project":""},{"project":5}]}'])("storage with %s gives no tabs", async (text) => {
-    localStorage.setItem("aiflow.consoles", text);
+    localStorage.setItem("takt.consoles", text);
     await start();
     expect(keys()).toEqual([]);
     expect(service.panel.ui.console).toBe(false);
@@ -473,14 +473,14 @@ describe("after a reload", () => {
 
   test("a console in a window of its own is no tab; a window that is gone gives it back", async () => {
     save([savedTab("cache-cart-totals"), savedTab("csv-export")]);
-    localStorage.setItem("aiflow.consoles.out", '["t-cache-cart-totals","t-csv-export","t-old"]');
+    localStorage.setItem("takt.consoles.out", '["t-cache-cart-totals","t-csv-export","t-old"]');
     service.terminals = [terminal("t-cache-cart-totals", "cache-cart-totals"), terminal("t-csv-export", "csv-export")];
     service.connections.onpost = ({ type, terminal }) => {
       if (type === "ping" && terminal === "t-csv-export") service.connections.receive({ type: "here", terminal });
     };
     await start();
     expect(keys()).toEqual(["cache-cart-totals"]);
-    expect(localStorage.getItem("aiflow.consoles.out")).toBe('["t-csv-export"]');
+    expect(localStorage.getItem("takt.consoles.out")).toBe('["t-csv-export"]');
   });
 });
 
@@ -719,7 +719,7 @@ describe("chats", () => {
 test("a tab of a plugin agent without a session has its role, and its messages come from the queue", () => {
   const tab = { project: "shop-api", task: "brick", state: "none", taskData: { kind: "agent", state: "new" } } as unknown as Tab;
   expect(headRole(tab, { role: "", word: "", tone: "" })).toBe("plugin agent · not started yet");
-  expect([ROLES.agent!(), senderOf("agent")]).toEqual(["Plugin agent", "The aiflow queue"]);
+  expect([ROLES.agent!(), senderOf("agent")]).toEqual(["Plugin agent", "The Takt queue"]);
 });
 
 describe("a finished task", () => {
@@ -852,14 +852,14 @@ describe("windows", () => {
     await open("cache-cart-totals");
     const opened = vi.spyOn(window, "open").mockReturnValue({} as Window);
     consoles.tearOff(tabOf("cache-cart-totals"), 700, 200);
-    expect(opened).toHaveBeenCalledWith("/terminal/t-cache-cart-totals", "aiflow-terminal-t-cache-cart-totals", "popup,width=700,height=360");
+    expect(opened).toHaveBeenCalledWith("/terminal/t-cache-cart-totals", "takt-terminal-t-cache-cart-totals", "popup,width=700,height=360");
     expect(keys()).toEqual([]);
     expect(service.closed).toEqual([]);
-    expect(localStorage.getItem("aiflow.consoles.out")).toBe('["t-cache-cart-totals"]');
+    expect(localStorage.getItem("takt.consoles.out")).toBe('["t-cache-cart-totals"]');
     service.connections.receive({ type: "dock", ref: "r1", terminal: "t-cache-cart-totals", project: "shop-api", task: "cache-cart-totals", kind: "attach", sid: "s" });
     await settle();
     expect(consoles.active).toMatchObject({ task: "cache-cart-totals", terminal: "t-cache-cart-totals", state: "running" });
-    expect(localStorage.getItem("aiflow.consoles.out")).toBe("[]");
+    expect(localStorage.getItem("takt.consoles.out")).toBe("[]");
     expect(service.connections.posted.at(-1)).toEqual({ type: "docked", ref: "r1", terminal: "t-cache-cart-totals" });
   });
 
@@ -874,7 +874,7 @@ describe("windows", () => {
 
   test("a console that is in a window comes to the front there", async () => {
     await start();
-    localStorage.setItem("aiflow.consoles.out", '["t-cache-cart-totals"]');
+    localStorage.setItem("takt.consoles.out", '["t-cache-cart-totals"]');
     service.connections.onpost = ({ type, terminal }) => { if (type === "ping") service.connections.receive({ type: "here", terminal }); };
     openSession(service.panel, "shop-api", "cache-cart-totals");
     await settle(600);

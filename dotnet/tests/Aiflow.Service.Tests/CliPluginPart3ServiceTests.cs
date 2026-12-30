@@ -27,7 +27,7 @@ public sealed class CliPluginPart3ServiceTests : IDisposable
         var dir = PluginStage.StageShared(_env.AiflowHome, "2.5.9");
 
         Assert.Equal(PluginStage.SharedRoot(_env.AiflowHome, "2.5.9"), dir);
-        Assert.True(File.Exists(Path.Combine(dir, "AIFLOW.md")));
+        Assert.True(File.Exists(Path.Combine(dir, "TAKT.md")));
         Assert.True(Directory.Exists(Path.Combine(dir, "skills")));
         Assert.Equal("2.5.9", PluginStage.Version(dir));
     }

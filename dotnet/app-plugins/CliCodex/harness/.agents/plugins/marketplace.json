@@ -1,10 +1,10 @@
 {
-  "name": "aiflow-local",
-  "interface": { "displayName": "aiflow" },
+  "name": "takt-local",
+  "interface": { "displayName": "Takt" },
   "plugins": [
     {
-      "name": "aiflow",
-      "source": { "source": "local", "path": "./aiflow" },
+      "name": "takt",
+      "source": { "source": "local", "path": "./takt" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Productivity"
     }

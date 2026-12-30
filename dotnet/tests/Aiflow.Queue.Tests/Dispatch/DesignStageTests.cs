@@ -35,8 +35,8 @@ public sealed class DesignStageTests : ProjectCase
     public void The_designer_works_first_and_then_a_new_planner_with_its_note()
     {
         ToDesigning();
-        Assert.Equal(("aiflow:designer", "designer: a"), (Agent(LastLaunched), JsonRead.Str(LastLaunched["name"])));
-        Assert.Contains("aiflow serve a", Prompt(LastLaunched), StringComparison.Ordinal);
+        Assert.Equal(("takt:designer", "designer: a"), (Agent(LastLaunched), JsonRead.Str(LastLaunched["name"])));
+        Assert.Contains("takt serve a", Prompt(LastLaunched), StringComparison.Ordinal);
         Assert.Contains("stories are in web/src", Prompt(LastLaunched), StringComparison.Ordinal);
         var designer = Sid("a", "designer");
         Tick();
@@ -45,7 +45,7 @@ public sealed class DesignStageTests : ProjectCase
         Designed();
 
         Assert.Equal("planning", State("a"));
-        Assert.Equal("aiflow:planner", Agent(LastLaunched));
+        Assert.Equal("takt:planner", Agent(LastLaunched));
         Assert.Contains("Decided: a two-column card.", Prompt(LastLaunched), StringComparison.Ordinal);
         Assert.Contains("ai/a exists and has the design commits", Prompt(LastLaunched), StringComparison.Ordinal);
         Assert.Contains(designer, Claude.Stopped);
@@ -262,7 +262,7 @@ public sealed class DesignStageTests : ProjectCase
             Tick();
         }
 
-        Assert.Equal(("designing", "aiflow:designer"), (State("a"), Agent(LastLaunched)));
+        Assert.Equal(("designing", "takt:designer"), (State("a"), Agent(LastLaunched)));
         Assert.Equal(2, Claude.Launched.Count);
 
         // the second one is lost too: now the user decides

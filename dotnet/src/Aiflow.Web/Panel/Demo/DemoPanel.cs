@@ -9,16 +9,16 @@ using Aiflow.Server.Modes;
 namespace Aiflow.Server.Panel.Demo;
 
 /// <summary>
-/// The demo panel of <c>aiflow ui --demo</c>: the same page as the local panel, every API route it reads answered with
+/// The demo panel of <c>takt ui --demo</c>: the same page as the local panel, every API route it reads answered with
 /// the fixture of a scenario (<see cref="DemoFixture"/>). Nothing is read from or written to a queue, a project or the
-/// aiflow home; an action answers success and runs nothing. The scenario of a browser is the cookie
+/// takt home; an action answers success and runs nothing. The scenario of a browser is the cookie
 /// <see cref="Cookie"/>, set by <c>GET /?demo=&lt;name&gt;</c> (the page reads only <c>location.hash</c>); without it the
 /// scenario of the command. Runs behind the Host and token checks of <see cref="LocalAuth"/>.
 /// </summary>
 public sealed class DemoPanel(string scenario, TimeProvider time) : IActionTarget
 {
     /// <summary>The cookie with the scenario of this browser.</summary>
-    public const string Cookie = "aiflow_demo";
+    public const string Cookie = "takt_demo";
 
     /// <summary>How long the scenario <c>loading</c> holds the state at most.</summary>
     public static readonly TimeSpan LoadingHold = TimeSpan.FromMinutes(10);

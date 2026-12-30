@@ -36,14 +36,14 @@ public sealed class CodexSessionTests : ProjectCase
         Assert.Empty(Claude.Launched);
         var turn = Assert.Single(Codex.Turns);
         Assert.Contains("сделать a", JsonRead.Str(turn["prompt"]));
-        Assert.Contains("aiflow:planner", JsonRead.Str(HostedSessions.Read(sid)!["agent"]));
+        Assert.Contains("takt:planner", JsonRead.Str(HostedSessions.Read(sid)!["agent"]));
 
         EndTurn(sid);
         Report("a", "planner", "delegate", summary: "поручаю");
         Tick();
 
         Assert.Equal("in_progress", State("a"));
-        Assert.Equal("aiflow:worker", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(LastLaunched["agent"]));
         Assert.Equal("claude", JsonRead.AsString(Entry("a", "worker")["tool"]));
         Assert.Equal("codex", JsonRead.AsString(Entry("a", "planner")["tool"]));
     }
@@ -141,9 +141,9 @@ public sealed class CodexSessionTests : ProjectCase
         var path = Path.Combine(Store.Root, ".claude", "worktrees", "live");
         Assert.Contains(Codex.Commands, c => c.Contains("worktree") && c.Contains(path));
         var record = HostedSessions.Read(sid)!;
-        Assert.Equal((path, "gpt-5.2", "aiflow:session"),
+        Assert.Equal((path, "gpt-5.2", "takt:session"),
             (JsonRead.AsString(record["cwd"]), JsonRead.AsString(record["model"]), JsonRead.AsString(record["agent"])));
-        Assert.Contains("aiflow serve live", JsonRead.Str(Codex.Turns[^1]["prompt"]));
+        Assert.Contains("takt serve live", JsonRead.Str(Codex.Turns[^1]["prompt"]));
         Assert.Empty(Claude.Launched);
     }
 
@@ -223,7 +223,7 @@ public sealed class CodexSessionTests : ProjectCase
         SetConfig(new JsonObject { ["worker_tool"] = "codex" });
         Add("a");
         Tick();
-        Assert.Equal("aiflow:planner", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:planner", JsonRead.Str(LastLaunched["agent"]));
         Assert.Empty(Codex.Turns);
 
         Claude.FinishTurn(JsonRead.Str(Entry("a", "planner")["id"]), "done");
@@ -233,7 +233,7 @@ public sealed class CodexSessionTests : ProjectCase
         var worker = Entry("a", "worker");
         Assert.Equal("codex", JsonRead.AsString(worker["tool"]));
         Assert.Single(Claude.Launched);
-        Assert.Contains("aiflow:worker", JsonRead.Str(HostedSessions.Read(JsonRead.Str(worker["id"]))!["agent"]));
+        Assert.Contains("takt:worker", JsonRead.Str(HostedSessions.Read(JsonRead.Str(worker["id"]))!["agent"]));
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-// The plugins of the app (not the aiflow plugin of an agent CLI): the list, the sources and the way of an install.
+// The plugins of the app (not the Takt plugin of an agent CLI): the list, the sources and the way of an install.
 import { SvelteSet } from "svelte/reactivity";
 import { toastError } from "../../../kit/toast.svelte.ts";
 import { isSilent, type Api } from "../../../lib/api.ts";

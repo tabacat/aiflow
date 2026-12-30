@@ -80,9 +80,9 @@ public partial class Dispatcher
         if (cached.Found == false)
         {
             Pause("base_missing", null, Lang.L($"базовой ветки {@base} нет на origin: поправьте base_branch "
-                + "в .aiflow/config.json либо создайте ветку",
+                + "в .takt/config.json либо создайте ветку",
                 $"the base branch {@base} is not on origin: fix base_branch "
-                + "in .aiflow/config.json or create the branch"));
+                + "in .takt/config.json or create the branch"));
         }
         else
         {

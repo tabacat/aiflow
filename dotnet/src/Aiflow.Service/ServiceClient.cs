@@ -7,8 +7,8 @@ using Aiflow.Core;
 namespace Aiflow.Service;
 
 /// <summary>
-/// What the commands need of the aiflow service on this machine: the project registry, the settings and the tokens in
-/// the aiflow home, the actions of the panel over HTTP and the poke of a project through the pipe. Tests give their own
+/// What the commands need of the Takt service on this machine: the project registry, the settings and the tokens in
+/// the Takt home, the actions of the panel over HTTP and the poke of a project through the pipe. Tests give their own
 /// HTTP handler and panel address.
 /// </summary>
 public sealed class ServiceClient
@@ -34,7 +34,7 @@ public sealed class ServiceClient
         _clock = clock;
     }
 
-    /// <summary>The aiflow home: <c>AIFLOW_HOME</c>, else <c>~/.aiflow</c>.</summary>
+    /// <summary>The Takt home: <c>TAKT_HOME</c> (fallback <c>AIFLOW_HOME</c>), else <c>~/.takt</c>.</summary>
     public static string Home() => AiflowPaths.Home();
 
     /// <summary>The resolved path of a root.</summary>
@@ -253,7 +253,7 @@ public sealed class ServiceClient
             Content = new ByteArrayContent(Encoding.UTF8.GetBytes(AiflowJson.Dumps(body))),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        request.Headers.Add("X-Aiflow-Token", PanelToken());
+        request.Headers.Add("X-Takt-Token", PanelToken());
         JsonObject data;
         try
         {
@@ -279,7 +279,7 @@ public sealed class ServiceClient
     }
 
     /// <summary>
-    /// The service half of <c>aiflow notify</c>: <c>POST /api/notify</c> with the event; the service delivers it and
+    /// The service half of <c>takt notify</c>: <c>POST /api/notify</c> with the event; the service delivers it and
     /// wakes the session at once. Returns the first result of its answer (<c>{ok, project, task}</c>,
     /// <c>{ok, duplicate}</c> or <c>{ok: false, error}</c>), or null when the service is not there or
     /// did not answer with a result: no address, a network error, a status that is not 2xx, a body that is not JSON, no
@@ -300,7 +300,7 @@ public sealed class ServiceClient
             Content = new ByteArrayContent(Encoding.UTF8.GetBytes(AiflowJson.Dumps(ev))),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        request.Headers.Add("X-Aiflow-Token", NotifyToken());
+        request.Headers.Add("X-Takt-Token", NotifyToken());
         try
         {
             using var response = http.Send(request);

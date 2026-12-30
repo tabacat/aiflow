@@ -66,8 +66,8 @@ public static class ChatMove
         var gate = HomeCoordinator.Gate(home);
         if (!gate.Acquire(waitSeconds))
         {
-            throw new AiflowError(Lang.L("координатор aiflow сейчас открывается, попробуйте ещё раз",
-                "the aiflow coordinator is being opened now, try again"));
+            throw new AiflowError(Lang.L("координатор Takt сейчас открывается, попробуйте ещё раз",
+                "the Takt coordinator is being opened now, try again"));
         }
 
         try

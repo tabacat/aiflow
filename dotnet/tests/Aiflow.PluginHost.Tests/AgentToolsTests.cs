@@ -140,9 +140,9 @@ public sealed class AgentToolsTests : IDisposable
     {
         var tools = Tools(
             Script("echo", "cat", "[Console]::Out.Write([Console]::In.ReadToEnd())"),
-            Script("context", """printf '%s|' "$AIFLOW_TOOL" "$AIFLOW_PROJECT" "$AIFLOW_PROJECT_FOLDER" "$AIFLOW_TASK" "$AIFLOW_WORK_FOLDER" "$AIFLOW_PLUGIN" "$AIFLOW_AGENT" "$AIFLOW_PLUGIN_DATA" "$(basename "$PWD")" """,
+            Script("context", """printf '%s|' "$AIFLOW_TOOL" "$AIFLOW_PROJECT" "$AIFLOW_PROJECT_FOLDER" "$AIFLOW_TASK" "$AIFLOW_WORK_FOLDER" "$AIFLOW_PLUGIN" "$AIFLOW_AGENT" "$AIFLOW_PLUGIN_DATA" "$TAKT_PLUGIN_DATA" "$(basename "$PWD")" """,
                 """
-                $all = $env:AIFLOW_TOOL, $env:AIFLOW_PROJECT, $env:AIFLOW_PROJECT_FOLDER, $env:AIFLOW_TASK, $env:AIFLOW_WORK_FOLDER, $env:AIFLOW_PLUGIN, $env:AIFLOW_AGENT, $env:AIFLOW_PLUGIN_DATA, (Split-Path -Leaf (Get-Location))
+                $all = $env:AIFLOW_TOOL, $env:AIFLOW_PROJECT, $env:AIFLOW_PROJECT_FOLDER, $env:AIFLOW_TASK, $env:AIFLOW_WORK_FOLDER, $env:AIFLOW_PLUGIN, $env:AIFLOW_AGENT, $env:AIFLOW_PLUGIN_DATA, $env:TAKT_PLUGIN_DATA, (Split-Path -Leaf (Get-Location))
                 [Console]::Out.Write(($all -join '|') + '|')
                 """));
         var input = PluginTool.Arguments(new JsonObject { ["text"] = "\"Забор\" & $HOME %PATH% `id` 'x'\n" });
@@ -150,7 +150,7 @@ public sealed class AgentToolsTests : IDisposable
         Assert.Equal(ToolResult.Ok(input), await tools.CallAsync(new ToolCall { Tool = "echo", Input = input }, Long));
 
         var context = new ToolContext { Project = "webshop", ProjectFolder = "/work/web shop", WorkFolder = "/work/tree", Plugin = "acme-flow", Agent = "analyst" };
-        Assert.Equal(ToolResult.Ok($"context|webshop|/work/web shop||/work/tree|acme-flow|analyst|{Data}|data|"),
+        Assert.Equal(ToolResult.Ok($"context|webshop|/work/web shop||/work/tree|acme-flow|analyst|{Data}|{Data}|data|"),
             await tools.CallAsync(new ToolCall { Tool = "context", Context = context }, Long));
     }
 

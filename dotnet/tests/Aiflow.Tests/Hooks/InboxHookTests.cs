@@ -21,7 +21,7 @@ public sealed class InboxHookTests : HookCase
         Put("The user amended task a: синяя кнопка");
         var output = Specific(Call("PostToolUse"));
         Assert.Equal("PostToolUse", JsonRead.Str(output["hookEventName"]));
-        Assert.Equal("[aiflow] The user amended task a: синяя кнопка", JsonRead.Str(output["additionalContext"]));
+        Assert.Equal("[takt] The user amended task a: синяя кнопка", JsonRead.Str(output["additionalContext"]));
         Assert.False(File.Exists(Inbox));
         Assert.Null(Call("PostToolUse")); // taken once
     }
@@ -32,7 +32,7 @@ public sealed class InboxHookTests : HookCase
         Put("ещё правка");
         var answer = Call("Stop");
         Assert.Equal("block", JsonRead.Str(answer!["decision"]));
-        Assert.Equal("[aiflow] ещё правка", JsonRead.Str(answer["reason"]));
+        Assert.Equal("[takt] ещё правка", JsonRead.Str(answer["reason"]));
     }
 
     [Fact]

@@ -1,21 +1,21 @@
-# Plugins of the aiflow app
+# Plugins of the takt app
 
-A plugin is a .NET library (a DLL) that adds work of its own to aiflow. aiflow downloads it from a source that the user
+A plugin is a .NET library (a DLL) that adds work of its own to takt. takt downloads it from a source that the user
 added, starts it in a process of its own, watches it and shows it in **Settings → Plugins** of the local panel. What only
-one user or one team needs lives in a repository of theirs; aiflow gives the common mechanism.
+one user or one team needs lives in a repository of theirs; takt gives the common mechanism.
 
 A complete example is **Recurring tasks**, which queues tasks and starts agents of plugins by a schedule:
 [`dotnet/app-plugins/RecurringTasks`](../dotnet/app-plugins/RecurringTasks). It uses only what this guide describes: a tab,
 data in a file, a library in the package. To use it, add the source `github:tabacat/claude-plugins@app-plugins` in Settings →
 Plugins and install it from there.
 
-This is not the aiflow plugin of an agent CLI (`aiflow plugin install`): that one teaches Claude Code, Codex and others to
-work with aiflow.
+This is not the takt plugin of an agent CLI (`takt plugin install`): that one teaches Claude Code, Codex and others to
+work with takt.
 
 ## Rights are a contract, not a sandbox
 
-`plugin.json` lists the rights of a plugin. **They limit only the access to aiflow.** The code of a plugin is a usual
-program: it runs as the user and can read files, use the network and start programs. aiflow does not stop that and does
+`plugin.json` lists the rights of a plugin. **They limit only the access to takt.** The code of a plugin is a usual
+program: it runs as the user and can read files, use the network and start programs. takt does not stop that and does
 not promise to. The check before an install says what the code reaches ("network", "files", "processes", "native"), as
 information; a plugin can hide it. Install only what you trust.
 
@@ -51,17 +51,17 @@ and capability flags), the others since 1.1: put at least that version in `api`,
 
 ## From an empty project to an installed plugin
 
-You need the .NET 10 SDK and an installed aiflow.
+You need the .NET 10 SDK and an installed takt.
 
 **1. The package with the contracts.** `Aiflow.Plugin.Sdk` is a file of each
-[aiflow release](https://github.com/tabacat/claude-plugins/releases), `Aiflow.Plugin.Sdk.<version>.nupkg`. It is not on
+[takt release](https://github.com/tabacat/claude-plugins/releases), `Aiflow.Plugin.Sdk.<version>.nupkg`. It is not on
 nuget.org. Put it into a folder, for example `packages/` of your repository, and make that folder a source in
 `nuget.config`:
 
 ```xml
 <configuration>
   <packageSources>
-    <add key="aiflow" value="packages" />
+    <add key="takt" value="packages" />
   </packageSources>
 </configuration>
 ```
@@ -83,7 +83,7 @@ nuget.org. Put it into a folder, for example `packages/` of your repository, and
 ```
 
 The package gives the contracts only to the compiler. They are not in the output of your build and must not be in your
-package: aiflow has them.
+package: takt has them.
 
 **3. The manifest**, `plugin.json`:
 
@@ -102,7 +102,7 @@ package: aiflow has them.
 | Field | Rule |
 | --- | --- |
 | `id` | lowercase Latin letters, digits and `-`; it never changes |
-| `name` | what the user sees: a text, or a text for each language of aiflow (see below); without it the `id` |
+| `name` | what the user sees: a text, or a text for each language of takt (see below); without it the `id` |
 | `description` | one or two sentences for the check before an install and the settings; the same forms; optional |
 | `version` | `1.2.3`, also `1.2.3-beta.1` |
 | `api` | the version of the plugin API that you use, `major.minor`; now `1.8` |
@@ -112,18 +112,18 @@ package: aiflow has them.
 | `agents`, `checks` | only with the right `agents`: see [Agents](#agents) |
 
 **Two languages.** `name` and `description` are a string, shown in every language, or an object with the languages of
-aiflow, now `en` and `ru`:
+takt, now `en` and `ru`:
 
 ```json
 "name": { "en": "Ideas", "ru": "Идеи" }
 ```
 
-The user sees the text in the language of aiflow, else the English one, else the one that there is, also after a change of
+The user sees the text in the language of takt, else the English one, else the one that there is, also after a change of
 the language, without a new install. Each field chooses by itself. Each text becomes one line of at most 300 characters. An
 empty text, a value that is not a string and another key count as absent. The `description` of a tool is not such a field:
 a model reads it.
 
-An aiflow that does not know the object shows the `id` and runs the plugin as usual.
+An takt that does not know the object shows the `id` and runs the plugin as usual.
 
 **4. The code.** The entry DLL has exactly one public class with `IAppPlugin` and a constructor without parameters:
 
@@ -169,7 +169,7 @@ public sealed class Hello : IAppPlugin
 
 ```
 dotnet build
-aiflow --check-plugin bin/Debug/net10.0
+takt --check-plugin bin/Debug/net10.0
 ```
 
 It checks the package, starts the plugin with an empty data folder, asks for the page of its tab if it has one, stops it and prints `plugin: ok acme-hello 1.0.0`, or
@@ -177,13 +177,13 @@ what is wrong. **This runs your code.**
 
 **6. The install from your folder.** In Settings → Plugins add the full path of `bin/Debug/net10.0` as a source. A folder
 with `plugin.json` is a source with this one plugin. Press "Install…", read the rights, agree. After the next build press
-"Check for updates": aiflow compares the files, so the version may stay the same.
+"Check for updates": takt compares the files, so the version may stay the same.
 
 ## The queue of the user
 
 Each right gives one interface: `context.Api<ITasks>()`. A failed call throws `PluginException`, a call without its right
-`PluginRightException`, a call above a limit `PluginLimitException`; the text says what is wrong, in the language of aiflow.
-States, event types and reasons are texts with constants (`TaskState`, `EventType`, `NeedsUserReason`): a newer aiflow can
+`PluginRightException`, a call above a limit `PluginLimitException`; the text says what is wrong, in the language of takt.
+States, event types and reasons are texts with constants (`TaskState`, `EventType`, `NeedsUserReason`): a newer takt can
 have more, so ignore what you do not know.
 
 **`projects`: the projects.** Every other contract names a project by its `Id`.
@@ -223,7 +223,7 @@ context.Log.Info(queued.Created ? $"queued {queued.Id}" : $"{queued.Id} is there
   it and makes no new one, whatever the other fields say. So repeat a call that failed or that you are not sure about.
 - A plugin has at most 10 unfinished tasks over all projects. The user changes the number (1 to 100) in the row of the
   plugin; `PluginLimitException` says it. The runs of [agents](#agents) that it starts count too, and the keys are common to both.
-- The panel shows the name of the plugin at the task, in the language of aiflow. The line about it in the history of the
+- The panel shows the name of the plugin at the task, in the language of takt. The line about it in the history of the
   task keeps the language of the moment when the task was queued.
 
 **`events`: what happened.** Read, handle, confirm. What is not confirmed comes again, also after a restart, so handle an
@@ -256,8 +256,8 @@ while (true)
 | `task.finished` | merged, done or cancelled: `To` says which |
 
 `Kind` says what the task is: `task`, `agent` for a run of an [agent](#agents), and others; it is null in an event that an older
-aiflow stored. One change can give several events. A plugin gets what happens after its install (or after the update that brought the
-right), in order. aiflow keeps the events for 30 days; a plugin that was off longer gets `Missed`.
+takt stored. One change can give several events. A plugin gets what happens after its install (or after the update that brought the
+right), in order. takt keeps the events for 30 days; a plugin that was off longer gets `Missed`.
 
 **`notifications`: a notification on the desktop.**
 
@@ -268,11 +268,11 @@ await context.Api<INotifications>().ShowAsync(new Notification
 }, stopping);
 ```
 
-The title is `aiflow · <the name of the plugin>` (the name in the language of aiflow), yours stands before the text. A click opens the task, without `Task` the
+The title is `takt · <the name of the plugin>` (the name in the language of takt), yours stands before the text. A click opens the task, without `Task` the
 panel. No sound; at most 5 in a minute and 30 in an hour, then `PluginLimitException`. When the user turned notifications
 off, nothing is shown and the call does not fail.
 
-In `aiflow --check-plugin` there are no projects, tasks and events; new tasks, notifications and decisions are only printed.
+In `takt --check-plugin` there are no projects, tasks and events; new tasks, notifications and decisions are only printed.
 
 ## Decisions in place of the user
 
@@ -359,14 +359,14 @@ await settings.ChangeAsync(project.Id, state.Version, new SecurityChanges { MaxR
 ## A tab in the panel
 
 With the right `tab` the plugin has a tab of its own in the local panel, before "Settings", with the name from `plugin.json`
-in the language of aiflow.
+in the language of takt.
 The page is yours: any HTML, scripts and styles from the folder `tab/` of the package. `tab/index.html` must be there.
 
 ```html
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="aiflow.css">
-<script src="aiflow.js"></script>
+<link rel="stylesheet" href="takt.css">
+<script src="takt.js"></script>
 <h1>Ideas</h1>
 <ul></ul>
 <script>
@@ -402,38 +402,38 @@ every `api/` request gets 404. An exception is 500 for the page, and its text go
 `http://localhost:<port>/<token>/`, and the port and the token are new at each start of the plugin. For the same reason
 `localStorage` and cookies are lost with each start: keep the data in the plugin.
 
-**`aiflow.js` is necessary.** aiflow serves it and `aiflow.css` beside your files. The script tells the panel that the page is
+**`takt.js` is necessary.** takt serves it and `takt.css` beside your files. The script tells the panel that the page is
 there; a page that has not said so in 15 seconds counts as one that does not answer. It also takes over the look of the panel:
 
 - `lang` and `color-scheme` of the root element;
-- the variables `--aiflow-bg`, `--aiflow-surface`, `--aiflow-surface-2`, `--aiflow-ink`, `--aiflow-muted`, `--aiflow-line`,
-  `--aiflow-line-strong`, `--aiflow-link`, `--aiflow-ok`, `--aiflow-warn`, `--aiflow-fail`, `--aiflow-focus`, `--aiflow-font`
-  and `--aiflow-mono`;
-- the event `aiflow:look` of the window after each change of the theme or the language, with `detail: {scheme, language}`:
+- the variables `--takt-bg`, `--takt-surface`, `--takt-surface-2`, `--takt-ink`, `--takt-muted`, `--takt-line`,
+  `--takt-line-strong`, `--takt-link`, `--takt-ok`, `--takt-warn`, `--takt-fail`, `--takt-focus`, `--takt-font`
+  and `--takt-mono`;
+- the event `takt:look` of the window after each change of the theme or the language, with `detail: {scheme, language}`:
   `scheme` is `light` or `dark`, `language` is `ru` or `en`.
 
-`aiflow.css` is optional: the body, links, buttons and fields in these colours.
+`takt.css` is optional: the body, links, buttons and fields in these colours.
 
-**A link to a task** (since the API 1.3): `aiflow.openTask(project, task)` shows a task on the board of the panel, in the browser
+**A link to a task** (since the API 1.3): `takt.openTask(project, task)` shows a task on the board of the panel, in the browser
 and in the desktop window. The two texts are the ids that the other contracts give. When the task is gone, the panel says so. In a
 page that is opened by itself, without the panel, the call does nothing.
 
 ```js
-button.onclick = () => aiflow.openTask(idea.project, idea.task);
+button.onclick = () => takt.openTask(idea.project, idea.task);
 ```
 
 Limits and rules:
 
 - Call `api/` with `fetch`, not with the submit of a form: the browser hides the origin of a form, and the request is refused.
-- A body has at most 4 MB in each direction. aiflow sends nothing to the page by itself: a page that shows news asks again.
-- The names `api/`, `aiflow.js` and `aiflow.css` in `tab/` belong to aiflow. Files and folders that begin with a dot are not
+- A body has at most 4 MB in each direction. takt sends nothing to the page by itself: a page that shows news asks again.
+- The names `api/`, `takt.js` and `takt.css` in `tab/` belong to takt. Files and folders that begin with a dot are not
   served.
 - The page cannot move the panel to another address; a link to another site needs `target="_blank"`.
 - Only this page can call the plugin from a browser. Other programs of the user are not kept out: do not take the token for a
   password.
 - The tab is only in the local panel, opened at `127.0.0.1`. The panel on the server does not have it.
 
-`aiflow --check-plugin` also asks for the page, for `aiflow.js` and once for `api/`: 404 is a good answer there, 500 is not.
+`takt --check-plugin` also asks for the page, for `takt.js` and once for `api/`: 404 is a good answer there, 500 is not.
 
 ## Tools for agents
 
@@ -484,8 +484,8 @@ The [agents](#agents) of plugins call them: your own, and with `"shared": true` 
 | `script` | a list: the program and its arguments; without it the tool is a method |
 | `script_windows` | the same for Windows, when it differs |
 
-At most 50 tools. **`access` is a promise of yours**: aiflow gives an agent that may only read no `write` tools, but it cannot
-see what a `read` tool really does. The same with `input`: the model gets the schema, and aiflow checks only that the arguments
+At most 50 tools. **`access` is a promise of yours**: takt gives an agent that may only read no `write` tools, but it cannot
+see what a `read` tool really does. The same with `input`: the model gets the schema, and takt checks only that the arguments
 are a JSON object up to 256 KB. Check them yourself.
 
 **A method** is registered in `StartAsync`, once for each tool without a script. A declared tool without one is a failed start.
@@ -516,13 +516,13 @@ if (!text) {
   console.error("the text is empty");
   process.exit(1);
 }
-console.log(`published for ${process.env.AIFLOW_PROJECT ?? "no project"}: ${text.length} characters`);
+console.log(`published for ${process.env.TAKT_PROJECT ?? "no project"}: ${text.length} characters`);
 ```
 
 - `{package}` is the folder of the package. What follows it in the same argument is a path in the package, and it must exist.
 - The program is a name from PATH, a path with `{package}` or a full path. No shell takes part: no `&&`, `*` or `$NAME`.
-- The working folder is the data folder of the plugin. The environment has `AIFLOW_TOOL`, `AIFLOW_PLUGIN_DATA` and, when known,
-  `AIFLOW_PROJECT`, `AIFLOW_PROJECT_FOLDER`, `AIFLOW_TASK`, `AIFLOW_WORK_FOLDER`, `AIFLOW_PLUGIN`, `AIFLOW_AGENT` (the last two
+- The working folder is the data folder of the plugin. The environment has `TAKT_TOOL`, `TAKT_PLUGIN_DATA` and, when known,
+  `TAKT_PROJECT`, `TAKT_PROJECT_FOLDER`, `TAKT_TASK`, `TAKT_WORK_FOLDER`, `TAKT_PLUGIN`, `TAKT_AGENT` (the last two
   are those of the agent that calls).
 - A script gets no secrets. A tool that needs one is a method.
 - A package does not keep the "executable" mark of a file on Linux: start a shell script as `["sh", "{package}/tools/run.sh"]`.
@@ -540,7 +540,7 @@ repeated.
 **Try one tool** without an install; the context is empty:
 
 ```
-aiflow --check-plugin bin/Debug/net10.0 --tool find_idea --input input.json
+takt --check-plugin bin/Debug/net10.0 --tool find_idea --input input.json
 ```
 
 `input.json` has the arguments; without `--input` they are `{}`. The answer is printed; an error of the tool gives the exit code 1.
@@ -548,7 +548,7 @@ aiflow --check-plugin bin/Debug/net10.0 --tool find_idea --input input.json
 ## Agents
 
 With the right `agents` (since the API 1.4) a plugin has agents of its own: instructions, tools and a form of the result, all
-in the package. The plugin starts an agent with an input, aiflow runs it in an agent CLI of the user, checks the result and
+in the package. The plugin starts an agent with an input, takt runs it in an agent CLI of the user, checks the result and
 gives it back. A run is a task of the queue: it waits for its turn, the user sees it on the board and can cancel or repeat it.
 It has no plan and no pull request.
 
@@ -606,7 +606,7 @@ You estimate one idea for this project. The input is the number of the idea.
    one or two sentences.
 ```
 
-aiflow adds how to hand over the result, the schema and what is allowed, so the instructions do not repeat that.
+takt adds how to hand over the result, the schema and what is allowed, so the instructions do not repeat that.
 
 **The schema of the result**, `agents/estimate.schema.json`:
 
@@ -631,7 +631,7 @@ import { join } from "node:path";
 
 const { result } = JSON.parse(readFileSync(0, "utf8"));
 const { files } = JSON.parse(readFileSync(result, "utf8"));
-const missing = files.filter((file) => !existsSync(join(process.env.AIFLOW_WORK_FOLDER, file)));
+const missing = files.filter((file) => !existsSync(join(process.env.TAKT_WORK_FOLDER, file)));
 if (missing.length > 0) {
   console.error(`these files do not exist: ${missing.join(", ")}`);
   process.exit(1);
@@ -726,8 +726,8 @@ At most 20 agents.
 | `timeout_minutes` | the time of one attempt, 1 to 240; without it 45 |
 
 - **`runs_on`.** The first entry that works on this computer is taken: the CLI is on, installed and signed in. A CLI that this
-  aiflow does not know is passed over. Only CLIs whose plugin declares read-only agent support (such as `claude` and `opencode`)
-  can run an agent with `read`: aiflow is not sure that the others keep it from more. The user can choose another CLI, model and effort for the agent in the row of the plugin. This choice takes
+  takt does not know is passed over. Only CLIs whose plugin declares read-only agent support (such as `claude` and `opencode`)
+  can run an agent with `read`: takt is not sure that the others keep it from more. The user can choose another CLI, model and effort for the agent in the row of the plugin. This choice takes
   the place of the whole list, for new runs, and stays over updates; one that cannot work is a refusal, not another CLI.
 - **Tools.** An own `write` tool does not fit an agent with `read`. One of another plugin must have `"shared": true`. Your plugin
   needs the right `agents.tools` only to declare tools of its own.
@@ -776,8 +776,8 @@ in a plugin.
 | broken | the time is over, the program does not start, an exception, the installed version no longer has the check or the right `agents`, the plugin is off, stopped or removed | the run stops and waits for the user; the agent loses no attempt |
 
 **A script** gets JSON on stdin: `check`, `phase` (`before` or `after`), `input`, `format` and `result`, the path of the file with
-the result, null before the work. The environment is that of a script of a tool, with `AIFLOW_CHECK`, `AIFLOW_PHASE` and
-`AIFLOW_RESULT_FILE` in place of `AIFLOW_TOOL`. The agent reads the reason (up to 4000 characters): write what it has to correct.
+the result, null before the work. The environment is that of a script of a tool, with `TAKT_CHECK`, `TAKT_PHASE` and
+`TAKT_RESULT_FILE` in place of `TAKT_TOOL`. The agent reads the reason (up to 4000 characters): write what it has to correct.
 
 **A method** is registered in `StartAsync`, once for each check without a script:
 
@@ -786,8 +786,8 @@ context.Api<IAgents>().OnCheck("is_new", async (call, cancellation) =>
     await IsNewAsync(call.Input, cancellation) ? CheckResult.Pass() : CheckResult.Refuse("this idea has an estimate already"));
 ```
 
-**A check can run twice** for the same result: when the plugin stops during it (an update, a failure), aiflow waits for the plugin
-and asks again. So a check changes nothing. aiflow waits up to 10 minutes for a plugin that starts; that is not in the `timeout`.
+**A check can run twice** for the same result: when the plugin stops during it (an update, a failure), takt waits for the plugin
+and asks again. So a check changes nothing. takt waits up to 10 minutes for a plugin that starts; that is not in the `timeout`.
 8 checks of one plugin run at the same time, beside its tool calls.
 
 ### Agents of other plugins
@@ -837,7 +837,7 @@ version runs. An agent with a new name is a new one. A new agent with `read` and
 The window marks an agent that other plugins may start. An update that only sets `shared` asks for nothing: the user agreed to such
 starts with the right `agents.shared` of the plugin that makes them.
 
-`aiflow --check-plugin` checks the manifest, the files, the schemas and the registered checks, but starts no agent: `RunAsync`
+`takt --check-plugin` checks the manifest, the files, the schemas and the registered checks, but starts no agent: `RunAsync`
 prints a line, `GetAsync` gives null. For `ISharedAgents` the list is empty and `ProblemAsync` says that there is no such plugin.
 
 ## A catalog for others
@@ -853,7 +853,7 @@ A source is a folder, an https address or a GitHub repository with `index.json`:
       "name": "Acme Hello",
       "description": "Says hello every minute",
       "versions": [
-        { "version": "1.0.0", "api": "1.0", "min_aiflow": "2.5.0", "file": "packages/acme-hello-1.0.0.zip", "sha256": "…" }
+        { "version": "1.0.0", "api": "1.0", "min_takt": "2.5.0", "file": "packages/acme-hello-1.0.0.zip", "sha256": "…" }
       ]
     }
   ]
@@ -866,7 +866,7 @@ A source is a folder, an https address or a GitHub repository with `index.json`:
   is not installed.
 - `file`: a path from the folder of `index.json`, an https address, or in a GitHub source `release:<tag>/<file>` for a file
   of a release.
-- `min_aiflow` is optional. aiflow offers the newest version that it can run and otherwise says which side to update.
+- `min_takt` is optional. takt offers the newest version that it can run and otherwise says which side to update.
 - A broken entry is skipped; the reason is under the source in the settings.
 
 | Source | Address |
@@ -875,25 +875,25 @@ A source is a folder, an https address or a GitHub repository with `index.json`:
 | Link | `https://acme.example/plugins/index.json`; only https, also after a redirect |
 | Folder | a full path |
 
-Limits: the catalog 4 MB, a package 100 MB, 300 MB unpacked. aiflow reads the sources when it starts, every 6 hours and by
+Limits: the catalog 4 MB, a package 100 MB, 300 MB unpacked. takt reads the sources when it starts, every 6 hours and by
 the button. It never installs or updates anything by itself.
 
 ## The life of a plugin
 
 - **Start.** 60 seconds for `StartAsync`. An exception is a failed start.
-- **Watch.** aiflow asks the process every 15 seconds whether it lives; 60 seconds of silence is a failure.
+- **Watch.** takt asks the process every 15 seconds whether it lives; 60 seconds of silence is a failure.
 - **Failure.** Restarts after 5 seconds, 30 seconds and 2 minutes, then the plugin stays stopped with the reason until the
-  user presses "Start again". 30 minutes of work clear the count. A failure stops neither aiflow nor the queue.
-- **Stop.** 10 seconds for `StopAsync`, then the process and what it started are killed. When aiflow itself is gone, the
+  user presses "Start again". 30 minutes of work clear the count. A failure stops neither takt nor the queue.
+- **Stop.** 10 seconds for `StopAsync`, then the process and what it started are killed. When takt itself is gone, the
   process ends within seconds.
 - **Update.** An update that needs nothing new is installed at once. With a new right, or an agent that may write or use a tool of
-  another plugin for the first time, it waits for the consent and the old version runs until then. A new version that does not start stays stopped: aiflow does not go back, because the data may
+  another plugin for the first time, it waits for the consent and the old version runs until then. A new version that does not start stays stopped: takt does not go back, because the data may
   be of the new version already.
 - **Log.** `context.Log` and everything that the plugin writes to the console; 5 MB, the older half goes first. Do not
   write secrets there.
-- **Language.** `context.Language` is the language of aiflow at the start of the plugin; it does not change while it runs.
+- **Language.** `context.Language` is the language of takt at the start of the plugin; it does not change while it runs.
 
-Files, in `~/.aiflow/app-plugins/`: `plugins.json` (the sources, the installed plugins, their accepted rights and agents,
+Files, in `~/.takt/app-plugins/`: `plugins.json` (the sources, the installed plugins, their accepted rights and agents,
 what the user chose for the agents) and for
 each id `versions/`, `data/` (`context.DataFolder`), `secrets.json` and `log.txt`; `events.db` has the events of the
 queue while a plugin with that right is installed. "Remove" keeps the data and the secrets
@@ -902,9 +902,9 @@ unless the user ticks the box.
 ## Libraries and versions
 
 - Your libraries go into the package beside the entry DLL (the build puts them there). You can use another version of a
-  library than aiflow has.
-- .NET and ASP.NET Core come from aiflow. Other assemblies of aiflow are not available.
+  library than takt has.
+- .NET and ASP.NET Core come from takt. Other assemblies of takt are not available.
 - The names `Aiflow.Plugin` and `Aiflow.Plugin.*` belong to the contracts; a package with such a file is refused.
-- The API version is `major.minor`. aiflow runs a plugin with the same major and a minor that is not newer than its own.
-  Within a major the contracts only grow. A plugin for 1.0 runs in every aiflow with an API 1.x.
+- The API version is `major.minor`. takt runs a plugin with the same major and a minor that is not newer than its own.
+  Within a major the contracts only grow. A plugin for 1.0 runs in every takt with an API 1.x.
 - Each plugin that is on takes about 60–80 MB of memory.

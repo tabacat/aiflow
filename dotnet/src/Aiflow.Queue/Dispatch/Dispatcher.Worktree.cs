@@ -63,9 +63,9 @@ public partial class Dispatcher
                 var code = JsonRead.Str(res["code"]);
                 Emit(t, "error", Lang.L(
                     $"{id}: подготовка рабочей копии не удалась на команде «{command}» (код {code}). Задача идёт дальше; "
-                    + $"журнал — .aiflow/{id}/setup.log",
+                    + $"журнал — .takt/{id}/setup.log",
                     $"{id}: the worktree setup failed on the command `{command}` (exit code {code}). The task goes on; "
-                    + $"log: .aiflow/{id}/setup.log"), key: "setup");
+                    + $"log: .takt/{id}/setup.log"), key: "setup");
             }
         }
         else if (ProcessInfo.OwnerAlive(setup) == 0 && AgeMinutes(setup["at"]) > 1)

@@ -14,15 +14,15 @@ beforeEach(() => {
 
 describe("tabs", () => {
   test("the address wins over the saved tab, an unknown one is ignored", () => {
-    localStorage.setItem("aiflow.tab", "usage");
+    localStorage.setItem("takt.tab", "usage");
     expect(new Ui("local", "#events").tab).toBe("events");
     expect(new Ui("local", "#nothing").tab).toBe("usage");
-    localStorage.setItem("aiflow.tab", "nothing");
+    localStorage.setItem("takt.tab", "nothing");
     expect(new Ui("local").tab).toBe("tasks");
   });
 
   test("a tab of the other mode does not open", () => {
-    localStorage.setItem("aiflow.tab", "stats");
+    localStorage.setItem("takt.tab", "stats");
     expect(new Ui("server").tab).toBe("tasks");
     expect(new Ui("local", "#nodes").tab).toBe("stats");
     const ui = new Ui("local");
@@ -33,7 +33,7 @@ describe("tabs", () => {
   test("the shown tab is in the address and saved", () => {
     new Ui("local").showTab("settings");
     expect(location.hash).toBe("#settings");
-    expect(localStorage.getItem("aiflow.tab")).toBe("settings");
+    expect(localStorage.getItem("takt.tab")).toBe("settings");
   });
 });
 
@@ -54,7 +54,7 @@ describe("the tabs of the plugins", () => {
   });
 
   test.each(["address", "saved"])("one from the %s opens before the first state and stays", (from) => {
-    if (from === "saved") localStorage.setItem("aiflow.tab", "plugin:acme");
+    if (from === "saved") localStorage.setItem("takt.tab", "plugin:acme");
     const ui = new Ui("local", from === "address" ? "#plugin:acme" : "");
     expect(ui.tab).toBe("plugin:acme");
     ui.follow(state(plugin("acme")));
@@ -67,7 +67,7 @@ describe("the tabs of the plugins", () => {
     ui.showTab("plugin:acme");
     ui.follow(state());
     expect(ui.tab).toBe("tasks");
-    expect(localStorage.getItem("aiflow.tab")).toBe("plugin:acme");
+    expect(localStorage.getItem("takt.tab")).toBe("plugin:acme");
     ui.showTab("plugin:acme");
     expect(ui.tab).toBe("tasks");
   });
@@ -85,14 +85,14 @@ describe("the layout of the panels", () => {
   const wide = () => vi.stubGlobal("innerWidth", 1920);
   const narrow = () => vi.stubGlobal("innerWidth", 1200);
   const right = (ui: Ui) => stackOf(ui.layout, "steps")!;
-  const saved = () => localStorage.getItem("aiflow.dock");
+  const saved = () => localStorage.getItem("takt.dock");
 
   test("the first start takes the width and the strip of the earlier column", () => {
     expect(right(new Ui("local"))).toEqual({ kind: "stack", panels: ["steps", "tabs"], active: "steps" });
-    localStorage.setItem("aiflow.sideW", '{"steps":420}');
+    localStorage.setItem("takt.sideW", '{"steps":420}');
     expect(right(new Ui("local"))).toMatchObject({ size: 420 });
-    localStorage.setItem("aiflow.sideW", '{"steps":420,"con":700}');
-    localStorage.setItem("aiflow.stepsRail", "1");
+    localStorage.setItem("takt.sideW", '{"steps":420,"con":700}');
+    localStorage.setItem("takt.stepsRail", "1");
     const ui = new Ui("local");
     expect(right(ui)).toMatchObject({ size: 700, collapsed: true });
     expect(ui.defaultLayout).toEqual({ kind: "split", dir: "row", items: [
@@ -107,9 +107,9 @@ describe("the layout of the panels", () => {
     ui.layout = move(ui.layout, ["steps"], { to: "edge", side: "bottom" });
     expect(JSON.parse(saved()!)).toMatchObject({ v: 1 });
     expect(new Ui("local").layout).toEqual(ui.layout);
-    localStorage.setItem("aiflow.dock", saved()!.replace('"v":1', '"v":2'));
+    localStorage.setItem("takt.dock", saved()!.replace('"v":1', '"v":2'));
     expect(new Ui("local").layout).toEqual(ui.defaultLayout);
-    localStorage.setItem("aiflow.dock", "{");
+    localStorage.setItem("takt.dock", "{");
     expect(new Ui("local").layout).toEqual(ui.defaultLayout);
   });
 
@@ -262,7 +262,7 @@ describe("the layout of the panels", () => {
   });
 
   test("the widths of steps and consoles are separate and saved; a broken value gives the default", () => {
-    localStorage.setItem("aiflow.sideW", '{"steps":420,"con":"wide"}');
+    localStorage.setItem("takt.sideW", '{"steps":420,"con":"wide"}');
     const ui = new Ui("local");
     expect(ui.widths).toEqual({ steps: 420 });
     ui.setWidth("con", 700);
@@ -270,7 +270,7 @@ describe("the layout of the panels", () => {
     ui.setWidth("steps", null);
     ui.saveWidths();
     expect(new Ui("local").widths).toEqual({ con: 700, preview: 500 });
-    localStorage.setItem("aiflow.sideW", "{");
+    localStorage.setItem("takt.sideW", "{");
     expect(new Ui("local").widths).toEqual({});
   });
 });

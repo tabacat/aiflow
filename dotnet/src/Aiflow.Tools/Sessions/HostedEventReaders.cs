@@ -228,7 +228,7 @@ public sealed class CustomEvents(string? sessionRe = null) : HostedEvents
 }
 
 /// <summary>
-/// The unified event log of a holder session (<c>aiflow-events/1</c>, <c>dotnet/protocol/session-events/</c>): lines
+/// The unified event log of a holder session (<c>takt-events/1</c>, <c>dotnet/protocol/session-events/</c>): lines
 /// <c>{v, seq, at, turn, kind, id?, …}</c>. A later line with the same <c>id</c> replaces the earlier one
 /// (<see cref="Latest"/>). The usage comes per step (<c>kind: usage</c>), the turns from <c>turn_start</c> /
 /// <c>turn_end</c>.
@@ -236,10 +236,13 @@ public sealed class CustomEvents(string? sessionRe = null) : HostedEvents
 public sealed class HolderEvents : HostedEvents
 {
     /// <summary>The format name the record keeps in <c>format</c>.</summary>
-    public const string Format = "aiflow-events/1";
+    public const string Format = "takt-events/1";
+
+    /// <summary>Legacy format name from before the rename to Takt (accepted for one-cycle compatibility).</summary>
+    public const string LegacyFormat = "aiflow-events/1";
 
     /// <summary>The log is in the unified format.</summary>
-    public static bool IsFormat(JsonObject? record) => JsonRead.AsString(record?["format"]) == Format;
+    public static bool IsFormat(JsonObject? record) => JsonRead.AsString(record?["format"]) is Format or LegacyFormat;
 
     /// <summary>
     /// The lines of a log with each id only at its last line (a tool that ended replaces the running one). Only the

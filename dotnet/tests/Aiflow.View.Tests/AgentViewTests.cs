@@ -16,7 +16,7 @@ public sealed class AgentViewTests : ViewCase
     public void ACheckSaysWhatItWaitsForAlsoInTheStatus()
     {
         Agent("agent_checking", "before");
-        Says("the plugin check waits for the aiflow service");
+        Says("the plugin check waits for the Takt service");
 
         var monitor = new FileLock(Path.Combine(Store.Runs, "monitor.lock"));
         Assert.True(monitor.Acquire());

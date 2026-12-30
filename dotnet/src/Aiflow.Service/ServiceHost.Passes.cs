@@ -75,8 +75,8 @@ public sealed partial class ServiceHost
                 if (other != 0 && _warned.Add(k))
                 {
                     store.Event("error", null, Lang.L(
-                        $"проект ведёт монитор сессии старой версии (pid {other}), служба его не трогает: aiflow stop в каталоге проекта или перезапустите ту сессию",
-                        $"the project is run by a session monitor of an older version (pid {other}); the service leaves it alone: run aiflow stop in the project folder or restart that session"));
+                        $"проект ведёт монитор сессии старой версии (pid {other}), служба его не трогает: takt stop в каталоге проекта или перезапустите ту сессию",
+                        $"the project is run by a session monitor of an older version (pid {other}); the service leaves it alone: run takt stop in the project folder or restart that session"));
                 }
 
                 return false;
@@ -126,8 +126,8 @@ public sealed partial class ServiceHost
     }
 
     /// <summary>
-    /// Renames the state folder of an earlier version (<c>runs/</c>) to <c>.aiflow/</c> and adds the new settings keys
-    /// to <c>.aiflow/config.json</c>, once per start of the service.
+    /// Renames the state folder of an earlier version (<c>runs/</c>) to <c>.takt/</c> and adds the new settings keys
+    /// to <c>.takt/config.json</c>, once per start of the service.
     /// </summary>
     public void MigrateConfig(string root)
     {
@@ -142,7 +142,7 @@ public sealed partial class ServiceHost
 #pragma warning disable CA1031 // the migration is not work: a failure is logged
         catch (Exception e)
         {
-            LogLine($"{name}: папка runs/ не переименована в .aiflow/: {e.Message}");
+            LogLine($"{name}: папка состояния не переименована в .takt/: {e.Message}");
         }
 
         try
@@ -151,20 +151,20 @@ public sealed partial class ServiceHost
             var added = st.MigrateConfig();
             if (added.Count > 0)
             {
-                st.Event("config", null, Lang.L($"aiflow {BuildInfo.Current}: в .aiflow/config.json добавлены настройки ",
-                    $"aiflow {BuildInfo.Current}: new settings added to .aiflow/config.json: ") + string.Join(", ", added));
-                LogLine($"{name}: в .aiflow/config.json добавлено {string.Join(", ", added)}");
+                st.Event("config", null, Lang.L($"Takt {BuildInfo.Current}: в .takt/config.json добавлены настройки ",
+                    $"Takt {BuildInfo.Current}: new settings added to .takt/config.json: ") + string.Join(", ", added));
+                LogLine($"{name}: в .takt/config.json добавлено {string.Join(", ", added)}");
             }
 
             foreach (var text in st.NewAdvice().Values)
             {
-                st.Event("config", null, Lang.L("настройка из прежней версии — " + text + ". Поменять: .aiflow/config.json",
-                    "a setting from an earlier version: " + text + ". To change it: .aiflow/config.json"));
+                st.Event("config", null, Lang.L("настройка из прежней версии — " + text + ". Поменять: .takt/config.json",
+                    "a setting from an earlier version: " + text + ". To change it: .takt/config.json"));
             }
         }
         catch (Exception e)
         {
-            LogLine($"{name}: не удалось обновить .aiflow/config.json: {e.Message}");
+            LogLine($"{name}: не удалось обновить .takt/config.json: {e.Message}");
         }
 #pragma warning restore CA1031
     }

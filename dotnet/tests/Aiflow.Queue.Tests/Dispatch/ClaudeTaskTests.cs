@@ -66,10 +66,10 @@ public sealed class ClaudeTaskTests : ProjectCase
     });
 
     [Theory]
-    [InlineData(null, "planner", "aiflow:planner")]
-    [InlineData("ask", "planner", "aiflow:planner")]
-    [InlineData("discuss", "planner", "aiflow:planner")]
-    [InlineData("session", "worker", "aiflow:session")]
+    [InlineData(null, "planner", "takt:planner")]
+    [InlineData("ask", "planner", "takt:planner")]
+    [InlineData("discuss", "planner", "takt:planner")]
+    [InlineData("session", "worker", "takt:session")]
     public void A_role_starts_in_a_holder_and_its_entry_keeps_the_conversation(string? kind, string role, string agent)
     {
         Add("a", kind is null ? null : new JsonObject { ["kind"] = kind });

@@ -29,7 +29,7 @@
       ],
     },
   });
-  const github = "github:acme/aiflow-plugins";
+  const github = "github:acme/takt-plugins";
   const folder = "C:\\work\\my-plugin\\dist";
   const board: AppPlugin = {
     id: "acme-board", name: "Acme Board", description: "Доска идей с приоритетами", version: "1.2.0", source: github, enabled: true, state: "running",
@@ -56,7 +56,7 @@
   const releases: AppPlugin = { id: "release-notes", name: "Release Notes", description: "Собирает заметки к выпуску", version: "0.4.1", source: folder, enabled: true, state: "running", rights: ["tasks.read"] };
   const offered: OfferedPlugin[] = [
     { id: "time-report", name: "Time Report", description: "Отчёт по времени задач за неделю", version: "2.0.1", source: github },
-    { id: "chat-bridge", name: "Chat Bridge", description: "Сообщения о задачах в чат команды", version: "3.1.0", source: github, incompatible: "Нужен API плагинов 2.0, в этом aiflow — 1.0. Обновите aiflow." },
+    { id: "chat-bridge", name: "Chat Bridge", description: "Сообщения о задачах в чат команды", version: "3.1.0", source: github, incompatible: "Нужен API плагинов 2.0, в этом Takt — 1.0. Обновите Takt." },
   ];
   const sources: PluginSource[] = [{ address: github, kind: "github", count: 3 }, { address: folder, kind: "folder", count: 1 }];
 </script>
@@ -72,13 +72,13 @@
 <Story name="Error" args={{ plugins: null, error: "Не удалось прочитать список плагинов: файл занят другой программой." }} />
 <Story name="Every state" play={typeWrongLimit} args={{
   onlimit: () => Promise.resolve("нужно целое число от 1 до 100"),
-  sources: [{ address: github, kind: "github", count: 0, error: "gh: нет доступа к репозиторию acme/aiflow-plugins" }, { address: folder, kind: "folder", count: 1, skipped: ["time-report: 2.0.1: неверный sha256"] }],
+  sources: [{ address: github, kind: "github", count: 0, error: "gh: нет доступа к репозиторию acme/takt-plugins" }, { address: folder, kind: "folder", count: 1, skipped: ["time-report: 2.0.1: неверный sha256"] }],
   plugins: [
     { ...board, latest: "1.3.0" },
     { ...board, id: "a", name: "Acme Search", state: "starting" },
     { ...board, id: "b", name: "Acme Sync", state: "off", enabled: false },
     { ...board, id: "c", name: "Acme Timer", state: "failed", error: "Процесс завершился 3 раза подряд. Последняя ошибка: NullReferenceException в Acme.Timer.Clock.Next." },
-    { ...board, id: "d", name: "Acme Wiki", state: "incompatible", enabled: false, error: "Плагин собран для API 2.0, в этом aiflow — 1.0. Обновите aiflow." },
+    { ...board, id: "d", name: "Acme Wiki", state: "incompatible", enabled: false, error: "Плагин собран для API 2.0, в этом Takt — 1.0. Обновите Takt." },
     { ...board, id: "e", name: "Acme Mail", state: "consent", latest: "1.3.0" },
   ],
 }} />
@@ -90,6 +90,6 @@
 <Story name="Download in progress" args={{ plugins: [releases], offered, sources, busy: ["time-report"] }} />
 <Story name="Log">
   {#snippet template()}
-    <PluginLog name="Acme Board" onrefresh={nothing} onclose={nothing} text={"2026-01-01T10:00:00+00:00 Доска открыта\n2026-01-01T10:00:04+00:00 [aiflow] процесс плагина завершился; перезапуск через 5 с\n"} />
+    <PluginLog name="Acme Board" onrefresh={nothing} onclose={nothing} text={"2026-01-01T10:00:00+00:00 Доска открыта\n2026-01-01T10:00:04+00:00 [takt] процесс плагина завершился; перезапуск через 5 с\n"} />
   {/snippet}
 </Story>

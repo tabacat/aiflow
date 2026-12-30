@@ -17,6 +17,10 @@ export PATH="$tmp/bin:$PATH" CALLS="$tmp/calls"
 
 PREVIOUS=2.3.2-9.gaaa bash "$script" fetch 2.3.2-10.gbbb prerelease "$tmp/out" > /dev/null
 grep -q 'release download 2.3.2-9.gaaa' "$CALLS" || fail "the previous package is not downloaded"
+grep -q -- '--pattern takt-\*-full\.nupkg --pattern takt-\*-delta\.nupkg' "$CALLS" || fail "download is not filtered by default packId takt"
+: > "$CALLS"
+PREVIOUS=2.3.2-9.gaaa bash "$script" fetch 2.3.2-10.gbbb prerelease "$tmp/out" custom > /dev/null
+grep -q -- '--pattern custom-\*-full\.nupkg --pattern custom-\*-delta\.nupkg' "$CALLS" || fail "download is not filtered by explicit packId"
 : > "$CALLS"
 for previous in "" 2.3.2-10.gbbb 2.3.2-11.gccc; do
   PREVIOUS=$previous bash "$script" fetch 2.3.2-10.gbbb prerelease "$tmp/out" > /dev/null
@@ -28,18 +32,18 @@ cd "$tmp/out"
 asset() { printf '{"Version":"%s","Type":"%s","FileName":"%s"}' "$1" "$2" "$3"; }
 list=
 for n in 12 11 10 9 8 7 6 5 4 3 2 1; do
-  file=aiflow-1.0.0-$n.gabc123-delta.nupkg
+  file=takt-1.0.0-$n.gabc123-delta.nupkg
   touch "$file"; echo "hash $file 1" >> RELEASES
   list+=$(asset "1.0.0-$n.gabc123" Delta "$file"),
 done
 for n in 11 12; do
-  file=aiflow-1.0.0-$n.gabc123-full.nupkg
+  file=takt-1.0.0-$n.gabc123-full.nupkg
   touch "$file"; echo "hash $file 1" >> RELEASES
   list+=$(asset "1.0.0-$n.gabc123" Full "$file"),
 done
 echo "{\"Assets\":[${list%,}]}" > releases.win.json
 bash "$script" trim 1.0.0-12.gabc123 .
-expected=$( (echo aiflow-1.0.0-12.gabc123-full.nupkg; for n in 3 4 5 6 7 8 9 10 11 12; do echo "aiflow-1.0.0-$n.gabc123-delta.nupkg"; done) | sort)
+expected=$( (echo takt-1.0.0-12.gabc123-full.nupkg; for n in 3 4 5 6 7 8 9 10 11 12; do echo "takt-1.0.0-$n.gabc123-delta.nupkg"; done) | sort)
 [ "$(ls ./*.nupkg | sed 's|^\./||' | sort)" = "$expected" ] || fail "wrong files are left: $(ls)"
 [ "$(jq -r '.Assets[].FileName' releases.win.json | tr -d '\r' | sort)" = "$expected" ] || fail "releases.win.json does not have the same files"
 [ "$(cut -d' ' -f2 RELEASES | sort)" = "$expected" ] || fail "RELEASES does not have the same files"

@@ -27,7 +27,7 @@ public sealed class SessionTabsTests : PanelCase
         }
 
         Assert.Equal("a", SessionTabs.SessionTitle(new JsonObject { ["id"] = "a", ["title"] = "a" }, "s1"));
-        Assert.Equal("aiflow s1", SessionTabs.SessionTitle(null, "s1"));
+        Assert.Equal("Takt s1", SessionTabs.SessionTitle(null, "s1"));
         Assert.Equal("webshop", SessionTabs.SessionTitle(new JsonObject { ["id"] = "webshop" }, "abc"));
         Assert.True(SessionTabs.SessionTitle(new JsonObject { ["id"] = "a", ["title"] = new string('я', 200) }, "s1").Length <= 60);
         Assert.Equal("a: b · s12345", SessionTabs.TaskTabTitle(new JsonObject { ["id"] = "a", ["title"] = "b" }, "s1234567"));
@@ -47,7 +47,7 @@ public sealed class SessionTabsTests : PanelCase
         Assert.Equal([("a · s1", false), ("a · s2", false), ("a · s2", false)], Windows.Focused);
         var launch = Assert.Single(Launched);
         Assert.Equal(
-            ["wt.exe", "-w", "aiflow", "new-tab", "-d", Root, "--title", "a · s2", "--suppressApplicationTitle", .. Tabs.PanelCommand("s2")],
+            ["wt.exe", "-w", "takt", "new-tab", "-d", Root, "--title", "a · s2", "--suppressApplicationTitle", .. Tabs.PanelCommand("s2")],
             launch.Args);
         Assert.Equal("1", launch.Env!["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"]);
     }
@@ -111,7 +111,7 @@ public sealed class SessionTabsTests : PanelCase
         Claude.Sessions[Live] = new JsonObject { ["state"] = "done" };
 
         var (status, body) = Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "p2" });
-        Assert.Equal((200, Live, $"aiflow session-events {Live} --chat"), (status, JsonRead.AsString(body["moved"]), JsonRead.AsString(body["command"])));
+        Assert.Equal((200, Live, $"takt session-events {Live} --chat"), (status, JsonRead.AsString(body["moved"]), JsonRead.AsString(body["command"])));
         Assert.Equal(Live, JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "p1" }).Body["moved"]));
         Assert.False(Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = Live }).Body.ContainsKey("moved"));
         Assert.Equal([Live, Live, Live], Launched.Select(l => l.Args[^2]));
@@ -159,7 +159,7 @@ public sealed class SessionTabsTests : PanelCase
         Claude.Sessions["claude-000000a1"] = new JsonObject { ["state"] = "done" };
         Claude.Sessions["claude-000000d1"] = new JsonObject { ["state"] = "done" };
 
-        Assert.Equal($"aiflow session-events {expected} --chat", JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "a" }).Body["command"]));
+        Assert.Equal($"takt session-events {expected} --chat", JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "a" }).Body["command"]));
         // the designer's chat opens by its id at any state
         Assert.Equal(200, Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "claude-000000d1" }).Status);
     }
@@ -174,7 +174,7 @@ public sealed class SessionTabsTests : PanelCase
         });
         Claude.Sessions["claude-000000d1"] = new JsonObject { ["state"] = "working" };
 
-        Assert.Equal("aiflow session-events claude-000000d1 --chat", JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "a" }).Body["command"]));
+        Assert.Equal("takt session-events claude-000000d1 --chat", JsonRead.AsString(Run("open_session", new JsonObject { ["id"] = "a" }).Body["command"]));
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class SessionTabsTests : PanelCase
         Claude.Sessions["claude-0000000a"] = new JsonObject { ["state"] = "working" };
 
         var live = Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "claude-0000000a" }).Body;
-        Assert.Equal("aiflow session-events claude-0000000a --chat", JsonRead.AsString(live["command"]));
+        Assert.Equal("takt session-events claude-0000000a --chat", JsonRead.AsString(live["command"]));
         Assert.Equal(["session-events", "claude-0000000a", "--chat"], Launched[^1].Args.TakeLast(3));
 
         // a background session of an older version: the queue did not wake it since, nothing continues it
@@ -231,14 +231,14 @@ public sealed class SessionTabsTests : PanelCase
         Seams = Seams with { Launch = _ => throw new System.ComponentModel.Win32Exception("no such program") };
 
         var (status, body) = Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "claude-0000000a" });
-        Assert.Equal((400, "aiflow session-events claude-0000000a --chat"), (status, JsonRead.AsString(body["command"])));
+        Assert.Equal((400, "takt session-events claude-0000000a --chat"), (status, JsonRead.AsString(body["command"])));
         Assert.Contains("no such program", JsonRead.AsString(body["error"]), StringComparison.Ordinal);
 
         (status, body) = Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "p1" });
         Assert.Equal((400, "claude --resume uuid-p1"), (status, JsonRead.AsString(body["command"])));
 
         (status, body) = Run("open_orchestrator");
-        Assert.Equal((400, $"aiflow session-events {Assert.Single(Claude.Sessions).Key} --chat"), (status, JsonRead.AsString(body["command"])));
+        Assert.Equal((400, $"takt session-events {Assert.Single(Claude.Sessions).Key} --chat"), (status, JsonRead.AsString(body["command"])));
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class SessionTabsTests : PanelCase
 
         // outside the panel: the same events
         var outside = Run("open_reviewer", new JsonObject { ["id"] = "a", ["sid"] = "ses_new", ["target"] = "external" }, actions: actions);
-        Assert.Equal((200, $"aiflow session-events {Sid} --follow"), (outside.Status, JsonRead.AsString(outside.Body["command"])));
+        Assert.Equal((200, $"takt session-events {Sid} --follow"), (outside.Status, JsonRead.AsString(outside.Body["command"])));
         Assert.Equal(["session-events", Sid, "--follow"], Assert.Single(Launched).Args.TakeLast(3));
 
         // the run before the holder keeps opencode itself
@@ -366,7 +366,7 @@ public sealed class SessionTabsTests : PanelCase
 
         // the external terminal keeps the events of the session
         var outside = Run("open_reviewer", new JsonObject { ["id"] = "a", ["sid"] = Sid, ["target"] = "external" }, actions: actions);
-        Assert.Equal((200, $"aiflow session-events {Sid} --follow"), (outside.Status, JsonRead.AsString(outside.Body["command"])));
+        Assert.Equal((200, $"takt session-events {Sid} --follow"), (outside.Status, JsonRead.AsString(outside.Body["command"])));
     }
 
     [Fact]
@@ -544,7 +544,7 @@ public sealed class SessionTabsTests : PanelCase
 
         // outside the panel the command to type by hand is the same console, not a bare `codex resume <thread>`
         (status, body) = Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = Sid, ["target"] = "external" }, actions: actions);
-        Assert.Equal((200, $"aiflow session-view {Sid}"), (status, JsonRead.AsString(body["command"])));
+        Assert.Equal((200, $"takt session-view {Sid}"), (status, JsonRead.AsString(body["command"])));
         Assert.Single(Launched);
         Assert.Throws<AiflowError>(() => SessionTabs.HostedManual("w1"));
     }
@@ -805,7 +805,7 @@ public sealed class SessionTabsTests : PanelCase
         var sid = JsonRead.Str(body["sid"]);
         Assert.Empty(terminals.Opened);
         var launch = Assert.Single(Claude.Launched);
-        Assert.Equal(("aiflow-home", null), (JsonRead.AsString(launch["name"]), JsonRead.AsString(launch["agent"])));
+        Assert.Equal(("takt-home", null), (JsonRead.AsString(launch["name"]), JsonRead.AsString(launch["agent"])));
         Assert.Equal([Home], roots.Distinct());
 
         // the chat runs: the same session, no second launch

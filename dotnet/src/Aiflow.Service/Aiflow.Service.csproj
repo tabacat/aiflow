@@ -23,7 +23,10 @@
   <ItemGroup>
     <!-- The page of the MCP board, embedded so the binary needs no plugin folder. -->
     <EmbeddedResource Include="Mcp\mcp_app.html" LogicalName="mcp/mcp_app.html" />
-    <!-- The icon of aiflow.exe: written to the aiflow home as the icon of the notifications (ToastAppId). -->
-    <EmbeddedResource Include="..\Aiflow\aiflow.ico" LogicalName="desktop/aiflow.ico" />
+    <!-- The icon of takt.exe: written to the takt home as the icon of the notifications (ToastAppId). -->
+    <EmbeddedResource Include="..\Aiflow\takt.ico" LogicalName="desktop/takt.ico" />
+    <!-- Frameless tray icons for dark and light Windows taskbars (Tray.cs). -->
+    <EmbeddedResource Include="Desktop\tray-dark.png" LogicalName="desktop/tray-dark.png" />
+    <EmbeddedResource Include="Desktop\tray-light.png" LogicalName="desktop/tray-light.png" />
   </ItemGroup>
 </Project>

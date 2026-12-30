@@ -304,7 +304,7 @@ internal sealed class PluginDecisions(PluginAccess access, ServiceSeams seams)
     {
         var at = access.Project(project);
         var store = StoreOf(at);
-        return store.Initialized ? store : throw PluginAccess.Failed(L($"в проекте {at.Name} нет aiflow", $"the project {at.Name} has no aiflow"));
+        return store.Initialized ? store : throw PluginAccess.Failed(L($"в проекте {at.Name} нет Takt", $"the project {at.Name} has no Takt"));
     }
 
     private static JsonObject Task(Store store, string task) =>

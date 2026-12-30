@@ -6,11 +6,11 @@ namespace Aiflow.Service.Desktop;
 
 /// <summary>A program that shows or clears a notification: argv and the variables added to the environment of this process.</summary>
 /// <param name="Args">The program and its arguments.</param>
-/// <param name="Env">The <c>AIFLOW_TOAST_*</c> variables the program reads (values travel in the environment, not in the command).</param>
+/// <param name="Env">The <c>TAKT_TOAST_*</c> variables the program reads (values travel in the environment, not in the command).</param>
 public sealed record ToastCommand(IReadOnlyList<string> Args, IReadOnlyDictionary<string, string> Env);
 
 /// <summary>
-/// System notifications: Windows through Windows PowerShell and WinRT under the own AppUserModelId of aiflow
+/// System notifications: Windows through Windows PowerShell and WinRT under the own AppUserModelId of Takt
 /// (<see cref="ToastAppId"/>), macOS through <c>osascript</c>, Linux through <c>notify-send</c>. Nothing happens, and
 /// nothing is said, when there is no program to show them with. The start of the program is a seam, so that tests read
 /// the command line and the environment without showing anything.
@@ -25,7 +25,7 @@ public sealed record ToastCommand(IReadOnlyList<string> Args, IReadOnlyDictionar
 public sealed class Notifier(string platform, Func<string, string?> which, Action<ToastCommand> start, Func<string>? app = null)
 {
     /// <summary>
-    /// The application id of Windows PowerShell; notifications fall back to it when the own id of aiflow
+    /// The application id of Windows PowerShell; notifications fall back to it when the own id of Takt
     /// (<see cref="ToastAppId"/>) is not registered.
     /// </summary>
     public const string PowerShellApp = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
@@ -34,29 +34,33 @@ public sealed class Notifier(string platform, Func<string, string?> which, Actio
         + "[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];";
 
     /// <summary>
-    /// The script that shows a notification from <c>AIFLOW_TOAST_XML</c>, <c>AIFLOW_TOAST_TAG</c>,
-    /// <c>AIFLOW_TOAST_GROUP</c> under the application id <paramref name="appId"/>.
+    /// The script that shows a notification from <c>TAKT_TOAST_XML</c>, <c>TAKT_TOAST_TAG</c>,
+    /// <c>TAKT_TOAST_GROUP</c> (falling back to <c>AIFLOW_TOAST_*</c>) under the application id <paramref name="appId"/>.
     /// </summary>
     public static string ShowScript(string appId) => Head
         + "[void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime];"
         + "$x=New-Object Windows.Data.Xml.Dom.XmlDocument;"
-        + "$x.LoadXml($env:AIFLOW_TOAST_XML);"
+        + "$x.LoadXml($(if($env:TAKT_TOAST_XML){$env:TAKT_TOAST_XML}else{$env:AIFLOW_TOAST_XML}));"
         + "$n=[Windows.UI.Notifications.ToastNotification]::new($x);"
-        + "if($env:AIFLOW_TOAST_TAG){$n.Tag=$env:AIFLOW_TOAST_TAG;$n.Group=$env:AIFLOW_TOAST_GROUP};"
+        + "$t=if($env:TAKT_TOAST_TAG){$env:TAKT_TOAST_TAG}else{$env:AIFLOW_TOAST_TAG};"
+        + "$g=if($env:TAKT_TOAST_GROUP){$env:TAKT_TOAST_GROUP}else{$env:AIFLOW_TOAST_GROUP};"
+        + "if($t){$n.Tag=$t;$n.Group=$g};"
         + "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(" + Quote(appId) + ").Show($n)";
 
     /// <summary>
-    /// The script that removes the notifications of <c>AIFLOW_TOAST_TAG</c> and <c>AIFLOW_TOAST_GROUP</c> shown under
-    /// the application id <paramref name="appId"/>.
+    /// The script that removes the notifications of <c>TAKT_TOAST_TAG</c> and <c>TAKT_TOAST_GROUP</c>
+    /// (falling back to <c>AIFLOW_TOAST_*</c>) shown under the application id <paramref name="appId"/>.
     /// </summary>
     public static string ClearScript(string appId) => Head
+        + "$t=if($env:TAKT_TOAST_TAG){$env:TAKT_TOAST_TAG}else{$env:AIFLOW_TOAST_TAG};"
+        + "$g=if($env:TAKT_TOAST_GROUP){$env:TAKT_TOAST_GROUP}else{$env:AIFLOW_TOAST_GROUP};"
         + "[Windows.UI.Notifications.ToastNotificationManager]::History.Remove("
-        + "$env:AIFLOW_TOAST_TAG,$env:AIFLOW_TOAST_GROUP," + Quote(appId) + ")";
+        + "$t,$g," + Quote(appId) + ")";
 
-    private const string MacScript = "display notification (system attribute \"AIFLOW_TOAST_TEXT\") "
-        + "with title (system attribute \"AIFLOW_TOAST_TITLE\")";
+    private const string MacScript = "display notification (system attribute \"TAKT_TOAST_TEXT\") "
+        + "with title (system attribute \"TAKT_TOAST_TITLE\")";
 
-    /// <summary>The notifier of this machine: the real programs, the own id of aiflow when it is registered.</summary>
+    /// <summary>The notifier of this machine: the real programs, the own id of Takt when it is registered.</summary>
     public static Notifier Real()
     {
         var places = new DesktopPlaces();
@@ -95,11 +99,11 @@ public sealed class Notifier(string platform, Func<string, string?> which, Actio
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["AIFLOW_TOAST_TITLE"] = title,
-            ["AIFLOW_TOAST_TEXT"] = text,
-            ["AIFLOW_TOAST_XML"] = ToastTexts.Xml(title, text, link, actions, loud),
-            ["AIFLOW_TOAST_TAG"] = tag?.Tag ?? string.Empty,
-            ["AIFLOW_TOAST_GROUP"] = tag?.Group ?? string.Empty,
+            ["TAKT_TOAST_TITLE"] = title,
+            ["TAKT_TOAST_TEXT"] = text,
+            ["TAKT_TOAST_XML"] = ToastTexts.Xml(title, text, link, actions, loud),
+            ["TAKT_TOAST_TAG"] = tag?.Tag ?? string.Empty,
+            ["TAKT_TOAST_GROUP"] = tag?.Group ?? string.Empty,
         };
         switch (platform)
         {
@@ -143,7 +147,7 @@ public sealed class Notifier(string platform, Func<string, string?> which, Actio
         }
 
         Run(new ToastCommand([exe, .. HiddenArgs(ClearScript(AppId()))],
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["AIFLOW_TOAST_TAG"] = tag.Tag, ["AIFLOW_TOAST_GROUP"] = tag.Group }));
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["TAKT_TOAST_TAG"] = tag.Tag, ["TAKT_TOAST_GROUP"] = tag.Group }));
     }
 
     // WinRT is only in Windows PowerShell 5.1: powershell.exe, not pwsh

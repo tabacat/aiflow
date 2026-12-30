@@ -120,7 +120,7 @@ public sealed class AppUpdateTests
     {
         Assert.Equal($"curl -fsSL https://github.com/{AppUpdate.Repo}/releases/latest/download/install.sh | sh",
             AppUpdate.LinuxCommandOf("stable"));
-        Assert.Equal($"curl -fsSL https://raw.githubusercontent.com/{AppUpdate.Repo}/master/dotnet/install.sh | AIFLOW_CHANNEL=prerelease sh",
+        Assert.Equal($"curl -fsSL https://raw.githubusercontent.com/{AppUpdate.Repo}/master/dotnet/install.sh | TAKT_CHANNEL=prerelease sh",
             AppUpdate.LinuxCommandOf("prerelease"));
     }
 

@@ -22,13 +22,13 @@ async function receive(data) {
   if (message && message.v === 1 && message.title && message.tag) {
     if (!message.quiet) running.delete(message.tag);
     await show(message);
-  } else await show({ title: "aiflow", body: TEXTS.news, tag: "news", url: "/" });
+  } else await show({ title: "Takt", body: TEXTS.news, tag: "news", url: "/" });
 }
 self.addEventListener("push", (e) => e.waitUntil(receive(e.data)));
 
 const get = (path) => fetch(path, { cache: "no-store" });
 const post = (path, token, body) => fetch(path, {
-  method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-Aiflow-Token": token }, body: JSON.stringify(body),
+  method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-Takt-Token": token }, body: JSON.stringify(body),
 });
 
 // Tells the server that this device shows the notification no more, so that it does not come back. Nobody waits for it.
@@ -119,7 +119,7 @@ async function open(url) {
   try {
     if (page) {
       await page.focus();
-      page.postMessage({ type: "aiflow-open", query: link.search });
+      page.postMessage({ type: "takt-open", query: link.search });
       return;
     }
   } catch (e) {}

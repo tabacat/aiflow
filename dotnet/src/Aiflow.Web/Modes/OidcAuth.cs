@@ -57,7 +57,7 @@ public sealed class OidcAuth : AuthMode
     /// <summary>Reads and checks the settings of the hub; a bad setting stops the start.</summary>
     public static OidcAuth FromConfiguration(WebApplicationBuilder builder)
     {
-        var aiflow = builder.Configuration.GetSection(AiflowOptions.SectionName).Get<AiflowOptions>() ?? new AiflowOptions();
+        var aiflow = AiflowOptions.Bind(builder.Configuration);
         AiflowOptions.ValidatePublicOrigin(aiflow.PublicOrigin);
         AiflowOptions.ValidateLang(aiflow.Lang);
         var proxies = ProxyList.Parse(aiflow.KnownProxies);
@@ -70,8 +70,32 @@ public sealed class OidcAuth : AuthMode
 
         var dataDir = Path.GetFullPath(
             string.IsNullOrWhiteSpace(aiflow.DataDir) ? Path.Combine(builder.Environment.ContentRootPath, "data") : aiflow.DataDir);
-        var connectionString = builder.Configuration.GetConnectionString("Aiflow")
-            ?? $"Data Source={Path.Combine(dataDir, "aiflow.db")}";
+        var configuredCs = builder.Configuration.GetConnectionString("Takt")
+            ?? builder.Configuration.GetConnectionString("Aiflow");
+        if (configuredCs is null)
+        {
+            var freshDb = Path.Combine(dataDir, "takt.db");
+            var legacyDb = Path.Combine(dataDir, "aiflow.db");
+            if (!File.Exists(freshDb) && File.Exists(legacyDb))
+            {
+                try
+                {
+                    File.Move(legacyDb, freshDb);
+                    foreach (var suffix in new[] { "-wal", "-shm" })
+                    {
+                        if (File.Exists(legacyDb + suffix) && !File.Exists(freshDb + suffix))
+                        {
+                            File.Move(legacyDb + suffix, freshDb + suffix);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        var connectionString = configuredCs ?? $"Data Source={Path.Combine(dataDir, "takt.db")}";
         return new OidcAuth(aiflow, oidc, clientSecret, testAuth, dataDir, connectionString, proxies, pushHosts);
     }
 
@@ -82,7 +106,11 @@ public sealed class OidcAuth : AuthMode
 
     public override void AddServices(WebApplicationBuilder builder)
     {
-        builder.Services.Configure<AiflowOptions>(builder.Configuration.GetSection(AiflowOptions.SectionName));
+        builder.Services.Configure<AiflowOptions>(o =>
+        {
+            builder.Configuration.GetSection(AiflowOptions.LegacySectionName).Bind(o);
+            builder.Configuration.GetSection(AiflowOptions.SectionName).Bind(o);
+        });
         builder.Services.Configure<OidcOptions>(builder.Configuration.GetSection(OidcOptions.SectionName));
 
         builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -118,7 +146,7 @@ public sealed class OidcAuth : AuthMode
         if (_testAuth)
         {
             app.Logger.LogWarning(
-                "TEST SIGN-IN IS ON (Aiflow:TestAuth in the {Environment} environment): anyone can sign in at {Path} without OIDC. "
+                "TEST SIGN-IN IS ON (Takt:TestAuth in the {Environment} environment): anyone can sign in at {Path} without OIDC. "
                 + "Never use this outside the end-to-end test.",
                 app.Environment.EnvironmentName,
                 TestAuth.LoginPath);

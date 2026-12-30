@@ -33,8 +33,8 @@ public sealed class McpServerTests : CliCase
         Assert.Null(server.Handle(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/initialized" }));
         Assert.Null(server.Handle(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = null, ["method"] = "ping" }));
         var tools = (JsonArray)Result(server, "tools/list")["tools"]!;
-        Assert.Equal(["aiflow_tasks", "aiflow_usage"], tools.Select(t => t!["name"]!.GetValue<string>()));
-        Assert.Equal(["Задачи aiflow", "Расход токенов aiflow"], tools.Select(t => t!["title"]!.GetValue<string>()));
+        Assert.Equal(["takt_tasks", "takt_usage"], tools.Select(t => t!["name"]!.GetValue<string>()));
+        Assert.Equal(["Задачи Takt", "Расход токенов Takt"], tools.Select(t => t!["title"]!.GetValue<string>()));
         foreach (var tool in tools)
         {
             Assert.Equal(McpServer.AppUri, tool!["_meta"]!["ui"]!["resourceUri"]!.GetValue<string>());
@@ -67,7 +67,7 @@ public sealed class McpServerTests : CliCase
     public void DaysOfAnyJsonKindBecomeANumberInTheAllowedRange(string days, int expected)
     {
         var args = new JsonObject { ["days"] = AiflowJson.Parse(days) };
-        var data = (JsonObject)Server.CallTool("aiflow_usage", args)["structuredContent"]!;
+        var data = (JsonObject)Server.CallTool("takt_usage", args)["structuredContent"]!;
         Assert.Equal(expected, data["days"]!.GetValue<int>());
     }
 
@@ -80,7 +80,7 @@ public sealed class McpServerTests : CliCase
         state["name"] = "demo";
         _projects = [state];
         var server = Server;
-        var res = server.CallTool("aiflow_tasks", new JsonObject { ["project"] = "DEM" });
+        var res = server.CallTool("takt_tasks", new JsonObject { ["project"] = "DEM" });
         Assert.Contains("demo: 1 in work", res["content"]![0]!["text"]!.GetValue<string>());
         var board = (JsonObject)res["structuredContent"]!;
         Assert.Equal("tasks", board["view"]!.GetValue<string>());
@@ -90,7 +90,7 @@ public sealed class McpServerTests : CliCase
         Assert.Equal("a", board["projects"]![0]!["tasks"]![0]!["id"]!.GetValue<string>());
         Assert.Null(res["isError"]);
 
-        var none = (JsonObject)server.CallTool("aiflow_tasks", new JsonObject { ["project"] = "zzz" })["structuredContent"]!;
+        var none = (JsonObject)server.CallTool("takt_tasks", new JsonObject { ["project"] = "zzz" })["structuredContent"]!;
         Assert.Empty((JsonArray)none["projects"]!);
         Assert.True(server.CallTool("nope", [])["isError"]!.GetValue<bool>());
         Assert.Equal("unknown tool: nope", server.CallTool("nope", [])["content"]![0]!["text"]!.GetValue<string>());
@@ -106,18 +106,18 @@ public sealed class McpServerTests : CliCase
         Assert.Equal(["web", "webshop"], Names(Board(new JsonObject { ["project"] = "we" })));
         Assert.Equal(["web", "webshop"], Names(Board([])));
         Assert.Empty(Names(Board(new JsonObject { ["project"] = "none" })));
-        var text = Server.CallTool("aiflow_tasks", new JsonObject { ["project"] = "none" })["content"]![0]!["text"]!.GetValue<string>();
-        Assert.Equal("No such project in aiflow.", text);
+        var text = Server.CallTool("takt_tasks", new JsonObject { ["project"] = "none" })["content"]![0]!["text"]!.GetValue<string>();
+        Assert.Equal("No such project in Takt.", text);
     }
 
     [Fact]
     public void FailingLoaderIsAnErrorResult()
     {
         _failure = new InvalidOperationException("disk is gone");
-        var res = Server.CallTool("aiflow_tasks", []);
+        var res = Server.CallTool("takt_tasks", []);
         Assert.True(res["isError"]!.GetValue<bool>());
-        Assert.Equal("aiflow: disk is gone", res["content"]![0]!["text"]!.GetValue<string>());
-        Assert.True(Server.CallTool("aiflow_usage", [])["isError"]!.GetValue<bool>());
+        Assert.Equal("takt: disk is gone", res["content"]![0]!["text"]!.GetValue<string>());
+        Assert.True(Server.CallTool("takt_usage", [])["isError"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class McpServerTests : CliCase
         var project = Proj("demo", [waiting]);
         project["paused"] = true;
         _projects = [project];
-        var text = Server.CallTool("aiflow_tasks", [])["content"]![0]!["text"]!.GetValue<string>();
+        var text = Server.CallTool("takt_tasks", [])["content"]![0]!["text"]!.GetValue<string>();
         Assert.Equal(
             "demo: 1 in work, 1 wait for the user, 1 tasks in total (queue paused)\n  - ask [plan] PR #12 — waits: approve the plan",
             text);
@@ -206,7 +206,7 @@ public sealed class McpServerTests : CliCase
                 Spent("old", 9.0, 1, "2020-01-01T00:00:00+00:00", Usage("claude-sonnet-5-5", 0, 0, 0, 0, 9.0)),
             ]),
         ];
-        var use = (JsonObject)Server.CallTool("aiflow_usage", new JsonObject { ["days"] = 7 })["structuredContent"]!;
+        var use = (JsonObject)Server.CallTool("takt_usage", new JsonObject { ["days"] = 7 })["structuredContent"]!;
         Assert.Equal("usage", use["view"]!.GetValue<string>());
         Assert.Equal(3.0, use["total"]!.GetValue<double>());
         Assert.Equal(["Opus", "Ревьюер"], use["models"]!.AsArray().Select(m => m!.GetValue<string>()));
@@ -218,8 +218,8 @@ public sealed class McpServerTests : CliCase
         Assert.Equal(["a"], use["top"]!.AsArray().Select(t => t!["id"]!.GetValue<string>()));
         Assert.Equal((3.0, 30L), (use["by_project"]![0]!["cost"]!.GetValue<double>(), use["by_project"]![0]!["tokens"]!.GetValue<long>()));
         Assert.Equal(
-            "aiflow usage for the last 7 days: $3.00 in total.\n  - Opus: $2.50, 30 tokens\n  - Ревьюер: $0.50, 0 tokens\n  most expensive task: a ($3.00)",
-            Server.CallTool("aiflow_usage", new JsonObject { ["days"] = 7 })["content"]![0]!["text"]!.GetValue<string>());
+            "Takt usage for the last 7 days: $3.00 in total.\n  - Opus: $2.50, 30 tokens\n  - Ревьюер: $0.50, 0 tokens\n  most expensive task: a ($3.00)",
+            Server.CallTool("takt_usage", new JsonObject { ["days"] = 7 })["content"]![0]!["text"]!.GetValue<string>());
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public sealed class McpServerTests : CliCase
                 new JsonObject { ["at"] = "2020-02-02T00:00:00+00:00", ["usage"] = Usage("claude-opus-5", 1, 1, 1, 1, 50.0) }),
         };
         _projects = [project];
-        var res = Server.CallTool("aiflow_usage", []);
+        var res = Server.CallTool("takt_usage", []);
         var use = (JsonObject)res["structuredContent"]!;
         Assert.Equal(5.0, use["total"]!.GetValue<double>());
         var top = use["top"]!.AsArray();
@@ -264,8 +264,8 @@ public sealed class McpServerTests : CliCase
         _projects = [state];
         SetLang("en");
         var titles = ((JsonArray)Result(Server, "tools/list")["tools"]!).ToDictionary(t => t!["name"]!.GetValue<string>(), t => t!["title"]!.GetValue<string>());
-        Assert.Equal(new Dictionary<string, string> { ["aiflow_tasks"] = "aiflow tasks", ["aiflow_usage"] = "aiflow token usage" }, titles);
-        var board = (JsonObject)Server.CallTool("aiflow_tasks", [])["structuredContent"]!;
+        Assert.Equal(new Dictionary<string, string> { ["takt_tasks"] = "Takt tasks", ["takt_usage"] = "Takt token usage" }, titles);
+        var board = (JsonObject)Server.CallTool("takt_tasks", [])["structuredContent"]!;
         Assert.Equal(("en", "a"), (board["lang"]!.GetValue<string>(), board["projects"]![0]!["tasks"]![0]!["id"]!.GetValue<string>()));
     }
 
@@ -279,7 +279,7 @@ public sealed class McpServerTests : CliCase
         };
         _projects = [project];
         SetLang("en");
-        var use = (JsonObject)Server.CallTool("aiflow_usage", new JsonObject { ["days"] = 7 })["structuredContent"]!;
+        var use = (JsonObject)Server.CallTool("takt_usage", new JsonObject { ["days"] = 7 })["structuredContent"]!;
         Assert.Equal("en", use["lang"]!.GetValue<string>());
         Assert.Equal(["Opus", "Reviewer", "Other"], use["models"]!.AsArray().Select(m => m!.GetValue<string>()));
         var day = (JsonObject)use["by_day"]![0]!;
@@ -341,7 +341,7 @@ public sealed class McpServerTests : CliCase
     public void AnswerIsUtf8WithoutEscapes()
     {
         _projects = [Proj("проект", [])];
-        var input = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"aiflow_tasks\"}}\n");
+        var input = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"takt_tasks\"}}\n");
         using var stdout = new StringWriter();
         Server.Serve(new MemoryStream(input), stdout);
         Assert.Contains("проект: 0 in work", stdout.ToString());
@@ -354,7 +354,7 @@ public sealed class McpServerTests : CliCase
         var handler = new StubHandler(r =>
         {
             asked.Add(r.RequestUri!.ToString());
-            Assert.Equal(ServiceClient.PanelToken(), Assert.Single(r.Headers.GetValues("X-Aiflow-Token")));
+            Assert.Equal(ServiceClient.PanelToken(), Assert.Single(r.Headers.GetValues("X-Takt-Token")));
             return Json("{\"projects\": [{\"name\": \"live\", \"key\": \"k\", \"tasks\": []}, 5]}");
         });
         var projects = new McpProjects(new ServiceClient(handler, () => Base), NoPanel.Instance, _clock, handler).Load();
@@ -410,7 +410,7 @@ public sealed class McpServerTests : CliCase
     {
         var (code, output, err) = RunWithInput("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n", "agent-mcp");
         Assert.Equal((1, string.Empty), (code, output));
-        Assert.Contains("AIFLOW_RUN_ROOT", err, StringComparison.Ordinal);
+        Assert.Contains("TAKT_RUN_ROOT", err, StringComparison.Ordinal);
         Assert.DoesNotContain("agent-mcp", Run("--help").Out, StringComparison.Ordinal);
     }
 
@@ -425,7 +425,7 @@ public sealed class McpServerTests : CliCase
     private static JsonObject Result(McpServer server, string method, JsonObject? args = null) =>
         (JsonObject)Ask(server, method, args)["result"]!;
 
-    private JsonObject Board(JsonObject args) => (JsonObject)Server.CallTool("aiflow_tasks", args)["structuredContent"]!;
+    private JsonObject Board(JsonObject args) => (JsonObject)Server.CallTool("takt_tasks", args)["structuredContent"]!;
 
     private static List<string> Names(JsonObject board) =>
         [.. board["projects"]!.AsArray().Select(p => p!["name"]!.GetValue<string>())];

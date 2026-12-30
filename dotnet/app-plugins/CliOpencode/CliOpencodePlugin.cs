@@ -147,7 +147,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
         var version = await GetVersionAsync(exe, cancellationToken).ConfigureAwait(false);
         var major = MajorOf(version);
-        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "aiflow-opencode-" + request.SessionId);
+        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "takt-opencode-" + request.SessionId);
         Directory.CreateDirectory(jobDir);
 
         var rulesPath = Path.Combine(jobDir, "instructions.md");
@@ -178,7 +178,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             ? new[] { exe, "serve", "--hostname", "127.0.0.1", "--port", "0" }
             : [exe, "serve", "--port", "0"];
         var effort = ValidEfforts.Contains(request.Effort ?? string.Empty, StringComparer.Ordinal) ? request.Effort : null;
-        var agent = onlyReads ? "aiflow-run-read" : request.PermissionMode == "plan" ? "plan" : null;
+        var agent = onlyReads ? "takt-run-read" : request.PermissionMode == "plan" ? "plan" : null;
 
         var adapterConfig = new JsonObject
         {
@@ -194,7 +194,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             adapterConfig["wait_mcp"] = request.McpServers[0].Name;
         }
 
-        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "aiflow"];
+        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
         return new CliLaunchResult
         {
             Harness = "adapter",
@@ -220,10 +220,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
         var version = await GetVersionAsync(exe, cancellationToken).ConfigureAwait(false);
         var major = MajorOf(version);
-        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "aiflow-opencode-review-" + (request.SessionId ?? Guid.NewGuid().ToString("N")[..8]));
+        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "takt-opencode-review-" + (request.SessionId ?? Guid.NewGuid().ToString("N")[..8]));
         Directory.CreateDirectory(jobDir);
 
-        var agentName = request.Agent is { Length: > 0 } ? request.Agent : "aiflow-reviewer";
+        var agentName = request.Agent is { Length: > 0 } ? request.Agent : "takt-reviewer";
         var promptFile = Path.Combine(jobDir, $"{agentName}.md");
         File.WriteAllText(promptFile, (request.SystemPrompt ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal), new UTF8Encoding(false));
 
@@ -249,7 +249,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             : [exe, "serve", "--port", "0"];
         var effort = ValidEfforts.Contains(request.Effort ?? string.Empty, StringComparer.Ordinal) ? request.Effort : null;
 
-        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "aiflow"];
+        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
         return new CliLaunchResult
         {
             Harness = "adapter",
@@ -282,7 +282,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
         var configFile = ResolveOpencodeConfigFile();
         var stagedDir = StagedOpencodeDir();
-        var stampPath = Path.Combine(stagedDir, "aiflow-version");
+        var stampPath = Path.Combine(stagedDir, "takt-version");
         var installedVersion = File.Exists(stampPath) ? File.ReadAllText(stampPath).Trim() : null;
         var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
         var hasSkills = ConfigHasSkillsPath(configFile, skillsPath);
@@ -308,7 +308,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         var configFile = ResolveOpencodeConfigFile();
         var argv = request.AiflowArgv is { Count: > 0 }
             ? [.. request.AiflowArgv, "mcp"]
-            : new List<string> { request.AiflowExe ?? "aiflow", "mcp" };
+            : new List<string> { request.AiflowExe ?? "takt", "mcp" };
         return Task.FromResult(UpdateOpencodeConfig(configFile, root =>
         {
             if (root["mcp"] is not JsonObject mcp)
@@ -322,12 +322,12 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 ["type"] = "local",
                 ["command"] = new JsonArray([.. argv.Select(a => (JsonNode?)a)]),
             };
-            if (JsonNode.DeepEquals(mcp["aiflow"], entry))
+            if (JsonNode.DeepEquals(mcp["takt"], entry))
             {
                 return false;
             }
 
-            mcp["aiflow"] = entry;
+            mcp["takt"] = entry;
             return true;
         }));
     }
@@ -459,27 +459,27 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 CopyDirectory(srcSkills, Path.Combine(stagedDir, "skills"));
             }
 
-            var srcAiflowMd = Path.Combine(shared, "AIFLOW.md");
-            if (File.Exists(srcAiflowMd))
+            var srcTaktMd = Path.Combine(shared, "TAKT.md");
+            if (File.Exists(srcTaktMd))
             {
-                File.Copy(srcAiflowMd, Path.Combine(stagedDir, "AIFLOW.md"), overwrite: true);
+                File.Copy(srcTaktMd, Path.Combine(stagedDir, "TAKT.md"), overwrite: true);
             }
         }
 
         var agentSrc = Path.Combine(_pluginFolder, "harness", "agent.json");
         JsonObject agentObj = File.Exists(agentSrc) && JsonNode.Parse(File.ReadAllText(agentSrc)) is JsonObject parsed
             ? parsed
-            : new JsonObject { ["description"] = "aiflow", ["mode"] = "primary" };
-        agentObj["prompt"] = $"{{file:{Slash(Path.Combine(stagedDir, "AIFLOW.md"))}}}";
+            : new JsonObject { ["description"] = "takt", ["mode"] = "primary" };
+        agentObj["prompt"] = $"{{file:{Slash(Path.Combine(stagedDir, "TAKT.md"))}}}";
 
-        var stampFile = Path.Combine(stagedDir, "aiflow-version");
+        var stampFile = Path.Combine(stagedDir, "takt-version");
         File.WriteAllText(stampFile, "1.0.0\n", new UTF8Encoding(false));
 
         var configFile = ResolveOpencodeConfigFile();
         var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
         var argv = request.AiflowArgv is { Count: > 0 }
             ? [.. request.AiflowArgv, "mcp"]
-            : new List<string> { request.AiflowExe ?? "aiflow", "mcp" };
+            : new List<string> { request.AiflowExe ?? "takt", "mcp" };
 
         return UpdateOpencodeConfig(configFile, root =>
         {
@@ -495,9 +495,9 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 ["type"] = "local",
                 ["command"] = new JsonArray([.. argv.Select(a => (JsonNode?)a)]),
             };
-            if (!JsonNode.DeepEquals(mcp["aiflow"], mcpEntry))
+            if (!JsonNode.DeepEquals(mcp["takt"], mcpEntry))
             {
-                mcp["aiflow"] = mcpEntry;
+                mcp["takt"] = mcpEntry;
                 changed = true;
             }
 
@@ -507,9 +507,9 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 root["agent"] = agents;
             }
 
-            if (!JsonNode.DeepEquals(agents["aiflow"], agentObj))
+            if (!JsonNode.DeepEquals(agents["takt"], agentObj))
             {
-                agents["aiflow"] = agentObj.DeepClone();
+                agents["takt"] = agentObj.DeepClone();
                 changed = true;
             }
 
@@ -562,7 +562,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 Changed = false,
                 Path = configFile,
                 Error = $"Could not strictly parse {configFile} (it may contain comments or invalid JSON)",
-                Manual = [$"Add mcp.aiflow, agent.aiflow, and skills path manually to {configFile}"],
+                Manual = [$"Add mcp.takt, agent.takt, and skills path manually to {configFile}"],
             };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -695,19 +695,19 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             if (v2)
             {
                 entry["disabled"] = false;
-                cfg["mcp"] = new JsonObject { ["servers"] = new JsonObject { ["aiflow"] = entry } };
+                cfg["mcp"] = new JsonObject { ["servers"] = new JsonObject { ["takt"] = entry } };
             }
             else
             {
                 entry["enabled"] = true;
-                cfg["mcp"] = new JsonObject { ["aiflow"] = entry };
+                cfg["mcp"] = new JsonObject { ["takt"] = entry };
             }
         }
 
         var onlyReads = request.Access == "read";
         if (onlyReads)
         {
-            var allowed = new[] { "read", "grep", "glob", "list", "aiflow_run_*" };
+            var allowed = new[] { "read", "grep", "glob", "list", "takt_run_*" };
             if (v2)
             {
                 var perms = new JsonArray(Rule("*", "*", "deny"));
@@ -719,9 +719,9 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 perms.Add(Rule("external_directory", "*", "deny"));
                 cfg["agents"] = new JsonObject
                 {
-                    ["aiflow-run-read"] = new JsonObject
+                    ["takt-run-read"] = new JsonObject
                     {
-                        ["description"] = "aiflow",
+                        ["description"] = "takt",
                         ["mode"] = "primary",
                         ["permissions"] = perms,
                     },
@@ -739,9 +739,9 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 perm["external_directory"] = "deny";
                 cfg["agent"] = new JsonObject
                 {
-                    ["aiflow-run-read"] = new JsonObject
+                    ["takt-run-read"] = new JsonObject
                     {
-                        ["description"] = "aiflow",
+                        ["description"] = "takt",
                         ["mode"] = "primary",
                         ["permission"] = perm,
                     },
@@ -764,8 +764,8 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                     Rule("webfetch", "*", "allow"));
                 if (hasRunMcp)
                 {
-                    perms.Add(Rule("aiflow_run_*", "*", "allow"));
-                    perms.Add(Rule("aiflow_aiflow_*", "*", "deny"));
+                    perms.Add(Rule("takt_run_*", "*", "allow"));
+                    perms.Add(Rule("takt_takt_*", "*", "deny"));
                 }
 
                 if (request.PermissionMode == "bypassPermissions")
@@ -796,8 +796,8 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 };
                 if (hasRunMcp)
                 {
-                    perm["aiflow_run_*"] = "allow";
-                    perm["aiflow_aiflow_*"] = "deny";
+                    perm["takt_run_*"] = "allow";
+                    perm["takt_takt_*"] = "deny";
                 }
 
                 if (request.PermissionMode == "bypassPermissions")
@@ -875,7 +875,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
             agents[agentName] = new JsonObject
             {
-                ["description"] = "Read-only ревьюер pull request'ов aiflow. Возвращает только JSON.",
+                ["description"] = "Read-only ревьюер pull request'ов Takt. Возвращает только JSON.",
                 ["mode"] = "primary",
                 ["system"] = request.SystemPrompt ?? string.Empty,
                 ["permissions"] = perms,
@@ -917,7 +917,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
             agents[agentName] = new JsonObject
             {
-                ["description"] = "Read-only ревьюер pull request'ов aiflow. Возвращает только JSON.",
+                ["description"] = "Read-only ревьюер pull request'ов Takt. Возвращает только JSON.",
                 ["mode"] = "primary",
                 ["prompt"] = $"{{file:{Slash(promptFile)}}}",
                 ["permission"] = perm,
@@ -1101,10 +1101,15 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     internal static string DefaultAiflowHome()
     {
-        var env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var env = Environment.GetEnvironmentVariable("TAKT_HOME");
+        if (string.IsNullOrWhiteSpace(env))
+        {
+            env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        }
+
         return !string.IsNullOrWhiteSpace(env)
             ? env.Trim()
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".takt");
     }
 
     private static string StagedOpencodeDir() =>

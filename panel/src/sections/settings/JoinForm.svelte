@@ -3,7 +3,7 @@
   import Field from "../../kit/Field.svelte";
   import { T } from "../../lib/lang.svelte.ts";
 
-  /** The address of an aiflow server and its one-time code: they connect this computer. */
+  /** The address of a Takt server and its one-time code: they connect this computer. */
   interface Props {
     address?: string;
     code?: string;
@@ -26,7 +26,7 @@
   <p class="again">{T("Подключите компьютер заново: теперь он проверяет сервер по коду.", "Connect the computer again: it now checks the server with a code.")}</p>
 {/if}
 <form autocomplete="off" onsubmit={submit}>
-  <label class="address"><span>{T("Адрес сервера", "Server address")}</span><Field type="url" placeholder="https://aiflow.example.com" spellcheck="false" bind:value={address} /></label>
+  <label class="address"><span>{T("Адрес сервера", "Server address")}</span><Field type="url" placeholder="https://takt.example.com" spellcheck="false" bind:value={address} /></label>
   <label class="code"><span>{T("Код с сервера", "Code from the server")}</span><Field mono placeholder="XXXX-XXXX-XXXX-XXXX" spellcheck="false" autocapitalize="characters" bind:value={code} /></label>
   <Button type="submit" variant="primary" disabled={joining || !address.trim() || !code.trim()}>{joining ? T("Подключаю…", "Connecting…") : T("Подключить", "Connect")}</Button>
 </form>

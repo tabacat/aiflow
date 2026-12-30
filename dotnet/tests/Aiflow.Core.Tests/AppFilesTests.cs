@@ -43,10 +43,10 @@ public sealed class AppFilesTests : IDisposable
     {
         var path = AppFiles.HomeSkillPath(_home);
 
-        Assert.Equal(Path.Combine(_home, ".claude", "skills", "aiflow-home", "SKILL.md"), path);
+        Assert.Equal(Path.Combine(_home, ".claude", "skills", "takt-home", "SKILL.md"), path);
         var text = File.ReadAllText(path);
         Assert.Equal(AppFiles.Text(AppFiles.HomeSkill), text);
-        Assert.StartsWith("---\nname: aiflow-home\n", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.StartsWith("---\nname: takt-home\n", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class AppFilesTests : IDisposable
     [Fact]
     public void Every_file_of_the_plugin_folders_for_other_clis_is_built_in()
     {
-        var plugin = Path.Combine(RepoPaths.Root, "plugins", "aiflow");
+        var plugin = Path.Combine(RepoRoot, "plugins", "takt");
         var expected = new[] { "skills", "cli" }
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(plugin, folder), "*", SearchOption.AllDirectories)
                 .Select(f => (folder == "skills" ? "plugin/skills/" : "plugin/")
@@ -96,7 +96,7 @@ public sealed class AppFilesTests : IDisposable
     [InlineData("worker", true)]
     public void Only_the_worker_has_no_question_tool(string agent, bool forbidden)
     {
-        var line = File.ReadLines(Path.Combine(RepoPaths.Root, "plugins", "aiflow", "agents", $"{agent}.md"))
+        var line = File.ReadLines(Path.Combine(RepoRoot, "plugins", "takt", "agents", $"{agent}.md"))
             .First(l => l.StartsWith("disallowedTools:", StringComparison.Ordinal));
 
         Assert.Equal(forbidden, line.Contains("AskUserQuestion", StringComparison.Ordinal));
@@ -104,24 +104,40 @@ public sealed class AppFilesTests : IDisposable
 
     // a request for a protected path is data of the report: words about it show no button
     [Theory]
-    [InlineData("plugins/aiflow/agents/worker.md")]
-    [InlineData("plugins/aiflow/agents/session.md")]
-    [InlineData("plugins/aiflow/agents/designer.md")]
+    [InlineData("plugins/takt/agents/worker.md")]
+    [InlineData("plugins/takt/agents/session.md")]
+    [InlineData("plugins/takt/agents/designer.md")]
     [InlineData("dotnet/src/Aiflow.Core/AppFiles/prompts/planner-plan.md")]
     public void Agent_texts_ask_for_a_protected_path_with_the_option(string file)
     {
-        var text = File.ReadAllText(Path.Combine([RepoPaths.Root, .. file.Split('/')]));
+        var text = File.ReadAllText(Path.Combine([RepoRoot, .. file.Split('/')]));
 
         Assert.Contains("--paths '<glob>'", text, StringComparison.Ordinal);
         Assert.DoesNotContain("protected path <glob>", text, StringComparison.Ordinal);
     }
 
+    private static readonly Lazy<string> RepoRootValue = new(() =>
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "dotnet", "Aiflow.slnx"))
+                && Directory.Exists(Path.Combine(dir.FullName, "plugins", "takt")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        return RepoPaths.Root;
+    });
+
+    private static string RepoRoot => RepoRootValue.Value;
+
     // the worker, the skills and the overlays for other CLIs are the plugin's own files; the rest lives with the app
     private static string Source(string name) => name.StartsWith("plugin/skills/", StringComparison.Ordinal)
-        ? Path.Combine([RepoPaths.Root, "plugins", "aiflow", .. name["plugin/".Length..].Split('/')])
+        ? Path.Combine([RepoRoot, "plugins", "takt", .. name["plugin/".Length..].Split('/')])
         : name.StartsWith("plugin/", StringComparison.Ordinal)
-        ? Path.Combine([RepoPaths.Root, "plugins", "aiflow", "cli", .. name["plugin/".Length..].Split('/')])
+        ? Path.Combine([RepoRoot, "plugins", "takt", "cli", .. name["plugin/".Length..].Split('/')])
         : name.StartsWith("agents/", StringComparison.Ordinal)
-        ? Path.Combine([RepoPaths.Root, "plugins", "aiflow", .. name.Split('/')])
-        : Path.Combine([RepoPaths.Root, "dotnet", "src", "Aiflow.Core", "AppFiles", .. name.Split('/')]);
+        ? Path.Combine([RepoRoot, "plugins", "takt", .. name.Split('/')])
+        : Path.Combine([RepoRoot, "dotnet", "src", "Aiflow.Core", "AppFiles", .. name.Split('/')]);
 }

@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The executable `aiflow`: CLI dispatch, hooks, the mode from the flags. -->
+  <!-- The executable `takt`: CLI dispatch, hooks, the mode from the flags. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>aiflow</AssemblyName>
+    <AssemblyName>takt</AssemblyName>
     <RootNamespace>Aiflow</RootNamespace>
     <!-- The hub image is chiseled (no ICU), as the hub always ran. -->
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- The icon of aiflow.exe (the same as desktop/assets/icon.ico): Windows shows it for the Start menu item, which
+    <!-- The icon of takt.exe (the same as desktop/assets/icon.ico): Windows shows it for the Start menu item, which
          Velopack points at the main exe, and in the list of installed apps. -->
-    <ApplicationIcon>aiflow.ico</ApplicationIcon>
+    <ApplicationIcon>takt.ico</ApplicationIcon>
   </PropertyGroup>
   <!-- A publish for a platform (`dotnet publish -r <rid>`) gives one self-contained ReadyToRun file. Without a RID
        (the Docker image) the publish stays framework-dependent. -->
@@ -27,7 +27,7 @@
   </Target>
   <!-- The out-of-band ConPTY (Porta.Pty): conpty.dll starts OpenConsole.exe from its own directory (x64\ or arm64\) and
        falls back to the inbox conhost, which repaints the whole screen, when it finds none. Both stay files next to
-       aiflow.exe: a bundled OpenConsole.exe is never extracted, and an extracted conpty.dll lands in %TEMP% without it. -->
+       takt.exe: a bundled OpenConsole.exe is never extracted, and an extracted conpty.dll lands in %TEMP% without it. -->
   <Target Name="KeepConPtyOutOfBundle" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishSingleFile)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Condition="'%(Filename)%(Extension)' == 'conpty.dll' Or '%(Filename)%(Extension)' == 'OpenConsole.exe'">

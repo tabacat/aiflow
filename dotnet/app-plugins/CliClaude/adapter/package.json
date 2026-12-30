@@ -1,5 +1,5 @@
 {
-  "name": "@aiflow/cli-claude-adapter",
+  "name": "@takt/cli-claude-adapter",
   "version": "1.0.0",
   "private": true,
   "type": "module",

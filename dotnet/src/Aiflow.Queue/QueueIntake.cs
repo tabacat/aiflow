@@ -149,7 +149,7 @@ public static partial class QueueIntake
                 if (JsonRead.Truthy(t["base_fix"]) && fixer is not null)
                 {
                     throw new AiflowError($"{fixer} already fixes the red base branch, nothing is queued. Add the user's "
-                                          + $"words to it: aiflow amend {fixer} --file <file>");
+                                          + $"words to it: takt amend {fixer} --file <file>");
                 }
 
                 var depends = t["depends_on"] as JsonArray ?? [];
@@ -264,7 +264,7 @@ public static partial class QueueIntake
         {
             if (tasks.Any(TaskStates.IsAgent))
             {
-                throw new AiflowError(L("запуск агента плагина ставит в очередь только служба aiflow", "only the aiflow service queues a run of a plugin agent"));
+                throw new AiflowError(L("запуск агента плагина ставит в очередь только служба Takt", "only the Takt service queues a run of a plugin agent"));
             }
 
             return;

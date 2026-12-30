@@ -18,7 +18,7 @@ public static class Status
         void Print(string line) => output.Append(line).Append('\n');
 
         var p = state["paused"] as JsonObject;
-        var head = $"aiflow · {JsonRead.Str(state["repo"])} · " + Lang.L("база ", "base ") + JsonRead.Str(state["base"]);
+        var head = $"takt · {JsonRead.Str(state["repo"])} · " + Lang.L("база ", "base ") + JsonRead.Str(state["base"]);
         if (JsonRead.Truthy(p))
         {
             var reasons = JsonRead.Truthy(p!["reasons"]) ? (p["reasons"] as JsonArray ?? []).Select(JsonRead.Str) : [JsonRead.Str(p["reason"])];
@@ -44,7 +44,7 @@ public static class Status
         if (tasks.Count == 0)
         {
             Print(active ? Lang.L("Незавершённых задач нет.", "No unfinished tasks.")
-                : Lang.L("Задач нет. Добавьте их через /aiflow:intake.", "No tasks. Add them with /aiflow:intake."));
+                : Lang.L("Задач нет. Добавьте их через /takt:intake.", "No tasks. Add them with /takt:intake."));
             return output.ToString();
         }
 

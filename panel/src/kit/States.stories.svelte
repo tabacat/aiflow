@@ -12,13 +12,13 @@
 </script>
 
 <Story name="Waiting" asChild>
-  <Waiting title={T("Загружаем проекты…", "Loading projects…")} text={T("Доска появится, как только служба aiflow ответит.", "The panel shows the board as soon as the aiflow service answers.")} />
+  <Waiting title={T("Загружаем проекты…", "Loading projects…")} text={T("Доска появится, как только служба Takt ответит.", "The panel shows the board as soon as the Takt service answers.")} />
   <Waiting small title={T("Загружаем проекты…", "Loading projects…")} />
 </Story>
 
 <Story name="No connection" asChild>
-  <Waiting failed title={T("Служба aiflow не отвечает", "The aiflow service does not answer")} text={T("Повторяем попытку каждые несколько секунд.", "Trying again every few seconds.")} />
-  <Waiting failed small title={T("Служба aiflow не отвечает", "The aiflow service does not answer")} />
+  <Waiting failed title={T("Служба Takt не отвечает", "The Takt service does not answer")} text={T("Повторяем попытку каждые несколько секунд.", "Trying again every few seconds.")} />
+  <Waiting failed small title={T("Служба Takt не отвечает", "The Takt service does not answer")} />
 </Story>
 
 <Story name="Skeletons" asChild>

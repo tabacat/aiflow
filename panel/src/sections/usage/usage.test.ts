@@ -79,7 +79,7 @@ describe("the page of the local panel", () => {
     await fireEvent.click(screen.getByRole("radio", { name: "30 days" }));
     await settle();
     expect(asked.at(-1)).toContain("period=month");
-    expect(localStorage.getItem("aiflow.usagePeriod")).toBe("month");
+    expect(localStorage.getItem("takt.usagePeriod")).toBe("month");
   });
 
   test("loading, an error without data, then an empty period", async () => {
@@ -164,7 +164,7 @@ describe("the table of the server", () => {
     await press(/analytics/);
     await nextState(panel);
     expect(button(/analytics/).getAttribute("aria-expanded")).toBe("false");
-    expect(JSON.parse(localStorage.getItem("aiflow.usageClosed")!)).toEqual([panel.store.state!.projects[0]!.key]);
+    expect(JSON.parse(localStorage.getItem("takt.usageClosed")!)).toEqual([panel.store.state!.projects[0]!.key]);
   });
 
   test("the cards of a phone have the numbers of the table and share what is folded", async () => {

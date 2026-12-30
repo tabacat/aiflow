@@ -38,6 +38,6 @@ public static class AgentAccess
         return tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
             ? L($"свой CLI «{tool}» не запускает агентов плагинов: ему нельзя дать инструменты запуска",
                 $"the own CLI “{tool}” does not run agents of plugins: it cannot get the tools of a run")
-            : L($"этот aiflow не знает CLI «{tool}»", $"this aiflow does not know the CLI “{tool}”");
+            : L($"этот Takt не знает CLI «{tool}»", $"this Takt does not know the CLI “{tool}”");
     }
 }

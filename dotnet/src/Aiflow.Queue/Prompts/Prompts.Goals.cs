@@ -26,10 +26,10 @@ public static partial class Prompts
         {
             var auto = TaskStates.IsAutoApproved(t) || !cfg.TryGetPropertyValue("goal_auto_approve", out var value) || JsonRead.Truthy(value);
             return head
-                + (auto ? "aiflow approves the plan by itself as soon as it has no Open questions: " : string.Empty)
+                + (auto ? "Takt approves the plan by itself as soon as it has no Open questions: " : string.Empty)
                 + "decide every question yourself — take the option you would recommend and record it in \"Options "
                 + "considered\" — and leave \"Open questions\" empty. A task that is too large for one PR: split it "
-                + "yourself (aiflow enqueue --split-of, as the plan rules say) without asking. If the task cannot be done "
+                + "yourself (takt enqueue --split-of, as the plan rules say) without asking. If the task cannot be done "
                 + "as written, do the closest useful part and say in the plan what is left: the goal session reads it.\n";
         }
 
@@ -48,9 +48,9 @@ public static partial class Prompts
         var head = $"T{who[1..]} turned on automatic approval for this task{(who == "the user" ? " and is away" : string.Empty)}: nobody "
             + "answers questions, so do not wait for a human and do not use the question tool of your CLI. ";
         return role == "planner"
-            ? head + "aiflow approves the plan by itself as soon as it has no Open questions: decide every question yourself — take "
+            ? head + "Takt approves the plan by itself as soon as it has no Open questions: decide every question yourself — take "
                 + "the option you would recommend and record it in \"Options considered\" — and leave \"Open questions\" empty. A "
-                + "task that is too large for one PR: split it yourself (aiflow enqueue --split-of, as the plan rules say) without "
+                + "task that is too large for one PR: split it yourself (takt enqueue --split-of, as the plan rules say) without "
                 + "asking.\n"
             : head + "Decide yourself where the plan or the task is silent and record it in the section \"Decisions\" of the PR. "
                 + "Report blocked only for what no decision can solve (a missing secret or account), or for a protected path.\n";
@@ -63,13 +63,13 @@ public static partial class Prompts
         var rounds = Goals.Rounds(t, cfg);
         var bb = JsonRead.Str(cfg["base_branch"]);
         return WithSearchRule(
-            $"aiflow goal {gid}: {Get(t, "title")}\n"
+            $"Takt goal {gid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + $"Base branch: {bb}.\n"
             + "You lead this goal to its result over several rounds, unattended: the user is away (for example overnight) "
-            + "and looks at the result later. You do not write the code yourself: you decide the work, and aiflow plans, "
+            + "and looks at the result later. You do not write the code yourself: you decide the work, and Takt plans, "
             + "implements, reviews and merges it. Plans of the goal's tasks are approved automatically. After each round "
-            + "aiflow wakes you here with its result. Nobody answers you: do not use the question tool of your CLI.\n"
+            + "Takt wakes you here with its result. Nobody answers you: do not use the question tool of your CLI.\n"
             + "Each round:\n"
             + "1. Look at the current state of the project: git fetch origin, then git switch --detach "
             + $"origin/{bb} in your working directory (do not commit there). Read the code, the docs, "
@@ -81,19 +81,19 @@ public static partial class Prompts
             + "A new or empty repository: the first round makes the skeleton (project layout, build, tests, a CI workflow "
             + "that runs them, README), so that the following rounds have CI to rely on. Each task text is a complete brief: "
             + "its planner sees only that text — what to do, why, the acceptance criteria, what not to touch.\n"
-            + $"3. Queue them in one command: aiflow enqueue --goal {gid} with a JSON list of tasks on stdin (the fields as "
-            + "in /aiflow:intake: id, title, text, depends_on; ids: lowercase Latin letters, digits, hyphens).\n"
-            + $"4. Report and end your turn: aiflow report {gid} --role planner --status round --summary \"<round N: what "
+            + $"3. Queue them in one command: takt enqueue --goal {gid} with a JSON list of tasks on stdin (the fields as "
+            + "in /takt:intake: id, title, text, depends_on; ids: lowercase Latin letters, digits, hyphens).\n"
+            + $"4. Report and end your turn: takt report {gid} --role planner --status round --summary \"<round N: what "
             + "and why, one line>\" --details-file <your goal notes in $CLAUDE_JOB_DIR/tmp/: the criteria with their "
-            + "status, what is done, what is next>. aiflow keeps these notes and gives them back to you each round.\n"
-            + "aiflow retries a crashed task by itself, allows its tasks most protected paths and queues a task that repairs a "
-            + "red base branch. When a task stops for another cause, aiflow wakes you in the middle of the round with the stop, and "
+            + "status, what is done, what is next>. Takt keeps these notes and gives them back to you each round.\n"
+            + "Takt retries a crashed task by itself, allows its tasks most protected paths and queues a task that repairs a "
+            + "red base branch. When a task stops for another cause, Takt wakes you in the middle of the round with the stop, and "
             + "you decide it (report --status resolve; the message says how).\n"
-            + "When every criterion is met and you checked it on the base branch: aiflow report "
+            + "When every criterion is met and you checked it on the base branch: takt report "
             + $"{gid} --role planner --status done --summary \"<the result, one line>\" --details-file <the final report: "
             + "what is done, how to run and check it, what is left or could be better>.\n"
             + "If the goal cannot go on without the user (a secret, an account, a paid service, a choice that changes the "
-            + $"goal): aiflow report {gid} --role planner --status blocked --summary \"<what you need>\".\n"
+            + $"goal): takt report {gid} --role planner --status blocked --summary \"<what you need>\".\n"
             + $"Limits: at most {rounds} rounds. Do not create branches, PRs or code changes yourself. Touch only the "
             + "tasks of this goal. Plan the work so that it converges: fix what is broken before adding new features.",
             cfg);
@@ -139,13 +139,13 @@ public static partial class Prompts
             + (children.Any(c => JsonRead.AsString(c["state"]) == "needs_human")
                 ? "A stopped task will not get a person tonight. " + Decisions(gid, cfg)
                   + "When at least one task goes on (retry or allow_paths), end your turn after resolve: the round goes on, and "
-                  + "aiflow wakes you when it is finished again. When none goes on, resolve with leave gives the user your notes, but "
-                  + "it does not finish your turn: you still owe round, done or blocked. aiflow keeps only the last report, so put "
+                  + "Takt wakes you when it is finished again. When none goes on, resolve with leave gives the user your notes, but "
+                  + "it does not finish your turn: you still owe round, done or blocked. Takt keeps only the last report, so put "
                   + "what the user must do into that report too. A task without a decision is left to the user.\n"
                 : string.Empty)
             + "Now check the result on the base branch (git fetch origin; git switch --detach "
             + $"origin/{bb}; build, tests, run the app) against the criteria, and continue as in your "
-            + $"first message: the next round (aiflow enqueue --goal {gid}, then report --status round), or report done, "
+            + $"first message: the next round (takt enqueue --goal {gid}, then report --status round), or report done, "
             + $"or blocked. Rounds left: {left}."
             + (left <= 1
                 ? " This is the last round: make it the one that finishes the most important criteria, and in the report "

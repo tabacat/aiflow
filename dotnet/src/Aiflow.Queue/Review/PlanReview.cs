@@ -41,15 +41,22 @@ public sealed class PlanReviewSeams
 public static class PlanReview
 {
     /// <summary>
-    /// The first line of the PR comment. It starts with "&lt;!-- aiflow": the queue does not take it for a human
+    /// The first line of the PR comment. It starts with "&lt;!-- takt": the queue does not take it for a human
     /// comment.
     /// </summary>
-    public const string Marker = "<!-- aiflow:plan-review -->";
+    public const string Marker = "<!-- takt:plan-review -->";
+
+    /// <summary>Legacy marker emitted by aiflow before the rename to Takt.</summary>
+    public const string LegacyMarker = "<!-- aiflow:plan-review -->";
+
+    /// <summary>True when <paramref name="body"/> carries either the current or legacy plan-review marker.</summary>
+    public static bool HasMarker(string body) =>
+        body.Contains(Marker, StringComparison.Ordinal) || body.Contains(LegacyMarker, StringComparison.Ordinal);
 
     /// <summary>The known severities of a finding on the plan.</summary>
     public static readonly IReadOnlyList<string> Severities = ["blocking", "question", "nit"];
 
-    private const string Usage = "usage: aiflow review-plan [-h] --pr PR";
+    private const string Usage = "usage: takt review-plan [-h] --pr PR";
 
     /// <summary>The brief of the plan reviewer: it reads the plan and the code itself.</summary>
     public static string PlanBrief(long n, JsonObject pr, string baseBranch, JsonObject? task, IEnumerable<JsonObject> others)
@@ -221,7 +228,7 @@ public static class PlanReview
         ctx.Tool = tool;
         var r = seams.Runner(gh, tool.Exe, seams.WorkTop());
 
-        var tmp = Directory.CreateTempSubdirectory("aiflow-plan-review-").FullName;
+        var tmp = Directory.CreateTempSubdirectory("takt-plan-review-").FullName;
         try
         {
             var pr = r.GhJson("pr", "view", prNumber.ToString(CultureInfo.InvariantCulture), "--json", "state,title") as JsonObject
@@ -337,7 +344,7 @@ public static class PlanReview
     private static long? Error(TextWriter stderr, string message)
     {
         stderr.WriteLine(Usage);
-        stderr.WriteLine($"aiflow review-plan: error: {message}");
+        stderr.WriteLine($"takt review-plan: error: {message}");
         return null;
     }
 

@@ -5,10 +5,10 @@
     "ru": "Claude Code"
   },
   "description": {
-    "en": "Claude Code integration: Claude Agent SDK adapter via aiflow-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
-    "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через aiflow-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
+    "en": "Claude Code integration: Claude Agent SDK adapter via takt-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
+    "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через takt-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.8",
   "entry": "CliClaude.dll",
   "rights": ["cli"],
@@ -48,20 +48,20 @@
         "id": "claude-code",
         "name": "Claude Code",
         "description": {
-          "en": "Updates the aiflow plugin and installs the aiflow MCP server in Claude Code.",
-          "ru": "Обновляет плагин aiflow и устанавливает MCP-сервер aiflow в Claude Code."
+          "en": "Updates the Takt plugin and installs the Takt MCP server in Claude Code.",
+          "ru": "Обновляет плагин Takt и устанавливает MCP-сервер Takt в Claude Code."
         },
         "plugin_install": false,
         "plugin_update": true,
         "mcp_install": true,
-        "install_command": "claude plugin install aiflow@aiflow-local"
+        "install_command": "claude plugin install takt@takt-local"
       },
       {
         "id": "claude-desktop",
         "name": "Claude Desktop",
         "description": {
-          "en": "Installs the aiflow MCP server into Claude Desktop configuration.",
-          "ru": "Устанавливает MCP-сервер aiflow в конфигурацию Claude Desktop."
+          "en": "Installs the Takt MCP server into Claude Desktop configuration.",
+          "ru": "Устанавливает MCP-сервер Takt в конфигурацию Claude Desktop."
         },
         "plugin_install": false,
         "plugin_update": false,

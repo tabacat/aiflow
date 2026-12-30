@@ -36,7 +36,7 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
 
     public string DataDir { get; }
 
-    public string DbPath => Path.Combine(DataDir, "aiflow.db");
+    public string DbPath => Path.Combine(DataDir, "takt.db");
 
     public string SecretPath => Path.Combine(DataDir, "oidc-secret");
 
@@ -63,9 +63,9 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
         // The entry point is in the test assembly (HubEntry): without this the factory guesses a folder next to the
         // solution that does not exist.
         builder.UseContentRoot(AppContext.BaseDirectory);
-        builder.UseSetting("Aiflow:DataDir", DataDir);
+        builder.UseSetting("Takt:DataDir", DataDir);
         builder.UseSetting("Oidc:Authority", Authority);
-        builder.UseSetting("Oidc:ClientId", "aiflow");
+        builder.UseSetting("Oidc:ClientId", "takt");
         builder.UseSetting("Oidc:ClientSecretFile", SecretPath);
         foreach (var (key, value) in _overrides)
         {
@@ -95,9 +95,10 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
         base.Dispose(disposing);
         // Only the pool of this factory's database: ClearAllPools would also reclaim the connections of the
         // factories of tests that run in parallel and fail them with "SQLite Error 5 ... active statements".
-        var connectionString = _overrides.TryGetValue("ConnectionStrings:Aiflow", out var configured)
+        var connectionString = _overrides.TryGetValue("ConnectionStrings:Takt", out var configured)
+            || _overrides.TryGetValue("ConnectionStrings:Aiflow", out configured)
             ? configured
-            : $"Data Source={Path.Combine(Path.GetFullPath(DataDir), "aiflow.db")}";
+            : $"Data Source={Path.Combine(Path.GetFullPath(DataDir), "takt.db")}";
         using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);

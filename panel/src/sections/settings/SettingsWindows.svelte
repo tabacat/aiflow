@@ -10,7 +10,7 @@
   import { tools } from "./tools.svelte.ts";
   import type { Tool } from "./types.ts";
 
-  /** The wizard of the first run: which of the installed CLIs aiflow uses. At most once for a page. */
+  /** The wizard of the first run: which of the installed CLIs Takt uses. At most once for a page. */
   const panel = getPanel();
   const list = tools(panel);
   const INSTALL_SHOWN = 2;
@@ -51,8 +51,8 @@
   <Dialog title={T("Инструменты для сессий", "Tools for sessions")} submit={T("Подключить выбранные", "Enable the selected")} cancel={T("Позже", "Later")} ready={found.length > 0}
     onclose={close} onsubmit={enable}>
     {#if found.length}
-      <p>{T("aiflow нашёл на этом компьютере CLI для сессий. Отметьте те, которыми он будет их запускать; выбор можно изменить в настройках, раздел «Инструменты».",
-        "aiflow found CLIs for sessions on this computer. Tick the ones it will start sessions with; you can change the choice in Settings, section “Tools”.")}</p>
+      <p>{T("Takt нашёл на этом компьютере CLI для сессий. Отметьте те, которыми он будет их запускать; выбор можно изменить в настройках, раздел «Инструменты».",
+        "Takt found CLIs for sessions on this computer. Tick the ones it will start sessions with; you can change the choice in Settings, section “Tools”.")}</p>
       <div class="list">
         {#each found as { id, name, version, used_by } (id)}
           <Checkbox checked={chosen.has(id)} disabled={used_by.length > 0} onchange={(event) => (event.currentTarget.checked ? chosen.add(id) : chosen.delete(id))}>
@@ -61,7 +61,7 @@
         {/each}
       </div>
     {:else}
-      <p>{T("aiflow не нашёл ни одного CLI для сессий. Установите хотя бы один CLI и откройте панель снова:", "aiflow found no CLI for sessions. Install at least one CLI and open the panel again:")}</p>
+      <p>{T("Takt не нашёл ни одного CLI для сессий. Установите хотя бы один CLI и откройте панель снова:", "Takt found no CLI for sessions. Install at least one CLI and open the panel again:")}</p>
       {#each missing as { id, name, install, install_hint } (id)}<div class="install"><b>{name}</b><code>{install_hint ?? install}</code></div>{/each}
       {#if list.installable.length}
         <div class="list">

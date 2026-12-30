@@ -67,7 +67,7 @@ internal sealed class AppPluginActions(PanelContext context)
     {
         if (context.Host is not { } host)
         {
-            return Error(400, L("плагины работают только в службе aiflow", "plugins work only in the aiflow service"));
+            return Error(400, L("плагины работают только в службе Takt", "plugins work only in the Takt service"));
         }
 
         try

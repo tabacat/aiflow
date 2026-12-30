@@ -11,7 +11,7 @@
   import JoinForm from "./JoinForm.svelte";
   import { machine } from "./machine.svelte.ts";
 
-  /** The connection of this computer to an aiflow server. */
+  /** The connection of this computer to a Takt server. */
   const panel = getPanel();
   const { api, store } = panel;
   const settings = machine(panel);
@@ -32,7 +32,7 @@
           + 'proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";',
         bad: true,
       };
-      case "old_server": return { text: T("На сервере старая версия aiflow без чатов: обновите её. Проверка — раз в час.", "The server has an older aiflow without chats: update it. The next check is within an hour."), bad: true };
+      case "old_server": return { text: T("На сервере старая версия Takt без чатов: обновите её. Проверка — раз в час.", "The server has an older Takt without chats: update it. The next check is within an hour."), bad: true };
       case "error": return { text: T("Канал чатов не открылся", "The channel for the chats did not open") + (error ? `: ${error}` : ""), bad: true };
       default: return null;
     }

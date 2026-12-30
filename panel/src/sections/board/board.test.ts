@@ -186,11 +186,11 @@ describe("a new state", () => {
   test("an unknown state, a project that cannot be read and a dependency nobody knows are shown", async () => {
     await open([
       webshop([makeTask("odd", { state: "teleporting", label: "teleporting" }), makeTask("waits", { state: "new", stage: 0, waits_for: ["elsewhere/thing"], depends_on: ["elsewhere/thing"] })]),
-      makeProject({ key: "bad", name: "broken", error: "aiflow.json: unexpected end of file" }),
+      makeProject({ key: "bad", name: "broken", error: "takt.json: unexpected end of file" }),
     ]);
     expect(rowOf("odd")).toBeTruthy();
     expect(inRow("waits").getByText("elsewhere / thing")).toBeTruthy();
-    expect(screen.getAllByText("aiflow.json: unexpected end of file").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("takt.json: unexpected end of file").length).toBeGreaterThan(0);
   });
 });
 

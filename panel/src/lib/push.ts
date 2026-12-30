@@ -65,7 +65,7 @@ export const browserPush: BrowserPush = {
   onopen(listener) {
     const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined; // not on a page without https
     const onmessage = ({ data }: MessageEvent<{ type?: unknown; query?: unknown } | null>) => {
-      if (data?.type === "aiflow-open" && typeof data.query === "string") listener(data.query);
+      if ((data?.type === "takt-open" || data?.type === "aiflow-open") && typeof data.query === "string") listener(data.query);
     };
     worker?.addEventListener("message", onmessage);
     worker?.startMessages();

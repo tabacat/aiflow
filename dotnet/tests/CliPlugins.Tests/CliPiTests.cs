@@ -224,7 +224,7 @@ public sealed class CliPiTests : IDisposable
         Assert.Equal("xhigh", writeLaunch.AdapterConfig["effort"]?.GetValue<string>());
         Assert.Equal("write", writeLaunch.AdapterConfig["access"]?.GetValue<string>());
         Assert.False(writeLaunch.AdapterConfig["is_review"]?.GetValue<bool>());
-        Assert.EndsWith("aiflow-hooks.js", writeLaunch.AdapterConfig["hook_extension_path"]?.GetValue<string>());
+        Assert.EndsWith("takt-hooks.js", writeLaunch.AdapterConfig["hook_extension_path"]?.GetValue<string>());
         var promptFile = writeLaunch.AdapterConfig["system_prompt_file"]?.GetValue<string>();
         Assert.NotNull(promptFile);
         Assert.True(File.Exists(promptFile));
@@ -362,24 +362,24 @@ public sealed class CliPiTests : IDisposable
             AiflowExe = "/opt/aiflow",
         }, CancellationToken.None);
         Assert.True(install.Ok, install.Error);
-        Assert.True(File.Exists(Path.Combine(agentDir, "skills", "aiflow", "SKILL.md")));
-        Assert.True(File.Exists(Path.Combine(agentDir, "skills", "aiflow", ".aiflow-version")));
-        Assert.True(File.Exists(Path.Combine(agentDir, "extensions", "aiflow.js")));
+        Assert.True(File.Exists(Path.Combine(agentDir, "skills", "takt", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(agentDir, "skills", "takt", ".takt-version")));
+        Assert.True(File.Exists(Path.Combine(agentDir, "extensions", "takt.js")));
 
         var statusAfter = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "pi" }, CancellationToken.None);
         Assert.True(statusAfter.Installed);
         Assert.True(statusAfter.UpToDate);
-        Assert.Equal("1.0.0", statusAfter.InstalledVersion);
+        Assert.Equal("1.0.1", statusAfter.InstalledVersion);
 
         var mcpRoot = JsonNode.Parse(File.ReadAllText(mcpPath)) as JsonObject;
         var servers = mcpRoot?["mcpServers"] as JsonObject;
         Assert.NotNull(servers);
         Assert.NotNull(servers["custom-server"]);
-        Assert.Equal("/opt/aiflow", servers["aiflow"]?["command"]?.GetValue<string>());
-        Assert.Equal("/opt/aiflow", servers["aiflow-lsp"]?["command"]?.GetValue<string>());
+        Assert.Equal("/opt/aiflow", servers["takt"]?["command"]?.GetValue<string>());
+        Assert.Equal("/opt/aiflow", servers["takt-lsp"]?["command"]?.GetValue<string>());
 
         // Simulate older installed stamp -> HarnessUpdateAsync restores up-to-date.
-        File.WriteAllText(Path.Combine(agentDir, "skills", "aiflow", ".aiflow-version"), "0.9.0", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(agentDir, "skills", "takt", ".takt-version"), "0.9.0", new UTF8Encoding(false));
         var stale = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "pi" }, CancellationToken.None);
         Assert.True(stale.Installed);
         Assert.False(stale.UpToDate);
@@ -399,7 +399,7 @@ public sealed class CliPiTests : IDisposable
         }, CancellationToken.None);
         Assert.True(mcpInstall.Ok, mcpInstall.Error);
         var updatedMcp = JsonNode.Parse(File.ReadAllText(mcpPath)) as JsonObject;
-        Assert.Equal("/opt/aiflow-v3", updatedMcp?["mcpServers"]?["aiflow"]?["command"]?.GetValue<string>());
+        Assert.Equal("/opt/aiflow-v3", updatedMcp?["mcpServers"]?["takt"]?["command"]?.GetValue<string>());
         Assert.NotNull(updatedMcp?["mcpServers"]?["custom-server"]);
     }
 
@@ -407,7 +407,7 @@ public sealed class CliPiTests : IDisposable
     public async Task PiSessionAdapter_EndToEndProtocol_WithFakeRpcProcess()
     {
         var pluginDir = CliPluginsTests.ResolveBuiltPluginDir("CliPi");
-        var hookExtPath = Path.Combine(pluginDir, "adapter", "aiflow-hooks.js");
+        var hookExtPath = Path.Combine(pluginDir, "adapter", "takt-hooks.js");
         var promptDir = Path.Combine(_tempRoot, "prompts");
         Directory.CreateDirectory(promptDir);
         var promptFile = Path.Combine(promptDir, "pi-system-prompt.md");

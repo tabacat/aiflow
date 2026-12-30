@@ -30,7 +30,7 @@
     });
     if (isGone(answer, id))
       list.push({ value: id, label: `${id} · ${T("нет такого CLI", "no such CLI")}`, off: true, warn: true,
-        title: T(`${id}: такого CLI нет в настройках aiflow → «Инструменты»`, `${id}: no such CLI in aiflow settings → “Tools”`) });
+        title: T(`${id}: такого CLI нет в настройках Takt → «Инструменты»`, `${id}: no such CLI in Takt settings → “Tools”`) });
     return list;
   });
 
@@ -91,8 +91,8 @@
   {#if typed && unavailable}<p class="unavailable">{unavailable}</p>{/if}
   {#if hint}<p>{hint}</p>{/if}
   {#if missing}
-    <p>{several ? T(`${missing} пока недоступны: подключите их в настройках aiflow, раздел «Инструменты».`, `${missing} are not available yet: connect them in aiflow settings, section “Tools”.`)
-      : T(`${missing} пока недоступен: подключите его в настройках aiflow, раздел «Инструменты».`, `${missing} is not available yet: connect it in aiflow settings, section “Tools”.`)}</p>
+    <p>{several ? T(`${missing} пока недоступны: подключите их в настройках Takt, раздел «Инструменты».`, `${missing} are not available yet: connect them in Takt settings, section “Tools”.`)
+      : T(`${missing} пока недоступен: подключите его в настройках Takt, раздел «Инструменты».`, `${missing} is not available yet: connect it in Takt settings, section “Tools”.`)}</p>
   {/if}
 </div>
 

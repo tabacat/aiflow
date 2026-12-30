@@ -27,6 +27,9 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
     /// <summary>The header of the panel token (the same name the hub gives its antiforgery token).</summary>
     public const string TokenHeader = AuthSetup.AntiforgeryHeader;
 
+    /// <summary>Legacy header accepted for one cycle alongside <see cref="TokenHeader"/>.</summary>
+    public const string LegacyTokenHeader = AuthSetup.LegacyAntiforgeryHeader;
+
     /// <summary>The path of the external events.</summary>
     public const string NotifyPath = "/api/notify";
 
@@ -69,7 +72,7 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
     /// </summary>
     public static bool IsPublic(string path)
     {
-        if (path is PanelSignIn.Path or "/sw.js" or "/offline.html" or "/manifest.webmanifest")
+        if (path is PanelSignIn.Path or "/sw.js" or "/offline.html" or "/manifest.webmanifest" or "/favicon.svg")
         {
             return true;
         }
@@ -107,7 +110,7 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
             var headers = context.Response.Headers;
             headers["Access-Control-Allow-Origin"] = "*";
             headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
-            headers["Access-Control-Allow-Headers"] = "Content-Type, X-Aiflow-Token";
+            headers["Access-Control-Allow-Headers"] = "Content-Type, X-Takt-Token, X-Aiflow-Token";
             headers["Access-Control-Allow-Private-Network"] = "true";
         }
 
@@ -121,7 +124,7 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
         // WebSocket checks its token in the address: a browser sets no headers on a WebSocket
         var method = context.Request.Method;
         if (!notify && (HttpMethods.IsPost(method) || HttpMethods.IsDelete(method))
-            && !TokenOk(context.Request.Headers[TokenHeader].ToString()))
+            && !TokenOk(ReadTokenHeader(context.Request)))
         {
             await ForbidAsync(context, json: true);
             return;
@@ -184,7 +187,7 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
     private static async Task<IResult> NotifyAsync(HttpContext context, IEventSink sink)
     {
         var query = context.Request.Query.ToDictionary(q => q.Key, q => q.Value.LastOrDefault() ?? string.Empty, StringComparer.Ordinal);
-        var header = context.Request.Headers[TokenHeader].ToString();
+        var header = ReadTokenHeader(context.Request);
         var given = header.Length > 0 ? header : query.GetValueOrDefault("token", string.Empty);
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(sink.NotifyToken())))
         {
@@ -244,6 +247,12 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
         return events;
     }
 
+    private static string ReadTokenHeader(HttpRequest request)
+    {
+        var token = request.Headers[TokenHeader].ToString();
+        return token.Length > 0 ? token : request.Headers[LegacyTokenHeader].ToString();
+    }
+
     private bool TokenOk(string given) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), _token);
 
     // the sign-in rule, for every request but /api/notify
@@ -251,7 +260,7 @@ public sealed class LocalAuth(string token, int port, bool service = true, DemoP
     {
         var request = context.Request;
         var path = request.Path.Value ?? string.Empty;
-        return IsPublic(path) || signIn.SignedIn(request) || TokenOk(request.Headers[TokenHeader].ToString())
+        return IsPublic(path) || signIn.SignedIn(request) || TokenOk(ReadTokenHeader(request))
             || (TokenInAddress(path) && TokenOk(request.Query["token"].LastOrDefault() ?? string.Empty));
     }
 

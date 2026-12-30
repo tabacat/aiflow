@@ -19,6 +19,7 @@ public sealed class InitTests : CliCase
     }
 
     private string ConfigPath => Path.Combine(Root, ".aiflow", "config.json");
+    private string FreshConfigPath => Path.Combine(Root, ".takt", "config.json");
 
     [Fact]
     public void FreshRepositoryGetsEverything()
@@ -28,32 +29,32 @@ public sealed class InitTests : CliCase
         var (code, stdout, stderr) = Run("init");
         Assert.Equal((0, string.Empty), (code, stderr));
 
-        var cfg = (JsonObject)AiflowJson.Read(ConfigPath)!;
+        var cfg = (JsonObject)AiflowJson.Read(FreshConfigPath)!;
         Assert.Equal("trunk", JsonRead.Str(cfg["base_branch"]));
         Assert.Equal(Settings.DefaultConfig().Select(p => p.Key), cfg.Select(p => p.Key));
-        Assert.Equal(".aiflow/\n.claude/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
-        Assert.Equal(File.ReadAllText(Path.Combine(Templates, "ci.yml")), File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml")));
-        Assert.Equal(File.ReadAllText(Path.Combine(Templates, "ARCHITECTURE.md")), File.ReadAllText(Path.Combine(Root, "docs", "ARCHITECTURE.md")));
+        Assert.Equal(".takt/\n.claude/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal(AppFiles.Text("templates/ci.yml"), File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml")));
+        Assert.Equal(AppFiles.Text("templates/ARCHITECTURE.md"), File.ReadAllText(Path.Combine(Root, "docs", "ARCHITECTURE.md")));
         var labels = DoctorCommand.LabelNames(Store);
         Assert.Equal(labels.Select(n => (IReadOnlyList<string>)["label", "create", n]), Gh.Calls);
         Assert.Contains(Root, Seams.Service.Projects().Select(p => p), StringComparer.OrdinalIgnoreCase);
 
         var expected = "Готово:\n"
-            + "  .aiflow/config.json\n"
-            + "  .gitignore (+.aiflow/, .claude/worktrees/)\n"
+            + "  .takt/config.json\n"
+            + "  .gitignore (+.takt/, .claude/worktrees/)\n"
             + "  .github/workflows/ci.yml\n"
             + "  docs/ARCHITECTURE.md\n"
             + "  .claude/settings.json (права для фоновых сессий)\n"
-            + "  .claude/launch.json (панель aiflow в Browser pane Claude Desktop)\n"
+            + "  .claude/launch.json (панель Takt в Browser pane Claude Desktop)\n"
             + "  метки GitHub: " + string.Join(", ", labels) + "\n"
-            + "  проект добавлен в службу aiflow (~/.aiflow/projects.json)\n"
+            + "  проект добавлен в службу Takt (~/.takt/projects.json)\n"
             + "\nДальше:\n"
-            + "  1. По желанию выберите модель ревьюера: .aiflow/config.json → reviewer_model (список — opencode models).\n"
+            + "  1. По желанию выберите модель ревьюера: .takt/config.json → reviewer_model (список — opencode models).\n"
             + "     Без неё ревьюер возьмёт модель OpenCode по умолчанию.\n"
             + "  2. Заполните .github/workflows/ci.yml и сделайте job обязательной проверкой для trunk.\n"
             + "  3. Добавьте в .claude/settings.json allow-правила для сборки и тестов проекта.\n"
             + "  4. Закоммитьте .claude/settings.json, .github/, docs/.\n"
-            + "  5. aiflow doctor\n";
+            + "  5. takt doctor\n";
         Assert.Equal(expected, stdout);
     }
 
@@ -72,7 +73,7 @@ public sealed class InitTests : CliCase
 
         Assert.Equal(0, Run("init").Code);
 
-        var cfg = (JsonObject)AiflowJson.Read(ConfigPath)!;
+        var cfg = (JsonObject)AiflowJson.Read(FreshConfigPath)!;
         Assert.Equal(9, (int)cfg["max_rounds"]!);
         Assert.Equal("trunk", JsonRead.Str(cfg["base_branch"])); // a project's own key: from the repository, not the service file
         Assert.False(cfg.ContainsKey("lang"));
@@ -88,7 +89,7 @@ public sealed class InitTests : CliCase
         Assert.Equal(0, code);
         Assert.Equal(config, File.ReadAllText(ConfigPath));
         Assert.Equal("Готово:\n  .claude/settings.json (права для фоновых сессий)\n"
-            + "  .claude/launch.json (панель aiflow в Browser pane Claude Desktop)\n", stdout[..stdout.IndexOf("\nДальше", StringComparison.Ordinal)]);
+            + "  .claude/launch.json (панель Takt в Browser pane Claude Desktop)\n", stdout[..stdout.IndexOf("\nДальше", StringComparison.Ordinal)]);
         Assert.DoesNotContain(Runner.Args, a => a is ["symbolic-ref", ..]); // the config exists: no base branch lookup
         Assert.Empty(Gh.Calls); // no gh on PATH
     }
@@ -100,7 +101,7 @@ public sealed class InitTests : CliCase
         File.WriteAllText(Path.Combine(Root, ".gitignore"), "bin/\r\n.aiflow/\r\n", new UTF8Encoding(false));
         var (_, stdout, _) = Run("init");
         var added = Settings.DefaultConfig().Select(p => p.Key).Where(k => k is not ("watch_integration" or "plan_check" or "base_fix"));
-        Assert.Contains("  .aiflow/config.json (+" + string.Join(", ", added) + ")\n", stdout, StringComparison.Ordinal);
+        Assert.Contains("  .takt/config.json (+" + string.Join(", ", added) + ")\n", stdout, StringComparison.Ordinal);
         Assert.Contains("  .gitignore (+.claude/worktrees/)\n", stdout, StringComparison.Ordinal);
         Assert.Equal("bin/\n.aiflow/\n.claude/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.Equal("off", JsonRead.Str(AiflowJson.Read(ConfigPath)!["plan_check"])); // set values stay
@@ -118,7 +119,7 @@ public sealed class InitTests : CliCase
         Run("init");
         Run("init");
         var settings = (JsonObject)AiflowJson.Read(path)!;
-        var tpl = (JsonObject)((JsonObject)AiflowJson.Read(Path.Combine(Templates, "settings.json"))!)["permissions"]!;
+        var tpl = (JsonObject)((JsonObject)AiflowJson.Parse(AppFiles.Text("templates/settings.json"))!)["permissions"]!;
         Assert.Equal("opus", JsonRead.Str(settings["model"]));
         var perms = (JsonObject)settings["permissions"]!;
         Assert.Equal(["Bash(rm:*)"], ((JsonArray)perms["ask"]!).Select(JsonRead.Str));
@@ -149,8 +150,8 @@ public sealed class InitTests : CliCase
         Assert.Equal(
         [
             "{\"name\":\"web\",\"port\":3000}",
-            "{\"name\":\"aiflow\",\"url\":\"http://127.0.0.1:9000\",\"port\":9000}",
-            "{\"name\":\"aiflow (запустить службу)\",\"runtimeExecutable\":\"dotnet\",\"runtimeArgs\":[\"/opt/aiflow/aiflow.dll\",\"up\",\"--foreground\"],\"port\":9000,\"autoPort\":false}",
+            "{\"name\":\"takt\",\"url\":\"http://127.0.0.1:9000\",\"port\":9000}",
+            "{\"name\":\"takt (запустить службу)\",\"runtimeExecutable\":\"dotnet\",\"runtimeArgs\":[\"/opt/aiflow/aiflow.dll\",\"up\",\"--foreground\"],\"port\":9000,\"autoPort\":false}",
         ], confs.Select(Unescape));
     }
 
@@ -158,7 +159,7 @@ public sealed class InitTests : CliCase
     public void LaunchJsonWithoutTheCommandLineHasOnlyThePanel()
     {
         CommandLine = null;
-        Assert.Equal(".claude/launch.json (the aiflow panel in the Browser pane of Claude Desktop)",
+        Assert.Equal(".claude/launch.json (the Takt panel in the Browser pane of Claude Desktop)",
             WithLang("en", () => InitCommand.SetupDesktopPreview(Root, null)));
         var confs = (JsonArray)AiflowJson.Read(Path.Combine(Root, ".claude", "launch.json"))!["configurations"]!;
         var only = (JsonObject)Assert.Single(confs)!;
@@ -172,7 +173,7 @@ public sealed class InitTests : CliCase
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "// comments\n{}");
         var (_, stdout, _) = Run("init");
-        Assert.Contains("  .claude/launch.json не тронут (в нём комментарии или нестандартный JSON) — добавьте конфигурации aiflow вручную, см. README\n",
+        Assert.Contains("  .claude/launch.json не тронут (в нём комментарии или нестандартный JSON) — добавьте конфигурации Takt вручную, см. README\n",
             stdout, StringComparison.Ordinal);
         Assert.Equal("// comments\n{}", File.ReadAllText(path));
     }
@@ -185,7 +186,7 @@ public sealed class InitTests : CliCase
         var (code, stdout, _) = Run("init");
         Assert.Equal(0, code);
         Assert.Contains("  метки GitHub НЕ созданы (" + string.Join(", ", DoctorCommand.LabelNames(Store)) + "): gh failed"
-            + ". Проверьте аккаунт gh (gh_account в .aiflow/config.json) и запустите aiflow init снова\n", stdout, StringComparison.Ordinal);
+            + ". Проверьте аккаунт gh (gh_account в .takt/config.json) и запустите takt init снова\n", stdout, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -200,7 +201,7 @@ public sealed class InitTests : CliCase
     public void NeedsARepository()
     {
         RepoRoot = () => throw new AiflowError("not a git repository");
-        Assert.Equal((1, string.Empty, "aiflow: запустите aiflow внутри git-репозитория\n"), Run("init"));
+        Assert.Equal((1, string.Empty, "takt: запустите takt внутри git-репозитория\n"), Run("init"));
     }
 
     private static string Unescape(string json) => System.Text.RegularExpressions.Regex.Unescape(json);

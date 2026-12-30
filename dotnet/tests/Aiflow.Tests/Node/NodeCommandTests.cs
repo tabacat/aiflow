@@ -61,7 +61,7 @@ public sealed class JoinTests : CliCase
         var (missing, _, err) = Run("node", "join", stub.Origin);
 
         Assert.Equal(1, missing);
-        Assert.StartsWith("aiflow: нужен код из панели сервера", err, StringComparison.Ordinal);
+        Assert.StartsWith("takt: нужен код из панели сервера", err, StringComparison.Ordinal);
         Assert.Empty(stub.Requests);
 
         var code = stub.NewCode();
@@ -94,7 +94,7 @@ public sealed class JoinTests : CliCase
         var (code, _, err) = Run("node", "join", "http://hub.example");
 
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: адрес сервера: http — только для этой машины", err, StringComparison.Ordinal);
+        Assert.StartsWith("takt: адрес сервера: http — только для этой машины", err, StringComparison.Ordinal);
         Assert.False(Directory.Exists(NodeDir) && File.Exists(Path.Combine(NodeDir, "node.json")));
     }
 }
@@ -191,7 +191,7 @@ public sealed class StatusTests : CliCase
         var (code, output, _) = Run("node", "status");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("не в сервере: aiflow node join <адрес> --code <код>\n  node_id: None\n", output, StringComparison.Ordinal);
+        Assert.StartsWith("не в сервере: takt node join <адрес> --code <код>\n  node_id: None\n", output, StringComparison.Ordinal);
     }
 
     [Fact]

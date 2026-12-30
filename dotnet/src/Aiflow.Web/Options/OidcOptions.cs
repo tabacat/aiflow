@@ -13,7 +13,7 @@ public sealed class OidcOptions
     public string? ClientSecretFile { get; set; }
 
     /// <summary>Comma-separated group names; a user needs at least one of them.</summary>
-    public string AllowedGroups { get; set; } = "aiflow";
+    public string AllowedGroups { get; set; } = "takt";
 
     /// <summary>Claim with the user's groups, in the ID token / userinfo and in the session.</summary>
     public string GroupsClaim { get; set; } = "groups";

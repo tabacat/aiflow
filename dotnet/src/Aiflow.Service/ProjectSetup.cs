@@ -65,11 +65,11 @@ public static class ProjectSetup
             }
 
             AiflowJson.Write(configPath, cfg);
-            created.Add(".aiflow/config.json");
+            created.Add(".takt/config.json");
         }
         else if (store.MigrateConfig() is { Count: > 0 } added)
         {
-            created.Add(".aiflow/config.json (+" + string.Join(", ", added) + ")");
+            created.Add(".takt/config.json (+" + string.Join(", ", added) + ")");
         }
 
         var gi = Path.Combine(root, ".gitignore");
@@ -115,9 +115,9 @@ public static class ProjectSetup
     }
 
     /// <summary>
-    /// Adds the aiflow panel to <c>.claude/launch.json</c> (the Browser pane of the Code tab of Claude Desktop): one
+    /// Adds the Takt panel to <c>.claude/launch.json</c> (the Browser pane of the Code tab of Claude Desktop): one
     /// entry that connects to the running panel, one that starts the service with <paramref name="command"/> (left out
-    /// when the command line of aiflow is not known). Other configurations stay.
+    /// when the command line of takt is not known). Other configurations stay.
     /// </summary>
     public static string SetupDesktopPreview(string root, IReadOnlyList<string>? command) => DesktopPreview(root, command).Line;
 
@@ -128,14 +128,14 @@ public static class ProjectSetup
         var entries = new List<JsonNode>
         {
             // connect to the panel that the service already runs
-            new JsonObject { ["name"] = "aiflow", ["url"] = $"http://127.0.0.1:{port}", ["port"] = port },
+            new JsonObject { ["name"] = "takt", ["url"] = $"http://127.0.0.1:{port}", ["port"] = port },
         };
         if (command is { Count: > 0 })
         {
             // or start the service (the monitor of all projects and the panel) when it does not run
             entries.Add(new JsonObject
             {
-                ["name"] = L("aiflow (запустить службу)", "aiflow (start the service)"),
+                ["name"] = L("takt (запустить службу)", "takt (start the service)"),
                 ["runtimeExecutable"] = command[0],
                 ["runtimeArgs"] = new JsonArray([.. command.Skip(1).Concat(["up", "--foreground"]).Select(a => (JsonNode)a)]),
                 ["port"] = port,
@@ -150,9 +150,9 @@ public static class ProjectSetup
             if (AiflowJson.Read(lp) is not JsonObject existing)
             {
                 return (L(".claude/launch.json не тронут (в нём комментарии или нестандартный JSON) — "
-                    + "добавьте конфигурации aiflow вручную, см. README",
+                    + "добавьте конфигурации Takt вручную, см. README",
                     ".claude/launch.json is not changed (it has comments or non-standard JSON): "
-                    + "add the aiflow configurations by hand, see README"), false);
+                    + "add the Takt configurations by hand, see README"), false);
             }
 
             data = existing;
@@ -163,13 +163,14 @@ public static class ProjectSetup
         }
 
         var kept = (data["configurations"] as JsonArray ?? [])
-            .Where(x => !(x is JsonObject conf && JsonRead.Str(JsonRead.Or(conf["name"], string.Empty)).StartsWith("aiflow", StringComparison.Ordinal)))
+            .Where(x => !(x is JsonObject conf && JsonRead.Str(JsonRead.Or(conf["name"], string.Empty)) is var n
+                && (n.StartsWith("takt", StringComparison.Ordinal) || n.StartsWith("aiflow", StringComparison.Ordinal))))
             .Select(x => x?.DeepClone())
             .ToList();
         data["configurations"] = new JsonArray([.. kept, .. entries]);
         AiflowJson.Write(lp, data);
-        return (L(".claude/launch.json (панель aiflow в Browser pane Claude Desktop)",
-            ".claude/launch.json (the aiflow panel in the Browser pane of Claude Desktop)"), true);
+        return (L(".claude/launch.json (панель Takt в Browser pane Claude Desktop)",
+            ".claude/launch.json (the Takt panel in the Browser pane of Claude Desktop)"), true);
     }
 
     /// <summary>The queue label names of the project's settings, in the order of <see cref="Labels.Specs"/>.</summary>
@@ -335,8 +336,8 @@ public static class ProjectSetup
         var error = failed[0].Error;
         return (L("метки GitHub НЕ созданы (", "GitHub labels are NOT created (") + string.Join(", ", failed.Select(f => f.Name))
             + "): " + (error.Length <= 200 ? error : error[..200])
-            + L(". Проверьте аккаунт gh (gh_account в .aiflow/config.json) и запустите aiflow init снова",
-                ". Check the gh account (gh_account in .aiflow/config.json) and run aiflow init again"), false);
+            + L(". Проверьте аккаунт gh (gh_account в .takt/config.json) и запустите takt init снова",
+                ". Check the gh account (gh_account in .takt/config.json) and run takt init again"), false);
     }
 
     // the lines of a text (CRLF, LF or CR), without the empty one after the last line end

@@ -229,7 +229,7 @@ public sealed class PlanCheckTests : ProjectCase
         Gh.AddLabel(7, "plan-approved");
         Tick();
         Assert.Equal("in_progress", State("a"));
-        Assert.Equal("aiflow:worker", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(LastLaunched["agent"]));
     }
 
     private static JsonObject Finding(string text = "функции parse_x нет в src/a.py", string severity = "blocking") =>

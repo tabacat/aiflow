@@ -21,10 +21,10 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
 {
     public const string SettingsVariable = "QWEN_CODE_SYSTEM_SETTINGS_PATH";
     public const string GuardedTools = "run_shell_command|write_file|edit|replace";
-    private const string ExtensionName = "aiflow";
+    private const string ExtensionName = "takt";
     private const string ManifestFile = "qwen-extension.json";
-    private const string StampFile = "aiflow-version";
-    private const string RunMcpAllow = "mcp__aiflow_run";
+    private const string StampFile = "takt-version";
+    private const string RunMcpAllow = "mcp__takt_run";
 
     private static readonly JsonSerializerOptions WriteIndented = new()
     {
@@ -127,7 +127,7 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
 
         var jobDir = !string.IsNullOrEmpty(request.JobDir)
             ? request.JobDir
-            : Path.Combine(Path.GetTempPath(), "aiflow-qwen", request.SessionId);
+            : Path.Combine(Path.GetTempPath(), "takt-qwen", request.SessionId);
         var approval = ApprovalMode(request.PermissionMode);
         var dirs = (request.AdditionalDirs ?? []).Prepend(jobDir);
         var argv = BuildArgv(program, approval, request.Model, dirs);
@@ -160,7 +160,7 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
 
         var jobDir = !string.IsNullOrEmpty(request.JobDir)
             ? request.JobDir
-            : Path.Combine(Path.GetTempPath(), "aiflow-qwen-review", Guid.NewGuid().ToString("N")[..8]);
+            : Path.Combine(Path.GetTempPath(), "takt-qwen-review", Guid.NewGuid().ToString("N")[..8]);
         var dirs = (request.AdditionalDirs ?? []).Prepend(jobDir);
         var argv = BuildArgv(program, "plan", request.Model, dirs);
 
@@ -287,7 +287,7 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
     private async Task<CliHarnessActionResult> InstallOrUpdateExtensionAsync(CliHarnessActionRequest request, CancellationToken cancellationToken)
     {
         var version = ReadPluginVersion();
-        var stageDir = Path.Combine(_context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "aiflow-cli-qwen"), "staged", "qwen");
+        var stageDir = Path.Combine(_context?.DataFolder ?? Path.Combine(Path.GetTempPath(), "takt-cli-qwen"), "staged", "qwen");
         try
         {
             StageExtension(stageDir, version, request.SharedAssetsDir, ResolveAiflowArgv(request.AiflowArgv, request.AiflowExe));
@@ -344,10 +344,10 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
                 CopyDirectory(skillsSrc, Path.Combine(stageDir, "skills"));
             }
 
-            var contextSrc = Path.Combine(sharedAssetsDir, "AIFLOW.md");
+            var contextSrc = Path.Combine(sharedAssetsDir, "TAKT.md");
             if (File.Exists(contextSrc))
             {
-                File.Copy(contextSrc, Path.Combine(stageDir, "AIFLOW.md"), overwrite: true);
+                File.Copy(contextSrc, Path.Combine(stageDir, "TAKT.md"), overwrite: true);
             }
         }
 
@@ -363,7 +363,7 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
             manifest["version"] = version;
             if (aiflowArgv is { Count: > 0 } && manifest["mcpServers"] is JsonObject servers)
             {
-                servers["aiflow"] = new JsonObject
+                servers["takt"] = new JsonObject
                 {
                     ["command"] = aiflowArgv[0],
                     ["args"] = new JsonArray([.. aiflowArgv.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),
@@ -409,7 +409,7 @@ public sealed partial class CliQwenPlugin : IAppPlugin, ICliIntegration
         }
         else
         {
-            Child(settings, "mcpServers")["aiflow"] = new JsonObject
+            Child(settings, "mcpServers")["takt"] = new JsonObject
             {
                 ["command"] = aiflow[0],
                 ["args"] = new JsonArray([.. aiflow.Skip(1).Append("mcp").Select(a => (JsonNode?)a)]),

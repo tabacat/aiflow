@@ -36,7 +36,7 @@ export interface HolderDeps {
 }
 
 function unknownHarness(launch: Launch): Error {
-  return new Error(`the harness "${launch.harness}" is not supported by this aiflow-holder (supported: acp, adapter)`);
+  return new Error(`the harness "${launch.harness}" is not supported by this takt-holder (supported: acp, adapter)`);
 }
 
 function acpDialect(launch: Launch): AcpDialect {
@@ -112,12 +112,12 @@ interface Queued extends Message {
 
 /** What the agent gets with a changed message when it still knows the earlier one. */
 export const CorrectionNote =
-  "[aiflow] This message replaces the user's previous message, whose answer they stopped. Follow this version instead of that one.";
+  "[takt] This message replaces the user's previous message, whose answer they stopped. Follow this version instead of that one.";
 
 /** What the agent gets with a message whose first attempt ended at the usage limit after a part of the work. */
-export const LimitNote = "[aiflow] the usage limit was reset, continue from where you stopped, do not repeat what is done";
+export const LimitNote = "[takt] the usage limit was reset, continue from where you stopped, do not repeat what is done";
 
-/** The words of a usage limit in an error, for a CLI that does not name the cause; the same as `Comments.LimitRegex` of aiflow. */
+/** The words of a usage limit in an error, for a CLI that does not name the cause; the same as `Comments.LimitRegex` of takt. */
 const LimitWords =
   /(usage|rate)[ -]?limit|limit (reached|exceeded)|out of (usage|credits)|hit your (\w+ )?limit|resets? (at|in) |too many requests|(error|status|http)\W{0,3}429\b/i;
 

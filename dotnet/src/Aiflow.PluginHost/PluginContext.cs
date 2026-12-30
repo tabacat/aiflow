@@ -28,7 +28,7 @@ internal sealed class PluginContext(string id, string version, string language, 
             return rights.Contains(right) ? (T)api(right) : throw new PluginRightException(PluginRights.Refusal(right));
         }
 
-        throw new PluginException(L($"в aiflow нет API {typeof(T).FullName}", $"aiflow has no API {typeof(T).FullName}"));
+        throw new PluginException(L($"в Takt нет API {typeof(T).FullName}", $"Takt has no API {typeof(T).FullName}"));
     }
 }
 

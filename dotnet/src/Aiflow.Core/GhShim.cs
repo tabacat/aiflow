@@ -6,16 +6,19 @@ namespace Aiflow.Core;
 
 /// <summary>
 /// Cross-platform <c>PATH</c> shim for <c>gh_account</c> in hosted and holder CLI sessions: writes thin wrappers into
-/// <c>&lt;jobDir&gt;/bin</c> that delegate to <c>aiflow gh-shim</c>, which resolves the token on the fly from the real
+/// <c>&lt;jobDir&gt;/bin</c> that delegate to <c>takt gh-shim</c>, which resolves the token on the fly from the real
 /// <c>gh</c> binary without ever persisting any token on disk.
 /// </summary>
 public static class GhShim
 {
-    /// <summary>The hidden subcommand of <c>aiflow</c> invoked by generated shims.</summary>
+    /// <summary>The hidden subcommand of <c>takt</c> invoked by generated shims.</summary>
     public const string Command = "gh-shim";
 
     /// <summary>Marker comment written into every generated shim so <see cref="IsShim"/> can skip it.</summary>
-    public const string Marker = "aiflow-gh-shim";
+    public const string Marker = "takt-gh-shim";
+
+    /// <summary>Legacy marker comment from before the rename to Takt.</summary>
+    public const string LegacyMarker = "aiflow-gh-shim";
 
     /// <summary>Subfolder inside a session's job directory where shims live.</summary>
     public const string BinDirName = "bin";
@@ -41,7 +44,8 @@ public static class GhShim
                 return false;
             }
 
-            return File.ReadAllText(path, Utf8NoBom).Contains(Marker, StringComparison.Ordinal);
+            var text = File.ReadAllText(path, Utf8NoBom);
+            return text.Contains(Marker, StringComparison.Ordinal) || text.Contains(LegacyMarker, StringComparison.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -227,13 +231,13 @@ public static class GhShim
     {
         if (!TryParseArgs(args, out var login, out var shimDir, out var ghArgs))
         {
-            stderr.Write("aiflow: usage: aiflow gh-shim --user <login> [--shim-dir <dir>] -- <gh-args...>\n");
+            stderr.Write("takt: usage: takt gh-shim --user <login> [--shim-dir <dir>] -- <gh-args...>\n");
             return 1;
         }
 
         if (!GhAccount.LoginRegex().IsMatch(login))
         {
-            stderr.Write(Lang.L($"aiflow: некорректный gh_account «{login}»", $"aiflow: invalid gh_account '{login}'") + "\n");
+            stderr.Write(Lang.L($"takt: некорректный gh_account «{login}»", $"takt: invalid gh_account '{login}'") + "\n");
             return 1;
         }
 
@@ -242,7 +246,7 @@ public static class GhShim
         var realGh = (findRealGh ?? ((p, d) => FindRealGh(p, d)))(currentPath, shimDir);
         if (string.IsNullOrEmpty(realGh))
         {
-            stderr.Write(Lang.L("aiflow: 'gh' не найден в PATH", "aiflow: 'gh' not found in PATH") + "\n");
+            stderr.Write(Lang.L("takt: 'gh' не найден в PATH", "takt: 'gh' not found in PATH") + "\n");
             return 1;
         }
 

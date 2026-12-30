@@ -5,7 +5,7 @@ import type { MachineSettings, ToolsAnswer, VersionInfo } from "../sections/sett
 import type { DailyReport } from "../sections/stats/stats.ts";
 import type { UsageReport } from "../sections/usage/usage.ts";
 
-export const capturedAt = "2026-12-28T13:30:20.075Z";
+export const capturedAt = "2026-12-30T04:52:43.697Z";
 
 export const usage = {
  "period": "week",
@@ -402,7 +402,7 @@ export const daily = {
  "days": 30,
  "rows": [
   {
-   "date": "2026-11-29",
+   "date": "2026-12-01",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -505,7 +505,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-11-30",
+   "date": "2026-12-02",
    "created": 3,
    "finished": 4,
    "cancelled": 0,
@@ -604,217 +604,217 @@ export const daily = {
     "worker": 174,
     "reviewer": 40,
     "coordinator": 23
-   },
-   "human_calls": 1
-  },
-  {
-   "date": "2026-12-01",
-   "created": 2,
-   "finished": 3,
-   "cancelled": 0,
-   "cost": {
-    "planner": 0.65,
-    "designer": 0.15,
-    "worker": 1.95,
-    "reviewer": 0.5,
-    "coordinator": 0.1
-   },
-   "tokens": {
-    "planner": 55000,
-    "designer": 20000,
-    "worker": 220000,
-    "reviewer": 42500,
-    "coordinator": 8000
-   },
-   "finished_tokens": {
-    "planner": 105000,
-    "designer": 36000,
-    "worker": 420000,
-    "reviewer": 75000
-   },
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "tokens": 55000,
-      "cost": 0.65
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "tokens": 20000,
-      "cost": 0.15
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "tokens": 176000,
-      "cost": 1.56
-     },
-     "claude-sonnet-5-5": {
-      "tokens": 44000,
-      "cost": 0.39
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "tokens": 42500,
-      "cost": 0.5
-     }
-    },
-    "coordinator": {
-     "claude-sonnet-5-5": {
-      "tokens": 8000,
-      "cost": 0.1
-     }
-    }
-   },
-   "cache": {
-    "input": 25000,
-    "cache_read": 1100000,
-    "cache_write": 60000
-   },
-   "cache_claude": {
-    "input": 19000,
-    "cache_read": 850000,
-    "cache_write": 45000
-   },
-   "cache_reviewer": {
-    "input": 6000,
-    "cache_read": 250000,
-    "cache_write": 15000
-   },
-   "lines": {
-    "added": 600,
-    "deleted": 155,
-    "prs": 3,
-    "kinds": {
-     "code": 300,
-     "tests": 150,
-     "docs": 60,
-     "other": 90
-    }
-   },
-   "compactions": {
-    "planner": 2,
-    "designer": 0,
-    "worker": 1,
-    "reviewer": 1,
-    "coordinator": 0
-   },
-   "work_minutes": {
-    "planner": 70,
-    "designer": 10,
-    "worker": 270,
-    "reviewer": 60,
-    "coordinator": 35
-   },
-   "human_calls": 1
-  },
-  {
-   "date": "2026-12-02",
-   "created": 6,
-   "finished": 2,
-   "cancelled": 0,
-   "cost": {
-    "planner": 0.85,
-    "designer": 0.27,
-    "worker": 2.55,
-    "reviewer": 0.66,
-    "coordinator": 0.1
-   },
-   "tokens": {
-    "planner": 67000,
-    "designer": 36000,
-    "worker": 268000,
-    "reviewer": 52500,
-    "coordinator": 8000
-   },
-   "finished_tokens": {
-    "planner": 70000,
-    "designer": 24000,
-    "worker": 280000,
-    "reviewer": 50000
-   },
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "tokens": 67000,
-      "cost": 0.85
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "tokens": 36000,
-      "cost": 0.27
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "tokens": 214400,
-      "cost": 2.04
-     },
-     "claude-sonnet-5-5": {
-      "tokens": 53600,
-      "cost": 0.51
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "tokens": 52500,
-      "cost": 0.66
-     }
-    },
-    "coordinator": {
-     "claude-sonnet-5-5": {
-      "tokens": 8000,
-      "cost": 0.1
-     }
-    }
-   },
-   "cache": {
-    "input": 29000,
-    "cache_read": 1260000,
-    "cache_write": 60000
-   },
-   "cache_claude": {
-    "input": 22200,
-    "cache_read": 970000,
-    "cache_write": 45000
-   },
-   "cache_reviewer": {
-    "input": 6800,
-    "cache_read": 290000,
-    "cache_write": 15000
-   },
-   "lines": {
-    "added": 840,
-    "deleted": 215,
-    "prs": 2,
-    "kinds": {
-     "code": 420,
-     "tests": 210,
-     "docs": 84,
-     "other": 126
-    }
-   },
-   "compactions": {
-    "planner": 0,
-    "designer": 0,
-    "worker": 5,
-    "reviewer": 1,
-    "coordinator": 0
-   },
-   "work_minutes": {
-    "planner": 94,
-    "designer": 18,
-    "worker": 366,
-    "reviewer": 80,
-    "coordinator": 47
    },
    "human_calls": 1
   },
   {
    "date": "2026-12-03",
+   "created": 2,
+   "finished": 3,
+   "cancelled": 0,
+   "cost": {
+    "planner": 0.65,
+    "designer": 0.15,
+    "worker": 1.95,
+    "reviewer": 0.5,
+    "coordinator": 0.1
+   },
+   "tokens": {
+    "planner": 55000,
+    "designer": 20000,
+    "worker": 220000,
+    "reviewer": 42500,
+    "coordinator": 8000
+   },
+   "finished_tokens": {
+    "planner": 105000,
+    "designer": 36000,
+    "worker": 420000,
+    "reviewer": 75000
+   },
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "tokens": 55000,
+      "cost": 0.65
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "tokens": 20000,
+      "cost": 0.15
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "tokens": 176000,
+      "cost": 1.56
+     },
+     "claude-sonnet-5-5": {
+      "tokens": 44000,
+      "cost": 0.39
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "tokens": 42500,
+      "cost": 0.5
+     }
+    },
+    "coordinator": {
+     "claude-sonnet-5-5": {
+      "tokens": 8000,
+      "cost": 0.1
+     }
+    }
+   },
+   "cache": {
+    "input": 25000,
+    "cache_read": 1100000,
+    "cache_write": 60000
+   },
+   "cache_claude": {
+    "input": 19000,
+    "cache_read": 850000,
+    "cache_write": 45000
+   },
+   "cache_reviewer": {
+    "input": 6000,
+    "cache_read": 250000,
+    "cache_write": 15000
+   },
+   "lines": {
+    "added": 600,
+    "deleted": 155,
+    "prs": 3,
+    "kinds": {
+     "code": 300,
+     "tests": 150,
+     "docs": 60,
+     "other": 90
+    }
+   },
+   "compactions": {
+    "planner": 2,
+    "designer": 0,
+    "worker": 1,
+    "reviewer": 1,
+    "coordinator": 0
+   },
+   "work_minutes": {
+    "planner": 70,
+    "designer": 10,
+    "worker": 270,
+    "reviewer": 60,
+    "coordinator": 35
+   },
+   "human_calls": 1
+  },
+  {
+   "date": "2026-12-04",
+   "created": 6,
+   "finished": 2,
+   "cancelled": 0,
+   "cost": {
+    "planner": 0.85,
+    "designer": 0.27,
+    "worker": 2.55,
+    "reviewer": 0.66,
+    "coordinator": 0.1
+   },
+   "tokens": {
+    "planner": 67000,
+    "designer": 36000,
+    "worker": 268000,
+    "reviewer": 52500,
+    "coordinator": 8000
+   },
+   "finished_tokens": {
+    "planner": 70000,
+    "designer": 24000,
+    "worker": 280000,
+    "reviewer": 50000
+   },
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "tokens": 67000,
+      "cost": 0.85
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "tokens": 36000,
+      "cost": 0.27
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "tokens": 214400,
+      "cost": 2.04
+     },
+     "claude-sonnet-5-5": {
+      "tokens": 53600,
+      "cost": 0.51
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "tokens": 52500,
+      "cost": 0.66
+     }
+    },
+    "coordinator": {
+     "claude-sonnet-5-5": {
+      "tokens": 8000,
+      "cost": 0.1
+     }
+    }
+   },
+   "cache": {
+    "input": 29000,
+    "cache_read": 1260000,
+    "cache_write": 60000
+   },
+   "cache_claude": {
+    "input": 22200,
+    "cache_read": 970000,
+    "cache_write": 45000
+   },
+   "cache_reviewer": {
+    "input": 6800,
+    "cache_read": 290000,
+    "cache_write": 15000
+   },
+   "lines": {
+    "added": 840,
+    "deleted": 215,
+    "prs": 2,
+    "kinds": {
+     "code": 420,
+     "tests": 210,
+     "docs": 84,
+     "other": 126
+    }
+   },
+   "compactions": {
+    "planner": 0,
+    "designer": 0,
+    "worker": 5,
+    "reviewer": 1,
+    "coordinator": 0
+   },
+   "work_minutes": {
+    "planner": 94,
+    "designer": 18,
+    "worker": 366,
+    "reviewer": 80,
+    "coordinator": 47
+   },
+   "human_calls": 1
+  },
+  {
+   "date": "2026-12-05",
    "created": 4,
    "finished": 5,
    "cancelled": 0,
@@ -913,217 +913,217 @@ export const daily = {
     "worker": 198,
     "reviewer": 45,
     "coordinator": 26
-   },
-   "human_calls": 2
-  },
-  {
-   "date": "2026-12-04",
-   "created": 3,
-   "finished": 4,
-   "cancelled": 0,
-   "cost": {
-    "planner": 0.7,
-    "designer": 0.18,
-    "worker": 2.1,
-    "reviewer": 0.54,
-    "coordinator": 0.1
-   },
-   "tokens": {
-    "planner": 58000,
-    "designer": 24000,
-    "worker": 232000,
-    "reviewer": 45000,
-    "coordinator": 8000
-   },
-   "finished_tokens": {
-    "planner": 140000,
-    "designer": 48000,
-    "worker": 560000,
-    "reviewer": 100000
-   },
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "tokens": 58000,
-      "cost": 0.7
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "tokens": 24000,
-      "cost": 0.18
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "tokens": 185600,
-      "cost": 1.68
-     },
-     "claude-sonnet-5-5": {
-      "tokens": 46400,
-      "cost": 0.42
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "tokens": 45000,
-      "cost": 0.54
-     }
-    },
-    "coordinator": {
-     "claude-sonnet-5-5": {
-      "tokens": 8000,
-      "cost": 0.1
-     }
-    }
-   },
-   "cache": {
-    "input": 26000,
-    "cache_read": 1140000,
-    "cache_write": 60000
-   },
-   "cache_claude": {
-    "input": 19800,
-    "cache_read": 880000,
-    "cache_write": 45000
-   },
-   "cache_reviewer": {
-    "input": 6200,
-    "cache_read": 260000,
-    "cache_write": 15000
-   },
-   "lines": {
-    "added": 660,
-    "deleted": 170,
-    "prs": 4,
-    "kinds": {
-     "code": 330,
-     "tests": 165,
-     "docs": 66,
-     "other": 99
-    }
-   },
-   "compactions": {
-    "planner": 0,
-    "designer": 0,
-    "worker": 2,
-    "reviewer": 0,
-    "coordinator": 0
-   },
-   "work_minutes": {
-    "planner": 76,
-    "designer": 12,
-    "worker": 294,
-    "reviewer": 65,
-    "coordinator": 38
-   },
-   "human_calls": 2
-  },
-  {
-   "date": "2026-12-05",
-   "created": 2,
-   "finished": 3,
-   "cancelled": 0,
-   "cost": {
-    "planner": 0.9,
-    "designer": 0.3,
-    "worker": 2.7,
-    "reviewer": 0.7,
-    "coordinator": 0.1
-   },
-   "tokens": {
-    "planner": 70000,
-    "designer": 40000,
-    "worker": 280000,
-    "reviewer": 55000,
-    "coordinator": 8000
-   },
-   "finished_tokens": {
-    "planner": 105000,
-    "designer": 36000,
-    "worker": 420000,
-    "reviewer": 75000
-   },
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "tokens": 70000,
-      "cost": 0.9
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "tokens": 40000,
-      "cost": 0.3
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "tokens": 224000,
-      "cost": 2.16
-     },
-     "claude-sonnet-5-5": {
-      "tokens": 56000,
-      "cost": 0.54
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "tokens": 55000,
-      "cost": 0.7
-     }
-    },
-    "coordinator": {
-     "claude-sonnet-5-5": {
-      "tokens": 8000,
-      "cost": 0.1
-     }
-    }
-   },
-   "cache": {
-    "input": 30000,
-    "cache_read": 1300000,
-    "cache_write": 60000
-   },
-   "cache_claude": {
-    "input": 23000,
-    "cache_read": 1000000,
-    "cache_write": 45000
-   },
-   "cache_reviewer": {
-    "input": 7000,
-    "cache_read": 300000,
-    "cache_write": 15000
-   },
-   "lines": {
-    "added": 900,
-    "deleted": 230,
-    "prs": 3,
-    "kinds": {
-     "code": 450,
-     "tests": 225,
-     "docs": 90,
-     "other": 135
-    }
-   },
-   "compactions": {
-    "planner": 1,
-    "designer": 0,
-    "worker": 1,
-    "reviewer": 0,
-    "coordinator": 0
-   },
-   "work_minutes": {
-    "planner": 100,
-    "designer": 20,
-    "worker": 390,
-    "reviewer": 85,
-    "coordinator": 50
    },
    "human_calls": 2
   },
   {
    "date": "2026-12-06",
+   "created": 3,
+   "finished": 4,
+   "cancelled": 0,
+   "cost": {
+    "planner": 0.7,
+    "designer": 0.18,
+    "worker": 2.1,
+    "reviewer": 0.54,
+    "coordinator": 0.1
+   },
+   "tokens": {
+    "planner": 58000,
+    "designer": 24000,
+    "worker": 232000,
+    "reviewer": 45000,
+    "coordinator": 8000
+   },
+   "finished_tokens": {
+    "planner": 140000,
+    "designer": 48000,
+    "worker": 560000,
+    "reviewer": 100000
+   },
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "tokens": 58000,
+      "cost": 0.7
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "tokens": 24000,
+      "cost": 0.18
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "tokens": 185600,
+      "cost": 1.68
+     },
+     "claude-sonnet-5-5": {
+      "tokens": 46400,
+      "cost": 0.42
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "tokens": 45000,
+      "cost": 0.54
+     }
+    },
+    "coordinator": {
+     "claude-sonnet-5-5": {
+      "tokens": 8000,
+      "cost": 0.1
+     }
+    }
+   },
+   "cache": {
+    "input": 26000,
+    "cache_read": 1140000,
+    "cache_write": 60000
+   },
+   "cache_claude": {
+    "input": 19800,
+    "cache_read": 880000,
+    "cache_write": 45000
+   },
+   "cache_reviewer": {
+    "input": 6200,
+    "cache_read": 260000,
+    "cache_write": 15000
+   },
+   "lines": {
+    "added": 660,
+    "deleted": 170,
+    "prs": 4,
+    "kinds": {
+     "code": 330,
+     "tests": 165,
+     "docs": 66,
+     "other": 99
+    }
+   },
+   "compactions": {
+    "planner": 0,
+    "designer": 0,
+    "worker": 2,
+    "reviewer": 0,
+    "coordinator": 0
+   },
+   "work_minutes": {
+    "planner": 76,
+    "designer": 12,
+    "worker": 294,
+    "reviewer": 65,
+    "coordinator": 38
+   },
+   "human_calls": 2
+  },
+  {
+   "date": "2026-12-07",
+   "created": 2,
+   "finished": 3,
+   "cancelled": 0,
+   "cost": {
+    "planner": 0.9,
+    "designer": 0.3,
+    "worker": 2.7,
+    "reviewer": 0.7,
+    "coordinator": 0.1
+   },
+   "tokens": {
+    "planner": 70000,
+    "designer": 40000,
+    "worker": 280000,
+    "reviewer": 55000,
+    "coordinator": 8000
+   },
+   "finished_tokens": {
+    "planner": 105000,
+    "designer": 36000,
+    "worker": 420000,
+    "reviewer": 75000
+   },
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "tokens": 70000,
+      "cost": 0.9
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "tokens": 40000,
+      "cost": 0.3
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "tokens": 224000,
+      "cost": 2.16
+     },
+     "claude-sonnet-5-5": {
+      "tokens": 56000,
+      "cost": 0.54
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "tokens": 55000,
+      "cost": 0.7
+     }
+    },
+    "coordinator": {
+     "claude-sonnet-5-5": {
+      "tokens": 8000,
+      "cost": 0.1
+     }
+    }
+   },
+   "cache": {
+    "input": 30000,
+    "cache_read": 1300000,
+    "cache_write": 60000
+   },
+   "cache_claude": {
+    "input": 23000,
+    "cache_read": 1000000,
+    "cache_write": 45000
+   },
+   "cache_reviewer": {
+    "input": 7000,
+    "cache_read": 300000,
+    "cache_write": 15000
+   },
+   "lines": {
+    "added": 900,
+    "deleted": 230,
+    "prs": 3,
+    "kinds": {
+     "code": 450,
+     "tests": 225,
+     "docs": 90,
+     "other": 135
+    }
+   },
+   "compactions": {
+    "planner": 1,
+    "designer": 0,
+    "worker": 1,
+    "reviewer": 0,
+    "coordinator": 0
+   },
+   "work_minutes": {
+    "planner": 100,
+    "designer": 20,
+    "worker": 390,
+    "reviewer": 85,
+    "coordinator": 50
+   },
+   "human_calls": 2
+  },
+  {
+   "date": "2026-12-08",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -1226,7 +1226,7 @@ export const daily = {
    "human_calls": 3
   },
   {
-   "date": "2026-12-07",
+   "date": "2026-12-09",
    "created": 4,
    "finished": 5,
    "cancelled": 0,
@@ -1329,7 +1329,7 @@ export const daily = {
    "human_calls": 3
   },
   {
-   "date": "2026-12-08",
+   "date": "2026-12-10",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -1426,7 +1426,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-09",
+   "date": "2026-12-11",
    "created": 6,
    "finished": 2,
    "cancelled": 1,
@@ -1529,7 +1529,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-10",
+   "date": "2026-12-12",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -1632,7 +1632,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-11",
+   "date": "2026-12-13",
    "created": 3,
    "finished": 4,
    "cancelled": 0,
@@ -1735,7 +1735,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-12",
+   "date": "2026-12-14",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -1838,7 +1838,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-13",
+   "date": "2026-12-15",
    "created": 6,
    "finished": 2,
    "cancelled": 0,
@@ -1941,7 +1941,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-14",
+   "date": "2026-12-16",
    "created": 4,
    "finished": 5,
    "cancelled": 0,
@@ -2044,7 +2044,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-15",
+   "date": "2026-12-17",
    "created": 3,
    "finished": 4,
    "cancelled": 0,
@@ -2147,7 +2147,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-16",
+   "date": "2026-12-18",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -2250,7 +2250,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-17",
+   "date": "2026-12-19",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -2353,7 +2353,7 @@ export const daily = {
    "human_calls": 3
   },
   {
-   "date": "2026-12-18",
+   "date": "2026-12-20",
    "created": 4,
    "finished": 5,
    "cancelled": 0,
@@ -2456,7 +2456,7 @@ export const daily = {
    "human_calls": 3
   },
   {
-   "date": "2026-12-19",
+   "date": "2026-12-21",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -2553,7 +2553,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-20",
+   "date": "2026-12-22",
    "created": 6,
    "finished": 2,
    "cancelled": 1,
@@ -2656,7 +2656,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-21",
+   "date": "2026-12-23",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -2759,7 +2759,7 @@ export const daily = {
    "human_calls": 0
   },
   {
-   "date": "2026-12-22",
+   "date": "2026-12-24",
    "created": 3,
    "finished": 4,
    "cancelled": 0,
@@ -2862,7 +2862,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-23",
+   "date": "2026-12-25",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -2965,7 +2965,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-24",
+   "date": "2026-12-26",
    "created": 6,
    "finished": 2,
    "cancelled": 0,
@@ -3068,7 +3068,7 @@ export const daily = {
    "human_calls": 1
   },
   {
-   "date": "2026-12-25",
+   "date": "2026-12-27",
    "created": 4,
    "finished": 5,
    "cancelled": 0,
@@ -3171,7 +3171,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-26",
+   "date": "2026-12-28",
    "created": 3,
    "finished": 4,
    "cancelled": 0,
@@ -3274,7 +3274,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-27",
+   "date": "2026-12-29",
    "created": 2,
    "finished": 3,
    "cancelled": 0,
@@ -3377,7 +3377,7 @@ export const daily = {
    "human_calls": 2
   },
   {
-   "date": "2026-12-28",
+   "date": "2026-12-30",
    "created": 5,
    "finished": 1,
    "cancelled": 0,
@@ -3513,221 +3513,6 @@ export const daily = {
  ],
  "finished_tasks": [
   {
-   "at": "2026-11-29T01:00:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-11-30T01:00:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-11-30T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-11-30T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-11-30T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-01T01:00:00+00:00",
    "models": {
     "planner": {
@@ -3766,92 +3551,6 @@ export const daily = {
       "tokens": 22500,
       "all_tokens": 540000,
       "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-01T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-01T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
      }
     }
    }
@@ -3938,6 +3637,92 @@ export const daily = {
       "tokens": 25000,
       "all_tokens": 600000,
       "cost": 0.0075
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.2464
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
      }
     }
    }
@@ -4072,92 +3857,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-03T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-03T01:04:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-04T01:00:00+00:00",
    "models": {
     "planner": {
@@ -4239,92 +3938,6 @@ export const daily = {
       "tokens": 25000,
       "all_tokens": 600000,
       "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-04T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-04T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
      }
     }
    }
@@ -4459,7 +4072,222 @@ export const daily = {
    }
   },
   {
+   "at": "2026-12-05T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-05T01:04:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.224
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
+     }
+    }
+   }
+  },
+  {
    "at": "2026-12-06T01:00:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-06T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.224
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-06T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.2464
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-06T01:03:00+00:00",
    "models": {
     "planner": {
      "claude-opus-5-5": {
@@ -4631,92 +4459,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-07T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-07T01:04:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-08T01:00:00+00:00",
    "models": {
     "planner": {
@@ -4755,92 +4497,6 @@ export const daily = {
       "tokens": 22500,
       "all_tokens": 540000,
       "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-08T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-08T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
      }
     }
    }
@@ -4932,6 +4588,135 @@ export const daily = {
    }
   },
   {
+   "at": "2026-12-09T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.2464
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-09T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-09T01:04:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.224
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
+     }
+    }
+   }
+  },
+  {
    "at": "2026-12-10T01:00:00+00:00",
    "models": {
     "planner": {
@@ -4970,6 +4755,92 @@ export const daily = {
       "tokens": 22500,
       "all_tokens": 540000,
       "cost": 0.0068
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-10T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.224
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-10T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.2464
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
      }
     }
    }
@@ -5061,92 +4932,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-11T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-11T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 6300,
-      "tokens": 31500,
-      "all_tokens": 756000,
-      "cost": 0.441
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2160,
-      "tokens": 10800,
-      "all_tokens": 259200,
-      "cost": 0.1512
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 20160,
-      "tokens": 100800,
-      "all_tokens": 2419200,
-      "cost": 1.4112
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.2016
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4500,
-      "tokens": 22500,
-      "all_tokens": 540000,
-      "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-12T01:00:00+00:00",
    "models": {
     "planner": {
@@ -5185,92 +4970,6 @@ export const daily = {
       "tokens": 22500,
       "all_tokens": 540000,
       "cost": 0.0068
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-12T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7000,
-      "tokens": 35000,
-      "all_tokens": 840000,
-      "cost": 0.49
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2400,
-      "tokens": 12000,
-      "all_tokens": 288000,
-      "cost": 0.168
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 22400,
-      "tokens": 112000,
-      "all_tokens": 2688000,
-      "cost": 1.568
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.224
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5000,
-      "tokens": 25000,
-      "all_tokens": 600000,
-      "cost": 0.0075
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-12T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-5": {
-      "output": 7700,
-      "tokens": 38500,
-      "all_tokens": 924000,
-      "cost": 0.539
-     }
-    },
-    "designer": {
-     "claude-opus-5-5": {
-      "output": 2640,
-      "tokens": 13200,
-      "all_tokens": 316800,
-      "cost": 0.1848
-     }
-    },
-    "worker": {
-     "claude-opus-5-5": {
-      "output": 24640,
-      "tokens": 123200,
-      "all_tokens": 2956800,
-      "cost": 1.7248
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.2464
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 5500,
-      "tokens": 27500,
-      "all_tokens": 660000,
-      "cost": 0.0082
      }
     }
    }
@@ -5362,44 +5061,130 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-14T01:00:00+00:00",
+   "at": "2026-12-13T01:02:00+00:00",
    "models": {
     "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
      }
     },
     "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
      }
     },
     "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
      },
      "claude-sonnet-5-5": {
       "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.2464
      }
     },
     "reviewer": {
      "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-13T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-14T01:00:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
      }
     }
    }
@@ -5408,41 +5193,41 @@ export const daily = {
    "at": "2026-12-14T01:01:00+00:00",
    "models": {
     "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
      }
     },
     "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
      }
     },
     "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
      },
      "claude-sonnet-5-5": {
       "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.224
      }
     },
     "reviewer": {
      "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
      }
     }
    }
@@ -5451,127 +5236,41 @@ export const daily = {
    "at": "2026-12-14T01:02:00+00:00",
    "models": {
     "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
+     "claude-opus-5-5": {
+      "output": 7700,
+      "tokens": 38500,
+      "all_tokens": 924000,
+      "cost": 0.539
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2640,
+      "tokens": 13200,
+      "all_tokens": 316800,
+      "cost": 0.1848
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 24640,
+      "tokens": 123200,
+      "all_tokens": 2956800,
+      "cost": 1.7248
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
       "tokens": 30800,
       "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
+      "cost": 0.2464
      }
     },
     "reviewer": {
      "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-14T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-14T01:04:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
+      "output": 5500,
+      "tokens": 27500,
+      "all_tokens": 660000,
+      "cost": 0.0082
      }
     }
    }
@@ -5580,41 +5279,41 @@ export const daily = {
    "at": "2026-12-15T01:00:00+00:00",
    "models": {
     "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
+     "claude-opus-5-5": {
+      "output": 6300,
+      "tokens": 31500,
+      "all_tokens": 756000,
+      "cost": 0.441
      }
     },
     "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
+     "claude-opus-5-5": {
+      "output": 2160,
+      "tokens": 10800,
+      "all_tokens": 259200,
+      "cost": 0.1512
      }
     },
     "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
+     "claude-opus-5-5": {
+      "output": 20160,
+      "tokens": 100800,
+      "all_tokens": 2419200,
+      "cost": 1.4112
      },
      "claude-sonnet-5-5": {
       "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.2016
      }
     },
     "reviewer": {
      "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
+      "output": 4500,
+      "tokens": 22500,
+      "all_tokens": 540000,
+      "cost": 0.0068
      }
     }
    }
@@ -5623,127 +5322,41 @@ export const daily = {
    "at": "2026-12-15T01:01:00+00:00",
    "models": {
     "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
+     "claude-opus-5-5": {
+      "output": 7000,
+      "tokens": 35000,
+      "all_tokens": 840000,
+      "cost": 0.49
+     }
+    },
+    "designer": {
+     "claude-opus-5-5": {
+      "output": 2400,
+      "tokens": 12000,
+      "all_tokens": 288000,
+      "cost": 0.168
+     }
+    },
+    "worker": {
+     "claude-opus-5-5": {
+      "output": 22400,
+      "tokens": 112000,
+      "all_tokens": 2688000,
+      "cost": 1.568
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
       "tokens": 28000,
       "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
+      "cost": 0.224
      }
     },
     "reviewer": {
      "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-15T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-15T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
+      "output": 5000,
+      "tokens": 25000,
+      "all_tokens": 600000,
+      "cost": 0.0075
      }
     }
    }
@@ -5878,7 +5491,222 @@ export const daily = {
    }
   },
   {
+   "at": "2026-12-16T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-16T01:04:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
    "at": "2026-12-17T01:00:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-17T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-17T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-17T01:03:00+00:00",
    "models": {
     "planner": {
      "claude-opus-5-6": {
@@ -6050,92 +5878,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-18T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-18T01:04:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-19T01:00:00+00:00",
    "models": {
     "planner": {
@@ -6174,92 +5916,6 @@ export const daily = {
       "tokens": 18000,
       "all_tokens": 432000,
       "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-19T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-19T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
      }
     }
    }
@@ -6351,6 +6007,135 @@ export const daily = {
    }
   },
   {
+   "at": "2026-12-20T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-20T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-20T01:04:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
    "at": "2026-12-21T01:00:00+00:00",
    "models": {
     "planner": {
@@ -6389,6 +6174,92 @@ export const daily = {
       "tokens": 18000,
       "all_tokens": 432000,
       "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-21T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-21T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
      }
     }
    }
@@ -6480,92 +6351,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-22T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-22T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-23T01:00:00+00:00",
    "models": {
     "planner": {
@@ -6604,92 +6389,6 @@ export const daily = {
       "tokens": 18000,
       "all_tokens": 432000,
       "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-23T01:01:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-23T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
      }
     }
    }
@@ -6776,6 +6475,92 @@ export const daily = {
       "tokens": 20000,
       "all_tokens": 480000,
       "cost": 0.006
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-24T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-24T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
      }
     }
    }
@@ -6910,92 +6695,6 @@ export const daily = {
    }
   },
   {
-   "at": "2026-12-25T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-25T01:04:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5600,
-      "tokens": 28000,
-      "all_tokens": 672000,
-      "cost": 0.392
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1920,
-      "tokens": 9600,
-      "all_tokens": 230400,
-      "cost": 0.1344
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 17920,
-      "tokens": 89600,
-      "all_tokens": 2150400,
-      "cost": 1.2544
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 22400,
-      "all_tokens": 537600,
-      "cost": 0.1792
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4000,
-      "tokens": 20000,
-      "all_tokens": 480000,
-      "cost": 0.006
-     }
-    }
-   }
-  },
-  {
    "at": "2026-12-26T01:00:00+00:00",
    "models": {
     "planner": {
@@ -7077,92 +6776,6 @@ export const daily = {
       "tokens": 20000,
       "all_tokens": 480000,
       "cost": 0.006
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-26T01:02:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 6160,
-      "tokens": 30800,
-      "all_tokens": 739200,
-      "cost": 0.4312
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 2112,
-      "tokens": 10560,
-      "all_tokens": 253440,
-      "cost": 0.1478
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 19712,
-      "tokens": 98560,
-      "all_tokens": 2365440,
-      "cost": 1.3798
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 24640,
-      "all_tokens": 591360,
-      "cost": 0.1971
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 4400,
-      "tokens": 22000,
-      "all_tokens": 528000,
-      "cost": 0.0066
-     }
-    }
-   }
-  },
-  {
-   "at": "2026-12-26T01:03:00+00:00",
-   "models": {
-    "planner": {
-     "claude-opus-5-6": {
-      "output": 5040,
-      "tokens": 25200,
-      "all_tokens": 604800,
-      "cost": 0.3528
-     }
-    },
-    "designer": {
-     "claude-opus-5-6": {
-      "output": 1728,
-      "tokens": 8640,
-      "all_tokens": 207360,
-      "cost": 0.121
-     }
-    },
-    "worker": {
-     "claude-opus-5-6": {
-      "output": 16128,
-      "tokens": 80640,
-      "all_tokens": 1935360,
-      "cost": 1.129
-     },
-     "claude-sonnet-5-5": {
-      "output": 0,
-      "tokens": 20160,
-      "all_tokens": 483840,
-      "cost": 0.1613
-     }
-    },
-    "reviewer": {
-     "opencode-go/deepseek-v4.1-flash": {
-      "output": 3600,
-      "tokens": 18000,
-      "all_tokens": 432000,
-      "cost": 0.0054
      }
     }
    }
@@ -7297,7 +6910,394 @@ export const daily = {
    }
   },
   {
+   "at": "2026-12-27T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-27T01:04:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
    "at": "2026-12-28T01:00:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-28T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-28T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-28T01:03:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-29T01:00:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5040,
+      "tokens": 25200,
+      "all_tokens": 604800,
+      "cost": 0.3528
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1728,
+      "tokens": 8640,
+      "all_tokens": 207360,
+      "cost": 0.121
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 16128,
+      "tokens": 80640,
+      "all_tokens": 1935360,
+      "cost": 1.129
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 20160,
+      "all_tokens": 483840,
+      "cost": 0.1613
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 3600,
+      "tokens": 18000,
+      "all_tokens": 432000,
+      "cost": 0.0054
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-29T01:01:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 5600,
+      "tokens": 28000,
+      "all_tokens": 672000,
+      "cost": 0.392
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 1920,
+      "tokens": 9600,
+      "all_tokens": 230400,
+      "cost": 0.1344
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 17920,
+      "tokens": 89600,
+      "all_tokens": 2150400,
+      "cost": 1.2544
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 22400,
+      "all_tokens": 537600,
+      "cost": 0.1792
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4000,
+      "tokens": 20000,
+      "all_tokens": 480000,
+      "cost": 0.006
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-29T01:02:00+00:00",
+   "models": {
+    "planner": {
+     "claude-opus-5-6": {
+      "output": 6160,
+      "tokens": 30800,
+      "all_tokens": 739200,
+      "cost": 0.4312
+     }
+    },
+    "designer": {
+     "claude-opus-5-6": {
+      "output": 2112,
+      "tokens": 10560,
+      "all_tokens": 253440,
+      "cost": 0.1478
+     }
+    },
+    "worker": {
+     "claude-opus-5-6": {
+      "output": 19712,
+      "tokens": 98560,
+      "all_tokens": 2365440,
+      "cost": 1.3798
+     },
+     "claude-sonnet-5-5": {
+      "output": 0,
+      "tokens": 24640,
+      "all_tokens": 591360,
+      "cost": 0.1971
+     }
+    },
+    "reviewer": {
+     "opencode-go/deepseek-v4.1-flash": {
+      "output": 4400,
+      "tokens": 22000,
+      "all_tokens": 528000,
+      "cost": 0.0066
+     }
+    }
+   }
+  },
+  {
+   "at": "2026-12-30T01:00:00+00:00",
    "models": {
     "planner": {
      "claude-opus-5-6": {
@@ -7350,9 +7350,10 @@ export const limitsEdge = {
    "name": "Claude",
    "plan": null,
    "source": "claude_code",
+   "source_label": "Claude Code",
    "status": "no_data",
    "reason": "no_snapshot",
-   "note": "Нет снимка лимитов: он появится после первого ответа сессии Claude Code, запущенной aiflow.",
+   "note": "Нет снимка лимитов: он появится после первого ответа сессии Claude Code, запущенной Takt.",
    "fetched_at": null,
    "state": null,
    "windows": [
@@ -7385,19 +7386,20 @@ export const limitsEdge = {
    "name": "opencode",
    "plan": "Go",
    "source": "opencode_api",
+   "source_label": "opencode Go",
    "status": "error",
    "reason": "network",
    "note": "Не удалось связаться с opencode: показаны данные двухчасовой давности.",
-   "fetched_at": "2026-12-28T11:25:19+00:00",
+   "fetched_at": "2026-12-30T02:47:43+00:00",
    "state": "ok",
    "windows": [
     {
      "id": "five_hour",
      "state": "ok",
      "used_percent": 22,
-     "resets_at": "2026-12-28T16:00:19+00:00",
+     "resets_at": "2026-12-30T07:22:43+00:00",
      "window_seconds": 18000,
-     "started_at": "2026-12-28T11:00:19+00:00",
+     "started_at": "2026-12-30T02:22:43+00:00",
      "elapsed": 0.5,
      "target_percent": 50,
      "runs_out_at": null
@@ -7406,9 +7408,9 @@ export const limitsEdge = {
      "id": "week",
      "state": "ok",
      "used_percent": 41,
-     "resets_at": "2026-12-31T08:42:19+00:00",
+     "resets_at": "2027-01-02T00:04:43+00:00",
      "window_seconds": 604800,
-     "started_at": "2026-12-24T08:42:19+00:00",
+     "started_at": "2026-12-26T00:04:43+00:00",
      "elapsed": 0.6,
      "target_percent": 60,
      "runs_out_at": null
@@ -7431,10 +7433,11 @@ export const limitsEdge = {
    "name": "Codex",
    "plan": null,
    "source": "codex_app_server",
+   "source_label": "Codex",
    "status": "no_data",
    "reason": "no_limits",
    "note": "вход по ключу API: лимитов подписки нет",
-   "fetched_at": "2026-12-28T13:28:19+00:00",
+   "fetched_at": "2026-12-30T04:50:43+00:00",
    "state": null,
    "windows": [
     {
@@ -7466,10 +7469,11 @@ export const limitsEdge = {
    "name": "Antigravity (Gemini)",
    "plan": null,
    "source": "antigravity_cli",
+   "source_label": "Antigravity CLI",
    "status": "no_data",
    "reason": "no_limits",
    "note": "у этого аккаунта Antigravity нет квот подписки",
-   "fetched_at": "2026-12-28T13:28:19+00:00",
+   "fetched_at": "2026-12-30T04:50:43+00:00",
    "state": null,
    "windows": [
     {
@@ -7501,13 +7505,13 @@ export const limitsEdge = {
   {
    "provider": "opencode",
    "name": "opencode",
-   "at": "2026-12-28T11:20:19+00:00",
+   "at": "2026-12-30T02:42:43+00:00",
    "windows": [
     {
      "id": "week",
      "used_percent": 41,
      "threshold_percent": 40,
-     "resets_at": "2026-12-31T08:42:19+00:00"
+     "resets_at": "2027-01-02T00:04:43+00:00"
     }
    ],
    "waiting": 1
@@ -7551,7 +7555,83 @@ export const machine = {
  },
  "claude_usage_poll": true,
  "update_channel": "stable",
- "opencode_key_set": true
+ "opencode_key_set": true,
+ "limits_providers": [
+  {
+   "id": "claude",
+   "name": "Claude",
+   "windows": [
+    {
+     "id": "five_hour",
+     "label": "5 hours"
+    },
+    {
+     "id": "week",
+     "label": "week"
+    }
+   ]
+  },
+  {
+   "id": "opencode",
+   "name": "opencode",
+   "windows": [
+    {
+     "id": "five_hour",
+     "label": "5 hours"
+    },
+    {
+     "id": "week",
+     "label": "week"
+    },
+    {
+     "id": "month",
+     "label": "month"
+    }
+   ]
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "windows": [
+    {
+     "id": "five_hour",
+     "label": "5 hours"
+    },
+    {
+     "id": "week",
+     "label": "week"
+    }
+   ]
+  },
+  {
+   "id": "antigravity",
+   "name": "Antigravity (Gemini)",
+   "windows": [
+    {
+     "id": "five_hour",
+     "label": "5 hours"
+    },
+    {
+     "id": "week",
+     "label": "week"
+    }
+   ]
+  },
+  {
+   "id": "antigravity_3p",
+   "name": "Antigravity (Claude/GPT)",
+   "windows": [
+    {
+     "id": "five_hour",
+     "label": "5 hours"
+    },
+    {
+     "id": "week",
+     "label": "week"
+    }
+   ]
+  }
+ ]
 } satisfies MachineSettings as MachineSettings;
 
 export const tools = {
@@ -7573,6 +7653,29 @@ export const tools = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "alias",
+   "models_fixed": true,
+   "model_labels": {
+    "opus": "Opus",
+    "sonnet": "Sonnet",
+    "haiku": "Haiku",
+    "fable": "Fable"
+   },
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @anthropic-ai/claude-code",
+   "harnesses": [
+    {
+     "id": "claude-code",
+     "name": "Claude Code",
+     "plugin_install": false,
+     "plugin_update": true,
+     "mcp_install": false,
+     "install_command": "claude plugin install takt@takt-local"
+    }
+   ],
    "version": "2.1.4",
    "path": "C:\\Users\\…\\.local\\bin\\claude.exe",
    "login": "выполнен",
@@ -7636,6 +7739,23 @@ export const tools = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "provider/model",
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": true,
+   "install_hint": "npm i -g opencode-ai@latest",
+   "harnesses": [
+    {
+     "id": "opencode",
+     "name": "opencode",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.4.2",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\opencode.cmd",
    "login": "ключ opencode Go",
@@ -7674,6 +7794,23 @@ export const tools = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @openai/codex",
+   "harnesses": [
+    {
+     "id": "codex",
+     "name": "Codex",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "0.64.0",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\codex.cmd",
    "login": "выполнен",
@@ -7700,6 +7837,23 @@ export const tools = {
    "efforts": null,
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @qwen-code/qwen-code@latest",
+   "harnesses": [
+    {
+     "id": "qwen",
+     "name": "Qwen Code",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": null,
    "path": null,
    "login": null,
@@ -7728,6 +7882,23 @@ export const tools = {
    ],
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm https://antigravity.google/cli/install.ps1 | iex",
+   "harnesses": [
+    {
+     "id": "antigravity",
+     "name": "Antigravity CLI",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.2.0",
    "path": "C:\\Users\\…\\AppData\\Local\\Programs\\agy\\agy.exe",
    "login": "нужен вход",
@@ -7753,6 +7924,15 @@ export const tools = {
    "efforts": null,
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm 'https://cursor.com/install?win32=true' | iex",
+   "harnesses": [],
    "version": null,
    "path": "C:\\Users\\…\\AppData\\Local\\cursor-agent\\cursor-agent.exe",
    "login": "выполнен",
@@ -7765,7 +7945,8 @@ export const tools = {
    "used_by": []
   }
  ],
- "setup_done": true
+ "setup_done": true,
+ "installable_plugins": []
 } satisfies ToolsAnswer as ToolsAnswer;
 
 export const toolsSetup = {
@@ -7787,6 +7968,29 @@ export const toolsSetup = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "alias",
+   "models_fixed": true,
+   "model_labels": {
+    "opus": "Opus",
+    "sonnet": "Sonnet",
+    "haiku": "Haiku",
+    "fable": "Fable"
+   },
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @anthropic-ai/claude-code",
+   "harnesses": [
+    {
+     "id": "claude-code",
+     "name": "Claude Code",
+     "plugin_install": false,
+     "plugin_update": true,
+     "mcp_install": false,
+     "install_command": "claude plugin install takt@takt-local"
+    }
+   ],
    "version": "2.1.4",
    "path": "C:\\Users\\…\\.local\\bin\\claude.exe",
    "login": "выполнен",
@@ -7850,6 +8054,23 @@ export const toolsSetup = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "provider/model",
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": true,
+   "install_hint": "npm i -g opencode-ai@latest",
+   "harnesses": [
+    {
+     "id": "opencode",
+     "name": "opencode",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.4.2",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\opencode.cmd",
    "login": "ключ opencode Go",
@@ -7888,6 +8109,23 @@ export const toolsSetup = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @openai/codex",
+   "harnesses": [
+    {
+     "id": "codex",
+     "name": "Codex",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "0.64.0",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\codex.cmd",
    "login": "выполнен",
@@ -7914,6 +8152,23 @@ export const toolsSetup = {
    "efforts": null,
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @qwen-code/qwen-code@latest",
+   "harnesses": [
+    {
+     "id": "qwen",
+     "name": "Qwen Code",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": null,
    "path": null,
    "login": null,
@@ -7942,6 +8197,23 @@ export const toolsSetup = {
    ],
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm https://antigravity.google/cli/install.ps1 | iex",
+   "harnesses": [
+    {
+     "id": "antigravity",
+     "name": "Antigravity CLI",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.2.0",
    "path": "C:\\Users\\…\\AppData\\Local\\Programs\\agy\\agy.exe",
    "login": "нужен вход",
@@ -7967,6 +8239,15 @@ export const toolsSetup = {
    "efforts": null,
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm 'https://cursor.com/install?win32=true' | iex",
+   "harnesses": [],
    "version": null,
    "path": null,
    "login": null,
@@ -7979,7 +8260,8 @@ export const toolsSetup = {
    "used_by": []
   }
  ],
- "setup_done": false
+ "setup_done": false,
+ "installable_plugins": []
 } satisfies ToolsAnswer as ToolsAnswer;
 
 export const toolsStates = {
@@ -8001,6 +8283,29 @@ export const toolsStates = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "alias",
+   "models_fixed": true,
+   "model_labels": {
+    "opus": "Opus",
+    "sonnet": "Sonnet",
+    "haiku": "Haiku",
+    "fable": "Fable"
+   },
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @anthropic-ai/claude-code",
+   "harnesses": [
+    {
+     "id": "claude-code",
+     "name": "Claude Code",
+     "plugin_install": false,
+     "plugin_update": true,
+     "mcp_install": false,
+     "install_command": "claude plugin install takt@takt-local"
+    }
+   ],
    "version": "2.1.4",
    "path": "C:\\Users\\…\\.local\\bin\\claude.exe",
    "login": "выполнен",
@@ -8064,6 +8369,23 @@ export const toolsStates = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": "provider/model",
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": true,
+   "install_hint": "npm i -g opencode-ai@latest",
+   "harnesses": [
+    {
+     "id": "opencode",
+     "name": "opencode",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.4.2",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\opencode.cmd",
    "login": "ключ opencode Go",
@@ -8102,6 +8424,23 @@ export const toolsStates = {
    ],
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @openai/codex",
+   "harnesses": [
+    {
+     "id": "codex",
+     "name": "Codex",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "0.64.0",
    "path": "C:\\Users\\…\\AppData\\Roaming\\npm\\codex.cmd",
    "login": "выполнен",
@@ -8128,6 +8467,23 @@ export const toolsStates = {
    "efforts": null,
    "session": true,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "npm install -g @qwen-code/qwen-code@latest",
+   "harnesses": [
+    {
+     "id": "qwen",
+     "name": "Qwen Code",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": null,
    "path": null,
    "login": null,
@@ -8156,6 +8512,23 @@ export const toolsStates = {
    ],
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm https://antigravity.google/cli/install.ps1 | iex",
+   "harnesses": [
+    {
+     "id": "antigravity",
+     "name": "Antigravity CLI",
+     "plugin_install": true,
+     "plugin_update": true,
+     "mcp_install": false
+    }
+   ],
    "version": "1.2.0",
    "path": "C:\\Users\\…\\AppData\\Local\\Programs\\agy\\agy.exe",
    "login": "нужен вход",
@@ -8181,6 +8554,15 @@ export const toolsStates = {
    "efforts": null,
    "session": true,
    "reviews": false,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": "irm 'https://cursor.com/install?win32=true' | iex",
+   "harnesses": [],
    "version": null,
    "path": "C:\\Users\\…\\AppData\\Local\\cursor-agent\\cursor-agent.exe",
    "login": "выполнен",
@@ -8203,6 +8585,15 @@ export const toolsStates = {
    "efforts": null,
    "session": false,
    "reviews": true,
+   "plugin_id": null,
+   "plugin_installed": true,
+   "model_format": null,
+   "models_fixed": false,
+   "model_labels": null,
+   "session_hint": null,
+   "login_raw": false,
+   "install_hint": null,
+   "harnesses": [],
    "version": null,
    "path": "C:\\Users\\…\\AppData\\Roaming\\Python\\Scripts\\aider.exe",
    "login": null,
@@ -8217,11 +8608,12 @@ export const toolsStates = {
    "models_command": null
   }
  ],
- "setup_done": true
+ "setup_done": true,
+ "installable_plugins": []
 } satisfies ToolsAnswer as ToolsAnswer;
 
 export const projectConfig = {
- "file": ".aiflow/config.json",
+ "file": ".takt/config.json",
  "mode": "project",
  "sections": [
   {
@@ -8279,7 +8671,7 @@ export const projectConfig = {
     },
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code; Antigravity CLI запускается с --dangerously-skip-permissions без запросов прав, хуки aiflow продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -8328,8 +8720,8 @@ export const projectConfig = {
      ]
     },
     {
-     "label": "Показывать проект серверу aiflow",
-     "hint": "Нода, вошедшая в сервер aiflow, показывает ему этот проект и берёт его команды.",
+     "label": "Показывать проект серверу Takt",
+     "hint": "Нода, вошедшая в сервер Takt, показывает ему этот проект и берёт его команды.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -8348,7 +8740,7 @@ export const projectConfig = {
    "fields": [
     {
      "label": "Подключённые папки",
-     "hint": "Хранится в .aiflow/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
+     "hint": "Хранится в .takt/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
      "kind": "folders",
      "project_only": true,
      "controls": [
@@ -9041,7 +9433,7 @@ export const projectConfig = {
     },
     {
      "label": "Запускать ревью без исполнителя",
-     "hint": "Ветка PR не отстаёт от базовой — aiflow запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
+     "hint": "Ветка PR не отстаёт от базовой — Takt запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -9228,7 +9620,7 @@ export const projectConfig = {
     },
     {
      "label": "Базовая ветка покраснела после мержа",
-     "hint": "Чинить самому: aiflow перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
+     "hint": "Чинить самому: Takt перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -9282,7 +9674,7 @@ export const projectConfig = {
     },
     {
      "label": "Команды после мержа",
-     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — AIFLOW_TASK, AIFLOW_PR, AIFLOW_BASE.",
+     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — TAKT_TASK, TAKT_PR, TAKT_BASE.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -9299,7 +9691,7 @@ export const projectConfig = {
     },
     {
      "label": "Метки PR",
-     "hint": "Метки GitHub, которыми aiflow отмечает состояние PR.",
+     "hint": "Метки GitHub, которыми Takt отмечает состояние PR.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -9341,7 +9733,7 @@ export const projectConfig = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; aiflow перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -9350,8 +9742,8 @@ export const projectConfig = {
        "kind": "seg",
        "choices": [
         {
-         "value": "aiflow",
-         "label": "Агент плагина — aiflow:explorer"
+         "value": "takt",
+         "label": "Агент плагина — takt:explorer"
         },
         {
          "value": "project",
@@ -9389,7 +9781,7 @@ export const projectConfig = {
     },
     {
      "label": "Команда тестов",
-     "hint": "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test aiflow отклоняет. Пусто — тесты как обычно.",
+     "hint": "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test Takt отклоняет. Пусто — тесты как обычно.",
      "kind": "controls",
      "project_only": true,
      "controls": [
@@ -9405,7 +9797,7 @@ export const projectConfig = {
     },
     {
      "label": "Команда dev-сервера",
-     "hint": "Для aiflow serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
+     "hint": "Для takt serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
      "kind": "controls",
      "project_only": true,
      "controls": [
@@ -9549,7 +9941,7 @@ export const projectConfig = {
    "fields": [
     {
      "label": "Только человек, и в режиме цели",
-     "hint": "Задаче цели aiflow сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
+     "hint": "Задаче цели Takt сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -9560,13 +9952,13 @@ export const projectConfig = {
        "width": 640,
        "placeholder": "например: src/Server/Auth/**",
        "max": 1000,
-       "empty": "Задаче цели aiflow разрешит любой путь."
+       "empty": "Задаче цели Takt разрешит любой путь."
       }
      ]
     },
     {
      "label": "Защищённые пути",
-     "hint": "PR, который меняет эти пути, aiflow не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
+     "hint": "PR, который меняет эти пути, Takt не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -9667,7 +10059,7 @@ export const projectConfig = {
     },
     {
      "label": "Приложенные файлы",
-     "hint": "Файлы из «Добавить файлы» и aiflow attach. 0 — не удалять.",
+     "hint": "Файлы из «Добавить файлы» и takt attach. 0 — не удалять.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -9754,7 +10146,7 @@ export const projectConfig = {
    "key": "folders",
    "value": [
     {
-     "path": "C:\\Users\\me\\.aiflow\\design\\shop-panel",
+     "path": "C:\\Users\\me\\.takt\\design\\shop-panel",
      "label": "UI",
      "description": "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md",
      "access": "read",
@@ -10215,8 +10607,8 @@ export const projectConfig = {
   },
   {
    "key": "explorer",
-   "value": "aiflow",
-   "default": "aiflow",
+   "value": "takt",
+   "default": "takt",
    "is_set": false
   },
   {
@@ -10288,7 +10680,7 @@ export const projectConfig = {
   {
    "key": "goal_keep_paths",
    "value": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -10296,7 +10688,7 @@ export const projectConfig = {
     "infra/**"
    ],
    "default": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -10311,7 +10703,7 @@ export const projectConfig = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -10336,7 +10728,7 @@ export const projectConfig = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -10421,7 +10813,16 @@ export const projectConfig = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "alias",
+    "models_fixed": true,
+    "model_labels": {
+     "opus": "Opus",
+     "sonnet": "Sonnet",
+     "haiku": "Haiku",
+     "fable": "Fable"
+    }
    },
    {
     "id": "opencode",
@@ -10441,7 +10842,11 @@ export const projectConfig = {
      "medium",
      "high"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "provider/model",
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "codex",
@@ -10462,7 +10867,11 @@ export const projectConfig = {
      "high",
      "xhigh"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "qwen",
@@ -10473,7 +10882,11 @@ export const projectConfig = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "antigravity",
@@ -10493,7 +10906,11 @@ export const projectConfig = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "cursor",
@@ -10504,14 +10921,18 @@ export const projectConfig = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    }
   ]
  }
 } satisfies ConfigAnswer as ConfigAnswer;
 
 export const projectConfigTools = {
- "file": ".aiflow/config.json",
+ "file": ".takt/config.json",
  "mode": "project",
  "sections": [
   {
@@ -10569,7 +10990,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code; Antigravity CLI запускается с --dangerously-skip-permissions без запросов прав, хуки aiflow продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -10618,8 +11039,8 @@ export const projectConfigTools = {
      ]
     },
     {
-     "label": "Показывать проект серверу aiflow",
-     "hint": "Нода, вошедшая в сервер aiflow, показывает ему этот проект и берёт его команды.",
+     "label": "Показывать проект серверу Takt",
+     "hint": "Нода, вошедшая в сервер Takt, показывает ему этот проект и берёт его команды.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -10638,7 +11059,7 @@ export const projectConfigTools = {
    "fields": [
     {
      "label": "Подключённые папки",
-     "hint": "Хранится в .aiflow/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
+     "hint": "Хранится в .takt/config.json этого компьютера — в репозиторий не попадает. Содержимое в задание не копируется: только путь, метка и описание; папка передаётся сессии как доступная для чтения. Запись — только если разрешена. Папки нет на диске — задачи идут без неё, на странице проекта она красная. Папки видны на странице проекта под заголовком — щелчок открывает их в проводнике.",
      "kind": "folders",
      "project_only": true,
      "controls": [
@@ -11331,7 +11752,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Запускать ревью без исполнителя",
-     "hint": "Ветка PR не отстаёт от базовой — aiflow запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
+     "hint": "Ветка PR не отстаёт от базовой — Takt запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11518,7 +11939,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Базовая ветка покраснела после мержа",
-     "hint": "Чинить самому: aiflow перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
+     "hint": "Чинить самому: Takt перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11572,7 +11993,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Команды после мержа",
-     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — AIFLOW_TASK, AIFLOW_PR, AIFLOW_BASE.",
+     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — TAKT_TASK, TAKT_PR, TAKT_BASE.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -11589,7 +12010,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Метки PR",
-     "hint": "Метки GitHub, которыми aiflow отмечает состояние PR.",
+     "hint": "Метки GitHub, которыми Takt отмечает состояние PR.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11631,7 +12052,7 @@ export const projectConfigTools = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; aiflow перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11640,8 +12061,8 @@ export const projectConfigTools = {
        "kind": "seg",
        "choices": [
         {
-         "value": "aiflow",
-         "label": "Агент плагина — aiflow:explorer"
+         "value": "takt",
+         "label": "Агент плагина — takt:explorer"
         },
         {
          "value": "project",
@@ -11679,7 +12100,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Команда тестов",
-     "hint": "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test aiflow отклоняет. Пусто — тесты как обычно.",
+     "hint": "На место {args} сессия ставит то, что дала бы раннеру тестов. Когда команда задана, прямой dotnet test, pytest, npm test Takt отклоняет. Пусто — тесты как обычно.",
      "kind": "controls",
      "project_only": true,
      "controls": [
@@ -11695,7 +12116,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Команда dev-сервера",
-     "hint": "Для aiflow serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
+     "hint": "Для takt serve без команды; {port} заменяется свободным портом. Пусто — команду называет сессия.",
      "kind": "controls",
      "project_only": true,
      "controls": [
@@ -11839,7 +12260,7 @@ export const projectConfigTools = {
    "fields": [
     {
      "label": "Только человек, и в режиме цели",
-     "hint": "Задаче цели aiflow сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
+     "hint": "Задаче цели Takt сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -11850,13 +12271,13 @@ export const projectConfigTools = {
        "width": 640,
        "placeholder": "например: src/Server/Auth/**",
        "max": 1000,
-       "empty": "Задаче цели aiflow разрешит любой путь."
+       "empty": "Задаче цели Takt разрешит любой путь."
       }
      ]
     },
     {
      "label": "Защищённые пути",
-     "hint": "PR, который меняет эти пути, aiflow не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
+     "hint": "PR, который меняет эти пути, Takt не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -11957,7 +12378,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Приложенные файлы",
-     "hint": "Файлы из «Добавить файлы» и aiflow attach. 0 — не удалять.",
+     "hint": "Файлы из «Добавить файлы» и takt attach. 0 — не удалять.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -12044,7 +12465,7 @@ export const projectConfigTools = {
    "key": "folders",
    "value": [
     {
-     "path": "C:\\Users\\me\\.aiflow\\design\\shop-panel",
+     "path": "C:\\Users\\me\\.takt\\design\\shop-panel",
      "label": "UI",
      "description": "Макет панели: сверяться при задачах по интерфейсу. Что менять — в HANDOFF.md",
      "access": "read",
@@ -12505,8 +12926,8 @@ export const projectConfigTools = {
   },
   {
    "key": "explorer",
-   "value": "aiflow",
-   "default": "aiflow",
+   "value": "takt",
+   "default": "takt",
    "is_set": false
   },
   {
@@ -12578,7 +12999,7 @@ export const projectConfigTools = {
   {
    "key": "goal_keep_paths",
    "value": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -12586,7 +13007,7 @@ export const projectConfigTools = {
     "infra/**"
    ],
    "default": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -12601,7 +13022,7 @@ export const projectConfigTools = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -12626,7 +13047,7 @@ export const projectConfigTools = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -12711,7 +13132,16 @@ export const projectConfigTools = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "alias",
+    "models_fixed": true,
+    "model_labels": {
+     "opus": "Opus",
+     "sonnet": "Sonnet",
+     "haiku": "Haiku",
+     "fable": "Fable"
+    }
    },
    {
     "id": "opencode",
@@ -12731,7 +13161,11 @@ export const projectConfigTools = {
      "medium",
      "high"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "provider/model",
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "codex",
@@ -12752,7 +13186,11 @@ export const projectConfigTools = {
      "high",
      "xhigh"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "qwen",
@@ -12763,7 +13201,11 @@ export const projectConfigTools = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "antigravity",
@@ -12783,7 +13225,11 @@ export const projectConfigTools = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "cursor",
@@ -12794,7 +13240,11 @@ export const projectConfigTools = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "custom-aider",
@@ -12805,14 +13255,18 @@ export const projectConfigTools = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": false
+    "session": false,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    }
   ]
  }
 } satisfies ConfigAnswer as ConfigAnswer;
 
 export const defaultConfig = {
- "file": "~/.aiflow/config.json",
+ "file": "~/.takt/config.json",
  "mode": "defaults",
  "sections": [
   {
@@ -12822,7 +13276,7 @@ export const defaultConfig = {
    "fields": [
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code; Antigravity CLI запускается с --dangerously-skip-permissions без запросов прав, хуки aiflow продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -12871,8 +13325,8 @@ export const defaultConfig = {
      ]
     },
     {
-     "label": "Показывать проект серверу aiflow",
-     "hint": "Нода, вошедшая в сервер aiflow, показывает ему этот проект и берёт его команды.",
+     "label": "Показывать проект серверу Takt",
+     "hint": "Нода, вошедшая в сервер Takt, показывает ему этот проект и берёт его команды.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13565,7 +14019,7 @@ export const defaultConfig = {
     },
     {
      "label": "Запускать ревью без исполнителя",
-     "hint": "Ветка PR не отстаёт от базовой — aiflow запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
+     "hint": "Ветка PR не отстаёт от базовой — Takt запускает ревью сам и не будит сессию исполнителя: пробуждение модели стоит загрузки всего её контекста.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13752,7 +14206,7 @@ export const defaultConfig = {
     },
     {
      "label": "Базовая ветка покраснела после мержа",
-     "hint": "Чинить самому: aiflow перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
+     "hint": "Чинить самому: Takt перезапускает упавшие задания сборки, а если они падают снова, ставит задачу на починку — она идёт несмотря на паузу.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13806,7 +14260,7 @@ export const defaultConfig = {
     },
     {
      "label": "Команды после мержа",
-     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — AIFLOW_TASK, AIFLOW_PR, AIFLOW_BASE.",
+     "hint": "Выполняются по очереди в папке проекта, в фоне, по одной задаче за раз. Например, выкатить смерженное на свою машину. В окружении — TAKT_TASK, TAKT_PR, TAKT_BASE.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -13823,7 +14277,7 @@ export const defaultConfig = {
     },
     {
      "label": "Метки PR",
-     "hint": "Метки GitHub, которыми aiflow отмечает состояние PR.",
+     "hint": "Метки GitHub, которыми Takt отмечает состояние PR.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13865,7 +14319,7 @@ export const defaultConfig = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; aiflow перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13874,8 +14328,8 @@ export const defaultConfig = {
        "kind": "seg",
        "choices": [
         {
-         "value": "aiflow",
-         "label": "Агент плагина — aiflow:explorer"
+         "value": "takt",
+         "label": "Агент плагина — takt:explorer"
         },
         {
          "value": "project",
@@ -13993,7 +14447,7 @@ export const defaultConfig = {
    "fields": [
     {
      "label": "Только человек, и в режиме цели",
-     "hint": "Задаче цели aiflow сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
+     "hint": "Задаче цели Takt сам разрешает защищённый путь, который ей нужен: ночью спросить некого. Эти пути он не разрешает никогда. «**» — не разрешать ничего.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -14004,13 +14458,13 @@ export const defaultConfig = {
        "width": 640,
        "placeholder": "например: src/Server/Auth/**",
        "max": 1000,
-       "empty": "Задаче цели aiflow разрешит любой путь."
+       "empty": "Задаче цели Takt разрешит любой путь."
       }
      ]
     },
     {
      "label": "Защищённые пути",
-     "hint": "PR, который меняет эти пути, aiflow не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
+     "hint": "PR, который меняет эти пути, Takt не мержит сам — он ждёт человека. «**/auth/**» здесь нет намеренно: он задевает и экран входа во фронтенде; серверную аутентификацию защищайте путём проекта.",
      "kind": "list",
      "project_only": false,
      "controls": [
@@ -14111,7 +14565,7 @@ export const defaultConfig = {
     },
     {
      "label": "Приложенные файлы",
-     "hint": "Файлы из «Добавить файлы» и aiflow attach. 0 — не удалять.",
+     "hint": "Файлы из «Добавить файлы» и takt attach. 0 — не удалять.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -14604,8 +15058,8 @@ export const defaultConfig = {
   },
   {
    "key": "explorer",
-   "value": "aiflow",
-   "default": "aiflow",
+   "value": "takt",
+   "default": "takt",
    "is_set": false
   },
   {
@@ -14647,7 +15101,7 @@ export const defaultConfig = {
   {
    "key": "goal_keep_paths",
    "value": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -14655,7 +15109,7 @@ export const defaultConfig = {
     "infra/**"
    ],
    "default": [
-    ".aiflow/**",
+    ".takt/**",
     ".claude/**",
     ".opencode/**",
     "**/*.env*",
@@ -14670,7 +15124,7 @@ export const defaultConfig = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -14695,7 +15149,7 @@ export const defaultConfig = {
     ".github/**",
     ".claude/**",
     ".opencode/**",
-    ".aiflow/**",
+    ".takt/**",
     "design/**",
     "components/ui/**",
     "**/migrations/**",
@@ -14780,7 +15234,16 @@ export const defaultConfig = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "alias",
+    "models_fixed": true,
+    "model_labels": {
+     "opus": "Opus",
+     "sonnet": "Sonnet",
+     "haiku": "Haiku",
+     "fable": "Fable"
+    }
    },
    {
     "id": "opencode",
@@ -14800,7 +15263,11 @@ export const defaultConfig = {
      "medium",
      "high"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": "provider/model",
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "codex",
@@ -14821,7 +15288,11 @@ export const defaultConfig = {
      "high",
      "xhigh"
     ],
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "qwen",
@@ -14832,7 +15303,11 @@ export const defaultConfig = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": true,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "antigravity",
@@ -14852,7 +15327,11 @@ export const defaultConfig = {
      "xhigh",
      "max"
     ],
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    },
    {
     "id": "cursor",
@@ -14863,7 +15342,11 @@ export const defaultConfig = {
     "models_at": null,
     "models_error": null,
     "efforts": null,
-    "session": true
+    "session": true,
+    "reviews": false,
+    "model_format": null,
+    "models_fixed": false,
+    "model_labels": null
    }
   ]
  }

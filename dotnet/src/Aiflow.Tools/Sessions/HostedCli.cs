@@ -48,7 +48,7 @@ public sealed record HostedSeams
     /// <summary>The registry of the panel consoles; null: <see cref="PanelAttaches.DefaultPath"/>.</summary>
     public string? PanelRegistry { get; init; }
 
-    /// <summary>The copy of <c>aiflow-holder</c> for a home, or the error; null: <see cref="Holder.HolderInstall.Ensure"/>.</summary>
+    /// <summary>The copy of <c>takt-holder</c> for a home, or the error; null: <see cref="Holder.HolderInstall.Ensure"/>.</summary>
     public Func<string, (string? Path, string? Error)>? Holder { get; init; }
 
     /// <summary>Sends a command to the holder of a record; null: <see cref="Holder.HolderChannel.Call"/>.</summary>
@@ -119,7 +119,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         var sid = JsonRead.Str(record["sid"]);
         var env = new JsonObject
         {
-            ["AIFLOW_SESSION"] = sid,
+            ["TAKT_SESSION"] = sid,
             ["CLAUDE_JOB_DIR"] = HostedSessions.JobDir(sid, Home),
             [HeadlessBrowser] = "true",
         };
@@ -213,7 +213,8 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
     private IReadOnlyList<string>? GhShimAiflow() =>
         Seams.Aiflow() is { Count: > 0 } aiflow ? aiflow
-        : Seams.Which("aiflow") is { Length: > 0 } exe ? [exe]
+        : Seams.Which("takt") is { Length: > 0 } exe ? [exe]
+        : Seams.Which("aiflow") is { Length: > 0 } legacy ? [legacy]
         : null;
 
     /// <summary>
@@ -497,7 +498,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     /// <summary>Why this CLI cannot start a session of <paramref name="run"/>; null: it can, or there is no run.</summary>
     protected string? RunError(SessionRun? run) => run is null ? null
         : AgentAccess.Refusal(Tool, run.Access)
-            ?? (Seams.Aiflow() is { Count: > 0 } ? null : Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+            ?? (Seams.Aiflow() is { Count: > 0 } ? null : Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
 
     /// <summary>The MCP server of the run of <paramref name="record"/>, with the aiflow of now; null: it has no run.</summary>
     protected RunServer? ServerOf(JsonObject record) => SessionRun.Of(record) is { } run && Seams.Aiflow() is { Count: > 0 } aiflow
@@ -579,7 +580,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         var aiflow = Seams.Aiflow();
         if (aiflow is null || aiflow.Count == 0)
         {
-            return (null, Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+            return (null, Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
         }
 
         if (current is not null)
@@ -761,9 +762,9 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         return HostedSessions.Remove(sid, Home);
     }
 
-    /// <summary><c>aiflow session-view &lt;sid&gt;</c>: the live turn, then the interactive conversation, in one console.</summary>
+    /// <summary><c>takt session-view &lt;sid&gt;</c>: the live turn, then the interactive conversation, in one console.</summary>
     public virtual IReadOnlyList<string> AttachCommand(string sid, bool running) =>
-        [.. Seams.Aiflow() ?? ["aiflow"], "session-view", sid];
+        [.. Seams.Aiflow() ?? ["takt"], "session-view", sid];
 
     /// <summary>
     /// The interactive command of the session (program and arguments), with the files of the session written; null
@@ -1126,12 +1127,12 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     }
 }
 
-/// <summary>The running aiflow and process trees.</summary>
+/// <summary>The running Takt and process trees.</summary>
 public static class AiflowExe
 {
     /// <summary>
-    /// The running <c>aiflow</c>: its apphost (or single file), or <c>dotnet aiflow.dll</c> when the process is the
-    /// <c>dotnet</c> host. Null when this process is not <c>aiflow</c> and none is next to it (a test host).
+    /// The running <c>takt</c>: its apphost (or single file), or <c>dotnet takt.dll</c> when the process is the
+    /// <c>dotnet</c> host. Null when this process is not <c>takt</c> and none is next to it (a test host).
     /// </summary>
     public static IReadOnlyList<string>? Command()
     {
@@ -1141,21 +1142,35 @@ public static class AiflowExe
             return null;
         }
 
-        if (string.Equals(Path.GetFileNameWithoutExtension(host), "aiflow", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Path.GetFileNameWithoutExtension(host), "takt", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Path.GetFileNameWithoutExtension(host), "aiflow", StringComparison.OrdinalIgnoreCase))
         {
             return [host];
         }
 
         var dir = AppContext.BaseDirectory;
-        var apphost = Path.Combine(dir, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow");
+        var apphost = Path.Combine(dir, OperatingSystem.IsWindows() ? "takt.exe" : "takt");
         if (File.Exists(apphost))
         {
             return [apphost];
         }
 
-        var dll = Path.Combine(dir, "aiflow.dll");
-        return File.Exists(dll) && string.Equals(Path.GetFileNameWithoutExtension(host), "dotnet",
-            StringComparison.OrdinalIgnoreCase) ? [host, dll] : null;
+        var dll = Path.Combine(dir, "takt.dll");
+        if (File.Exists(dll) && string.Equals(Path.GetFileNameWithoutExtension(host), "dotnet",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return [host, dll];
+        }
+
+        var legacyApphost = Path.Combine(dir, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow");
+        if (File.Exists(legacyApphost))
+        {
+            return [legacyApphost];
+        }
+
+        var legacyDll = Path.Combine(dir, "aiflow.dll");
+        return File.Exists(legacyDll) && string.Equals(Path.GetFileNameWithoutExtension(host), "dotnet",
+            StringComparison.OrdinalIgnoreCase) ? [host, legacyDll] : null;
     }
 
     /// <summary>Kills the process <paramref name="pid"/> with its children; a process that is gone is no error.</summary>

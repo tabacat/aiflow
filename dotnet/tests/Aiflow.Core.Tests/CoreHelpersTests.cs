@@ -98,13 +98,27 @@ public sealed class CoreHelpersTests : IDisposable
     [Fact]
     public void AmendMarkerNumberInBothFormats()
     {
-        Assert.Equal("<!-- aiflow:amend n=4 -->", Amendments.Marker(4));
+        Assert.Equal("<!-- takt:amend n=4 -->", Amendments.Marker(4));
+        Assert.Equal(4, Amendments.MarkerNumber("x\n<!-- takt:amend n=4 -->\n**Дополнение к задаче №9**"));
         Assert.Equal(4, Amendments.MarkerNumber("x\n<!-- aiflow:amend n=4 -->\n**Дополнение к задаче №9**"));
+        Assert.Equal(2, Amendments.MarkerNumber("<!-- takt:amend -->\n**Дополнение к задаче №2**\nтекст"));
         Assert.Equal(2, Amendments.MarkerNumber("<!-- aiflow:amend -->\n**Дополнение к задаче №2**\nтекст"));
+        Assert.Equal(3, Amendments.MarkerNumber("<!-- takt:amend -->\n**Addition to the task, #3**\ntext"));
         Assert.Equal(3, Amendments.MarkerNumber("<!-- aiflow:amend -->\n**Addition to the task, #3**\ntext"));
+        Assert.Null(Amendments.MarkerNumber("<!-- takt:amend -->\nбез заголовка"));
         Assert.Null(Amendments.MarkerNumber("<!-- aiflow:amend -->\nбез заголовка"));
         Assert.Null(Amendments.MarkerNumber("**Дополнение к задаче №2**"));
         Assert.Null(Amendments.MarkerNumber(null));
+    }
+
+    [Fact]
+    public void CommentsFilterBothTaktAndLegacyAiflowMarkers()
+    {
+        Assert.Equal("<!-- takt:amend -->", Comments.AmendMarker);
+        Assert.Equal("<!-- aiflow:amend -->", Comments.LegacyAmendMarker);
+        Assert.False(Comments.IsHumanComment(new JsonObject { ["body"] = "<!-- takt:note -->\nhi", ["author"] = new JsonObject { ["login"] = "alice" } }));
+        Assert.False(Comments.IsHumanComment(new JsonObject { ["body"] = "<!-- aiflow:note -->\nhi", ["author"] = new JsonObject { ["login"] = "alice" } }));
+        Assert.True(Comments.IsHumanComment(new JsonObject { ["body"] = "looks good", ["author"] = new JsonObject { ["login"] = "alice" } }));
     }
 
     [Fact]

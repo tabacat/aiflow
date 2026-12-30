@@ -215,7 +215,7 @@ public partial class Dispatcher
         else if (AgeMinutes(run["no_server_at"]) >= ServerWait)
         {
             StopSession(e); // the next turn starts a new process, with new servers
-            ToHuman(t, Lang.L("инструменты aiflow в сессии агента не запустились", "the aiflow tools in the session of the agent did not start"), "agent_server");
+            ToHuman(t, Lang.L("инструменты Takt в сессии агента не запустились", "the Takt tools in the session of the agent did not start"), "agent_server");
         }
 
         return false;

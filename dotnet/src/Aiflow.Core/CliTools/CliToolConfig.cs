@@ -17,7 +17,7 @@ public sealed record CustomCli(string Id, string Name, string Run, string? Model
 }
 
 /// <summary>
-/// The <c>tools</c> key of the service file (<c>~/.aiflow/config.json</c>): <c>{ "&lt;id&gt;": { "enabled": bool } }</c>
+/// The <c>tools</c> key of the service file (<c>~/.takt/config.json</c>): <c>{ "&lt;id&gt;": { "enabled": bool } }</c>
 /// for the known CLIs and <c>{ "custom": true, "name", "run", "models"?, "resume"?, "session_re"?, "enabled" }</c> for
 /// the added ones. An absent entry is the default of the catalogue (<see cref="CliToolSpec.DefaultOn"/>). A machine key:
 /// never copied into projects.
@@ -140,8 +140,8 @@ public static class CliToolConfig
 
         return value.Contains("{prompt}", StringComparison.Ordinal)
             ? null
-            : Lang.L("в команде нужен {prompt}: туда aiflow подставит файл с заданием",
-                "the command needs {prompt}: aiflow puts the file of the task there");
+            : Lang.L("в команде нужен {prompt}: туда Takt подставит файл с заданием",
+                "the command needs {prompt}: Takt puts the file of the task there");
     }
 
     /// <summary>Why <paramref name="models"/> is not a valid models command, or null; empty is valid (no list).</summary>
@@ -182,8 +182,8 @@ public static class CliToolConfig
 
         if (!command.Contains("{session}", StringComparison.Ordinal) || !command.Contains("{prompt}", StringComparison.Ordinal))
         {
-            return ("resume", Lang.L("в команде продолжения нужны {session} и {prompt}: туда aiflow подставит id сессии и файл с сообщением",
-                "the continuation command needs {session} and {prompt}: aiflow puts the session id and the file of the message there"));
+            return ("resume", Lang.L("в команде продолжения нужны {session} и {prompt}: туда Takt подставит id сессии и файл с сообщением",
+                "the continuation command needs {session} and {prompt}: Takt puts the session id and the file of the message there"));
         }
 
         if (pattern.Length == 0)

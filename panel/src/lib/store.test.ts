@@ -140,5 +140,5 @@ test("the language of the state becomes the language of the page", async () => {
   await start(fakePanel({ "GET /api/state": () => ({ ...state("1"), lang: "ru" }) }));
   expect(lang()).toBe("ru");
   expect(document.documentElement.lang).toBe("ru");
-  expect(localStorage.getItem("aiflow.lang")).toBe("ru");
+  expect(localStorage.getItem("takt.lang")).toBe("ru");
 });

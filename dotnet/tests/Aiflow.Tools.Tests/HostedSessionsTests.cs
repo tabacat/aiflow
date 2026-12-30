@@ -105,7 +105,7 @@ public sealed class HostedSessionsTests : IDisposable
         var launch = Launch(first);
         Assert.Equal("adapter", JsonRead.AsString(launch["harness"]));
         Assert.Equal((_root, "gpt-5.2", "high"), (JsonRead.Str(launch["cwd"]), JsonRead.AsString(launch["model"]), JsonRead.AsString(launch["effort"])));
-        Assert.Equal(sid, JsonRead.AsString(launch["env"]!["AIFLOW_SESSION"]));
+        Assert.Equal(sid, JsonRead.AsString(launch["env"]!["TAKT_SESSION"]));
 
         var record = HostedSessions.Read(sid!)!;
         Assert.Equal((HostedSessions.Idle, $"thread-{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));

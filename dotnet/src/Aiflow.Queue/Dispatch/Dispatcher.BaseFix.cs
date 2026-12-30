@@ -304,11 +304,11 @@ public partial class Dispatcher
                 var url = JsonRead.Str(fix["url"]);
                 Emit(null, "base_red", Lang.L(
                     $"ветка {@base} красная" + (rerun ? " и после перезапуска сборки" : string.Empty) + ": ревью и мерж ждут. "
-                    + "Решите в панели: поставить задачу на починку (aiflow fix-base) или продолжить ревью и мерж "
-                    + $"(aiflow resume --red), если её уже чинит другая задача. Сборка: {url}",
+                    + "Решите в панели: поставить задачу на починку (takt fix-base) или продолжить ревью и мерж "
+                    + $"(takt resume --red), если её уже чинит другая задача. Сборка: {url}",
                     $"branch {@base} is red" + (rerun ? " after the build rerun too" : string.Empty) + ": review and merge wait. "
-                    + "Decide in the panel: add a task to fix it (aiflow fix-base) or continue review and merge "
-                    + $"(aiflow resume --red) if another task already fixes it. Build: {url}"));
+                    + "Decide in the panel: add a task to fix it (takt fix-base) or continue review and merge "
+                    + $"(takt resume --red) if another task already fixes it. Build: {url}"));
             }
 
             return;

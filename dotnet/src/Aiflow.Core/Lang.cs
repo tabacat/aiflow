@@ -15,14 +15,16 @@ public static class Lang
     private static Cached? _cache;
 
     /// <summary>
-    /// <c>AIFLOW_LANG</c> overrides; otherwise <c>"lang"</c> in <c>~/.aiflow/config.json</c>; English by default.
+    /// <c>TAKT_LANG</c> (fallback <c>AIFLOW_LANG</c>) overrides; otherwise <c>"lang"</c> in <c>~/.takt/config.json</c>; English by default.
     /// The file is re-read only when its time or size changes, so the call is cheap.
     /// </summary>
     public static string Current
     {
         get
         {
-            var env = (Environment.GetEnvironmentVariable("AIFLOW_LANG") ?? string.Empty).Trim().ToLowerInvariant();
+            var env = (Environment.GetEnvironmentVariable("TAKT_LANG")
+                ?? Environment.GetEnvironmentVariable("AIFLOW_LANG")
+                ?? string.Empty).Trim().ToLowerInvariant();
             if (All.Contains(env))
             {
                 return env;

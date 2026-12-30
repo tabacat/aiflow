@@ -19,7 +19,7 @@ function isMessage(data: unknown): data is Message {
 }
 
 export function openChannel(connections: Connections, onmessage: (message: Message) => void): Channel & { post(message: Message): void } {
-  return connections.channel("aiflow-preview", (data) => {
+  return connections.channel("takt-preview", (data) => {
     if (isMessage(data)) onmessage(data);
   });
 }

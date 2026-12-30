@@ -81,7 +81,7 @@ public sealed class ChatMoveTests : ProjectCase
         Assert.NotNull(Time.ParseIso(JsonRead.Str(entry["started_at"])));
         Assert.Equal(2, ((JsonArray)Task("a")["sessions"]!["planner"]!).Count);
         Assert.Equal((HostedSessions.Stopped, HostedSessions.Idle), (Status(old), Status(sid)));
-        Assert.Equal(("aiflow:planner", JsonRead.Str(Record(old)["cwd"])), (JsonRead.Str(Record(sid)["agent"]), JsonRead.Str(Record(sid)["cwd"])));
+        Assert.Equal(("takt:planner", JsonRead.Str(Record(old)["cwd"])), (JsonRead.Str(Record(sid)["agent"]), JsonRead.Str(Record(sid)["cwd"])));
         Assert.Null(Task("a")["waits"]);
         Assert.Null(Task("a")["limit_hits"]);
         Assert.Equal(["claude-ffffffff"], ((JsonObject)Task("a")["api_retries"]!).Select(x => x.Key));
@@ -165,7 +165,7 @@ public sealed class ChatMoveTests : ProjectCase
         var sid = Move(old);
 
         Assert.Equal(sid, Sid("live", "worker"));
-        Assert.Equal("aiflow:session", JsonRead.Str(Record(sid)["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(Record(sid)["agent"]));
     }
 
     [Fact]
@@ -305,8 +305,8 @@ public sealed class ChatMoveTests : ProjectCase
             Assert.True(JsonNode.DeepEquals(settings[key], Mark()[key]), key);
         }
 
-        Assert.Equal(("aiflow:orchestrator", old), (JsonRead.Str(Record(sid)["agent"]), JsonRead.Str(Record(sid)["previous"])));
-        Assert.Contains("aiflow status --intake-rules", JsonRead.Str(Record(sid)["instructions"]), StringComparison.Ordinal);
+        Assert.Equal(("takt:orchestrator", old), (JsonRead.Str(Record(sid)["agent"]), JsonRead.Str(Record(sid)["previous"])));
+        Assert.Contains("takt status --intake-rules", JsonRead.Str(Record(sid)["instructions"]), StringComparison.Ordinal);
         Assert.Equal((sid, false), Coordinator.Open(Store, Clis));
 
         // both chats count for the project, also when nobody opened the chat after the move

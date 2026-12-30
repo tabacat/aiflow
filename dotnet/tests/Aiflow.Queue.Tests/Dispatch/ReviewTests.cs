@@ -459,7 +459,7 @@ public sealed class InReviewTests : ProjectCase
         Age("a", 10);
         Tick();
         Assert.Equal("in_review", State("a"));
-        Assert.Contains("aiflow review --pr 1", LastResumed);
+        Assert.Contains("takt review --pr 1", LastResumed);
     }
 
     [Fact]
