@@ -376,9 +376,22 @@ public static class AiflowPaths
 
                 var suffix = name[stagingPrefix.Length..];
                 var dot = suffix.IndexOf('.');
-                var pidPart = dot >= 0 ? suffix[..dot] : suffix;
-                if (long.TryParse(pidPart, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var pid)
-                    && pidAlive(pid))
+                if (dot <= 0)
+                {
+                    continue;
+                }
+
+                var pidPart = suffix[..dot];
+                var guidPart = suffix[(dot + 1)..];
+                if (!long.TryParse(pidPart, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var pid)
+                    || pid <= 0
+                    || guidPart.Length != 32
+                    || !Guid.TryParseExact(guidPart, "N", out _))
+                {
+                    continue;
+                }
+
+                if (pidAlive(pid))
                 {
                     continue;
                 }

@@ -262,6 +262,7 @@ public sealed class AiflowPathsTests : IDisposable
 
         Assert.Equal(HomeMigrationResult.Moved, outcome.Result);
         Assert.Null(outcome.Error);
+        Assert.False(Directory.Exists(oldHome));
         Assert.True(File.Exists(Path.Combine(newHome, "config.json")));
         Assert.True(File.Exists(Path.Combine(newHome, "desktop", "window.json")));
         Assert.False(File.Exists(Path.Combine(newHome, "service.lock")));
@@ -270,6 +271,41 @@ public sealed class AiflowPathsTests : IDisposable
 
         var migratedHosted = JsonNode.Parse(File.ReadAllText(Path.Combine(newHome, "sessions", "hosted", "s1.json")))!.AsObject();
         Assert.Equal(Path.Combine(newHome, "sessions", "hosted", "s1.job"), (string?)migratedHosted["job_dir"]);
+    }
+
+    [Fact]
+    public void TryMigrateHome_CopyFallbackBestEffortCleanupRemovesUnlockedEntriesWhenOldFileStaysLocked()
+    {
+        var oldHome = Path.Combine(_tmp, "partial-cleanup-aiflow");
+        var newHome = Path.Combine(_tmp, "partial-cleanup-takt");
+        var unrelatedStaging = Path.Combine(_tmp, "partial-cleanup-takt.migrating.keep-me");
+        Directory.CreateDirectory(oldHome);
+        Directory.CreateDirectory(unrelatedStaging);
+        var unlockedFile = Path.Combine(oldHome, "config.json");
+        var lockedFile = Path.Combine(oldHome, "held.txt");
+        File.WriteAllText(unlockedFile, """{"lang":"en"}""");
+        File.WriteAllText(lockedFile, "held-by-external-tool");
+
+        using var sharedReadHandle = new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome,
+            pidAlive: _ => false,
+            moveDirectory: (_, _) => throw new IOException("Access is denied."));
+
+        Assert.Equal(HomeMigrationResult.Moved, outcome.Result);
+        Assert.Null(outcome.Error);
+        Assert.True(File.Exists(Path.Combine(newHome, "config.json")));
+        Assert.Equal("held-by-external-tool", File.ReadAllText(Path.Combine(newHome, "held.txt")));
+        Assert.False(File.Exists(unlockedFile));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(File.Exists(lockedFile));
+        }
+
+        Assert.True(Directory.Exists(unrelatedStaging));
     }
 
     [Fact]
