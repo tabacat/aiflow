@@ -5,7 +5,7 @@
     "en": "Puts tasks into the queue and starts agents of plugins by a schedule: every few hours, on days of the week or by cron",
     "ru": "Ставит задачи в очередь и запускает агентов плагинов по расписанию: раз в несколько часов, по дням недели или по cron"
   },
-  "version": "1.2.0",
+  "version": "1.2.1",
   "api": "1.5",
   "entry": "RecurringTasks.dll",
   "rights": ["projects", "tasks.read", "tasks.create", "agents.shared", "tab"]

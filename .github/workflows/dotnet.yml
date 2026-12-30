@@ -256,7 +256,7 @@ jobs:
       - name: BUN_BE_BUN=1 adapter smoke test
         run: |
           set -euo pipefail
-          out=$(BUN_BE_BUN=1 ./dist/aiflow-holder -e "console.log('bun-be-bun-ok')")
+          out=$(BUN_BE_BUN=1 ./dist/takt-holder -e "console.log('bun-be-bun-ok')")
           [ "$out" = "bun-be-bun-ok" ]
 
   # The Windows window shell in desktop/ (Electron): the type check, its tests and the packaged folder with

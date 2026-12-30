@@ -8,7 +8,7 @@
     "en": "Pi coding agent CLI integration (sessions, isolated reviews, hooks, and manual harness).",
     "ru": "Интеграция агентского CLI Pi (сессии, изолированные ревью, хуки и ручной харнесс)."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.6",
   "entry": "CliPi.dll",
   "rights": [

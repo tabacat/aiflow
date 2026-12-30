@@ -8,7 +8,7 @@
     "en": "Codex CLI integration: pure-C# JSON-RPC 2.0 app-server adapter, one-shot reviews, apply_patch hooks, plugin harness, and account rate limits.",
     "ru": "Интеграция Codex CLI: чистый C# JSON-RPC 2.0 адаптер app-server, одношаговое ревью, хуки apply_patch, плагин-харнесс и лимиты аккаунта."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.8",
   "entry": "CliCodex.dll",
   "rights": ["cli"],

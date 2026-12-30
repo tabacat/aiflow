@@ -8,7 +8,7 @@
     "en": "Cursor CLI integration: pure-C# ACP adapter with cursor/* extensions, prompt spill, and .cursor/cli.json rules lifecycle.",
     "ru": "Интеграция Cursor CLI: чистый C# ACP-адаптер с расширениями cursor/*, выгрузкой длинных промптов и правилами .cursor/cli.json."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.7",
   "entry": "CliCursor.dll",
   "rights": ["cli"],

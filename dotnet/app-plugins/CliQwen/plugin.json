@@ -8,7 +8,7 @@
     "en": "Qwen Code integration: ACP sessions, holder reviews, hooks, and extension installation.",
     "ru": "Интеграция Qwen Code: сессии по ACP, ревью, хуки и установка расширения."
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "1.7",
   "entry": "CliQwen.dll",
   "rights": ["cli"],
