@@ -29,6 +29,12 @@
           "api": "1.5",
           "file": "packages/recurring-tasks-1.2.0.zip",
           "sha256": "c003f0e2d5056d9db7329a8a0b7978abdd26ff42beb8a1c5bf11315d8140cdfa"
+        },
+        {
+          "version": "1.2.1",
+          "api": "1.5",
+          "file": "packages/recurring-tasks-1.2.1.zip",
+          "sha256": "85cf487df1ec05c440c0d23280a40f09e86590dd0cec43a330ef83a03ebf53c8"
         }
       ]
     },
@@ -48,6 +54,12 @@
           "api": "1.6",
           "file": "packages/cli-pi-1.0.0.zip",
           "sha256": "134a22e5095f81a03994bc15904a5f6cb8dac2940b0f2868aed5e1fbc9a2ec46"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.6",
+          "file": "packages/cli-pi-1.0.1.zip",
+          "sha256": "d795c0861e31cf457e183ff8e96958e49ed5c199880382a5b9db786488593e8c"
         }
       ]
     },
@@ -67,6 +79,12 @@
           "api": "1.7",
           "file": "packages/cli-antigravity-1.0.0.zip",
           "sha256": "67d56c213e8226a52f75779490c89b35c649cf8787a50213e2e4328ca60d0f2c"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.7",
+          "file": "packages/cli-antigravity-1.0.1.zip",
+          "sha256": "a5d4ced3511b7305ad4c044ecb283a357b4d383191dabcb29550ae6453991971"
         }
       ]
     },
@@ -86,6 +104,12 @@
           "api": "1.7",
           "file": "packages/cli-cursor-1.0.0.zip",
           "sha256": "c2ead3019cd1c77e2069c5fb2892a1b9f2ddf874d4a6eb16439b2c36662f50f4"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.7",
+          "file": "packages/cli-cursor-1.0.1.zip",
+          "sha256": "c8c7d89bc767652c88cacefe6b0f7890d7e51024861268bf360fdddbce85b988"
         }
       ]
     },
@@ -105,6 +129,12 @@
           "api": "1.7",
           "file": "packages/cli-qwen-1.0.0.zip",
           "sha256": "2d13c4dc4e515171c41bf1db5fcf3f0aa438e47b2e60d1b5bc59efe76bec4c79"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.7",
+          "file": "packages/cli-qwen-1.0.1.zip",
+          "sha256": "61547e248a3c86819eb18269fd288716c8ce0c7f78e6853b1a8c79efe230462b"
         }
       ]
     },
@@ -115,8 +145,8 @@
         "ru": "Claude Code"
       },
       "description": {
-        "en": "Claude Code integration: Claude Agent SDK adapter via aiflow-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
-        "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через aiflow-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
+        "en": "Claude Code integration: Claude Agent SDK adapter via takt-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
+        "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через takt-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
       },
       "versions": [
         {
@@ -124,6 +154,12 @@
           "api": "1.8",
           "file": "packages/cli-claude-1.0.0.zip",
           "sha256": "5af06eb587fff666821e6174691bd6ae4318c4692368fce9ffd29f0274305728"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.8",
+          "file": "packages/cli-claude-1.0.1.zip",
+          "sha256": "e24e53afa7cf06a23e5a31eb9b1611091d42d90372423684c0bb5d8346479f41"
         }
       ]
     },
@@ -143,6 +179,12 @@
           "api": "1.8",
           "file": "packages/cli-codex-1.0.0.zip",
           "sha256": "eaf664206e8776548c1bd3dfcf0a73d93a6750a75cb60de742060daeba70f78f"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.8",
+          "file": "packages/cli-codex-1.0.1.zip",
+          "sha256": "554cc10ee21f451e24caf735fdbcc2edaf5087ec4626aa6ee5c2d856e04b9c22"
         }
       ]
     },
@@ -162,6 +204,12 @@
           "api": "1.8",
           "file": "packages/cli-opencode-1.0.0.zip",
           "sha256": "e28833ee663b916e351ac2c790a7711aee7acb7138f019e9ff5f71e7bd305e4b"
+        },
+        {
+          "version": "1.0.1",
+          "api": "1.8",
+          "file": "packages/cli-opencode-1.0.1.zip",
+          "sha256": "0698cfbb2f69024df993492d852c3589cc23e8b14a729761b2e34b51a0ce30f8"
         }
       ]
     }
