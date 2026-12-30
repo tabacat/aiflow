@@ -285,8 +285,11 @@ public sealed class ServerViewTests : PanelCase
             },
         });
         var serve = new Thread(() => host.Serve()) { IsBackground = true };
+        CliBridge.Current = null;
         serve.Start();
         Assert.True(ready.Wait(TimeSpan.FromSeconds(20)));
+        // ServiceHost.Serve sets CliBridge.Current after StartNode; wait for it so it cannot overwrite ConfigureHold's FakeBridge.
+        Assert.True(NodeServerStub.WaitFor(() => CliBridge.Current is not null, TimeSpan.FromSeconds(20)));
         var actions = PanelHost.ActionsOf(Projects(), host, () => { }, Seams);
 
         void Sent(string change, Action act)

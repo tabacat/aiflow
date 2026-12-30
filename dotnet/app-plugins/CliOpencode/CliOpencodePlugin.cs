@@ -995,11 +995,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         return rules;
     }
 
-    private static JsonObject Rule(string tool, string pattern, string action) => new()
+    private static JsonObject Rule(string action, string resource, string effect) => new()
     {
-        ["tool"] = tool,
-        ["pattern"] = pattern,
         ["action"] = action,
+        ["resource"] = resource,
+        ["effect"] = effect,
     };
 
     internal string? ResolveExe(string? overrideExe, string? home)

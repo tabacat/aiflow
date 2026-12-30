@@ -60,7 +60,18 @@ public sealed class CliOpencodeTests
             Assert.Null(session.Error);
             Assert.Equal("adapter", session.Harness);
             Assert.Equal("takt_run", session.AdapterConfig?["wait_mcp"]?.GetValue<string>());
-            Assert.True(File.Exists(session.Env?["OPENCODE_CONFIG"]));
+            var sessionCfgPath = session.Env?["OPENCODE_CONFIG"];
+            Assert.True(File.Exists(sessionCfgPath));
+            var sessionPerms = JsonNode.Parse(File.ReadAllText(sessionCfgPath!))?["permissions"] as JsonArray;
+            Assert.NotNull(sessionPerms);
+            Assert.All(sessionPerms!.OfType<JsonObject>(), r =>
+            {
+                Assert.NotNull(r["action"]);
+                Assert.NotNull(r["resource"]);
+                Assert.NotNull(r["effect"]);
+                Assert.Null(r["tool"]);
+                Assert.Null(r["pattern"]);
+            });
 
             var review = await plugin.PrepareReviewAsync(new CliReviewRequest
             {
@@ -78,6 +89,16 @@ public sealed class CliOpencodeTests
             Assert.True(File.Exists(cfgPath));
             var cfgJson = File.ReadAllText(cfgPath!);
             Assert.Contains("\"git diff\"", cfgJson, StringComparison.Ordinal);
+            var revPerms = JsonNode.Parse(cfgJson)?["agents"]?["takt-reviewer"]?["permissions"] as JsonArray;
+            Assert.NotNull(revPerms);
+            Assert.All(revPerms!.OfType<JsonObject>(), r =>
+            {
+                Assert.NotNull(r["action"]);
+                Assert.NotNull(r["resource"]);
+                Assert.NotNull(r["effect"]);
+                Assert.Null(r["tool"]);
+                Assert.Null(r["pattern"]);
+            });
             Assert.Contains("\"git diff *\"", cfgJson, StringComparison.Ordinal);
         }
         finally
