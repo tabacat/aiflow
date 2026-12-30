@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack, type Component } from "svelte";
+  import { Spot } from "../../kit/spot.svelte.ts";
   import { lang, T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
   import { readJson, writeJson } from "../../lib/storage.ts";
@@ -46,21 +47,33 @@
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
   ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push" && !(id === "plugins" && noPlugins))).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
-  let current = $state(server ? "push" : "general");
+  const spot = new Spot();
+  const current = $derived(sections.find(({ id }) => id === spot.place.section)?.id ?? sections[0]?.id);
 
   /** The sections that the user has opened from the list: they are not new any more. */
   const SEEN_KEY = "takt.settingsSeen";
   const saved = readJson(SEEN_KEY);
   let seen = $state.raw<unknown[]>(Array.isArray(saved) ? saved : []);
 
+  let page = $state<HTMLElement>();
   const cards: Record<string, SettingCard> = $state({});
   function show(id: string): void {
-    current = id;
+    spot.pick(id);
     if (!seen.includes(id)) writeJson(SEEN_KEY, (seen = [...seen, id]));
     cards[id]?.reveal();
   }
 
   const shown = $derived(ui.tab === "settings");
+  const active = $derived(shown && !ui.preview);
+  $effect(() => {
+    const root = page;
+    if (!active || !root) return;
+    const stop = untrack(() => spot.watchParent(root));
+    return () => {
+      stop();
+      spot.release();
+    };
+  });
   $effect(() => {
     if (!shown || server) return;
     void untrack(settings.load);
@@ -85,7 +98,7 @@
   });
 </script>
 
-<div class="page">
+<div class="page" bind:this={page}>
   {#if !ui.phone || sections.length > 1}
     <nav aria-label={T("Разделы настроек", "Settings sections")}>
       {#each sections as { id, title, fresh } (id)}
@@ -99,7 +112,7 @@
       <span>{server ? T("настройки компьютера меняются в его собственной панели", "the settings of a computer are changed in its own panel") : T("для всей службы на этом компьютере; настройки проекта — шестерёнка у его названия", "for the whole service on this computer; project settings — the gear next to its name")}</span>
     </header>
     {#each sections as { id, title, fresh, Card, machine } (id)}
-      <SettingCard id="settings-{id}" {title} {fresh} bind:this={cards[id]}>
+      <SettingCard id="settings-{id}" section={id} {title} {fresh} bind:this={cards[id]}>
         <Card />
         {#if machine && settings.error}<span class="error" role="alert">{settings.error}</span>{/if}
       </SettingCard>

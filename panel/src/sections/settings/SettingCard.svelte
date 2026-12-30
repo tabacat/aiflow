@@ -6,18 +6,19 @@
   /** One card of the settings page. `reveal` scrolls to it and lights it up. */
   interface Props {
     id: string;
+    section?: string | undefined;
     title: string;
     fresh?: boolean | undefined;
     children: Snippet;
   }
-  let { id, title, fresh = false, children }: Props = $props();
+  let { id, section, title, fresh = false, children }: Props = $props();
   let place: HTMLElement;
   let heading: HTMLElement;
 
   export const reveal = (): void => light(place, heading);
 </script>
 
-<section {id} aria-labelledby="{id}-title" bind:this={place}>
+<section {id} data-section={section} aria-labelledby="{id}-title" bind:this={place}>
   <div class="head"><h2 id="{id}-title" tabindex="-1" bind:this={heading}>{title}</h2>{#if fresh}<span class="new">{T("новое", "new")}</span>{/if}</div>
   {@render children()}
 </section>
