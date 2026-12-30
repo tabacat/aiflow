@@ -301,6 +301,7 @@ public sealed class ServerViewTests : PanelCase
             {
                 Hold();
                 LimitHolds.Drop("claude", Home); // the hold of the helper; the service starts its own
+                host.Limits.Refresh();
                 host.Limits.Tick();
             });
             Assert.Single(LimitHolds.Read());
