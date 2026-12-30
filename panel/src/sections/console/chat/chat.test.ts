@@ -276,8 +276,54 @@ describe("what the user sends", () => {
     service.action = () => json({ error: "the session is busy" }, 409);
     chat.text = "look";
     await chat.send();
-    expect([chat.text, chat.sending]).toEqual(["look", false]);
+    expect([chat.text, chat.sending, chat.sendingMessage]).toEqual(["look", false, null]);
     expect(toasts.text).toBe("The message was not sent: the session is busy");
+  });
+
+  test("optimistic sendingMessage appears while session_send is in flight and clears on confirmation or fallback", async () => {
+    await start([], { status: "idle", arriving: [{ id: "old", text: "earlier" }] });
+    let resolveSend = (_: object) => undefined as void;
+    service.action = () => new Promise((resolve) => (resolveSend = resolve));
+
+    chat.text = "hello world";
+    const pending = chat.send();
+    expect(chat.sendingMessage).toBe("hello world");
+
+    // Pre-existing arriving id does not clear the optimistic message.
+    open()[0]!.session({ status: "idle", arriving: [{ id: "old", text: "earlier" }] });
+    expect(chat.sendingMessage).toBe("hello world");
+
+    await settle();
+    resolveSend({ ok: true });
+    await pending;
+    expect(chat.sendingMessage).toBe("hello world");
+
+    // A new arriving id clears it.
+    open()[0]!.session({ status: "idle", arriving: [{ id: "old", text: "earlier" }, { id: "new1", text: "hello world" }] });
+    expect(chat.sendingMessage).toBeNull();
+
+    // A user event with seq > seqAtSend also clears it.
+    service.action = () => ({ ok: true });
+    chat.text = "second";
+    await chat.send();
+    expect(chat.sendingMessage).toBe("second");
+    open()[0]!.events(event({ kind: "user", text: "second", source: "panel" }));
+    expect(chat.sendingMessage).toBeNull();
+
+    // Fallback timer clears it after 2000ms if no event/status arrives.
+    chat.text = "third";
+    await chat.send();
+    expect(chat.sendingMessage).toBe("third");
+    await settle(2100);
+    expect(chat.sendingMessage).toBeNull();
+
+    // Files-only message does not set sendingMessage.
+    chat.files = [new File(["abc"], "a.txt")];
+    const fileSend = chat.send();
+    expect(chat.sendingMessage).toBeNull();
+    await settle(100);
+    await fileSend;
+    expect(chat.sendingMessage).toBeNull();
   });
 
   test("what the user has written meanwhile stays", async () => {

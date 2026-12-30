@@ -30,7 +30,8 @@ public sealed class InspectorTests : IDisposable
 
         Assert.Empty(findings.Problems);
         Assert.Contains("files", findings.Touches);
-        Assert.DoesNotContain("processes", findings.Touches);
+        Assert.Contains("processes", findings.Touches);
+        Assert.DoesNotContain("network", findings.Touches);
     }
 
     /// <summary>The rights and an interface of the one assembly that each opens.</summary>

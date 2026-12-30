@@ -427,7 +427,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
     private string? ResolveExe(string? executableOverride) =>
         !string.IsNullOrWhiteSpace(executableOverride) ? executableOverride : _which("cursor-agent");
 
-    private static bool DefaultIsTracked(string cwd, string relPath)
+    internal static bool DefaultIsTracked(string cwd, string relPath)
     {
         try
         {
@@ -435,6 +435,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
             {
                 FileName = "git",
                 UseShellExecute = false,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
@@ -450,7 +451,24 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
                 return false;
             }
 
-            p.WaitForExit(5000);
+            p.StandardInput.Close();
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(5000))
+            {
+                try
+                {
+                    p.Kill(entireProcessTree: true);
+                    p.WaitForExit(500);
+                }
+                catch (Exception)
+                {
+                }
+
+                return false;
+            }
+
+            Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromMilliseconds(500));
             return p.ExitCode == 0;
         }
         catch (Exception)
@@ -504,6 +522,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
                 FileName = argv[0],
                 WorkingDirectory = !string.IsNullOrEmpty(cwd) && Directory.Exists(cwd) ? cwd : Environment.CurrentDirectory,
                 UseShellExecute = false,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = new UTF8Encoding(false),
@@ -517,6 +536,7 @@ public sealed partial class CliCursorPlugin : IAppPlugin, ICliIntegration
 
             using var process = new Process { StartInfo = psi };
             process.Start();
+            process.StandardInput.Close();
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
             var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 

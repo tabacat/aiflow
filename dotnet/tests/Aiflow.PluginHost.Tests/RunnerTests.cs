@@ -357,6 +357,20 @@ public sealed class RunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_child_process_without_redirected_stdin_does_not_deadlock()
+    {
+        var runner = Start();
+        UntilState(runner, PluginRunner.Running);
+
+        var watch = Stopwatch.StartNew();
+        var answer = await CallAsync(runner, Packages.Built, "idea", """{"do":"child"}""").WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(answer.IsError, answer.Text);
+        Assert.Contains("git version", answer.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"child took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void The_command_alone_does_nothing()
     {
         var stderr = new StringWriter();

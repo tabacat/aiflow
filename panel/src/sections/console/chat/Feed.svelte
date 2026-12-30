@@ -70,7 +70,7 @@
   /** The user has sent one more message that waits: the feed goes to its end, where the message is. */
   let ownBefore = 0;
   $effect.pre(() => {
-    const own = [...queued, ...coming].filter(({ source }) => source !== "queue").length;
+    const own = [...queued, ...coming].filter(({ source }) => source !== "queue").length + (chat.sendingMessage ? 1 : 0);
     if (own > ownBefore) atEnd = true;
     ownBefore = own;
   });
@@ -190,6 +190,9 @@
       {#each coming as message (message.id)}
         <div class="row"><WaitingMessage text={message.text} from={fromOf(message)} {onlink} /></div>
       {/each}
+      {#if chat.sendingMessage}
+        <div class="row"><WaitingMessage text={chat.sendingMessage} {onlink} /></div>
+      {/if}
       {#each queued as message, i (message.id)}
         <div class="row">
           <!-- All of them go together: the last one tells when, and sends them. -->
