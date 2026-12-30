@@ -1,6 +1,6 @@
 // Screenshots for the root README: node readme-shots.mjs [--panel http://127.0.0.1:8766] [--out ../../docs/img]
-// Start the demo panel with the English interface first:
-//   TAKT_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766
+// Start the demo panel with the English interface and an isolated temporary TAKT_HOME first:
+//   TAKT_HOME=$(mktemp -d) TAKT_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766
 // The demo fixture keeps Russian task titles, descriptions and questions, so every JSON answer of the panel goes
 // through the map below (page.route); a visible Cyrillic letter that the map misses fails the run.
 import { chromium } from 'playwright';

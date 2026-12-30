@@ -80,7 +80,7 @@ public static class ServiceInstance
         }
 
         _ = SendLineToPipe(LegacyPipeName(home), """{"cmd":"stop"}""", TimeSpan.FromSeconds(3));
-        var deadline = DateTime.UtcNow + (wait ?? TimeSpan.FromSeconds(10));
+        var deadline = DateTime.UtcNow + (wait ?? TimeSpan.FromSeconds(60));
         while (DateTime.UtcNow < deadline)
         {
             if (!LegacyHeld(home))

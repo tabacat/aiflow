@@ -230,7 +230,10 @@ public static class Cli
         }
 
         // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
-        AiflowPaths.MigrateHomeIfNeeded();
+        if (ShouldMigrateHome(args))
+        {
+            AiflowPaths.MigrateHomeIfNeeded();
+        }
         Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
         Core.CliTools.CliBridge.Current = new CliChannelBridge();
         GlobalSettings.MigrateDefaultTools();
@@ -375,6 +378,30 @@ public static class Cli
         }
 
         return (seams.TerminalColumns() is int columns and > 0 ? columns : 80) - 2;
+    }
+
+    /// <summary>
+    /// True when a CLI invocation may run <see cref="AiflowPaths.MigrateHomeIfNeeded"/>: skips help flags
+    /// (<c>--help</c>, <c>-h</c>, <c>-?</c>), <c>--version</c>/<c>-V</c>, empty arguments, and <c>ui --demo</c>.
+    /// </summary>
+    public static bool ShouldMigrateHome(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0)
+        {
+            return false;
+        }
+
+        if (args.Any(a => a is "--help" or "-h" or "-?" or "--version" or "-V"))
+        {
+            return false;
+        }
+
+        if (args[0] == "ui" && args.Contains("--demo"))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>The answer of a command that the parser knows and no handler runs: exit 1.</summary>

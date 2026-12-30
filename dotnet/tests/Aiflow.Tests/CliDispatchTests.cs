@@ -98,4 +98,20 @@ public sealed class CliDispatchTests() : CliCase("en")
             "Usage: takt review --pr PR [options]\n\none review round of a PR\n\nOptions:\n  -h, --help  show this help message and exit\n  --pr PR     pull request number\n",
             stdout);
     }
+
+    [Theory]
+    [InlineData(new[] { "ui", "--demo", "--port", "8766" }, false)]
+    [InlineData(new[] { "--help" }, false)]
+    [InlineData(new[] { "-h" }, false)]
+    [InlineData(new[] { "-?" }, false)]
+    [InlineData(new[] { "status", "--help" }, false)]
+    [InlineData(new[] { "--version" }, false)]
+    [InlineData(new string[0], false)]
+    [InlineData(new[] { "status" }, true)]
+    [InlineData(new[] { "up" }, true)]
+    [InlineData(new[] { "ui" }, true)]
+    public void ShouldMigrateHome_SkipsDemoAndHelpFlags(string[] args, bool expected)
+    {
+        Assert.Equal(expected, Cli.ShouldMigrateHome(args));
+    }
 }

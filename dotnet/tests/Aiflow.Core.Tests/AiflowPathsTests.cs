@@ -156,4 +156,31 @@ public sealed class AiflowPathsTests : IDisposable
         Assert.True(Directory.Exists(oldHome));
         Assert.False(Directory.Exists(newHome));
     }
+
+    [Theory]
+    [InlineData("0.0.0-dev")]
+    [InlineData("0.0.0")]
+    public void MigrateHomeIfNeeded_SkipsDevBuildAndDoesNotCallStopLegacy(string devVersion)
+    {
+        var oldHome = Path.Combine(_tmp, "dev-aiflow-" + devVersion);
+        var newHome = Path.Combine(_tmp, "dev-takt-" + devVersion);
+        Directory.CreateDirectory(oldHome);
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), "{}");
+
+        var stopCalled = false;
+        var moved = AiflowPaths.MigrateHomeIfNeeded(
+            stopLegacy: _ =>
+            {
+                stopCalled = true;
+                return true;
+            },
+            legacyHome: oldHome,
+            targetHome: newHome,
+            currentVersion: devVersion);
+
+        Assert.False(moved);
+        Assert.False(stopCalled);
+        Assert.True(Directory.Exists(oldHome));
+        Assert.False(Directory.Exists(newHome));
+    }
 }

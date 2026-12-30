@@ -9,7 +9,8 @@ session idle, and a second turn that the user has stopped, so that its message h
 
 1. Install Playwright (pinned in `package.json`): `npm ci --prefix tools/readme-shots`. It uses the installed Edge, no
    browser download is needed.
-2. Start the demo with the English interface: `TAKT_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766`.
+2. Start the demo with the English interface and an isolated temporary `TAKT_HOME` (so it never touches `~/.takt` or `~/.aiflow`):
+   `TAKT_HOME=$(mktemp -d) TAKT_LANG=en dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766`.
 3. Run:
 
 ```

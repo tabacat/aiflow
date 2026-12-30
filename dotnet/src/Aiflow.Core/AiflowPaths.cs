@@ -39,13 +39,20 @@ public static class AiflowPaths
 
     /// <summary>
     /// Moves <c>~/.aiflow</c> to <c>~/.takt</c> on first start when no <c>TAKT_HOME</c>/<c>AIFLOW_HOME</c> override is
-    /// set and <c>~/.takt</c> has no state yet. Stops any running legacy <c>aiflow</c> service first, and rewrites cached
-    /// <c>&lt;oldHome&gt;</c> paths inside <c>sessions/hosted/*.json</c>. Returns true when the folder was moved.
+    /// set and <c>~/.takt</c> has no state yet. Skips local development builds (<c>0.0.0*</c>) unless explicit test paths
+    /// are provided without a dev <paramref name="currentVersion"/>. Stops any running legacy <c>aiflow</c> service
+    /// first, and rewrites cached <c>&lt;oldHome&gt;</c> paths inside <c>sessions/hosted/*.json</c>. Returns true when
+    /// the folder was moved.
     /// </summary>
     public static bool MigrateHomeIfNeeded(Action<string>? log = null, Func<string, bool>? stopLegacy = null,
-        string? legacyHome = null, string? targetHome = null)
+        string? legacyHome = null, string? targetHome = null, string? currentVersion = null)
     {
-        if (legacyHome is null && targetHome is null && HasHomeOverride())
+        if (currentVersion is not null && BuildInfo.IsDevVersion(currentVersion))
+        {
+            return false;
+        }
+
+        if (legacyHome is null && targetHome is null && (HasHomeOverride() || BuildInfo.IsDevVersion(currentVersion ?? BuildInfo.Current)))
         {
             return false;
         }

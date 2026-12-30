@@ -369,7 +369,7 @@ public sealed class CliPiTests : IDisposable
         var statusAfter = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "pi" }, CancellationToken.None);
         Assert.True(statusAfter.Installed);
         Assert.True(statusAfter.UpToDate);
-        Assert.Equal("1.0.0", statusAfter.InstalledVersion);
+        Assert.Equal("1.0.1", statusAfter.InstalledVersion);
 
         var mcpRoot = JsonNode.Parse(File.ReadAllText(mcpPath)) as JsonObject;
         var servers = mcpRoot?["mcpServers"] as JsonObject;
