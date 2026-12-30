@@ -118,9 +118,16 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         }
         finally
         {
-            if (Directory.Exists(tempHome))
+            for (var attempt = 0; attempt < 5 && Directory.Exists(tempHome); attempt++)
             {
-                Directory.Delete(tempHome, recursive: true);
+                try
+                {
+                    Directory.Delete(tempHome, recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(50);
+                }
             }
         }
     }
