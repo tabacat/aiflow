@@ -8,7 +8,7 @@
     "en": "opencode integration: pure-C# v1/v2 HTTP+SSE adapter, holder reviews, plugin & MCP harness, and opencode Go usage limits.",
     "ru": "Интеграция opencode: чистый C# HTTP+SSE адаптер для v1 и v2, ревью в держателе, харнесс плагина и MCP, лимиты opencode Go."
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": "1.8",
   "entry": "CliOpencode.dll",
   "rights": ["cli"],
