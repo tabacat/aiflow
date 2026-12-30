@@ -243,8 +243,6 @@ public sealed class ServerViewTests : PanelCase
 
     private void ConfigureHold()
     {
-        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
-        Assert.Null(GlobalSettings.SetApproval("claude", "week", 80));
         Aiflow.Core.CliTools.CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((pluginId, method, _) =>
             method == "cli.limits" && pluginId == "cli-claude"
                 ? new JsonObject
@@ -258,6 +256,8 @@ public sealed class ServerViewTests : PanelCase
                     }),
                 }
                 : new JsonObject { ["ok"] = true });
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
+        Assert.Null(GlobalSettings.SetApproval("claude", "week", 80));
     }
 
     private void Hold()
@@ -273,6 +273,9 @@ public sealed class ServerViewTests : PanelCase
     [Fact]
     public void Groups_a_permission_and_a_hold_are_sent_at_once_without_a_queue_pass()
     {
+        // Keep the background Serve() loop from starting an async cli.limits fetch with the default bridge
+        // before ConfigureHold() swaps it in (otherwise Refresh() skips the plugin while that fetch is in flight).
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Core.CliTools.CliRegistry.Empty;
         AiflowJson.Write(GlobalSettings.ConfigPath(), new JsonObject { ["ui_port"] = 0 });
         var node = new CountingNode();
         var ready = new ManualResetEventSlim();
@@ -305,7 +308,7 @@ public sealed class ServerViewTests : PanelCase
             Sent("hold", () =>
             {
                 ConfigureHold();
-                host.Limits.Refresh();
+                Assert.True(NodeServerStub.WaitFor(() => ((JsonArray)host.Limits.Refresh()["providers"]!).Count > 0, TimeSpan.FromSeconds(10)), "limits");
                 host.Limits.Tick();
             });
             Assert.Single(LimitHolds.Read());

@@ -97,9 +97,9 @@ public sealed class PanelActionsTests : PanelCase
     public void Serve_ready_when_the_port_of_the_process_answers(string address)
     {
         Add("a");
-        using var listener = new TcpListener(IPAddress.Parse(address), 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var ip = IPAddress.Parse(address);
+        var other = ip.Equals(IPAddress.Loopback) ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        using var listener = StartOnFreeLoopbackPort(ip, other, out var port);
         Serve(port);
 
         Assert.True(ServeReady("preview"));
@@ -107,6 +107,31 @@ public sealed class PanelActionsTests : PanelCase
         listener.Stop();
         Assert.False(ServeReady("preview"));
         Assert.Equal(0, Wakes); // the panel asks each second: no pass of the queue
+    }
+
+    // PortOpen probes both 127.0.0.1 and ::1; pick a port that is free on the other loopback address too,
+    // so a parallel test listening on the other address does not make ServeReady stay true after Stop().
+    private static TcpListener StartOnFreeLoopbackPort(IPAddress ip, IPAddress other, out int port)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var listener = new TcpListener(ip, 0);
+            listener.Start();
+            port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            try
+            {
+                using var probe = new TcpListener(other, port);
+                probe.Start();
+                probe.Stop();
+                return listener;
+            }
+            catch (SocketException)
+            {
+                listener.Stop();
+            }
+        }
+
+        throw new InvalidOperationException($"could not find a port free on both {ip} and {other}");
     }
 
     [Fact]

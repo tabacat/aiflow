@@ -53,7 +53,7 @@ public static partial class ServeProcesses
                 using var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                 using var timeout = new CancellationTokenSource(300);
                 socket.ConnectAsync(new IPEndPoint(address, port), timeout.Token).AsTask().GetAwaiter().GetResult();
-                if (socket.Connected)
+                if (socket.Connected && !Equals(socket.LocalEndPoint, socket.RemoteEndPoint))
                 {
                     return true;
                 }
