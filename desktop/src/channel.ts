@@ -6,6 +6,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { panelUrl } from "./args";
+import { isPanel, isWaitingPage, needsPanelLoad, type PageState } from "./nav";
 
 /** The longest line, in bytes (as the service). */
 export const MAX_LINE = 64 * 1024;
@@ -78,6 +79,7 @@ export function request(path: string, message: object, timeoutMs = 5000): Promis
       else if (buffer.length > MAX_LINE) finish(undefined);
     });
     socket.on("end", () => finish(parseReply(buffer.toString("utf8"))));
+    socket.on("close", () => finish(parseReply(buffer.toString("utf8"))));
     socket.on("error", () => finish(undefined));
   });
 }
@@ -152,4 +154,238 @@ export function nextStep(answer: Ping | undefined, target: string | undefined, c
     return { kind: "load", url: same ? target : answer.url };
   }
   return { kind: "wait", startUp: answer === undefined && canStart };
+}
+
+export const LOAD_TIMEOUT_MS = 15_000;
+
+export interface PanelLoaderDeps {
+  ready: ReadyLink;
+  ping: (timeoutMs: number) => Promise<Ping | undefined>;
+  signInLink: (url: string, timeoutMs: number) => Promise<string>;
+  hasWindow: () => boolean;
+  createWindow: (url: string | undefined) => void;
+  currentUrl: () => string;
+  loadURL: (address: string) => Promise<void>;
+  loadWaiting: () => Promise<void>;
+  reloadContents: () => void;
+  startUp: () => void;
+  openLink: () => void;
+  initialTarget?: string;
+  retryMs?: number;
+  loadTimeoutMs?: number;
+  setIntervalFn?: (fn: () => void, ms: number) => unknown;
+  clearIntervalFn?: (id: unknown) => void;
+  setTimeoutFn?: (fn: () => void, ms: number) => unknown;
+  clearTimeoutFn?: (id: unknown) => void;
+}
+
+/**
+ * Coordinates loading the panel, showing the waiting page, retrying via ping, and recovering from failed,
+ * aborted, hung, or crashed navigations.
+ */
+export class PanelLoader {
+  target: string | undefined;
+  waiting = false;
+  page: PageState = "none";
+  private loads = 0;
+  private retry: unknown = null;
+  private loadWatch: unknown = null;
+  private mayStart = false;
+  private startedUp = false;
+  private checking = false;
+  private readonly retryMs: number;
+  private readonly loadTimeoutMs: number;
+  private readonly setIntervalFn: (fn: () => void, ms: number) => unknown;
+  private readonly clearIntervalFn: (id: unknown) => void;
+  private readonly setTimeoutFn: (fn: () => void, ms: number) => unknown;
+  private readonly clearTimeoutFn: (id: unknown) => void;
+
+  constructor(private readonly deps: PanelLoaderDeps) {
+    this.target = deps.initialTarget;
+    this.retryMs = deps.retryMs ?? 3000;
+    this.loadTimeoutMs = deps.loadTimeoutMs ?? LOAD_TIMEOUT_MS;
+    this.setIntervalFn = deps.setIntervalFn ?? ((fn, ms) => setInterval(fn, ms));
+    this.clearIntervalFn = deps.clearIntervalFn ?? ((id) => clearInterval(id as NodeJS.Timeout));
+    this.setTimeoutFn = deps.setTimeoutFn ?? ((fn, ms) => setTimeout(fn, ms));
+    this.clearTimeoutFn = deps.clearTimeoutFn ?? ((id) => clearTimeout(id as NodeJS.Timeout));
+  }
+
+  get origin(): string {
+    return this.target ? new URL(this.target).origin : "";
+  }
+
+  stopRetry(): void {
+    if (this.retry !== null) this.clearIntervalFn(this.retry);
+    this.retry = null;
+  }
+
+  stopLoadWatch(): void {
+    if (this.loadWatch !== null) this.clearTimeoutFn(this.loadWatch);
+    this.loadWatch = null;
+  }
+
+  /** Navigates only the `#…` hash on an already-loaded panel without resetting state or starting a watchdog. */
+  showHash(address: string): void {
+    if (!this.deps.hasWindow()) return;
+    void this.deps.loadURL(address).catch(() => {
+      // hash navigation on a live panel; a dead panel is handled by did-fail-load or next check
+    });
+  }
+
+  /** Loads the panel signed in: with the ready link of `--url`, else with a link that the service gives. */
+  load(url: string): void {
+    this.stopRetry();
+    this.stopLoadWatch();
+    this.waiting = false;
+    this.page = "none";
+    const turn = ++this.loads;
+
+    const startLoad = (address: string) => {
+      if (turn !== this.loads || !this.deps.hasWindow()) return;
+      this.stopLoadWatch();
+      this.loadWatch = this.setTimeoutFn(() => {
+        this.loadWatch = null;
+        if (turn === this.loads && this.page === "none") this.showWaiting();
+      }, this.loadTimeoutMs);
+      void this.deps.loadURL(address).then(
+        () => {
+          if (turn !== this.loads) return;
+          this.stopLoadWatch();
+          if (this.page === "none") this.showWaiting();
+        },
+        () => {
+          if (turn !== this.loads) return;
+          this.stopLoadWatch();
+          if (this.page === "none") this.showWaiting();
+        },
+      );
+    };
+
+    const readyLink = this.deps.ready.take(url);
+    if (readyLink) {
+      startLoad(readyLink);
+      return;
+    }
+    void this.deps.signInLink(url, this.retryMs).then(
+      (address) => {
+        if (turn === this.loads) startLoad(address);
+      },
+      () => {
+        if (turn === this.loads && this.page === "none") this.showWaiting();
+      },
+    );
+  }
+
+  /** The service does not answer: the waiting page, and the panel again as soon as the service answers its ping. */
+  showWaiting(force = false): void {
+    if (!this.deps.hasWindow() || (this.waiting && !force)) return;
+    this.waiting = true;
+    this.page = "none";
+    this.loads += 1;
+    this.stopLoadWatch();
+    if (force || !isWaitingPage(this.deps.currentUrl())) {
+      void this.deps.loadWaiting().catch(() => {
+        // retry loop still runs and will attempt panel load once the service responds
+      });
+    }
+    this.stopRetry();
+    this.retry = this.setIntervalFn(() => void this.check(), this.retryMs);
+  }
+
+  /** Asks the service for its panel: loads it, or shows the waiting page (and starts the service when the user may). */
+  async check(): Promise<void> {
+    if (this.checking) return;
+    this.checking = true;
+    const turn = this.loads;
+    try {
+      const answer = await this.deps.ping(this.retryMs);
+      if (turn !== this.loads) return;
+      const step = nextStep(answer, this.target, this.mayStart && !this.startedUp);
+      if (step.kind === "load") {
+        const changed = step.url !== this.target;
+        this.target = step.url;
+        this.mayStart = false;
+        this.startedUp = false;
+        if (!this.deps.hasWindow()) this.deps.createWindow(step.url);
+        else if (changed || needsPanelLoad(this.waiting, this.page, this.deps.currentUrl(), this.origin)) {
+          this.load(step.url);
+        } else {
+          this.deps.openLink();
+        }
+        return;
+      }
+      if (step.startUp) {
+        this.startedUp = true;
+        this.deps.startUp();
+      }
+      if (!this.deps.hasWindow()) this.deps.createWindow(undefined);
+      else this.showWaiting();
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  /** The user opened the shell without an address: the panel of the running service, else the service is started. */
+  userStart(): void {
+    this.mayStart = true;
+    this.startedUp = false;
+    void this.check();
+  }
+
+  onNavigate(url: string, code: number): void {
+    if (isPanel(url, this.origin)) {
+      this.stopLoadWatch();
+      this.page = code === 401 ? "refused" : "panel";
+    } else {
+      this.page = "none";
+    }
+  }
+
+  onFailLoad(code: number, failed: string, isMainFrame: boolean): void {
+    // -3: aborted (a new navigation replaced this one; loadURL rejection still recovers if this load was current)
+    if (isMainFrame && code !== -3 && isPanel(failed, this.origin)) this.showWaiting();
+  }
+
+  onRenderProcessGone(): void {
+    this.page = "none";
+    this.showWaiting(true);
+  }
+
+  /** Handles a second open on an existing window. */
+  reopen(given: string | undefined): void {
+    const url = given ? this.deps.ready.accept(given) : undefined;
+    if (url) {
+      const moved = new URL(url).origin !== this.origin;
+      this.target = url;
+      const hash = new URL(url).hash.length > 1;
+      if (moved || this.deps.ready.waits || needsPanelLoad(this.waiting, this.page, this.deps.currentUrl(), this.origin)) {
+        this.load(url);
+      } else if (hash) {
+        // the panel is there: only its #… changes, a sign-in would load the page again and close its consoles
+        this.showHash(url);
+      }
+      return;
+    }
+    // the panel may be of a service that is gone (aiflow down): ask again; the same address is not reloaded
+    this.userStart();
+  }
+
+  /** Handles F5 / Ctrl+R in the main window. */
+  reload(): void {
+    if (needsPanelLoad(this.waiting, this.page, this.deps.currentUrl(), this.origin)) {
+      if (this.target) this.load(this.target);
+      else void this.check();
+      return;
+    }
+    this.deps.reloadContents();
+  }
+
+  /** Stops all timers and invalidates in-flight loads when the main window closes. */
+  dispose(): void {
+    this.stopRetry();
+    this.stopLoadWatch();
+    this.waiting = false;
+    this.page = "none";
+    this.loads += 1;
+  }
 }
