@@ -511,6 +511,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
 
         CopyIfPresent(result, launch, "serve_argv");
         CopyIfPresent(result, launch, "adapter_argv");
+        HolderInstall.StageAdapterArgv(launch, Seams.Aiflow(), SessionAiflow());
         CopyIfPresent(result, launch, "adapter_config");
         CopyIfPresent(result, launch, "acp");
         CopyIfPresent(result, launch, "preface");

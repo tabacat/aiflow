@@ -62,6 +62,185 @@ public sealed class HolderTests : IDisposable
         Assert.Contains(HolderInstall.Variable, error);
     }
 
+    private string StandaloneApp(string text, string fileName = "takt.exe")
+    {
+        var path = Path.Combine(_env.Dir, "install", fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    [Fact]
+    public void EnsureApp_copies_standalone_single_file_exe_once_and_hashes_dev_builds()
+    {
+        var home = Path.Combine(_env.Dir, "home");
+        var app = StandaloneApp("single-file-v1");
+
+        var staged = HolderInstall.EnsureApp(home, [app], "1.5.0");
+        var expected = Path.Combine(home, "holder", "1.5.0", "takt.exe");
+        Assert.Equal([expected], staged);
+        Assert.Equal("single-file-v1", File.ReadAllText(expected));
+        Assert.Equal([expected], HolderInstall.EnsureApp(home, [app], "1.5.0"));
+        Assert.Equal([expected], HolderInstall.EnsureApp(home, [expected], "1.5.0"));
+
+        var dev1 = Assert.Single(HolderInstall.EnsureApp(home, [app], BuildInfo.DevVersion)!);
+        File.WriteAllText(app, "single-file-v2-longer");
+        File.SetLastWriteTimeUtc(app, DateTime.UtcNow.AddMinutes(1));
+        var dev2 = Assert.Single(HolderInstall.EnsureApp(home, [app], BuildInfo.DevVersion)!);
+
+        Assert.NotEqual(dev1, dev2);
+        Assert.StartsWith(BuildInfo.DevVersion + "-", Path.GetFileName(Path.GetDirectoryName(dev2)));
+        Assert.Equal("single-file-v1", File.ReadAllText(dev1));
+        Assert.Equal("single-file-v2-longer", File.ReadAllText(dev2));
+    }
+
+    [Fact]
+    public void EnsureApp_leaves_multi_arg_framework_dependent_and_missing_paths_unchanged()
+    {
+        var home = Path.Combine(_env.Dir, "home");
+
+        IReadOnlyList<string> multiArg = ["dotnet", Path.Combine(_env.Dir, "takt.dll")];
+        Assert.Same(multiArg, HolderInstall.EnsureApp(home, multiArg, "1.5.0"));
+
+        IReadOnlyList<string> missing = [Path.Combine(_env.Dir, "missing", "takt.exe")];
+        Assert.Same(missing, HolderInstall.EnsureApp(home, missing, "1.5.0"));
+
+        var dllDir = Path.Combine(_env.Dir, "with-dll");
+        Directory.CreateDirectory(dllDir);
+        var withDll = Path.Combine(dllDir, "takt.exe");
+        File.WriteAllText(withDll, "apphost");
+        File.WriteAllText(Path.Combine(dllDir, "takt.dll"), "assembly");
+        IReadOnlyList<string> dllArgv = [withDll];
+        Assert.Same(dllArgv, HolderInstall.EnsureApp(home, dllArgv, "1.5.0"));
+
+        var depsDir = Path.Combine(_env.Dir, "with-deps");
+        Directory.CreateDirectory(depsDir);
+        var withDeps = Path.Combine(depsDir, "takt.exe");
+        File.WriteAllText(withDeps, "apphost");
+        File.WriteAllText(Path.Combine(depsDir, "takt.deps.json"), "{}");
+        IReadOnlyList<string> depsArgv = [withDeps];
+        Assert.Same(depsArgv, HolderInstall.EnsureApp(home, depsArgv, "1.5.0"));
+
+        Assert.False(Directory.Exists(Path.Combine(home, "holder")));
+    }
+
+    [Fact]
+    public void StageAdapterArgv_rewrites_cli_adapter_and_leaves_other_adapters_untouched()
+    {
+        var installExe = StandaloneApp("v1");
+        var stagedExe = Path.Combine(_env.Dir, "home", "holder", "1.5.0", "takt.exe");
+
+        var adapterLaunch = new JsonObject
+        {
+            ["adapter_argv"] = new JsonArray(installExe, HolderInstall.CliAdapterCommand, "--plugin", "cli-antigravity"),
+        };
+        HolderInstall.StageAdapterArgv(adapterLaunch, [installExe], [stagedExe]);
+        Assert.Equal(stagedExe, JsonRead.Str(adapterLaunch["adapter_argv"]![0]));
+        Assert.Equal(HolderInstall.CliAdapterCommand, JsonRead.Str(adapterLaunch["adapter_argv"]![1]));
+
+        var claudeLaunch = new JsonObject
+        {
+            ["adapter_argv"] = new JsonArray(installExe, "claude-adapter.mjs"),
+        };
+        HolderInstall.StageAdapterArgv(claudeLaunch, [installExe], [stagedExe]);
+        Assert.Equal(installExe, JsonRead.Str(claudeLaunch["adapter_argv"]![0]));
+
+        var staleExe = Path.Combine(_env.Dir, "gone", "takt.exe");
+        var staleLaunch = new JsonObject
+        {
+            ["adapter_argv"] = new JsonArray(staleExe, HolderInstall.CliAdapterCommand, "--plugin", "cli-codex"),
+        };
+        HolderInstall.StageAdapterArgv(staleLaunch, [installExe], [stagedExe]);
+        Assert.Equal(stagedExe, JsonRead.Str(staleLaunch["adapter_argv"]![0]));
+    }
+
+    [Fact]
+    public void Prune_removes_orphaned_holder_folders_and_keeps_current_and_active_sessions()
+    {
+        var home = Path.Combine(_env.Dir, "home");
+        var holderSrc = Program("holder-v2");
+        var appSrc = StandaloneApp("app-v2");
+        var currentHolder = HolderInstall.Ensure(home, holderSrc, "2.0.0").Path!;
+        var currentApp = Assert.Single(HolderInstall.EnsureApp(home, [appSrc], "2.0.0")!);
+
+        string MakeOldFolder(string key, string fileName)
+        {
+            var path = Path.Combine(home, "holder", key, fileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, key);
+            return path;
+        }
+
+        var orphanDir = Path.GetDirectoryName(MakeOldFolder("1.0.0", "takt.exe"))!;
+        var adapterExe = MakeOldFolder("1.1.0", "takt.exe");
+        var mcpExe = MakeOldFolder("1.2.0", "takt.exe");
+        var turnExe = MakeOldFolder("1.3.0", "takt.exe");
+        var stoppedExe = MakeOldFolder("1.4.0", "takt.exe");
+
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "antigravity-00000001",
+            ["tool"] = "antigravity",
+            ["status"] = HostedSessions.Running,
+            ["launch"] = new JsonObject
+            {
+                ["adapter_argv"] = new JsonArray(adapterExe, HolderInstall.CliAdapterCommand),
+            },
+        }, home);
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "codex-00000002",
+            ["tool"] = "codex",
+            ["status"] = HostedSessions.Idle,
+            ["launch"] = new JsonObject
+            {
+                ["mcp_servers"] = new JsonArray(new JsonObject { ["command"] = mcpExe }),
+            },
+        }, home);
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "custom-00000003",
+            ["tool"] = "custom",
+            ["status"] = HostedSessions.Running,
+            ["turn"] = new JsonObject
+            {
+                ["argv"] = new JsonArray(turnExe, "agent-host", "custom-00000003"),
+            },
+        }, home);
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "antigravity-00000004",
+            ["tool"] = "antigravity",
+            ["status"] = HostedSessions.Stopped,
+            ["launch"] = new JsonObject
+            {
+                ["adapter_argv"] = new JsonArray(stoppedExe, HolderInstall.CliAdapterCommand),
+            },
+        }, home);
+
+        HolderInstall.Prune(home, holderSrc, [appSrc], "2.0.0");
+
+        Assert.True(File.Exists(currentHolder));
+        Assert.True(File.Exists(currentApp));
+        Assert.False(Directory.Exists(orphanDir));
+        Assert.True(File.Exists(adapterExe));
+        Assert.True(File.Exists(mcpExe));
+        Assert.True(File.Exists(turnExe));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(stoppedExe)!));
+
+        HostedSessions.Update("antigravity-00000001", r => r["status"] = HostedSessions.Stopped, home);
+        HostedSessions.Update("codex-00000002", r => r["status"] = HostedSessions.Stopped, home);
+        HostedSessions.Update("custom-00000003", r => r["status"] = HostedSessions.Stopped, home);
+
+        HolderInstall.Prune(home, holderSrc, [appSrc], "2.0.0");
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(adapterExe)!));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(mcpExe)!));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(turnExe)!));
+        Assert.True(File.Exists(currentHolder));
+        Assert.True(File.Exists(currentApp));
+    }
+
     private static JsonObject Row(long seq, int turn, string kind, JsonObject? fields = null)
     {
         var row = new JsonObject { ["v"] = 1, ["seq"] = seq, ["at"] = "2026-12-01T10:00:00Z", ["turn"] = turn, ["kind"] = kind };

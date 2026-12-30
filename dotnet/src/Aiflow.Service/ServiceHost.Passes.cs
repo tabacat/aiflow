@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Service.Sessions;
+using Aiflow.Tools.Holder;
 
 namespace Aiflow.Service;
 
@@ -226,6 +227,7 @@ public sealed partial class ServiceHost
         });
         Toasts.Flush();
         Plugins.PruneOrphanedVersions();
+        HolderInstall.Prune(AiflowPaths.Home());
     }
 
     /// <summary>This computer joined a server: its node client starts to work with it at once.</summary>
