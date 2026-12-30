@@ -18,20 +18,25 @@ ARG TARGETARCH
 WORKDIR /src/dotnet
 COPY dotnet/global.json dotnet/Directory.Build.props dotnet/Directory.Packages.props ./
 COPY dotnet/src/ src/
+COPY dotnet/app-plugins/Contracts.props app-plugins/
+COPY dotnet/app-plugins/CliOpencode/ app-plugins/CliOpencode/
 COPY plugins/takt/agents/ /src/plugins/takt/agents/
 COPY plugins/takt/skills/ /src/plugins/takt/skills/
 COPY plugins/takt/cli/ /src/plugins/takt/cli/
 COPY --from=panel /panel/dist/ /panel-dist/
 RUN case "${TARGETARCH:-amd64}" in arm64) rid=linux-arm64 ;; *) rid=linux-x64 ;; esac \
-    && dotnet publish src/Aiflow/Aiflow.csproj -c Release -r "$rid" -p:PublishReadyToRun=false -p:PanelDist=/panel-dist -o /out
+    && dotnet publish src/Aiflow/Aiflow.csproj -c Release -r "$rid" -p:PublishReadyToRun=false -p:PanelDist=/panel-dist -o /out \
+    && dotnet publish app-plugins/CliOpencode/CliOpencode.csproj -c Release -o /out-cli-opencode
 
 FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git openssl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 
-# The installed app: the single-file binary on PATH, as install.sh puts it.
+# The installed app: the single-file binary on PATH, as install.sh puts it, plus the built CliOpencode plugin
+# so the e2e node recognizes the `opencode-0000e2e0` session (no opencode CLI binary is installed in the image).
 COPY --from=dotnet-build /out/takt /usr/local/bin/takt
+COPY --from=dotnet-build /out-cli-opencode /tmp/cli-opencode
 RUN chmod 755 /usr/local/bin/takt
 
 ENV TAKT_LANG=en
@@ -52,6 +57,11 @@ RUN git config --global user.name "takt e2e" \
     && if [ -f "$HOME/.takt/config.json" ]; then cfg="$HOME/.takt/config.json"; else echo '{}' > /tmp/empty.json; cfg=/tmp/empty.json; fi \
     && jq '.tick_seconds = 10' "$cfg" > /tmp/config.json \
     && mv /tmp/config.json "$HOME/.takt/config.json" \
+    && ver="$(jq -r .version /tmp/cli-opencode/plugin.json)" \
+    && mkdir -p "$HOME/.takt/app-plugins/cli-opencode/versions/$ver" \
+    && cp -a /tmp/cli-opencode/. "$HOME/.takt/app-plugins/cli-opencode/versions/$ver/" \
+    && rm -rf /tmp/cli-opencode \
+    && jq -n --arg v "$ver" '{"plugins":{"cli-opencode":{"folder":$v,"version":$v,"entry":"CliOpencode.dll","enabled":true,"rights":["cli"]}}}' > "$HOME/.takt/app-plugins/plugins.json" \
     && git add -A \
     && git commit -qm "takt init"
 
