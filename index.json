@@ -210,6 +210,12 @@
           "api": "1.8",
           "file": "packages/cli-opencode-1.0.1.zip",
           "sha256": "0698cfbb2f69024df993492d852c3589cc23e8b14a729761b2e34b51a0ce30f8"
+        },
+        {
+          "version": "1.0.2",
+          "api": "1.8",
+          "file": "packages/cli-opencode-1.0.2.zip",
+          "sha256": "a677572d601fc4ccac9444e95135bebce6fc34eeefd06b70d9ab11c8b3109242"
         }
       ]
     }
