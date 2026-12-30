@@ -144,7 +144,8 @@ public sealed class PluginConnection : IDisposable
                 throw Closed();
             }
 
-            await SendAsync(new JsonObject { ["id"] = id, ["method"] = method, ["args"] = args }, cancellation).ConfigureAwait(false);
+            var callArgs = args.Parent is not null ? args.DeepClone().AsObject() : args;
+            await SendAsync(new JsonObject { ["id"] = id, ["method"] = method, ["args"] = callArgs }, cancellation).ConfigureAwait(false);
             return await answer.Task.WaitAsync(cancellation).ConfigureAwait(false);
         }
         finally
