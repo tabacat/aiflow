@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, outside } from "./nav";
+import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, isWaitingPage, needsPanelLoad, outside } from "./nav";
 
 const ORIGIN = "http://127.0.0.1:8765";
 
@@ -59,4 +59,25 @@ test("a title bar colour is #RRGGBB only", () => {
   assert.equal(isHexColor("rgb(0,0,0)"), false);
   assert.equal(isHexColor(" #FFFFFF"), false);
   assert.equal(isHexColor(42), false);
+});
+
+test("isWaitingPage matches only local file: waiting.html URLs", () => {
+  assert.equal(isWaitingPage("file:///C:/app/static/waiting.html"), true);
+  assert.equal(isWaitingPage("file:///C:/app/static/waiting.html?lang=ru"), true);
+  assert.equal(isWaitingPage("file:///opt/takt/static/waiting.html"), true);
+  assert.equal(isWaitingPage("http://127.0.0.1:8765/waiting.html"), false);
+  assert.equal(isWaitingPage("file:///C:/app/static/other.html"), false);
+  assert.equal(isWaitingPage(""), false);
+  assert.equal(isWaitingPage("garbage"), false);
+});
+
+test("needsPanelLoad detects any non-panel or non-healthy window state", () => {
+  const waitingUrl = "file:///C:/app/static/waiting.html?lang=ru";
+  assert.equal(needsPanelLoad(false, "none", waitingUrl, ORIGIN), true);
+  assert.equal(needsPanelLoad(false, "panel", waitingUrl, ORIGIN), true);
+  assert.equal(needsPanelLoad(true, "panel", "http://127.0.0.1:8765/", ORIGIN), true);
+  assert.equal(needsPanelLoad(false, "refused", "http://127.0.0.1:8765/", ORIGIN), true);
+  assert.equal(needsPanelLoad(false, "panel", "http://127.0.0.1:9000/", ORIGIN), true);
+  assert.equal(needsPanelLoad(false, "panel", "http://127.0.0.1:8765/", ORIGIN), false);
+  assert.equal(needsPanelLoad(false, "panel", "http://127.0.0.1:8765/#open=p/t", ORIGIN), false);
 });

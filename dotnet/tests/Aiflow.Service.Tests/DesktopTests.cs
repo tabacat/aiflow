@@ -72,6 +72,16 @@ public sealed class DesktopTests : ServiceCase
     }
 
     [Fact]
+    public void Wmi_start_script_fails_fast_on_cim_errors_and_null_result()
+    {
+        Assert.True(Autostart.StartWmi(Places("windows"), "x", @"C:\h"));
+
+        var script = Assert.Single(_ran)[^1];
+        Assert.Contains("-ErrorAction Stop", script, StringComparison.Ordinal);
+        Assert.Contains("if ($null -eq $r) { exit 1 }", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Install_hook_points_the_start_menu_shortcut_at_the_desktop_shell()
     {
         if (!OperatingSystem.IsWindows())

@@ -316,8 +316,9 @@ public static class Autostart
             var env = Environ();
             env["TAKT_SPAWN_CMD"] = commandLine;
             env["TAKT_SPAWN_CWD"] = cwd;
-            const string script = "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-                + "@{CommandLine=$env:TAKT_SPAWN_CMD; CurrentDirectory=$env:TAKT_SPAWN_CWD}; exit [int]$r.ReturnValue";
+            const string script = "$r = Invoke-CimMethod -ErrorAction Stop -ClassName Win32_Process -MethodName Create -Arguments "
+                + "@{CommandLine=$env:TAKT_SPAWN_CMD; CurrentDirectory=$env:TAKT_SPAWN_CWD}; "
+                + "if ($null -eq $r) { exit 1 }; exit [int]$r.ReturnValue";
             return p.Run([ps, "-NoProfile", "-NonInteractive", "-Command", script], null, 40, env).ExitCode == 0;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or AiflowError or RunTimeoutException

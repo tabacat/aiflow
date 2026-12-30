@@ -16,7 +16,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, sc
 import { panelLink, parseArgs } from "./args";
 import { parseBadge } from "./badge";
 import { placement } from "./bounds";
-import { nextStep, ping, ReadyLink, signInLink } from "./channel";
+import { PanelLoader, ping, ReadyLink, signInLink } from "./channel";
 import { JumpList, texts } from "./jumplist";
 import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, outside } from "./nav";
 
@@ -48,29 +48,40 @@ function taktExe(given: string | undefined): string | undefined {
 }
 
 const ready = new ReadyLink();
-// always the plain address of the panel, never a sign-in link
-let target = args.url ? ready.accept(args.url) : undefined;
 // the `#…` of a click on the jump list until the panel is there to get it. Not a part of `target`: that address is
 // loaded again after a restart of the service, and the chat must open once
 let link = panelLink(args);
 let exe = taktExe(args.taktExe);
 let win: BrowserWindow | null = null;
-let retry: NodeJS.Timeout | null = null;
-let waiting = false;
-// what the main window shows of the panel: nothing yet, the panel, or its sign-in page (401)
-let page: "none" | "panel" | "refused" = "none";
-// the last load: a sign-in link that comes after a newer load (or the waiting page) is dropped
-let loads = 0;
-// the user opened the shell without an address: it may start the service, once until the panel loads
-let mayStart = false;
-let startedUp = false;
-let checking = false;
 // the app quits (or Windows ends the session): a close of the main window is a real close, not a hide
 let quitting = false;
 let hiddenWatch: NodeJS.Timeout | null = null;
 
+const loader = new PanelLoader({
+  ready,
+  initialTarget: args.url ? ready.accept(args.url) : undefined,
+  retryMs: RETRY_MS,
+  ping: (timeoutMs) => ping(home, timeoutMs),
+  signInLink: (url, timeoutMs) => signInLink(home, url, timeoutMs),
+  hasWindow: () => win !== null && !win.isDestroyed(),
+  createWindow: (url) => {
+    createWindow(url);
+  },
+  currentUrl: () => (win && !win.isDestroyed() ? win.webContents.getURL() : ""),
+  loadURL: (address) => (win && !win.isDestroyed() ? win.loadURL(address) : Promise.resolve()),
+  loadWaiting: () =>
+    win && !win.isDestroyed()
+      ? win.loadFile(join(__dirname, "..", "static", "waiting.html"), { query: { lang: lang() } })
+      : Promise.resolve(),
+  reloadContents: () => {
+    if (win && !win.isDestroyed()) win.webContents.reload();
+  },
+  startUp,
+  openLink,
+});
+
 function origin(): string {
-  return target ? new URL(target).origin : "";
+  return loader.origin;
 }
 
 function theme() {
@@ -144,11 +155,6 @@ function openExternal(url: string): void {
   if (!args.background && outside(url) === "browser") void shell.openExternal(url);
 }
 
-function stopRetry(): void {
-  if (retry) clearInterval(retry);
-  retry = null;
-}
-
 function stopHiddenWatch(): void {
   if (hiddenWatch) clearInterval(hiddenWatch);
   hiddenWatch = null;
@@ -168,56 +174,22 @@ function watchWhileHidden(): void {
   stopHiddenWatch();
   hiddenWatch = setInterval(() => {
     void ping(home, RETRY_MS).then((answer) => {
-      if (!answer && hiddenWatch && win && !win.isVisible()) quit();
+      if (!answer && hiddenWatch && win && !win.isDestroyed() && !win.isVisible()) quit();
     });
   }, HIDDEN_PING_MS);
 }
 
-function show(address: string): void {
-  win?.loadURL(address).catch(() => {
-    // did-fail-load shows the waiting page
-  });
-}
-
 /** Gives the panel the link of the jump list, once: only its `#…` changes, so the page and its consoles stay. */
 function openLink(): void {
-  if (!link || !win || page !== "panel") return;
+  if (!link || !win || win.isDestroyed() || loader.page !== "panel") return;
   const hash = link;
   link = undefined;
-  show(`${origin()}/${hash}`);
-}
-
-/** Loads the panel signed in: with the ready link of `--url`, else with a link that the service gives. */
-function load(url: string): void {
-  stopRetry();
-  waiting = false;
-  page = "none";
-  const turn = ++loads;
-  const link = ready.take(url);
-  if (link) {
-    show(link);
-    return;
-  }
-  void signInLink(home, url, RETRY_MS).then((address) => {
-    if (turn === loads) show(address);
-  });
-}
-
-/** The service does not answer: the waiting page, and the panel again as soon as the service answers its ping. */
-function showWaiting(): void {
-  if (!win || waiting) return;
-  waiting = true;
-  page = "none";
-  loads += 1;
-  void win.loadFile(join(__dirname, "..", "static", "waiting.html"), { query: { lang: lang() } });
-  stopRetry();
-  retry = setInterval(() => void check(), RETRY_MS);
+  loader.showHash(`${origin()}/${hash}`);
 }
 
 /** `aiflow up`, hidden and apart from the shell: it starts the service of the home. */
 function startUp(): void {
-  if (!exe || startedUp) return;
-  startedUp = true;
+  if (!exe) return;
   const same = process.platform === "win32" ? home.toLowerCase() === defaultHome.toLowerCase() : home === defaultHome;
   try {
     spawn(exe, ["up"], {
@@ -230,37 +202,6 @@ function startUp(): void {
   } catch {
     // not started: the waiting page stays, the next open tries again
   }
-}
-
-/** Asks the service for its panel: loads it, or shows the waiting page (and starts the service when the user may). */
-async function check(): Promise<void> {
-  if (checking) return;
-  checking = true;
-  try {
-    const step = nextStep(await ping(home, RETRY_MS), target, mayStart && !startedUp);
-    if (step.kind === "load") {
-      const changed = step.url !== target;
-      target = step.url;
-      mayStart = false;
-      startedUp = false;
-      if (!win) createWindow(step.url);
-      else if (waiting || changed || page === "refused") load(step.url);
-      else openLink();
-      return;
-    }
-    if (step.startUp) startUp();
-    if (!win) createWindow(undefined);
-    else showWaiting();
-  } finally {
-    checking = false;
-  }
-}
-
-/** The user opened the shell without an address: the panel of the running service, else the service is started. */
-function userStart(): void {
-  mayStart = true;
-  startedUp = false;
-  void check();
 }
 
 /** What every window of the panel shares: frameless, the title-bar overlay of the theme, the sandboxed preload. */
@@ -389,8 +330,8 @@ function createWindow(url: string | undefined): BrowserWindow {
   w.on("unmaximize", saveSoon);
   w.on("close", (event) => {
     saveBounds(w);
-    // the waiting page is not worth keeping: that window closes, and the shell quits with its last window
-    if (quitting || waiting) return;
+    // the waiting page (or anything other than the panel) is not worth keeping: that window closes, and the shell quits with its last window
+    if (quitting || loader.waiting || !isPanel(w.webContents.getURL(), origin())) return;
     event.preventDefault();
     w.hide();
     watchWhileHidden();
@@ -402,7 +343,7 @@ function createWindow(url: string | undefined): BrowserWindow {
   });
   w.on("closed", () => {
     if (saveTimer) clearTimeout(saveTimer);
-    stopRetry();
+    loader.dispose();
     stopHiddenWatch();
     win = null;
   });
@@ -410,20 +351,21 @@ function createWindow(url: string | undefined): BrowserWindow {
   const contents = w.webContents;
   guardContents(contents);
   contents.on("did-fail-load", (_event, code, _description, failed, isMainFrame) => {
-    // -3: aborted (a new navigation replaced this one)
-    if (isMainFrame && code !== -3 && isPanel(failed, origin())) showWaiting();
+    loader.onFailLoad(code, failed, isMainFrame);
   });
   contents.on("did-navigate", (_event, url, code) => {
-    if (isPanel(url, origin())) page = code === 401 ? "refused" : "panel";
+    loader.onNavigate(url, code);
   });
   contents.on("did-finish-load", openLink);
+  contents.on("render-process-gone", () => {
+    loader.onRenderProcessGone();
+  });
   contents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     const key = input.key.toLowerCase();
     if (key === "f5" || (input.control && key === "r")) {
       event.preventDefault();
-      if ((waiting || page === "refused") && target) load(target);
-      else contents.reload();
+      loader.reload();
     } else if (input.control && input.shift && key === "i") {
       event.preventDefault();
       toggleDevTools(contents);
@@ -431,8 +373,8 @@ function createWindow(url: string | undefined): BrowserWindow {
   });
 
   win = w;
-  if (url) load(url);
-  else showWaiting();
+  if (url) loader.load(url);
+  else loader.showWaiting();
   return w;
 }
 
@@ -441,32 +383,22 @@ function createWindow(url: string | undefined): BrowserWindow {
  * address (the Start menu, the taskbar) a window that waits asks the service again and may start it.
  */
 function reopen(given: string | undefined): void {
-  const url = given ? ready.accept(given) : undefined;
-  if (!win) {
+  if (!win || win.isDestroyed()) {
+    const url = given ? ready.accept(given) : undefined;
     // before ready the whenReady callback creates the window
     if (!app.isReady()) {
-      target = url ?? target;
+      loader.target = url ?? loader.target;
       return;
     }
     if (url) {
-      target = url;
+      loader.target = url;
       createWindow(url);
     } else {
-      userStart();
+      loader.userStart();
     }
     return;
   }
-  if (url) {
-    const moved = new URL(url).origin !== origin();
-    target = url;
-    const hash = new URL(url).hash.length > 1;
-    if (moved || waiting || ready.waits || page === "refused" || (hash && page === "none")) load(url);
-    // the panel is there: only its #… changes, a sign-in would load the page again and close its consoles
-    else if (hash) show(url);
-  } else {
-    // the panel may be of a service that is gone (aiflow down): ask again; the same address is not reloaded
-    userStart();
-  }
+  loader.reopen(given);
   if (args.background) {
     showInBackground(win);
     return;
@@ -541,7 +473,7 @@ if (!app.requestSingleInstanceLock()) {
     const allowed = new Set(["clipboard-sanitized-write", "clipboard-read"]);
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
-    if (target) createWindow(target);
-    else userStart(); // the window opens after the ping: the panel at once when the service runs
+    if (loader.target) createWindow(loader.target);
+    else loader.userStart(); // the window opens after the ping: the panel at once when the service runs
   });
 }

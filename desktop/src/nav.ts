@@ -35,6 +35,24 @@ export function outside(target: string): "browser" | "drop" {
   }
 }
 
+/** What the main window shows of the panel: nothing yet, the panel, or its sign-in page (401). */
+export type PageState = "none" | "panel" | "refused";
+
+/** The main window needs a full panel load (it is not currently showing the panel of `origin`). */
+export function needsPanelLoad(waiting: boolean, page: PageState, currentUrl: string, origin: string): boolean {
+  return waiting || page !== "panel" || !isPanel(currentUrl, origin);
+}
+
+/** The address is the local waiting page (`file:` URL ending with `/waiting.html`). */
+export function isWaitingPage(target: string): boolean {
+  try {
+    const url = new URL(target);
+    return url.protocol === "file:" && url.pathname.toLowerCase().endsWith("/waiting.html");
+  } catch {
+    return false;
+  }
+}
+
 /** A colour of the title bar: only `#RRGGBB`. */
 export function isHexColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
