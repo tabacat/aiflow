@@ -74,13 +74,15 @@ public sealed partial class ServiceHost
                 try
                 {
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                    var cliResult = Plugins.CallCliAsync(pluginId, method, request["payload"] as JsonObject, cts.Token).GetAwaiter().GetResult();
+                    var cliPayload = request["payload"] is JsonObject p ? p.DeepClone().AsObject() : null;
+                    var cliResult = Plugins.CallCliAsync(pluginId, method, cliPayload, cts.Token).GetAwaiter().GetResult();
                     return cliResult is null
                         ? ServiceChannel.Error($"CLI plugin \"{pluginId}\" is not running")
                         : new JsonObject { ["ok"] = true, ["result"] = cliResult.DeepClone() };
                 }
                 catch (Exception e)
                 {
+                    LogLine($"cli_call {pluginId}/{method}: {e.Message}");
                     return ServiceChannel.Error(e.Message);
                 }
             case "stop":
