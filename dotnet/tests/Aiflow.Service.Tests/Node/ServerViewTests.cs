@@ -241,7 +241,7 @@ public sealed class ServerViewTests : PanelCase
         Assert.Empty(LimitHolds.Read());
     }
 
-    private void Hold()
+    private void ConfigureHold()
     {
         Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
         Assert.Null(GlobalSettings.SetApproval("claude", "week", 80));
@@ -258,6 +258,11 @@ public sealed class ServerViewTests : PanelCase
                     }),
                 }
                 : new JsonObject { ["ok"] = true });
+    }
+
+    private void Hold()
+    {
+        ConfigureHold();
         var limits = new ServiceHost(Seams).Limits;
         limits.Refresh();
         limits.Tick();
@@ -299,8 +304,7 @@ public sealed class ServerViewTests : PanelCase
             Assert.Equal(2, node.Pokes); // from here on the loop of the service can tell the same hold a second time
             Sent("hold", () =>
             {
-                Hold();
-                LimitHolds.Drop("claude", Home); // the hold of the helper; the service starts its own
+                ConfigureHold();
                 host.Limits.Refresh();
                 host.Limits.Tick();
             });
