@@ -7563,11 +7563,11 @@ export const machine = {
    "windows": [
     {
      "id": "five_hour",
-     "label": "5 часов"
+     "label": "5 hours"
     },
     {
      "id": "week",
-     "label": "неделя"
+     "label": "week"
     }
    ]
   },
@@ -7577,15 +7577,15 @@ export const machine = {
    "windows": [
     {
      "id": "five_hour",
-     "label": "5 часов"
+     "label": "5 hours"
     },
     {
      "id": "week",
-     "label": "неделя"
+     "label": "week"
     },
     {
      "id": "month",
-     "label": "месяц"
+     "label": "month"
     }
    ]
   },
@@ -7595,11 +7595,11 @@ export const machine = {
    "windows": [
     {
      "id": "five_hour",
-     "label": "5 часов"
+     "label": "5 hours"
     },
     {
      "id": "week",
-     "label": "неделя"
+     "label": "week"
     }
    ]
   },
@@ -7609,11 +7609,11 @@ export const machine = {
    "windows": [
     {
      "id": "five_hour",
-     "label": "5 часов"
+     "label": "5 hours"
     },
     {
      "id": "week",
-     "label": "неделя"
+     "label": "week"
     }
    ]
   },
@@ -7623,11 +7623,11 @@ export const machine = {
    "windows": [
     {
      "id": "five_hour",
-     "label": "5 часов"
+     "label": "5 hours"
     },
     {
      "id": "week",
-     "label": "неделя"
+     "label": "week"
     }
    ]
   }
