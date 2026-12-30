@@ -109,6 +109,9 @@ public sealed record CliSeams
     /// <summary>Stdin is a terminal, not a pipe or a file.</summary>
     public Func<bool> StdinIsTerminal { get; init; } = () => !Console.IsInputRedirected;
 
+    /// <summary>Stdout is a terminal, not a pipe or a file.</summary>
+    public Func<bool> StdoutIsTerminal { get; init; } = () => !Console.IsOutputRedirected;
+
     /// <summary>A variable of the environment, or null.</summary>
     public Func<string, string?> Environment { get; init; } = System.Environment.GetEnvironmentVariable;
 
