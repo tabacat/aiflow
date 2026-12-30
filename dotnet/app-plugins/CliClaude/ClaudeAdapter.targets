@@ -1,0 +1,46 @@
+<Project>
+  <PropertyGroup>
+    <_ClaudeAdapterDir>$(MSBuildThisFileDirectory)adapter</_ClaudeAdapterDir>
+    <_ClaudeAdapterDist Condition="'$(ClaudeAdapterDist)' != ''">$(ClaudeAdapterDist)</_ClaudeAdapterDist>
+    <_ClaudeAdapterDist Condition="'$(_ClaudeAdapterDist)' == ''">$(_ClaudeAdapterDir)\dist</_ClaudeAdapterDist>
+    <_ClaudeAdapterSkip Condition="'$(DesignTimeBuild)' == 'true' or '$(SkipCompilerExecution)' == 'true' or '$(NoBuild)' == 'true'">true</_ClaudeAdapterSkip>
+  </PropertyGroup>
+
+  <Target Name="FindClaudeAdapterChanges" Condition="'$(_ClaudeAdapterSkip)' != 'true' and '$(ClaudeAdapterDist)' == ''">
+    <ItemGroup>
+      <_ClaudeAdapterInput Include="$(_ClaudeAdapterDir)\src\**\*" Exclude="$(_ClaudeAdapterDir)\src\**\*.test.ts" />
+      <_ClaudeAdapterInput Include="$(_ClaudeAdapterDir)\scripts\**\*" />
+      <_ClaudeAdapterInput Include="$(_ClaudeAdapterDir)\package.json;$(_ClaudeAdapterDir)\package-lock.json;$(_ClaudeAdapterDir)\tsconfig.json" Condition="Exists('%(Identity)')" />
+    </ItemGroup>
+    <GetFileHash Files="@(_ClaudeAdapterInput)" HashEncoding="Hex">
+      <Output TaskParameter="Items" ItemName="_ClaudeAdapterHashed" />
+    </GetFileHash>
+    <ItemGroup>
+      <_ClaudeAdapterNow Include="@(_ClaudeAdapterHashed->'%(FileHash) %(Identity)')" />
+    </ItemGroup>
+    <ReadLinesFromFile File="$(_ClaudeAdapterDist)\.inputs" Condition="Exists('$(_ClaudeAdapterDist)\.inputs')">
+      <Output TaskParameter="Lines" ItemName="_ClaudeAdapterWas" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_ClaudeAdapterChange Include="@(_ClaudeAdapterNow)" Exclude="@(_ClaudeAdapterWas)" />
+      <_ClaudeAdapterChange Include="@(_ClaudeAdapterWas)" Exclude="@(_ClaudeAdapterNow)" />
+      <_ClaudeAdapterChange Include="missing" Condition="!Exists('$(_ClaudeAdapterDist)\claude-adapter.mjs')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_ClaudeAdapterInputsFile>$(IntermediateOutputPath)claude-adapter.inputs</_ClaudeAdapterInputsFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_ClaudeAdapterInputsFile)" Lines="@(_ClaudeAdapterNow)" Overwrite="true" Condition="'@(_ClaudeAdapterChange)' != ''" />
+  </Target>
+
+  <Target Name="BuildClaudeAdapter" DependsOnTargets="FindClaudeAdapterChanges" Condition="'$(_ClaudeAdapterSkip)' != 'true' and '$(ClaudeAdapterDist)' == '' and '@(_ClaudeAdapterChange)' != ''">
+    <Message Importance="high" Text="Building CliClaude adapter in $(_ClaudeAdapterDir)" />
+    <Exec Command="node scripts/build-for-plugin.mjs &quot;$([System.IO.Path]::GetFullPath('$(_ClaudeAdapterInputsFile)'))&quot;" WorkingDirectory="$(_ClaudeAdapterDir)" />
+  </Target>
+
+  <Target Name="IncludeClaudeAdapter" BeforeTargets="AssignTargetPaths" DependsOnTargets="FindClaudeAdapterChanges;BuildClaudeAdapter" Condition="'$(_ClaudeAdapterSkip)' != 'true'">
+    <Error Condition="!Exists('$(_ClaudeAdapterDist)\claude-adapter.mjs')" Text="CliClaude adapter bundle not found at $(_ClaudeAdapterDist)\claude-adapter.mjs" />
+    <ItemGroup>
+      <None Include="$(_ClaudeAdapterDist)\claude-adapter.mjs" Link="adapter\claude-adapter.mjs" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -105,12 +105,14 @@ jobs:
         with:
           global-json-file: dotnet/global.json
 
-      # The build of the app builds panel/.
+      # The build of the app builds panel/ and CliClaude/adapter/.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: panel/package-lock.json
+          cache-dependency-path: |
+            panel/package-lock.json
+            dotnet/app-plugins/CliClaude/adapter/package-lock.json
 
       # Only on Windows: with a filled cache this step and Restore took 19-27 s together there, Restore alone 32-39 s. On
       # Ubuntu Restore alone took 8-14 s.
@@ -131,6 +133,13 @@ jobs:
 
       - name: Build
         run: dotnet build --no-restore --configuration Release -warnaserror
+
+      - name: CliClaude adapter tests
+        working-directory: dotnet/app-plugins/CliClaude/adapter
+        run: |
+          npm ci --omit=optional --no-audit --no-fund
+          npm run build
+          npm test
 
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
@@ -155,12 +164,14 @@ jobs:
         with:
           global-json-file: dotnet/global.json
 
-      # The build of the app builds panel/.
+      # The build of the app builds panel/ and CliClaude/adapter/.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: panel/package-lock.json
+          cache-dependency-path: |
+            panel/package-lock.json
+            dotnet/app-plugins/CliClaude/adapter/package-lock.json
 
       - name: ConPTY files in the publish output
         run: |
@@ -199,12 +210,14 @@ jobs:
         with:
           global-json-file: dotnet/global.json
 
-      # The build of the app builds panel/.
+      # The build of the app builds panel/ and CliClaude/adapter/.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: panel/package-lock.json
+          cache-dependency-path: |
+            panel/package-lock.json
+            dotnet/app-plugins/CliClaude/adapter/package-lock.json
 
       - name: Publish
         run: dotnet publish src/Aiflow --configuration Release --runtime ${{ matrix.rid }} -p:PublishReadyToRun=false --output publish/${{ matrix.rid }}
@@ -239,6 +252,12 @@ jobs:
           set -euo pipefail
           bun build src/main.ts --compile --outfile dist/aiflow-holder
           ls -l dist
+
+      - name: BUN_BE_BUN=1 adapter smoke test
+        run: |
+          set -euo pipefail
+          out=$(BUN_BE_BUN=1 ./dist/aiflow-holder -e "console.log('bun-be-bun-ok')")
+          [ "$out" = "bun-be-bun-ok" ]
 
   # The Windows window shell in desktop/ (Electron): the type check, its tests and the packaged folder with
   # aiflow-desktop.exe. A pull request runs it too; the publish job below builds it again for the Velopack package.
@@ -339,7 +358,7 @@ jobs:
         with:
           global-json-file: dotnet/global.json
 
-      # The build of the app builds panel/; on Windows desktop/ is built below.
+      # The build of the app builds panel/ and CliClaude/adapter/; on Windows desktop/ is built below.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -347,6 +366,7 @@ jobs:
           cache-dependency-path: |
             panel/package-lock.json
             desktop/package-lock.json
+            dotnet/app-plugins/CliClaude/adapter/package-lock.json
 
       - name: Publish
         run: dotnet publish src/Aiflow --configuration Release --runtime ${{ matrix.rid }} -p:Version=${{ env.VERSION }} --output publish/${{ matrix.rid }}
@@ -373,6 +393,8 @@ jobs:
           bun build src/main.ts --compile --target=${{ matrix.bun }} \
             --outfile "../dotnet/publish/${{ matrix.rid }}/holder/${{ matrix.holder }}"
           test -f "../dotnet/publish/${{ matrix.rid }}/holder/${{ matrix.holder }}"
+          out=$(BUN_BE_BUN=1 "../dotnet/publish/${{ matrix.rid }}/holder/${{ matrix.holder }}" -e "console.log('bun-be-bun-ok')")
+          [ "$out" = "bun-be-bun-ok" ]
 
       - name: Run --version
         shell: bash
@@ -744,6 +766,12 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: dotnet/global.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dotnet/app-plugins/CliClaude/adapter/package-lock.json
 
       - name: Publish the new versions
         run: bash .github/scripts/app-plugins.sh publish

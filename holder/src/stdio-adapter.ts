@@ -23,7 +23,7 @@ interface PendingCall {
 const DefaultTimeouts = {
   open: 180_000,
   call: 60_000,
-  compact: 300_000,
+  compact: 600_000,
   close: 5_000,
 };
 
@@ -40,8 +40,9 @@ export class StdioAdapter implements Adapter {
   private closedWith: Error | null = null;
   private _midTurn: "reported" | "never" | undefined = undefined;
   private _turnRef: string | null = null;
+  private _waiting = false;
 
-  compact?: () => Promise<{ after?: number }>;
+  compact?: () => Promise<{ after?: number; unsupported?: boolean }>;
   rewind?: (threadId: string, ref: string) => Promise<Rewound>;
   contextUsage?: () => Promise<ContextEvent | null>;
 
@@ -70,6 +71,10 @@ export class StdioAdapter implements Adapter {
     return this._turnRef;
   }
 
+  waits(): boolean {
+    return this._waiting;
+  }
+
   watch(sink: Sink): void {
     this.sink = sink;
     for (const fn of this.early.splice(0)) {
@@ -77,7 +82,7 @@ export class StdioAdapter implements Adapter {
     }
   }
 
-  async open(threadId: string | null): Promise<string> {
+  async open(threadId: string | null, turn?: number): Promise<string> {
     const res = await this.call(
       "open",
       {
@@ -87,6 +92,7 @@ export class StdioAdapter implements Adapter {
         adapter_state: this.state,
         env: this.launch.env ?? null,
         launch: this.launch,
+        turn: turn ?? this.sink?.turn ?? 0,
       },
       this.timeouts.open,
     );
@@ -101,7 +107,10 @@ export class StdioAdapter implements Adapter {
     if (res.supports_compact === true) {
       this.compact = async () => {
         const c = await this.call("compact", {}, this.timeouts.compact);
-        return typeof c.after === "number" ? { after: c.after } : {};
+        return {
+          ...(typeof c.after === "number" ? { after: c.after } : {}),
+          ...(c.unsupported === true ? { unsupported: true } : {}),
+        };
       };
     }
     if (res.supports_rewind === true) {
@@ -110,6 +119,8 @@ export class StdioAdapter implements Adapter {
         return {
           thread: typeof r.thread_id === "string" ? r.thread_id : tid,
           rewound: r.rewound === true,
+          ...(typeof r.error === "string" ? { error: r.error } : {}),
+          ...(r.state && typeof r.state === "object" ? { state: r.state as Record<string, unknown> } : {}),
         };
       };
     }
@@ -270,10 +281,18 @@ export class StdioAdapter implements Adapter {
         const reason = msg.reason === "interrupted" || msg.reason === "error" ? msg.reason : "stop";
         const error = typeof msg.error === "string" ? msg.error : undefined;
         const at = typeof msg.at === "number" ? msg.at : undefined;
-        const limit = (msg.limit && typeof msg.limit === "object" ? (msg.limit as UsageLimit) : undefined);
+        const limit: UsageLimit | null | undefined =
+          "limit" in msg && msg.limit === null
+            ? null
+            : msg.limit && typeof msg.limit === "object"
+              ? (msg.limit as UsageLimit)
+              : undefined;
         this.report((s) => s.turnEnded(reason, error, at, limit));
         break;
       }
+      case "waiting":
+        this._waiting = msg.value === true;
+        break;
       case "state":
         if (msg.patch && typeof msg.patch === "object") {
           this.report((s) => s.state(msg.patch as Record<string, unknown>));

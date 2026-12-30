@@ -9,7 +9,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\app-plugins\CliAntigravity\CliAntigravity.csproj" />
+    <ProjectReference Include="..\..\app-plugins\CliClaude\CliClaude.csproj" />
+    <ProjectReference Include="..\..\app-plugins\CliCodex\CliCodex.csproj" />
     <ProjectReference Include="..\..\app-plugins\CliCursor\CliCursor.csproj" />
+    <ProjectReference Include="..\..\app-plugins\CliOpencode\CliOpencode.csproj" />
     <ProjectReference Include="..\..\app-plugins\CliPi\CliPi.csproj" />
     <ProjectReference Include="..\..\app-plugins\CliQwen\CliQwen.csproj" />
     <!-- The plugin has the contracts for the compiler only: here they come from the tests, as from aiflow. -->

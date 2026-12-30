@@ -60,4 +60,8 @@ public interface ICliIntegration
     /// <summary>Reads current usage limits / rate-limit windows for this CLI, if available.</summary>
     Task<CliLimitsResult?> LimitsAsync(CliLimitsRequest request, CancellationToken cancellationToken) =>
         Task.FromResult<CliLimitsResult?>(null);
+
+    /// <summary>Checks whether a session can be launched in the requested folder (API 1.8).</summary>
+    Task<CliLaunchCheckResult> CheckLaunchAsync(CliLaunchCheckRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new CliLaunchCheckResult { Ok = true });
 }

@@ -74,7 +74,7 @@ export interface Rewound {
 /** One agent server, one session in it. The same interface for every harness version. */
 export interface Adapter {
   /** Opens the session `threadId`, or creates a new one; returns its id. */
-  open(threadId: string | null): Promise<string>;
+  open(threadId: string | null, turn?: number): Promise<string>;
   /** Starts reading events into the sink; reconnects and re-reads the session after a drop. */
   watch(sink: Sink): void;
   /**
@@ -97,7 +97,7 @@ export interface Adapter {
    * the agent reports one, and rejects when it failed or was interrupted. Meanwhile the adapter reports no turn.
    * Absent: the agent cannot be asked to compact.
    */
-  compact?(): Promise<{ after?: number }>;
+  compact?(): Promise<{ after?: number; unsupported?: boolean }>;
   /**
    * The agent's id of the message that began the running turn, or the turn that has just ended; null when it is not known.
    * `rewind` takes it. Both absent: the agent cannot forget a message.
