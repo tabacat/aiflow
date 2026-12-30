@@ -14,11 +14,18 @@
   /* the title bar: the window can be dragged by it, the window controls sit over its right edge */
   header { height: 40px; background: var(--surface); border-bottom: 1px solid var(--rule); app-region: drag; -webkit-app-region: drag;
     display: flex; align-items: center; padding: 0 16px; font-weight: 700; }
-  main { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100% - 41px); gap: 8px;
+  main { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100% - 41px); gap: 10px;
     padding: 0 24px; text-align: center; }
   h1 { font-size: 18px; margin: 0; }
   p { margin: 0; color: var(--muted); }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); animation: pulse 1.6s ease-in-out infinite; }
+  .error-box { max-width: 560px; max-height: 220px; overflow-y: auto; padding: 10px 14px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--rule); color: var(--ink); text-align: left;
+    white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+  .retry { margin-top: 4px; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--rule);
+    background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .retry:hover { opacity: .88; }
+  .hidden { display: none; }
   @keyframes pulse { 50% { opacity: .25; } }
   @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 </style>
@@ -26,15 +33,41 @@
 <body>
 <header>Takt</header>
 <main>
-  <div class="dot" aria-hidden="true"></div>
+  <div id="dot" class="dot" aria-hidden="true"></div>
   <h1 id="head">The Takt service does not answer</h1>
   <p id="text">The panel opens as soon as the service is back. To start it: takt up.</p>
+  <div id="error" class="error-box hidden" role="alert"></div>
+  <button id="retry" class="retry hidden" type="button">Retry</button>
 </main>
 <script>
-  if (new URLSearchParams(location.search).get("lang") === "ru") {
+  const params = new URLSearchParams(location.search);
+  const ru = params.get("lang") === "ru";
+  const err = (params.get("error") || "").trim();
+  const dot = document.getElementById("dot");
+  const head = document.getElementById("head");
+  const text = document.getElementById("text");
+  const errorBox = document.getElementById("error");
+  const retryBtn = document.getElementById("retry");
+
+  if (ru) {
     document.documentElement.lang = "ru";
-    document.getElementById("head").textContent = "Служба Takt не отвечает";
-    document.getElementById("text").textContent = "Панель откроется, как только служба заработает. Запустить её: takt up.";
+    retryBtn.textContent = "Повторить";
+  }
+
+  if (err) {
+    dot.classList.add("hidden");
+    text.classList.add("hidden");
+    head.textContent = ru ? "Не удалось запустить Takt" : "Could not start Takt";
+    errorBox.textContent = err;
+    errorBox.classList.remove("hidden");
+    retryBtn.classList.remove("hidden");
+    retryBtn.addEventListener("click", () => {
+      retryBtn.disabled = true;
+      window.taktDesktop?.retryStart?.();
+    });
+  } else if (ru) {
+    head.textContent = "Служба Takt не отвечает";
+    text.textContent = "Панель откроется, как только служба заработает. Запустить её: takt up.";
   }
 </script>
 </body>

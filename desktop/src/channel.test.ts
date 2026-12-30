@@ -215,11 +215,12 @@ function createHarness(overrides?: {
   ping?: (timeoutMs: number) => Promise<Ping | undefined>;
   signInLink?: (url: string, timeoutMs: number) => Promise<string>;
   loadURL?: (address: string) => Promise<void>;
-  loadWaiting?: () => Promise<void>;
+  loadWaiting?: (error?: string) => Promise<void>;
 }) {
   const timers = fakeTimers();
   let currentUrl = overrides?.currentUrl ?? WAITING_URL;
   const loadedUrls: string[] = [];
+  const waitingErrors: (string | undefined)[] = [];
   let waitingLoads = 0;
   let reloads = 0;
   let startUps = 0;
@@ -237,10 +238,11 @@ function createHarness(overrides?: {
       loadedUrls.push(address);
       if (overrides?.loadURL) return overrides.loadURL(address);
     },
-    loadWaiting: async () => {
+    loadWaiting: async (error) => {
       waitingLoads += 1;
+      waitingErrors.push(error);
       currentUrl = WAITING_URL;
-      if (overrides?.loadWaiting) return overrides.loadWaiting();
+      if (overrides?.loadWaiting) return overrides.loadWaiting(error);
     },
     reloadContents: () => {
       reloads += 1;
@@ -260,6 +262,7 @@ function createHarness(overrides?: {
     loader,
     timers,
     loadedUrls,
+    waitingErrors,
     setCurrentUrl: (url: string) => {
       currentUrl = url;
     },
@@ -481,4 +484,38 @@ test("onNavigate away from panel resets page to none", () => {
 
   h.loader.onNavigate(WAITING_URL, 200);
   assert.equal(h.loader.page, "none");
+});
+
+test("setError shows error on waiting page, pauses polling, and retry clears error and restarts startup", async () => {
+  let serviceUp = false;
+  const h = createHarness({
+    currentUrl: WAITING_URL,
+    ping: async () => (serviceUp ? { pid: 1, version: "2.1.0", url: PANEL_URL } : undefined),
+    loadURL: async (address) => {
+      h.setCurrentUrl(PANEL_URL);
+      h.loader.onNavigate(address, 200);
+    },
+  });
+
+  h.loader.setError("migration blocked");
+  assert.equal(h.loader.error, "migration blocked");
+  assert.equal(h.loader.waiting, true);
+  assert.equal(h.timers.intervals.size, 0);
+  assert.deepEqual(h.waitingErrors, ["migration blocked"]);
+
+  // retry while service is still down clears error and starts takt up
+  h.loader.retryStart();
+  await flush();
+  assert.equal(h.loader.error, undefined);
+  assert.equal(h.startUps, 1);
+  assert.equal(h.timers.intervals.size, 1);
+  assert.deepEqual(h.waitingErrors, ["migration blocked", undefined]);
+
+  // once service answers, panel loads cleanly
+  serviceUp = true;
+  h.timers.runIntervals();
+  await flush();
+  await flush();
+  assert.equal(h.loader.page, "panel");
+  assert.equal(h.loader.error, undefined);
 });

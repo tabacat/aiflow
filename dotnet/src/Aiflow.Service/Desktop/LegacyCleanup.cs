@@ -102,22 +102,28 @@ public static class LegacyCleanup
                 done.Add(legacyStartup);
             }
 
-            var legacyStartMenu = Path.Combine(p.Programs(), "aiflow", "aiflow.lnk");
-            if (File.Exists(legacyStartMenu))
+            var legacyFolder = Path.Combine(p.Programs(), "aiflow");
+            foreach (var lnkName in new[] { "aiflow.lnk", "Takt.lnk" })
             {
-                File.Delete(legacyStartMenu);
-                done.Add(legacyStartMenu);
-                var legacyFolder = Path.GetDirectoryName(legacyStartMenu)!;
-                if (Directory.Exists(legacyFolder) && !Directory.EnumerateFileSystemEntries(legacyFolder).Any())
+                var legacyStartMenu = Path.Combine(legacyFolder, lnkName);
+                if (File.Exists(legacyStartMenu))
                 {
-                    Directory.Delete(legacyFolder);
+                    File.Delete(legacyStartMenu);
+                    done.Add(legacyStartMenu);
                 }
+            }
+
+            if (Directory.Exists(legacyFolder) && !Directory.EnumerateFileSystemEntries(legacyFolder).Any())
+            {
+                Directory.Delete(legacyFolder);
             }
 
             if (OperatingSystem.IsWindows())
             {
-                var legacyCurrent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aiflow", "current");
-                if (UserPath.Set(p, legacyCurrent, add: false))
+                var legacyCurrent = Path.Combine(p.LocalAppData, "aiflow", "current");
+                var keepLegacyCurrent = Inside(p.Exe(), legacyCurrent)
+                    || (!rewriteEntries && File.Exists(Path.Combine(legacyCurrent, "takt.exe")));
+                if (!keepLegacyCurrent && UserPath.Set(p, legacyCurrent, add: false))
                 {
                     done.Add("PATH: " + legacyCurrent);
                 }

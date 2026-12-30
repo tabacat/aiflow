@@ -114,4 +114,58 @@ public sealed class CliDispatchTests() : CliCase("en")
     {
         Assert.Equal(expected, Cli.ShouldMigrateHome(args));
     }
+
+    [Fact]
+    public void MigrateHomeCommand_ExitsZeroOnSuccessAndOneWithStderrWithoutDialogOnDeferred()
+    {
+        MigrateHome = _ => new HomeMigrationOutcome(HomeMigrationResult.Moved);
+        var ok = Run("migrate-home");
+        Assert.Equal(0, ok.Code);
+        Assert.Equal(string.Empty, ok.Err);
+        Assert.Empty(ErrorDialogs);
+
+        MigrateHome = _ => new HomeMigrationOutcome(HomeMigrationResult.Deferred, "locked by opencode");
+        var deferred = Run("migrate-home");
+        Assert.Equal(1, deferred.Code);
+        Assert.Equal("locked by opencode\n", deferred.Err);
+        Assert.Empty(ErrorDialogs);
+    }
+
+    [Theory]
+    [InlineData("up --open")]
+    [InlineData("desktop open")]
+    [InlineData("ui --open")]
+    [InlineData("")]
+    public void DeferredMigration_ShowsErrorDialogOnHeadlessGuiLaunches(string commandLine)
+    {
+        var args = commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        StderrIsInteractiveConsole = false;
+        MigrateHome = _ => new HomeMigrationOutcome(HomeMigrationResult.Deferred, "migration blocked");
+
+        var (code, _, stderr) = Run(args);
+
+        Assert.Equal(1, code);
+        Assert.Equal("migration blocked\n", stderr);
+        var dialog = Assert.Single(ErrorDialogs);
+        Assert.Equal("Takt", dialog.Title);
+        Assert.Equal("migration blocked", dialog.Message);
+    }
+
+    [Fact]
+    public void DeferredMigration_SkipsErrorDialogInInteractiveTerminalOrNonGuiCommand()
+    {
+        MigrateHome = _ => new HomeMigrationOutcome(HomeMigrationResult.Deferred, "migration blocked");
+
+        StderrIsInteractiveConsole = true;
+        var interactive = Run("up", "--open");
+        Assert.Equal(1, interactive.Code);
+        Assert.Equal("migration blocked\n", interactive.Err);
+        Assert.Empty(ErrorDialogs);
+
+        StderrIsInteractiveConsole = false;
+        var nonGui = Run("status");
+        Assert.Equal(1, nonGui.Code);
+        Assert.Equal("migration blocked\n", nonGui.Err);
+        Assert.Empty(ErrorDialogs);
+    }
 }
