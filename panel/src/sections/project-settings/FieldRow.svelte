@@ -18,7 +18,7 @@
   <div class="head">
     <span class="label">{field.label}</span>
     {#if changed}
-      <span class="changed"><i></i>{forAll ? T("не как в aiflow", "not as in aiflow") : T("не по умолчанию", "not default")}</span>
+      <span class="changed"><i></i>{forAll ? T("не как в Takt", "not as in Takt") : T("не по умолчанию", "not default")}</span>
       <Button variant="link" class="reset" onclick={() => config.reset(field)}
         aria-label={T(`Сбросить «${field.label}» к значению по умолчанию`, `Reset “${field.label}” to the default`)}>{T("Сбросить", "Reset")}</Button>
       <span class="default">{T("по умолчанию: ", "default: ")}{config.defaultText(field)}</span>

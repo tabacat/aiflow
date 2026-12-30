@@ -9,7 +9,7 @@ namespace Aiflow.Tools.Tests;
 [Collection(ProcessStateCollection.Name)]
 public sealed class PluginHolderCliTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aiflow-phc-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "takt-phc-" + Guid.NewGuid().ToString("N"));
     private readonly CliRegistry _prevRegistry = CliRegistry.Current;
 
     public PluginHolderCliTests() => Directory.CreateDirectory(_dir);
@@ -109,7 +109,7 @@ public sealed class PluginHolderCliTests : IDisposable
             _ => new JsonObject { ["harness"] = "adapter", ["adapter_argv"] = new JsonArray("pi-adapter") },
         });
 
-        var cli = new PluginHolderCli(_dir, desc, new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"] }, bridge);
+        var cli = new PluginHolderCli(_dir, desc, new HostedSeams { Home = _dir, Aiflow = () => ["takt"] }, bridge);
         Assert.Equal("pi", cli.Tool);
         Assert.False(cli.SteersMidTurn);
 
@@ -136,7 +136,7 @@ public sealed class PluginHolderCliTests : IDisposable
         var seams = new HostedSeams
         {
             Home = _dir,
-            Aiflow = () => ["aiflow"],
+            Aiflow = () => ["takt"],
             Holder = _ => ("fake-holder", null),
             Spawn = (_, _, _) => 99999,
             Alive = _ => true,
@@ -246,7 +246,7 @@ public sealed class PluginHolderCliTests : IDisposable
         // 1. ResumesCrashed: true marks crashed_mark on dead session, false does not
         var descResume = MakeDesc(pluginDir, resumesCrashed: true, rewind: true);
         var descNoResume = MakeDesc(pluginDir, resumesCrashed: false, rewind: false);
-        var deadSeams = new HostedSeams { Home = _dir, Aiflow = () => ["aiflow"], Holder = _ => ("fake-holder", null), Alive = _ => false, Watched = _ => false };
+        var deadSeams = new HostedSeams { Home = _dir, Aiflow = () => ["takt"], Holder = _ => ("fake-holder", null), Alive = _ => false, Watched = _ => false };
         var normRoot = ClaudeEnv.NormCase(Path.GetFullPath(_dir));
 
         var sidResume = "pi-aaaaaaaa";
@@ -265,7 +265,7 @@ public sealed class PluginHolderCliTests : IDisposable
         var spawnSeams = new HostedSeams
         {
             Home = _dir,
-            Aiflow = () => ["aiflow"],
+            Aiflow = () => ["takt"],
             Holder = _ => ("fake-holder", null),
             Spawn = (_, _, _) => 99999,
             Alive = _ => true,

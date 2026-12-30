@@ -23,7 +23,8 @@ public static class Handover
     private const int TitleChars = 300;
 
     // the note begins with it: a message that waits since a start that failed has it already
-    private const string Head = "[aiflow] Another agent led this chat before you.";
+    private const string Head = "[takt] Another agent led this chat before you.";
+    private const string LegacyHead = "[aiflow] Another agent led this chat before you.";
 
     /// <summary>
     /// Writes the conversation of the session of <paramref name="old"/> into the job folder of <paramref name="sid"/>;
@@ -155,7 +156,8 @@ public static class Handover
             return;
         }
 
-        if (messages.Exists(m => m.Note?.Contains(Head, StringComparison.Ordinal) == true)
+        if (messages.Exists(m => m.Note?.Contains(Head, StringComparison.Ordinal) == true
+                || m.Note?.Contains(LegacyHead, StringComparison.Ordinal) == true)
             || JsonRead.AsString(handover["path"]) is not { } path || Read(path) is not { } text)
         {
             return;

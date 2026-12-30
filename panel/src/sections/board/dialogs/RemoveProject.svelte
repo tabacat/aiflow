@@ -24,7 +24,7 @@
       )}
     {/if}
   </p>
-  <div>{T("Вернуть проект:", "To bring the project back:")} <code>aiflow up</code> {T("в его каталоге.", "in its folder.")}</div>
+  <div>{T("Вернуть проект:", "To bring the project back:")} <code>takt up</code> {T("в его каталоге.", "in its folder.")}</div>
 </Dialog>
 
 <style>

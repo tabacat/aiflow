@@ -18,10 +18,10 @@ public sealed class SessionTests : IDisposable
     {
         using var client = _host.HttpsClient();
 
-        var response = await client.GetAsync("/test/signin?user=alice&groups=aiflow");
+        var response = await client.GetAsync("/test/signin?user=alice&groups=takt");
 
         var cookie = SetCookieHeaderValue.Parse(Assert.Single(
-            response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-aiflow=", StringComparison.Ordinal)));
+            response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-takt=", StringComparison.Ordinal)));
         Assert.Equal(_host.Time.Now.AddDays(30), cookie.Expires);
     }
 
@@ -50,7 +50,7 @@ public sealed class SessionTests : IDisposable
         await user.GetAsync("/test/signin?user=alice&groups=other");
         Assert.Equal(HttpStatusCode.Forbidden, await SessionAsync(user));
 
-        await user.GetAsync("/test/signin?user=alice&groups=other,aiflow");
+        await user.GetAsync("/test/signin?user=alice&groups=other,takt");
         Assert.Equal(HttpStatusCode.OK, await SessionAsync(user));
     }
 }

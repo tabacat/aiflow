@@ -268,8 +268,8 @@ internal static class ProjectConfigSave
             if (state != CliStates.Ok)
             {
                 var why = CliDetector.Why(state);
-                return L($"{name} не подключён ({why}): подключите его в настройках aiflow, раздел «Инструменты»",
-                    $"{name} is not connected ({why}): connect it in the aiflow settings, section “Tools”");
+                return L($"{name} не подключён ({why}): подключите его в настройках Takt, раздел «Инструменты»",
+                    $"{name} is not connected ({why}): connect it in the Takt settings, section “Tools”");
             }
 
             return null;

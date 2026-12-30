@@ -30,7 +30,7 @@ const connect = () => press("Connect a computer");
 test("a new code is shown with the address, and the time that is left goes down", async () => {
   await open(pairings());
   await connect();
-  expect(dialog()!.textContent).toContain("https://aiflow.example.com");
+  expect(dialog()!.textContent).toContain("https://takt.example.com");
   expect(dialog()!.textContent).toContain("7KQ2-M9XD-4TRB-W3HE");
   expect(dialog()!.textContent).toContain("10:00");
   await settle(61_000);
@@ -38,7 +38,7 @@ test("a new code is shown with the address, and the time that is left goes down"
 });
 
 test.each([["behind", 8], ["ahead of", -8]])("the countdown starts at once when the clock of this computer is %s the clock of the server", async (_, seconds) => {
-  const made = { id: "p1", code: "A", origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + (600 + seconds) * 1000).toISOString() };
+  const made = { id: "p1", code: "A", origin: "https://takt.example.com", expires_at: new Date(Date.now() + (600 + seconds) * 1000).toISOString() };
   await open({ ...pairings(), "POST /api/nodes/pairings": () => made });
   await connect();
   expect(dialog()!.textContent).toContain("10:00");
@@ -82,7 +82,7 @@ test("a closed window asks no more, and its late answer changes nothing", async 
   await fireEvent.keyDown(dialog()!, { key: "Escape" });
   await settle();
   expect(dialog()).toBeNull();
-  answer({ id: "p1", code: "A", origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + 60_000).toISOString() });
+  answer({ id: "p1", code: "A", origin: "https://takt.example.com", expires_at: new Date(Date.now() + 60_000).toISOString() });
   await settle(10_000);
   expect(asked).toBe(0);
   expect(dialog()).toBeNull();
@@ -93,7 +93,7 @@ test("an expired code goes away, and a new one can be made; a lost question is a
   let asked = 0;
   await open({
     ...pairings(),
-    "POST /api/nodes/pairings": () => ({ id: `p${++made}`, code: `CODE-${made}`, origin: "https://aiflow.example.com", expires_at: new Date(Date.now() + 600_000).toISOString() }),
+    "POST /api/nodes/pairings": () => ({ id: `p${++made}`, code: `CODE-${made}`, origin: "https://takt.example.com", expires_at: new Date(Date.now() + 600_000).toISOString() }),
     "GET /api/nodes/pairings/*": ({ url }) => (++asked === 1 ? json({ error: "bad gateway" }, 502) : { status: url.endsWith("/p1") ? "expired" : "waiting" }),
   });
   await connect();
@@ -110,7 +110,7 @@ test("an expired code goes away, and a new one can be made; a lost question is a
 test("a refused code says why and can be asked for again", async () => {
   let works = false;
   const make = pairings();
-  await open({ ...make, "POST /api/nodes/pairings": (request) => (works ? make["POST /api/nodes/pairings"]!(request) : json({ error: "not_configured", message: "Aiflow:PublicOrigin is not set on the server." }, 503)) });
+  await open({ ...make, "POST /api/nodes/pairings": (request) => (works ? make["POST /api/nodes/pairings"]!(request) : json({ error: "not_configured", message: "Takt:PublicOrigin is not set on the server." }, 503)) });
   await connect();
   expect(within(dialog()!).getByRole("alert").textContent).toContain("PublicOrigin is not set");
   works = true;

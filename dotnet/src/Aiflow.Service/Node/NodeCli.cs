@@ -17,14 +17,14 @@ public sealed class PanelNode : IPanelNode
 /// <summary>The result of <see cref="NodeCli.Pair"/>; without <paramref name="Joined"/> the message says why.</summary>
 public sealed record JoinResult(bool Joined, string NodeId, string Fingerprint, string Origin, string Message);
 
-/// <summary><c>aiflow node join|status|leave</c> and the link of this machine to the server for the panel.</summary>
+/// <summary><c>takt node join|status|leave</c> and the link of this machine to the server for the panel.</summary>
 public static class NodeCli
 {
     /// <summary>The text of each state: (Russian, English).</summary>
     public static readonly IReadOnlyDictionary<string, (string Ru, string En)> StatusText =
         new Dictionary<string, (string, string)>(StringComparer.Ordinal)
         {
-            ["not_joined"] = ("не в сервере: aiflow node join <адрес> --code <код>", "not joined: aiflow node join <origin> --code <code>"),
+            ["not_joined"] = ("не в сервере: takt node join <адрес> --code <код>", "not joined: takt node join <origin> --code <code>"),
             ["outdated"] = ("подключите заново с кодом из панели сервера", "connect again with a code from the panel of the server"),
             ["approved"] = ("подключена", "connected"),
             ["revoked"] = ("отозвана сервером", "revoked by the server"),

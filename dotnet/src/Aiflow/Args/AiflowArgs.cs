@@ -23,8 +23,8 @@ public static class AiflowArgs
 
     public static ArgParser Build()
     {
-        var ap = new ArgParser("aiflow", $"aiflow {BuildInfo.Current}: a task queue for background Claude Code sessions");
-        ap.Add("--version", kind: ArgKind.Version, help: "show program's version number and exit", version: $"aiflow {BuildInfo.Current}");
+        var ap = new ArgParser("takt", $"takt {BuildInfo.Current}: a task queue for background AI coding sessions");
+        ap.Add("--version", kind: ArgKind.Version, help: "show program's version number and exit", version: $"takt {BuildInfo.Current}");
         var sub = ap.AddSubparsers("cmd", required: true, Groups);
 
         // Queue
@@ -45,7 +45,7 @@ public static class AiflowArgs
         var s = ap.AddParser(sub, "status", "queue state", Queue);
         s.Add("--json", "print JSON", ArgKind.StoreTrue);
         s.Add("--active", "only the unfinished tasks, with their links", ArgKind.StoreTrue);
-        s.Add("--project", "the queue of another project of the service (a name from aiflow projects)");
+        s.Add("--project", "the queue of another project of the service (a name from takt projects)");
         s.Add("--intake-rules", S, ArgKind.StoreTrue);
         var sts = ap.AddParser(sub, "stats", "statistics: why tasks went to a human, review rounds, time by stage, cost", Queue);
         sts.Add("--days", "tasks created in this many days; 0 for all time", type: ArgType.Int, @default: (long)Aiflow.View.Stats.DefaultDays);
@@ -53,7 +53,7 @@ public static class AiflowArgs
         var se = ap.AddParser(sub, "search", "find past work by the words of the tasks and their chats", Queue);
         se.Add("words", "all of them must occur in a task; '\"exact words\"' is a phrase; give the options after the words",
             nargs: Nargs.ZeroOrMore);
-        se.Add("--project", "another project of the service (a name from aiflow projects); default: the current one");
+        se.Add("--project", "another project of the service (a name from takt projects); default: the current one");
         se.Add("--all", "every project of the service", ArgKind.StoreTrue);
         se.Add("--task", "only this task: id or project/id", metavar: "ID");
         se.Add("--days", "only messages of the last DAYS days", type: ArgType.Int);
@@ -121,7 +121,7 @@ public static class AiflowArgs
         nt.Add("--task", "task id");
         nt.Add("--project", "project (folder or name) when the task id is not unique");
         nt.Add("--path", "a file or folder inside the task worktree; the current folder by default");
-        nt.Add("--port", "a port the aiflow serve process of the task listens on", type: ArgType.Int);
+        nt.Add("--port", "a port the takt serve process of the task listens on", type: ArgType.Int);
         nt.Add("--branch", "branch ai/<id>");
         nt.Add("--source", "where the event comes from", @default: "notify");
         nt.Add("--key", "the event id in its source: a repeat with the same source and key is not delivered");
@@ -137,7 +137,7 @@ public static class AiflowArgs
         md.Add("--planner-context", "planner context window in tokens: 200k, 1M, or default");
         md.Add("--designer-context", "designer context window in tokens");
         md.Add("--worker-context", "worker context window in tokens");
-        var at = ap.AddParser(sub, "attach", "attach files to a task: copies in .aiflow/<id>/files, the paths go to its session", Tasks);
+        var at = ap.AddParser(sub, "attach", "attach files to a task: copies in .takt/<id>/files, the paths go to its session", Tasks);
         at.Add("id", "task id");
         at.Add("files", "the files to attach", nargs: Nargs.OneOrMore);
         at.Add("--note", "what the files are and what to do with them");
@@ -170,7 +170,7 @@ public static class AiflowArgs
         u.Add("--stop", "stop a separately started panel", ArgKind.StoreTrue);
         u.Add("--demo", "a demo panel with fixture data on its own port (8766 by default): reads and writes no queue", ArgKind.StoreTrue);
         u.Add("--scenario", "with --demo: the fixture scenario (board by default)", metavar: "NAME");
-        var app = ap.AddParser(sub, "app", "aiflow as an app: start the service at sign-in and install the panel as an app (PWA)", Service);
+        var app = ap.AddParser(sub, "app", "Takt as an app: start the service at sign-in and install the panel as an app (PWA)", Service);
         app.Add("--remove", "turn off start at sign-in", ArgKind.StoreTrue);
         app.Add("--no-open", "do not open the panel window", ArgKind.StoreTrue);
         var dn = ap.AddParser(sub, "down", "stop the service", Service);
@@ -191,22 +191,22 @@ public static class AiflowArgs
         d.Add("--quick", "skip the slow checks", ArgKind.StoreTrue);
         d.Add("--hook", kind: ArgKind.StoreTrue, help: S);
         d.Add("--min-version", S, dest: "min_version");
-        var upd = ap.AddParser(sub, "update", "update the aiflow app to the latest release", Setup);
+        var upd = ap.AddParser(sub, "update", "update the Takt app to the latest release", Setup);
         upd.Add("--check", "only check whether there is a newer release", ArgKind.StoreTrue);
         upd.Add("--channel", "save the update channel first: stable (stable releases only) or prerelease (also the newest build of master)",
             metavar: "CHANNEL");
         upd.Add("--harness", "after the app also update the plugin of this harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
-        var pl = ap.AddParser(sub, "plugin", "the aiflow plugin in a harness", Setup);
+        var pl = ap.AddParser(sub, "plugin", "the Takt plugin in a harness", Setup);
         var pls = pl.AddSubparsers("plugin_cmd", required: true);
-        var plu = pl.AddParser(pls, "update", "update the aiflow plugin in a harness");
+        var plu = pl.AddParser(pls, "update", "update the Takt plugin in a harness");
         plu.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
-        var pli = pl.AddParser(pls, "install", "install the aiflow plugin in a harness");
+        var pli = pl.AddParser(pls, "install", "install the Takt plugin in a harness");
         pli.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
-        var mc = ap.AddParser(sub, "mcp", "the aiflow MCP server for the Claude chat (mcp --config prints the config entry)", Setup);
+        var mc = ap.AddParser(sub, "mcp", "the Takt MCP server for the Claude chat (mcp --config prints the config entry)", Setup);
         var mcs = mc.AddSubparsers("mcp_cmd", required: true);
-        var mci = mc.AddParser(mcs, "install", "add the aiflow MCP entry to a harness");
+        var mci = mc.AddParser(mcs, "install", "add the Takt MCP entry to a harness");
         mci.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
-        var n = ap.AddParser(sub, "node", "aiflow-server node: join, status, leave", Setup);
+        var n = ap.AddParser(sub, "node", "takt-server node: join, status, leave", Setup);
         var ns = n.AddSubparsers("node_cmd", required: true);
         var j = n.AddParser(ns, "join", "connect this computer to a server with a one-time code from its panel; exit 0: connected");
         j.Add("origin", "server address, https://host[:port]");

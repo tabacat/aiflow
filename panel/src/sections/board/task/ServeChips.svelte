@@ -8,5 +8,5 @@
 </script>
 
 {#each task.serve ?? [] as one (one.name)}
-  {#if one.alive && one.url}<Chip kind="serve" href={one.url} title={T("Процесс задачи (aiflow serve)", "Task process (aiflow serve)")}>{one.name} :{one.port}</Chip>{/if}
+  {#if one.alive && one.url}<Chip kind="serve" href={one.url} title={T("Процесс задачи (takt serve)", "Task process (takt serve)")}>{one.name} :{one.port}</Chip>{/if}
 {/each}

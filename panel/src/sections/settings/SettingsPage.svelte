@@ -31,7 +31,7 @@
   const { ui, store, server } = panel;
   const settings = machine(panel);
 
-  /** `aiflow ui` shows a panel without the service: nobody runs plugins there. */
+  /** `takt ui` shows a panel without the service: nobody runs plugins there. */
   const noPlugins = $derived(server || store.state?.service === false);
   /** Everything else belongs to the computer of the service. */
   const ON_SERVER = ["push", "version"];
@@ -42,14 +42,14 @@
     { id: "tools", title: T("Инструменты", "Tools"), Card: ToolsCard, fresh: true },
     { id: "plugins", title: T("Плагины", "Plugins"), Card: PluginsCard, fresh: true },
     { id: "defaults", title: T("Проекты по умолчанию", "Project defaults"), Card: DefaultsCard, fresh: true },
-    { id: "node", title: T("Сервер aiflow", "aiflow server"), Card: NodeCard },
+    { id: "node", title: T("Сервер Takt", "Takt server"), Card: NodeCard },
     { id: "console", title: T("Консоль сессий", "Session console"), Card: ConsoleCard, fresh: true, machine: true },
     { id: "limits", title: T("Лимиты", "Limits"), Card: LimitsSettings, fresh: true, machine: true },
   ].filter(({ id }) => (server ? ON_SERVER.includes(id) : id !== "push" && !(id === "plugins" && noPlugins))).map((section) => ({ ...section, fresh: section.fresh && !seen.includes(section.id) })));
   let current = $state(server ? "push" : "general");
 
   /** The sections that the user has opened from the list: they are not new any more. */
-  const SEEN_KEY = "aiflow.settingsSeen";
+  const SEEN_KEY = "takt.settingsSeen";
   const saved = readJson(SEEN_KEY);
   let seen = $state.raw<unknown[]>(Array.isArray(saved) ? saved : []);
 

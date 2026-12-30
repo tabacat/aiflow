@@ -37,7 +37,7 @@ public sealed class CliOpencodeTests
     [Fact]
     public async Task PrepareSessionAndReview_WritesOpencodeJsonForV1AndV2()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-clioc-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-clioc-test-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         try
         {
@@ -51,15 +51,15 @@ public sealed class CliOpencodeTests
                 SessionId = "s-oc",
                 WorkFolder = dir,
                 JobDir = Path.Combine(dir, "job"),
-                AiflowArgv = ["/bin/aiflow"],
+                AiflowArgv = ["/bin/takt"],
                 Model = "opencode-go/deepseek-v4",
                 Effort = "high",
-                McpServers = [new CliMcpServer { Name = "aiflow_run", Command = "/bin/aiflow", Args = ["agent-run"], TimeoutSeconds = 90 }],
+                McpServers = [new CliMcpServer { Name = "takt_run", Command = "/bin/takt", Args = ["agent-run"], TimeoutSeconds = 90 }],
             }, CancellationToken.None);
 
             Assert.Null(session.Error);
             Assert.Equal("adapter", session.Harness);
-            Assert.Equal("aiflow_run", session.AdapterConfig?["wait_mcp"]?.GetValue<string>());
+            Assert.Equal("takt_run", session.AdapterConfig?["wait_mcp"]?.GetValue<string>());
             Assert.True(File.Exists(session.Env?["OPENCODE_CONFIG"]));
 
             var review = await plugin.PrepareReviewAsync(new CliReviewRequest
@@ -67,8 +67,8 @@ public sealed class CliOpencodeTests
                 SessionId = "r-oc",
                 WorkFolder = dir,
                 JobDir = Path.Combine(dir, "rev"),
-                AiflowArgv = ["/bin/aiflow"],
-                Agent = "aiflow-reviewer",
+                AiflowArgv = ["/bin/takt"],
+                Agent = "takt-reviewer",
                 SystemPrompt = "Review carefully.",
             }, CancellationToken.None);
 
@@ -101,7 +101,7 @@ public sealed class CliOpencodeTests
 
             if (path.StartsWith("/api/mcp", StringComparison.Ordinal))
             {
-                return JsonResp("""{"data":[{"name":"aiflow_run","status":{"status":"connected"}}]}""");
+                return JsonResp("""{"data":[{"name":"takt_run","status":{"status":"connected"}}]}""");
             }
 
             if (req.Method == HttpMethod.Post && path == "/api/session")
@@ -161,7 +161,7 @@ public sealed class CliOpencodeTests
         var opened = await adapter.OpenAsync(new AdapterOpenRequest
         {
             Cwd = "/repo",
-            Config = new JsonObject { ["major"] = 2, ["model"] = "opencode-go/deepseek-v4", ["variant"] = "high", ["wait_mcp"] = "aiflow_run" },
+            Config = new JsonObject { ["major"] = 2, ["model"] = "opencode-go/deepseek-v4", ["variant"] = "high", ["wait_mcp"] = "takt_run" },
         }, sink, CancellationToken.None);
 
         Assert.Equal("v2-sess-1", opened.ThreadId);
@@ -367,18 +367,20 @@ public sealed class CliOpencodeTests
     }
 
     [Fact]
-    public async Task HarnessInstallStatusAndMcpInstall_RespectAiflowHomeAndOpencodeConfig()
+    public async Task HarnessInstallStatusAndMcpInstall_RespectTaktHomeAndOpencodeConfig()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-ocharness-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-ocharness-" + Guid.NewGuid().ToString("N")[..8]);
         var shared = Path.Combine(dir, "shared");
         var cfgFile = Path.Combine(dir, "opencode.json");
         Directory.CreateDirectory(Path.Combine(shared, "skills", "demo"));
         File.WriteAllText(Path.Combine(shared, "skills", "demo", "SKILL.md"), "# demo");
-        File.WriteAllText(Path.Combine(shared, "AIFLOW.md"), "# aiflow");
+        File.WriteAllText(Path.Combine(shared, "TAKT.md"), "# takt");
 
+        var prevTaktHome = Environment.GetEnvironmentVariable("TAKT_HOME");
         var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
         var prevCfg = Environment.GetEnvironmentVariable("OPENCODE_CONFIG");
-        Environment.SetEnvironmentVariable("AIFLOW_HOME", dir);
+        Environment.SetEnvironmentVariable("TAKT_HOME", dir);
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", null);
         Environment.SetEnvironmentVariable("OPENCODE_CONFIG", cfgFile);
         try
         {
@@ -389,7 +391,7 @@ public sealed class CliOpencodeTests
             var install = await plugin.HarnessInstallAsync(new CliHarnessActionRequest
             {
                 HarnessId = "opencode",
-                AiflowArgv = ["/bin/aiflow"],
+                AiflowArgv = ["/bin/takt"],
                 SharedAssetsDir = shared,
             }, CancellationToken.None);
             Assert.True(install.Ok);
@@ -399,12 +401,13 @@ public sealed class CliOpencodeTests
             var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "opencode" }, CancellationToken.None);
             Assert.True(status.Installed);
 
-            var mcp = await plugin.McpInstallAsync(new CliMcpInstallRequest { AiflowArgv = ["/bin/aiflow"] }, CancellationToken.None);
+            var mcp = await plugin.McpInstallAsync(new CliMcpInstallRequest { AiflowArgv = ["/bin/takt"] }, CancellationToken.None);
             Assert.True(mcp.Ok);
             Assert.False(mcp.Changed);
         }
         finally
         {
+            Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
             Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
             Directory.Delete(dir, recursive: true);
@@ -498,7 +501,7 @@ public sealed class CliOpencodeTests
     [Fact]
     public async Task LimitsAsync_MapsOpencodeGoUsageAndErrors()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-oclim-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-oclim-test-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         try
         {

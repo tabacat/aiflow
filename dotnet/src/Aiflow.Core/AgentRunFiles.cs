@@ -16,7 +16,7 @@ public sealed record AgentRunTool(string Name, string Plugin, string Tool, strin
 public sealed partial record AgentRun
 {
     /// <summary>The name of the MCP server of a run.</summary>
-    public const string Server = "aiflow_run";
+    public const string Server = "takt_run";
 
     /// <summary>The tool that takes the result.</summary>
     public const string Submit = "submit_result";
@@ -25,7 +25,7 @@ public sealed partial record AgentRun
     public const string Markdown = "markdown";
     public const string PlainText = "text";
 
-    /// <summary>With <c>mcp__aiflow_run__</c> before it a name has 64 characters, the most that the models take.</summary>
+    /// <summary>With <c>mcp__takt_run__</c> before it a name fits within 64 characters, the most that the models take.</summary>
     public const int MaxName = 47;
 
     private const int Schema = 1;
@@ -116,7 +116,7 @@ public sealed partial record AgentRun
         ["timeout_minutes"] = TimeoutMinutes,
     };
 
-    /// <summary>The run of a file; null: it is not one that this aiflow can read.</summary>
+    /// <summary>The run of a file; null: it is not one that this Takt can read.</summary>
     public static AgentRun? Of(JsonNode? node)
     {
         if (node is not JsonObject json || JsonRead.Int(json["schema"]) != Schema

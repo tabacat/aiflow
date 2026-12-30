@@ -175,8 +175,8 @@ public static partial class ServeProcesses
         var n = CheckName(name);
         if (command.Trim().Length == 0)
         {
-            throw new AiflowError(Lang.L("нет команды: aiflow serve <id> -- <команда> или dev_server в .aiflow/config.json",
-                "no command: aiflow serve <id> -- <command>, or dev_server in .aiflow/config.json"));
+            throw new AiflowError(Lang.L("нет команды: takt serve <id> -- <команда> или dev_server в .takt/config.json",
+                "no command: takt serve <id> -- <command>, or dev_server in .takt/config.json"));
         }
 
         if (!Directory.Exists(cwd))

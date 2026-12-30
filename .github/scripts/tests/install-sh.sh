@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests of dotnet/install.sh: the download address for no variable, AIFLOW_CHANNEL=prerelease and AIFLOW_RELEASE_BASE.
+# Tests of dotnet/install.sh: the download address for no variable, TAKT_CHANNEL=prerelease and TAKT_RELEASE_BASE
+# (plus legacy AIFLOW_* fallbacks).
 # Stubs of curl and uname on PATH record the URLs and serve a fake release archive, so nothing is downloaded.
 set -euo pipefail
 
@@ -17,13 +18,13 @@ check() { # name, expected, actual
   fi
 }
 
-# The fake release: an `aiflow` script in the archive and its checksum.
+# The fake release: a `takt` script in the archive and its checksum.
 mkdir -p "$work/release" "$work/pkg" "$work/bin"
-printf '#!/bin/sh\necho "aiflow 9.9.9-test"\n' > "$work/pkg/aiflow"
-chmod 755 "$work/pkg/aiflow"
-tar -czf "$work/release/aiflow-linux-x64.tar.gz" -C "$work/pkg" aiflow
+printf '#!/bin/sh\necho "takt 9.9.9-test"\n' > "$work/pkg/takt"
+chmod 755 "$work/pkg/takt"
+tar -czf "$work/release/takt-linux-x64.tar.gz" -C "$work/pkg" takt
 # Text mode: the release job writes `<hash>  <name>`; Git for Windows defaults to the binary mark `*`.
-(cd "$work/release" && sha256sum --text aiflow-linux-x64.tar.gz > SHA256SUMS)
+(cd "$work/release" && sha256sum --text takt-linux-x64.tar.gz > SHA256SUMS)
 
 # curl -fsSL <url> -o <file>: logs the URL, copies the release file of the same name.
 cat > "$work/bin/curl" <<'EOF'
@@ -57,7 +58,7 @@ run() { # name, then env assignments; prints the first URL curl got
   log="$work/$name.log"
   mkdir -p "$home"
   : > "$log"
-  if env -u AIFLOW_RELEASE_BASE -u AIFLOW_CHANNEL "$@" PATH="$work/bin:$PATH" HOME="$home" XDG_DATA_HOME="$home/data" \
+  if env -u TAKT_RELEASE_BASE -u TAKT_CHANNEL -u TAKT_API_RELEASES -u AIFLOW_RELEASE_BASE -u AIFLOW_CHANNEL -u AIFLOW_API_RELEASES "$@" PATH="$work/bin:$PATH" HOME="$home" XDG_DATA_HOME="$home/data" \
     STUB_LOG="$log" STUB_RELEASE="$work/release" sh "$install_sh" >/dev/null; then
     grep 'tar\.gz$' "$log" | head -n 1
   else
@@ -106,17 +107,19 @@ EOF
 
 releases=https://github.com/tabacat/claude-plugins/releases
 api=https://api.test/api.json
-check "no variable: latest stable" "$releases/latest/download/aiflow-linux-x64.tar.gz" "$(run stable)"
-check "AIFLOW_CHANNEL=prerelease: the tag of the pre-release" "$releases/download/2.4.0-3.gabc1234/aiflow-linux-x64.tar.gz" \
-  "$(run pre AIFLOW_CHANNEL=prerelease AIFLOW_API_RELEASES=$api)"
+check "no variable: latest stable" "$releases/latest/download/takt-linux-x64.tar.gz" "$(run stable)"
+check "TAKT_CHANNEL=prerelease: the tag of the pre-release" "$releases/download/2.4.0-3.gabc1234/takt-linux-x64.tar.gz" \
+  "$(run pre TAKT_CHANNEL=prerelease TAKT_API_RELEASES=$api)"
+check "legacy AIFLOW_CHANNEL=prerelease fallback" "$releases/download/2.4.0-3.gabc1234/takt-linux-x64.tar.gz" \
+  "$(run pre-legacy AIFLOW_CHANNEL=prerelease AIFLOW_API_RELEASES=$api)"
 check "prerelease: no pre-release in the list" "install.sh failed" \
-  "$(run none AIFLOW_CHANNEL=prerelease AIFLOW_API_RELEASES=https://api.test/api-none.json)"
+  "$(run none TAKT_CHANNEL=prerelease TAKT_API_RELEASES=https://api.test/api-none.json)"
 check "prerelease: the API cannot be read" "install.sh failed" \
-  "$(run down AIFLOW_CHANNEL=prerelease AIFLOW_API_RELEASES=https://api.test/missing.json)"
-check "AIFLOW_CHANNEL=stable" "$releases/latest/download/aiflow-linux-x64.tar.gz" "$(run explicit AIFLOW_CHANNEL=stable)"
-check "AIFLOW_RELEASE_BASE wins" "file:///rel/aiflow-linux-x64.tar.gz" \
-  "$(run base AIFLOW_RELEASE_BASE=file:///rel AIFLOW_CHANNEL=prerelease)"
-check "the binary is installed" "aiflow 9.9.9-test" "$("$work/home-pre/data/aiflow/aiflow")"
+  "$(run down TAKT_CHANNEL=prerelease TAKT_API_RELEASES=https://api.test/missing.json)"
+check "TAKT_CHANNEL=stable" "$releases/latest/download/takt-linux-x64.tar.gz" "$(run explicit TAKT_CHANNEL=stable)"
+check "TAKT_RELEASE_BASE wins" "file:///rel/takt-linux-x64.tar.gz" \
+  "$(run base TAKT_RELEASE_BASE=file:///rel TAKT_CHANNEL=prerelease)"
+check "the binary is installed" "takt 9.9.9-test" "$("$work/home-pre/data/takt/takt")"
 
 [ "$failures" -eq 0 ] || { echo "$failures failure(s)"; exit 1; }
 echo "install.sh: all passed"

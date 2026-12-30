@@ -49,7 +49,7 @@ describe("metadata-driven panel with arbitrary CLI ID (pi)", () => {
   test("roles.ts resolves pi models, labels, efforts, hints, and does not leak opencode models", () => {
     setLang("en");
     const cfg: ConfigAnswer = {
-      file: ".aiflow/config.json",
+      file: ".takt/config.json",
       sections: [],
       claude_models: [],
       efforts: [],
@@ -217,7 +217,7 @@ describe("metadata-driven panel with arbitrary CLI ID (pi)", () => {
     setLang("en");
     const panel = await openSection(ProjectSettingsWindow, settingsRoutes({
       get_project_config: () => ({
-        file: ".aiflow/config.json",
+        file: ".takt/config.json",
         sections: [{
           id: "models",
           title: "Models",

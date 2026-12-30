@@ -699,8 +699,8 @@ public static partial class SearchGuard
     public static string TestReason(string found, string command)
     {
         var where = command.Contains("{args}", StringComparison.Ordinal) ? "in place of {args}" : "at its end";
-        return $"aiflow: `{found}` runs the tests directly on this machine. Tests of this project run only with the "
-            + $"command from test_command in .aiflow/config.json: `{command}`. Put the test runner's arguments (a test "
+        return $"takt: `{found}` runs the tests directly on this machine. Tests of this project run only with the "
+            + $"command from test_command in .takt/config.json: `{command}`. Put the test runner's arguments (a test "
             + $"project, a filter) {where}; with nothing it runs all the tests.";
     }
 
@@ -710,11 +710,11 @@ public static partial class SearchGuard
         var who = Subagent(explorer);
         if (times > 1)
         {
-            return $"[aiflow] Text search for a symbol over the code base again ({times} times in this session): "
+            return $"[takt] Text search for a symbol over the code base again ({times} times in this session): "
                 + $"one symbol — the LSP tool; more — {who}, parallel calls in one message.";
         }
 
-        return $"[aiflow] `{found}` looked for a symbol with a text search over the code base. It ran, and its output is "
+        return $"[takt] `{found}` looked for a symbol with a text search over the code base. It ran, and its output is "
             + "now in your context for each later request. Next time: "
             + "one symbol (where it is declared, its signature, who uses it) — the LSP tool yourself, when the project has "
             + "a language server (it is deferred: load it one time with ToolSearch, `select:LSP`; then workspaceSymbol, "
@@ -734,7 +734,7 @@ public static partial class SearchGuard
         }
 
         var who = Subagent(explorer);
-        return $"aiflow: `{found}` searches the code base for a symbol. The main session of a task does not do that: the "
+        return $"takt: `{found}` searches the code base for a symbol. The main session of a task does not do that: the "
             + "output stays in your context and is paid for in each later request, and a text match mixes up same-named "
             + "things. One symbol (where it is declared, its signature, who calls or implements it, every usage): the LSP "
             + "tool — workspaceSymbol, goToDefinition, findReferences, documentSymbol (it is deferred: load it one time "
@@ -757,7 +757,7 @@ public static partial class SearchGuard
                 .Replace("{budget}", budget.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         }
 
-        return $"aiflow: `{relativePath}` is code file #{count + 1} read directly in this session (budget: {budget}). "
+        return $"takt: `{relativePath}` is code file #{count + 1} read directly in this session (budget: {budget}). "
             + "Delegate code reading and tracing to a subagent, or repeat the read once if you genuinely need this file directly.";
     }
 
@@ -865,7 +865,7 @@ public static partial class SearchGuard
             return null;
         }
 
-        var explorer = HookIO.StrOr(info, "explorer", "aiflow");
+        var explorer = HookIO.StrOr(info, "explorer", "takt");
         if (mode == "deny")
         {
             return Deny(Reason(found, explorer, JsonRead.AsString(info["search_guard_reason"])));
@@ -1000,7 +1000,8 @@ public static partial class SearchGuard
 
     private static bool IsExemptFromReadGuard(string normalizedRelPath)
     {
-        if (normalizedRelPath.StartsWith(".aiflow/", StringComparison.OrdinalIgnoreCase))
+        if (normalizedRelPath.StartsWith(".takt/", StringComparison.OrdinalIgnoreCase)
+            || normalizedRelPath.StartsWith(".aiflow/", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -1115,7 +1116,7 @@ public static partial class SearchGuard
     };
 
     private static string Subagent(string explorer) =>
-        explorer == "project" ? "the subagent that the project CLAUDE.md names for code search" : "the aiflow:explorer subagent";
+        explorer == "project" ? "the subagent that the project CLAUDE.md names for code search" : "the takt:explorer subagent";
 
     /// <summary>The words joined by spaces, at most 160 characters; a surrogate pair counts as one.</summary>
     private static string Shown(List<string> words)
@@ -1150,7 +1151,7 @@ public static partial class SearchGuard
     private static partial Regex FileName();
 
     // where a search is allowed: logs and temporary folders are not the project's code
-    [GeneratedRegex(@"JOB_DIR|\$(?:env:|\{)?(?:TEMP|TMP|TMPDIR)\b|%(?:TEMP|TMP)%|(?:^|[/\\])(?:tmp|temp)(?:[/\\]|$)|\.log$|\.aiflow\b",
+    [GeneratedRegex(@"JOB_DIR|\$(?:env:|\{)?(?:TEMP|TMP|TMPDIR)\b|%(?:TEMP|TMP)%|(?:^|[/\\])(?:tmp|temp)(?:[/\\]|$)|\.log$|\.(?:takt|aiflow)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex Scratch();
 

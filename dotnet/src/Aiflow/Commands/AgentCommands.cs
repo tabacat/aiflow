@@ -153,7 +153,7 @@ public static class AgentCommands
         var store = c.Store(c.Root);
         if (!store.Initialized)
         {
-            throw new AiflowError(L("репозиторий не инициализирован: aiflow init", "the repository is not set up: aiflow init"));
+            throw new AiflowError(L("репозиторий не инициализирован: takt init", "the repository is not set up: takt init"));
         }
 
         var stats = View.Stats.Build(store, (int)Math.Clamp(c.Args.Int("days") ?? 0, 0, int.MaxValue), clock: c.Clock);

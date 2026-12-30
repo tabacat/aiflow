@@ -12,7 +12,7 @@
   onMount(() => own.start());
 </script>
 
-<svelte:head><title>{own.task ? `${T("Предпросмотр", "Preview")}: ${own.task} · aiflow` : "aiflow"}</title></svelte:head>
+<svelte:head><title>{own.task ? `${T("Предпросмотр", "Preview")}: ${own.task} · Takt` : "Takt"}</title></svelte:head>
 
 <main>
   <PreviewPane detached titlebar={!!panel.desktop} name={view.page?.name ?? ""} names={view.names} url={view.address} status={view.status} pages={view.pages} page={view.page?.key}

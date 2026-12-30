@@ -1,7 +1,7 @@
 namespace Aiflow.Core;
 
 /// <summary>
-/// Shared constants for the built-in LSP MCP server (<c>aiflow lsp-mcp</c>).
+/// Shared constants for the built-in LSP MCP server (<c>takt lsp-mcp</c>).
 /// </summary>
 public static class LspMcp
 {
@@ -9,7 +9,7 @@ public static class LspMcp
     public const string Command = "lsp-mcp";
 
     /// <summary>MCP server key for managed session LSP servers.</summary>
-    public const string ManagedServer = "aiflow-lsp";
+    public const string ManagedServer = "takt-lsp";
 
     /// <summary>MCP server key in plugin <c>mcp_config.json</c> for manual sessions.</summary>
     public const string PluginServer = "lsp";

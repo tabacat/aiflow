@@ -12,9 +12,9 @@ public sealed class CliDispatchTests() : CliCase("en")
         var (code, stdout, stderr) = Run("status");
         Assert.Equal(1, code);
         Assert.Equal(string.Empty, stdout);
-        Assert.Equal("aiflow: run aiflow inside a git repository\n", stderr);
+        Assert.Equal("takt: run takt inside a git repository\n", stderr);
         SetLang("ru");
-        Assert.Equal("aiflow: запустите aiflow внутри git-репозитория\n", Run("tick").Err);
+        Assert.Equal("takt: запустите takt внутри git-репозитория\n", Run("tick").Err);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class CliDispatchTests() : CliCase("en")
         var (code, stdout, stderr) = Run("amend", "nope", "text");
         Assert.Equal(1, code);
         Assert.Equal(string.Empty, stdout);
-        Assert.Equal("aiflow: task nope is not found\n", stderr);
+        Assert.Equal("takt: task nope is not found\n", stderr);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class CliDispatchTests() : CliCase("en")
         Add("a");
         var (code, _, stderr) = Run("report", "a", "--role", "planner", "--status", "started", "--details-file", "missing.md");
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: ", stderr);
+        Assert.StartsWith("takt: ", stderr);
         Assert.Contains("missing.md", stderr);
         Assert.False(File.Exists(Path.Combine(Store.Runs, "a", "report.json")));
     }
@@ -67,7 +67,7 @@ public sealed class CliDispatchTests() : CliCase("en")
         // without --hub the parser answers
         var help = Run("up", "-h");
         Assert.Equal(0, help.Code);
-        Assert.StartsWith("Usage: aiflow up [options]\n", help.Out);
+        Assert.StartsWith("Usage: takt up [options]\n", help.Out);
         Assert.Single(HubRuns);
         // --hub somewhere else than after `up` is not the hub
         Assert.Equal(2, Run("status", "--hub").Code);
@@ -80,11 +80,11 @@ public sealed class CliDispatchTests() : CliCase("en")
         // the options after "--" belong to the process: the parser does not see them
         var (code, _, stderr) = Run("serve", "a", "--name", "web", "--", "npm", "run", "dev", "--port", "{port}", "--host");
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: no task a\n", stderr);
+        Assert.Equal("takt: no task a\n", stderr);
         // before "--" the parser checks the options as usual
         var mistake = Run("serve", "a", "--name", "web", "--host");
         Assert.Equal(2, mistake.Code);
-        Assert.EndsWith("aiflow: error: unrecognized arguments: --host\n", mistake.Err);
+        Assert.EndsWith("takt: error: unrecognized arguments: --host\n", mistake.Err);
     }
 
     [Fact]
@@ -95,7 +95,23 @@ public sealed class CliDispatchTests() : CliCase("en")
         Assert.Equal(string.Empty, stderr);
         // the help of the parser, not of ReviewRound.Main
         Assert.Equal(
-            "Usage: aiflow review --pr PR [options]\n\none review round of a PR\n\nOptions:\n  -h, --help  show this help message and exit\n  --pr PR     pull request number\n",
+            "Usage: takt review --pr PR [options]\n\none review round of a PR\n\nOptions:\n  -h, --help  show this help message and exit\n  --pr PR     pull request number\n",
             stdout);
+    }
+
+    [Theory]
+    [InlineData(new[] { "ui", "--demo", "--port", "8766" }, false)]
+    [InlineData(new[] { "--help" }, false)]
+    [InlineData(new[] { "-h" }, false)]
+    [InlineData(new[] { "-?" }, false)]
+    [InlineData(new[] { "status", "--help" }, false)]
+    [InlineData(new[] { "--version" }, false)]
+    [InlineData(new string[0], false)]
+    [InlineData(new[] { "status" }, true)]
+    [InlineData(new[] { "up" }, true)]
+    [InlineData(new[] { "ui" }, true)]
+    public void ShouldMigrateHome_SkipsDemoAndHelpFlags(string[] args, bool expected)
+    {
+        Assert.Equal(expected, Cli.ShouldMigrateHome(args));
     }
 }

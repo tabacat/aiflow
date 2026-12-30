@@ -25,7 +25,7 @@ public sealed class UpdateCommandTests : CliCase
         var (code, stdout, stderr) = Run("update", "--check");
 
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Equal($"aiflow 1.0.4 → 1.0.9: {AppUpdate.ReleaseUrl("1.0.9")}\n", stdout);
+        Assert.Equal($"takt 1.0.4 → 1.0.9: {AppUpdate.ReleaseUrl("1.0.9")}\n", stdout);
         Assert.Equal(0, _applied);
     }
 
@@ -63,9 +63,9 @@ public sealed class UpdateCommandTests : CliCase
     }
 
     [Theory]
-    [InlineData("1.0.9", "1.0.9", "aiflow 1.0.9 — последняя версия\n")]
-    [InlineData("0.0.0-dev", "1.0.9", "aiflow 0.0.0-dev — сборка для разработки; последний выпуск: 1.0.9\n")]
-    [InlineData("1.0.9", null, "aiflow 1.0.9: выпусков приложения на GitHub нет\n")]
+    [InlineData("1.0.9", "1.0.9", "takt 1.0.9 — последняя версия\n")]
+    [InlineData("0.0.0-dev", "1.0.9", "takt 0.0.0-dev — сборка для разработки; последний выпуск: 1.0.9\n")]
+    [InlineData("1.0.9", null, "takt 1.0.9: выпусков приложения на GitHub нет\n")]
     public void Nothing_to_install_is_said_and_nothing_runs(string current, string? latest, string said)
     {
         CheckUpdate = () => AppUpdate.Compare(current, latest);
@@ -111,6 +111,6 @@ public sealed class UpdateCommandTests : CliCase
     {
         CheckUpdate = () => throw new AiflowError("GitHub did not answer");
 
-        Assert.Equal((1, string.Empty, "aiflow: GitHub did not answer\n"), Run("update"));
+        Assert.Equal((1, string.Empty, "takt: GitHub did not answer\n"), Run("update"));
     }
 }

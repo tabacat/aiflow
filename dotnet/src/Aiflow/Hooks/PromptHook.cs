@@ -18,7 +18,7 @@ public static partial class PromptHook
     /// <summary><c>.aiflow</c> or <c>runs</c> of the folder, the one with a <c>config.json</c>; else null.</summary>
     public static string? StateDir(string cwd)
     {
-        foreach (var name in new[] { ".aiflow", "runs" })
+        foreach (var name in new[] { ".takt", ".aiflow", "runs" })
         {
             var d = Path.Combine(cwd, name);
             if (File.Exists(Path.Combine(d, "config.json")))
@@ -108,7 +108,7 @@ public static partial class PromptHook
         return null;
     }
 
-    [GeneratedRegex(@"\A\s*/(?:aiflow:)?intake\b\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\A\s*/(?:takt:|aiflow:)?intake\b\s*", RegexOptions.IgnoreCase)]
     private static partial Regex Intake();
 
     // Claude Code adds service blocks to the message (a monitor event, a reminder): they are not the user's words

@@ -52,7 +52,7 @@ public sealed class CliClaudeTests
     [Fact]
     public async Task PrepareSessionAndReview_SetBunBeBunAndAdapterConfig()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-cliclude-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-cliclude-test-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         try
         {
@@ -67,16 +67,16 @@ public sealed class CliClaudeTests
                 SessionId = "s1",
                 WorkFolder = dir,
                 JobDir = Path.Combine(dir, "job"),
-                HolderExe = "/bin/aiflow-holder",
+                HolderExe = "/bin/takt-holder",
                 Window = 300_000,
                 CacheTtl = "1h",
                 Access = "read",
-                McpServers = [new CliMcpServer { Name = "aiflow_run", Command = "aiflow", Args = ["agent-run"], TimeoutSeconds = 120 }],
+                McpServers = [new CliMcpServer { Name = "takt_run", Command = "takt", Args = ["agent-run"], TimeoutSeconds = 120 }],
             }, CancellationToken.None);
 
             Assert.Null(session.Error);
             Assert.Equal("adapter", session.Harness);
-            Assert.Equal(["/bin/aiflow-holder", Path.Combine("/plugins/cli-claude", "adapter", "claude-adapter.mjs")], session.AdapterArgv);
+            Assert.Equal(["/bin/takt-holder", Path.Combine("/plugins/cli-claude", "adapter", "claude-adapter.mjs")], session.AdapterArgv);
             Assert.Equal("1", session.Env?["BUN_BE_BUN"]);
             Assert.Equal("1", session.Env?["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]);
             var claudeCfg = session.AdapterConfig?["claude"] as JsonObject;
@@ -90,7 +90,7 @@ public sealed class CliClaudeTests
                 SessionId = "r1",
                 WorkFolder = dir,
                 JobDir = Path.Combine(dir, "rev"),
-                HolderExe = "/bin/aiflow-holder",
+                HolderExe = "/bin/takt-holder",
                 CacheTtl = "5m",
             }, CancellationToken.None);
 
@@ -103,7 +103,7 @@ public sealed class CliClaudeTests
                 .ToList();
             Assert.Contains("Bash(git *--output*)", revDeny);
             Assert.Contains("Bash(gh api:*)", revDeny);
-            Assert.Contains("Bash(aiflow:*)", revDeny);
+            Assert.Contains("Bash(takt:*)", revDeny);
             Assert.Contains("Bash(git push:*)", revDeny);
             Assert.Contains("PowerShell", revDeny);
 
@@ -121,7 +121,7 @@ public sealed class CliClaudeTests
     [Fact]
     public async Task DesktopHarness_UpdatesMcpConfigIdempotently()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-cdesk-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-cdesk-test-" + Guid.NewGuid().ToString("N")[..8]);
         var claudeDir = Path.Combine(dir, "Claude");
         Directory.CreateDirectory(claudeDir);
         var cfgPath = Path.Combine(claudeDir, "claude_desktop_config.json");
@@ -140,7 +140,7 @@ public sealed class CliClaudeTests
                 var first = await helper.InstallMcpAsync(new CliMcpInstallRequest
                 {
                     Target = "claude-desktop",
-                    AiflowArgv = ["/bin/aiflow"],
+                    AiflowArgv = ["/bin/takt"],
                 }, CancellationToken.None);
                 Assert.True(first.Ok);
                 Assert.True(first.Changed);
@@ -148,7 +148,7 @@ public sealed class CliClaudeTests
                 var second = await helper.InstallMcpAsync(new CliMcpInstallRequest
                 {
                     Target = "claude-desktop",
-                    AiflowArgv = ["/bin/aiflow"],
+                    AiflowArgv = ["/bin/takt"],
                 }, CancellationToken.None);
                 Assert.True(second.Ok);
                 Assert.False(second.Changed);
@@ -163,7 +163,7 @@ public sealed class CliClaudeTests
     [Fact]
     public async Task LimitsHelper_ReadsAccountUuidsAndHandlesApiAndDipGuard()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-clim-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-clim-test-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         try
         {
@@ -227,7 +227,7 @@ public sealed class CliClaudeTests
                 calls.Add(cmd);
                 if (cmd == "plugin list --json")
                 {
-                    return Task.FromResult((0, """[{"id":"aiflow@aiflow-local","version":"abcdef1234567890"}]""", ""));
+                    return Task.FromResult((0, """[{"id":"takt@takt-local","version":"abcdef1234567890"}]""", ""));
                 }
 
                 return Task.FromResult((0, "", ""));
@@ -241,12 +241,12 @@ public sealed class CliClaudeTests
         var update = await helper.UpdateAsync(new CliHarnessActionRequest { HarnessId = "claude-code" }, CancellationToken.None);
         Assert.True(update.Ok);
         Assert.True(update.Changed);
-        Assert.Contains("plugin marketplace update aiflow-local", calls);
-        Assert.Contains("plugin update aiflow@aiflow-local", calls);
+        Assert.Contains("plugin marketplace update takt-local", calls);
+        Assert.Contains("plugin update takt@takt-local", calls);
 
-        var mcp = await helper.InstallMcpAsync(new CliMcpInstallRequest { Target = "claude-code", AiflowArgv = ["/bin/aiflow"] }, CancellationToken.None);
+        var mcp = await helper.InstallMcpAsync(new CliMcpInstallRequest { Target = "claude-code", AiflowArgv = ["/bin/takt"] }, CancellationToken.None);
         Assert.True(mcp.Ok);
-        Assert.False(mcp.Changed); // already declared by aiflow plugin
+        Assert.False(mcp.Changed); // already declared by takt plugin
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

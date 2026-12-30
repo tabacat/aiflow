@@ -79,7 +79,7 @@ internal sealed class MergeStep(RoundState state, RoundApproval approval)
             FinishApproved("merge_conflict", new JsonObject
             {
                 ["message"] = "approved, but the base branch moved ahead: git fetch, git merge of the base "
-                    + "branch (no rebase, no force push), tests, push and aiflow review again. "
+                    + "branch (no rebase, no force push), tests, push and takt review again. "
                     + "The same changes get no second review",
             });
         }

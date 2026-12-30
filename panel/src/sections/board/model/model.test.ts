@@ -75,8 +75,8 @@ describe("what a task is now", () => {
       return [alone(task).kind, describeTask(task, alone(task))];
     };
     expect(text({ state: "agent_working" })).toEqual(["run", "The plugin agent is at work."]);
-    const activity = "the plugin check waits for the aiflow service";
-    expect(text({ state: "agent_checking", activity })).toEqual(["run", "The plugin check waits for the aiflow service"]);
+    const activity = "the plugin check waits for the Takt service";
+    expect(text({ state: "agent_checking", activity })).toEqual(["run", "The plugin check waits for the Takt service"]);
     const lost = makeTask("a", { kind: "agent", state: "agent_working", session_error: { text: "fetch failed", at: "2026-01-01T10:00:00Z" } });
     expect(alone(lost).word).toBe("no connection");
   });

@@ -84,8 +84,8 @@ public sealed class LocalProjects(Func<IEnumerable<string>> roots, TimeProvider 
         if (!store.Initialized)
         {
             return ErrorEntry(baseKeys, Lang.L(
-                "проект не инициализирован или удалён (нет .aiflow/config.json)",
-                "project is not initialized or was removed (no .aiflow/config.json)"));
+                "проект не инициализирован или удалён (нет .takt/config.json)",
+                "project is not initialized or was removed (no .takt/config.json)"));
         }
 
         try

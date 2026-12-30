@@ -93,7 +93,7 @@ public static class RepoPaths
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             if (File.Exists(Path.Combine(dir.FullName, "dotnet", "Aiflow.slnx"))
-                && Directory.Exists(Path.Combine(dir.FullName, "plugins", "aiflow")))
+                && Directory.Exists(Path.Combine(dir.FullName, "plugins", "takt")))
             {
                 return dir.FullName;
             }
@@ -104,5 +104,5 @@ public static class RepoPaths
 
     public static string Root => RootValue.Value;
 
-    public static string Plugin => Path.Combine(Root, "plugins", "aiflow");
+    public static string Plugin => Path.Combine(Root, "plugins", "takt");
 }

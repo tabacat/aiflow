@@ -107,7 +107,7 @@ public sealed class SearchOutput(IReadOnlyDictionary<string, (string Root, strin
         if (tasks.Count + chats.Count == 0)
         {
             Print(index.UpdatedAt is null
-                ? Lang.L("Индекса поиска ещё нет: его создаёт служба aiflow (aiflow up).", "There is no search index yet: the aiflow service makes it (aiflow up).")
+                ? Lang.L("Индекса поиска ещё нет: его создаёт служба Takt (takt up).", "There is no search index yet: the Takt service makes it (takt up).")
                 : index.Left > 0
                     ? Lang.L($"В уже готовой части индекса нет: {query}", $"Not in the part of the index that is ready: {query}")
                     : Lang.L($"Ничего не найдено: {query}", $"Nothing found: {query}"));

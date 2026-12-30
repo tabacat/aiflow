@@ -25,7 +25,7 @@ export const nodes = (): NodesAnswer => ({
 
 /** A one-time code that no computer uses. */
 export const pairings = (): Routes => ({
-  "POST /api/nodes/pairings": () => ({ id: "p1", code: "7KQ2-M9XD-4TRB-W3HE", origin: "https://aiflow.example.com", expires_at: ago(-10) }),
+  "POST /api/nodes/pairings": () => ({ id: "p1", code: "7KQ2-M9XD-4TRB-W3HE", origin: "https://takt.example.com", expires_at: ago(-10) }),
   "GET /api/nodes/pairings/*": () => ({ status: "waiting" }),
 });
 

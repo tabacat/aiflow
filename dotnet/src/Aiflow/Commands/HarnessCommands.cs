@@ -13,13 +13,13 @@ public static class HarnessCommands
     {
         "update" => Steps(c, Resolve(c, Harnesses.PluginUpdate), h => h.UpdatePlugin()),
         "install" => Steps(c, Resolve(c, Harnesses.PluginInstall), h => h.InstallPlugin()),
-        var other => Cli.NoHandler($"aiflow plugin {other}", c.Stderr),
+        var other => Cli.NoHandler($"takt plugin {other}", c.Stderr),
     };
 
     public static int Mcp(CliContext c) => c.Args.Str("mcp_cmd") switch
     {
         "install" => Steps(c, Resolve(c, Harnesses.McpInstall), h => h.InstallMcp()),
-        var other => Cli.NoHandler($"aiflow mcp {other}", c.Stderr),
+        var other => Cli.NoHandler($"takt mcp {other}", c.Stderr),
     };
 
     private static IReadOnlyList<IHarness> Resolve(CliContext c, string operation) =>
@@ -41,7 +41,7 @@ public static class HarnessCommands
             }
             else
             {
-                c.Stderr.Write($"aiflow: {text}\n");
+                c.Stderr.Write($"takt: {text}\n");
                 code = 1;
             }
         }

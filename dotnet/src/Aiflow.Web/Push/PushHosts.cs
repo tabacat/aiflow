@@ -1,7 +1,7 @@
 namespace Aiflow.Server.Push;
 
 /// <summary>
-/// The push services that the server may call (<c>Aiflow:PushHosts</c>). The address of a subscription comes from a browser:
+/// The push services that the server may call (<c>Takt:PushHosts</c>). The address of a subscription comes from a browser:
 /// without this list a user could make the server call any address of its network.
 /// </summary>
 public sealed class PushHosts
@@ -19,7 +19,7 @@ public sealed class PushHosts
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return hosts.FirstOrDefault(h => Uri.CheckHostName(h) != UriHostNameType.Dns) is { } bad
-            ? throw new InvalidOperationException($"Aiflow:PushHosts '{bad}' must be a host name without scheme, port, path or '*'.")
+            ? throw new InvalidOperationException($"Takt:PushHosts '{bad}' must be a host name without scheme, port, path or '*'.")
             : new PushHosts(hosts);
     }
 

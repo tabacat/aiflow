@@ -127,7 +127,7 @@ internal sealed class NodeChats(NodeClient client, Func<IEnumerable<KeyValuePair
             raw.Options.SetRequestHeader(SealedRequests.SealHeader,
                 Base64Url.EncodeToString(session.Keys.SealRequest("GET", Path, session.Id, id, [])));
             raw.Options.SetRequestHeader(NodeProtocol.VersionHeader, NodeHttp.Protocol);
-            raw.Options.SetRequestHeader("User-Agent", $"aiflow/{BuildInfo.Current}");
+            raw.Options.SetRequestHeader("User-Agent", $"takt/{BuildInfo.Current}");
             try
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);

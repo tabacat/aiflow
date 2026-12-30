@@ -40,7 +40,7 @@ public sealed class DesktopEntryCommandTests() : CliCase("en")
         var (code, _, stderr) = Run("desktop", "cli", "--help");
 
         Assert.Equal(2, code);
-        Assert.StartsWith("usage: aiflow desktop {service|open|url <address>|mcp}", stderr, StringComparison.Ordinal);
+        Assert.StartsWith("usage: takt desktop {service|open|url <address>|mcp}", stderr, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class DesktopEntryCommandTests() : CliCase("en")
         {
             ["mcpServers"] = new JsonObject
             {
-                ["aiflow"] = new JsonObject
+                ["takt"] = new JsonObject
                 {
                     ["command"] = exe,
                     ["args"] = new JsonArray("mcp"),
@@ -76,6 +76,6 @@ public sealed class DesktopEntryCommandTests() : CliCase("en")
 
         Assert.Equal(1, code);
         Assert.Equal(string.Empty, stdout);
-        Assert.Equal("aiflow: no .NET build for macOS\n", stderr);
+        Assert.Equal("takt: no .NET build for macOS\n", stderr);
     }
 }

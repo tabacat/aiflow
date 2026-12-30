@@ -15,7 +15,7 @@ namespace Aiflow.Service.Desktop;
 public sealed partial class SessionTabs(ServiceSeams seams)
 {
     /// <summary>The name of the Windows Terminal window the sessions open in as tabs.</summary>
-    public const string WtWindow = "aiflow";
+    public const string WtWindow = "takt";
 
     private static readonly (string Name, string Arg)[] LinuxTerminals =
         [("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e")];
@@ -121,11 +121,11 @@ public sealed partial class SessionTabs(ServiceSeams seams)
     {
         var tid = JsonRead.Str(JsonRead.Or(t?["id"], string.Empty));
         var name = JsonRead.Str(JsonRead.Or(t?["title"], string.Empty));
-        var text = tid.Length > 0 ? tid + (name.Length > 0 && name != tid ? $": {name}" : string.Empty) : $"aiflow {sid}";
+        var text = tid.Length > 0 ? tid + (name.Length > 0 && name != tid ? $": {name}" : string.Empty) : $"Takt {sid}";
         text = UnsafeTitleRegex().Replace(text, " ");
         text = BlankRegex().Replace(text, " ").Trim();
         text = text.Length <= 60 ? text : text[..59].TrimEnd() + "…";
-        return text.Length > 0 ? text : $"aiflow {sid}";
+        return text.Length > 0 ? text : $"Takt {sid}";
     }
 
     /// <summary>
@@ -171,7 +171,7 @@ public sealed partial class SessionTabs(ServiceSeams seams)
     {
         if (tool != "opencode")
         {
-            return OpenTab(cwd ?? root, PanelCommand(sid), title ?? $"aiflow {sid}", $"claude --resume {sid}");
+            return OpenTab(cwd ?? root, PanelCommand(sid), title ?? $"Takt {sid}", $"claude --resume {sid}");
         }
 
         if (!SessionIdRegex().IsMatch(sid))
@@ -205,7 +205,7 @@ public sealed partial class SessionTabs(ServiceSeams seams)
     public IReadOnlyList<string> HostedCommand(string sid, bool reviewer = false) =>
         HostedSessions.ToolOf(sid) is null
             ? throw new AiflowError(L("некорректный id сессии", "invalid session id"))
-            : [.. AiflowExe.Command() ?? [seams.Which("aiflow") ?? "aiflow"], .. ViewArgs(sid, reviewer)];
+            : [.. AiflowExe.Command() ?? [seams.Which("takt") ?? "takt"], .. ViewArgs(sid, reviewer)];
 
     private static string[] ViewArgs(string sid, bool reviewer)
     {
@@ -226,13 +226,13 @@ public sealed partial class SessionTabs(ServiceSeams seams)
     public static string HostedManual(string sid, bool reviewer = false) =>
         HostedSessions.ToolOf(sid) is null
             ? throw new AiflowError(L("некорректный id сессии", "invalid session id"))
-            : "aiflow " + string.Join(' ', ViewArgs(sid, reviewer));
+            : "takt " + string.Join(' ', ViewArgs(sid, reviewer));
 
     /// <summary>A hosted session in an external terminal, in its working folder. → where it was opened.</summary>
     public string OpenHosted(string root, string sid, string? title = null, bool exact = false, bool reuse = true)
     {
         var cwd = JsonRead.AsString(HostedSessions.Read(sid)?["cwd"]) is { Length: > 0 } c && Directory.Exists(c) ? c : root;
-        return OpenTab(cwd, HostedCommand(sid), title ?? $"aiflow {sid}", HostedManual(sid), exact, reuse);
+        return OpenTab(cwd, HostedCommand(sid), title ?? $"Takt {sid}", HostedManual(sid), exact, reuse);
     }
 
     /// <summary>
@@ -330,7 +330,7 @@ public sealed partial class SessionTabs(ServiceSeams seams)
             var wt = seams.Which("wt.exe") ?? seams.Which("wt");
             if (wt is not null)
             {
-                // -w aiflow: a tab in the window of this name (created when there is none).
+                // -w takt: a tab in the window of this name (created when there is none).
                 // --suppressApplicationTitle: Claude Code changes the title, and the tab is found by it next time.
                 var env = ClaudeEnv.Env();
                 env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1";

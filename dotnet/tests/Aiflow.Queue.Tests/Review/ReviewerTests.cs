@@ -97,9 +97,9 @@ public sealed class ReviewerTests : RussianTests
         Assert.StartsWith("Review pull request #7, round 1 of 5", JsonRead.Str(turn["prompt"]), StringComparison.Ordinal);
         Assert.EndsWith("\n\nbrief", JsonRead.Str(turn["prompt"]), StringComparison.Ordinal); // the brief goes in the same message
         var launch = turn["launch"]!.AsObject();
-        Assert.Equal(("aiflow-reviewer", "m/x"), (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["model"])));
+        Assert.Equal(("takt-reviewer", "m/x"), (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["model"])));
         var config = (JsonObject)AiflowJson.Parse(File.ReadAllText(JsonRead.Str(launch["env"]!["OPENCODE_CONFIG"])))!;
-        var agent = config["agent"]!["aiflow-reviewer"]!.AsObject();
+        var agent = config["agent"]!["takt-reviewer"]!.AsObject();
         Assert.Equal("deny", JsonRead.Str(agent["permission"]!["edit"])); // it only reads
         var outside = agent["permission"]!["external_directory"]!.AsObject();
         var slashed = design.Replace('\\', '/');
@@ -124,7 +124,7 @@ public sealed class ReviewerTests : RussianTests
         Reviewer.CallReviewer(new FakeRunner(_p.Tmp), ctx, 7, 1, 1, string.Empty, "brief", Tmp(), plan: true,
             templates: FakeOpencode.Templates, hosted: fake.Seams, sleep: _ => { });
         var sid = JsonRead.Str(fake.Turns[0]["sid"]);
-        Assert.Equal("aiflow-plan-reviewer", JsonRead.Str(fake.Turns[0]["launch"]!["agent"]));
+        Assert.Equal("takt-plan-reviewer", JsonRead.Str(fake.Turns[0]["launch"]!["agent"]));
         Assert.Equal("plan_reviewer", JsonRead.Str(HostedSessions.Read(sid, _p.Home)!["role"]));
         Assert.Equal("plan", JsonRead.Str(Usage.ReviewerRuns(_p.Store, "a")[0]["kind"]));
     }
@@ -296,10 +296,10 @@ public sealed class ReviewerTests : RussianTests
             var path = JsonRead.Str(fake.Turns[^1]["launch"]!["env"]!["OPENCODE_CONFIG"]);
             var job = HostedSessions.JobDir(JsonRead.Str(fake.Turns[^1]["sid"]), _p.Home);
             Assert.Equal(job, Path.GetDirectoryName(path));
-            Assert.True(File.Exists(Path.Combine(job, "aiflow-reviewer.md")));
+            Assert.True(File.Exists(Path.Combine(job, "takt-reviewer.md")));
             var config = (JsonObject)AiflowJson.Read(path)!;
             Assert.False(config.ContainsKey("permission")); // the config of a normal session allows edit and bash
-            return config["agent"]!["aiflow-reviewer"]!["permission"]!["external_directory"]!.AsObject();
+            return config["agent"]!["takt-reviewer"]!["permission"]!["external_directory"]!.AsObject();
         }
 
         var first = Round(1, before, null);
@@ -328,7 +328,7 @@ public sealed class ReviewerTests : RussianTests
         Assert.Equal(2, fake.Turns.Count); // the reply in text, then the repair in the same session
         var sid = JsonRead.Str(fake.Turns[0]["sid"]);
         Assert.Equal(cli.Tool, HostedSessions.ToolOf(sid));
-        Assert.Equal((sid, "aiflow-reviewer"), (JsonRead.Str(fake.Turns[1]["sid"]), JsonRead.Str(fake.Turns[1]["launch"]!["agent"])));
+        Assert.Equal((sid, "takt-reviewer"), (JsonRead.Str(fake.Turns[1]["sid"]), JsonRead.Str(fake.Turns[1]["launch"]!["agent"])));
         Assert.Equal(cli.Tool, JsonRead.Str(HostedSessions.Read(sid, _p.Home)!["tool"]));
         Assert.All(Usage.ReviewerRuns(_p.Store, "a"), run => Assert.Equal(sid, JsonRead.Str(run["hosted_sid"])));
     }
@@ -733,12 +733,12 @@ public sealed class ReviewerTests : RussianTests
         var ctx = Context();
         ctx.BaseBranch = "main";
         var r = new FakeRunner(_p.Tmp, cmd => new ProcessResult(cmd, 0,
-            cmd.SequenceEqual(["git", "show", "origin/main:.opencode/aiflow-reviewer.md"]) ? "---\nmode: primary\n---\nOwn rules\n" : string.Empty, string.Empty));
+            cmd.SequenceEqual(["git", "show", "origin/main:.opencode/takt-reviewer.md"]) ? "---\nmode: primary\n---\nOwn rules\n" : string.Empty, string.Empty));
 
         Reviewer.CallReviewer(r, ctx, 7, 1, 5, "m/x", "brief", Tmp(), templates: FakeOpencode.Templates, hosted: fake.Seams, sleep: _ => { });
 
         var job = HostedSessions.JobDir(JsonRead.Str(fake.Turns[0]["sid"]), _p.Home);
-        Assert.Equal("Own rules\n", File.ReadAllText(Path.Combine(job, "aiflow-reviewer.md")));
+        Assert.Equal("Own rules\n", File.ReadAllText(Path.Combine(job, "takt-reviewer.md")));
     }
 
     // gh inside the reviewer (gh pr view, gh pr diff) acts as the project's account

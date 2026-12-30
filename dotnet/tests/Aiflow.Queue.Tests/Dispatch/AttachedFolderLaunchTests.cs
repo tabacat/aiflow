@@ -37,7 +37,7 @@ public sealed class AttachedFolderLaunchTests : ProjectCase
         Tick();
 
         var launch = LastLaunched;
-        Assert.Equal("aiflow:planner", JsonRead.Str(launch["agent"]));
+        Assert.Equal("takt:planner", JsonRead.Str(launch["agent"]));
         var prompt = JsonRead.Str(launch["prompt"]);
         Assert.Contains("Folders attached to the project, outside the working copy", prompt, StringComparison.Ordinal);
         Assert.Contains($"- UI — {present} (read-only): mockups", prompt, StringComparison.Ordinal);

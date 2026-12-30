@@ -149,7 +149,7 @@ public sealed class DesktopVerbTests : IDisposable
         Assert.Equal([Exe, "mcp"], Assert.Single(_children).Args);
         Assert.Null(_children[0].LogPath);
         Assert.False(File.Exists(Log));
-        Assert.Contains($"aiflow mcp: {Exe} {BuildInfo.Current}\n", _stderr.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"takt mcp: {Exe} {BuildInfo.Current}\n", _stderr.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class DesktopVerbTests : IDisposable
         Assert.Equal(1, DesktopVerb.Run(["service"], _stderr, Seams with { Exe = () => null }));
 
         Assert.Empty(_children);
-        Assert.Equal("aiflow: the aiflow executable is not found\n", _stderr.ToString());
+        Assert.Equal("takt: the takt executable is not found\n", _stderr.ToString());
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class DesktopVerbTests : IDisposable
     public void Wrong_arguments_print_the_usage(params string[] args)
     {
         Assert.Equal(2, Run(args));
-        Assert.StartsWith("usage: aiflow desktop {service|open|url <address>|mcp}", _stderr.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("usage: takt desktop {service|open|url <address>|mcp}", _stderr.ToString(), StringComparison.Ordinal);
         Assert.Empty(_children);
     }
 

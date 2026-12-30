@@ -23,7 +23,7 @@ export class FakeClaude {
   readonly stopped: string[] = [];
   turn: Turn = (cli) => cli.result();
   /** The agents that the CLI knows. */
-  agents = ["aiflow:worker"];
+  agents = ["takt:worker"];
   /** What the start of the CLI fails with. */
   refusal: Error | null = null;
   contextUsage: Obj = { categories: [], totalTokens: 0, maxTokens: 0, memoryFiles: [], mcpTools: [], agents: [] };
@@ -174,16 +174,16 @@ export interface ClaudeRig {
 
 let counter = 0;
 
-/** A holder over the fake SDK, in a temporary aiflow home. */
+/** A holder over the fake SDK, in a temporary takt home. */
 export function claudeRig(launch: Partial<Launch> = {}, record: Partial<SessionRecord> = {}): ClaudeRig {
-  const home = mkdtempSync(join(tmpdir(), "aiflow-holder-claude-"));
+  const home = mkdtempSync(join(tmpdir(), "takt-holder-claude-"));
   const sid = `claude-${(0x10000000 + Math.floor(Math.random() * 0xeffffff)).toString(16)}`;
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });
   const full: SessionRecord = {
     sid,
     runner: "holder",
-    format: "aiflow-events/1",
+    format: "takt-events/1",
     status: "idle",
     thread_id: null,
     launch: { serve_argv: ["claude"], cwd: home, idle_minutes: 30, harness: "claude", ...launch },
@@ -217,7 +217,7 @@ export function claudeRig(launch: Partial<Launch> = {}, record: Partial<SessionR
       }),
     channelPath: (s) =>
       process.platform === "win32"
-        ? `\\\\.\\pipe\\aiflow-holder-claude-${process.pid}-${++counter}-${s}`
+        ? `\\\\.\\pipe\\takt-holder-claude-${process.pid}-${++counter}-${s}`
         : join(home, `c${++counter}.sock`),
     exit: (code) => exits.push(code),
   };

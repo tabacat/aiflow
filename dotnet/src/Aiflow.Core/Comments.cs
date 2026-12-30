@@ -6,14 +6,17 @@ namespace Aiflow.Core;
 /// <summary>PR comments and usage limits.</summary>
 public static partial class Comments
 {
-    /// <summary>Comments of aiflow, of the AI review and of the human-in-the-loop flow start so.</summary>
-    public static readonly IReadOnlyList<string> Markers = ["<!-- aiflow", "<!-- ai-review", "<!-- human"];
+    /// <summary>Comments of Takt (and legacy aiflow), of the AI review and of the human-in-the-loop flow start so.</summary>
+    public static readonly IReadOnlyList<string> Markers = ["<!-- takt", "<!-- aiflow", "<!-- ai-review", "<!-- human"];
 
     /// <summary>The marker of the human-in-the-loop flow.</summary>
     public const string HumanMarker = "<!-- human -->";
 
     /// <summary>A user amendment posted to the PR (the old format has no number).</summary>
-    public const string AmendMarker = "<!-- aiflow:amend -->";
+    public const string AmendMarker = "<!-- takt:amend -->";
+
+    /// <summary>Legacy amendment marker matched for one cycle alongside <see cref="AmendMarker"/>.</summary>
+    public const string LegacyAmendMarker = "<!-- aiflow:amend -->";
 
     /// <summary>Bots without the <c>[bot]</c> suffix.</summary>
     public static readonly IReadOnlySet<string> BotLogins = new HashSet<string>

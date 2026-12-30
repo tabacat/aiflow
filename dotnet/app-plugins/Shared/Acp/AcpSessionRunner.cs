@@ -230,7 +230,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
                 ["terminal"] = false,
                 ["elicitation"] = new JsonObject { ["form"] = new JsonObject() },
             },
-            ["clientInfo"] = new JsonObject { ["name"] = "aiflow-holder", ["version"] = "1.0" },
+            ["clientInfo"] = new JsonObject { ["name"] = "takt-holder", ["version"] = "1.0" },
         }, InitializeTimeout, cancellationToken).ConfigureAwait(false);
 
         var proto = (int)NumLong(init["protocolVersion"]);

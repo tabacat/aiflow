@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "unsupported protocol 426",
-  "description": "426 for every path under /node/v1/, and when the X-Aiflow-Protocol header is missing or not supported.",
+  "description": "426 for every path under /node/v1/, and when the X-Takt-Protocol (or legacy X-Aiflow-Protocol) header is missing or not supported.",
   "type": "object",
   "properties": {
     "error": {

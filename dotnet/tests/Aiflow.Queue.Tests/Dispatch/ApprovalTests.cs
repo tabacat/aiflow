@@ -430,7 +430,7 @@ public sealed class ApprovalTests : ProjectCase
         Assert.Empty(Claude.Resumed);
         Gh.DisableAutoFails = null;
         Tick();
-        Assert.Contains("aiflow review --pr 1", LastResumed);
+        Assert.Contains("takt review --pr 1", LastResumed);
         Assert.True(HasRecord);
     }
 

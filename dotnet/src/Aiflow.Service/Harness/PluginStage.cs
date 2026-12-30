@@ -8,15 +8,15 @@ using Aiflow.Core.CliTools;
 namespace Aiflow.Service.Harness;
 
 /// <summary>
-/// The aiflow plugin of an agent CLI other than Claude Code, written from the files built into the app: the shared
+/// The takt plugin of an agent CLI other than Claude Code, written from the files built into the app: the shared
 /// skills (<c>plugin/skills/</c>), the overlay of the CLI (<c>plugin/&lt;tool&gt;/</c>), the context file
-/// <c>AIFLOW.md</c> and the stamp <c>aiflow-version</c> (the app version), in <c>&lt;home&gt;/plugins/&lt;tool&gt;/</c>.
+/// <c>TAKT.md</c> and the stamp <c>takt-version</c> (the app version), in <c>&lt;home&gt;/plugins/&lt;tool&gt;/</c>.
 /// The CLI installs the plugin from there. The folder is written again only when the stamp is not the app version.
 /// </summary>
 public static class PluginStage
 {
     /// <summary>The stamp file: the app version that wrote the plugin.</summary>
-    public const string Stamp = "aiflow-version";
+    public const string Stamp = "takt-version";
 
     private static readonly JsonSerializerOptions Write = new()
     {
@@ -27,9 +27,9 @@ public static class PluginStage
     /// <summary>The staged folder of <paramref name="tool"/>: <c>&lt;home&gt;/plugins/&lt;tool&gt;</c> (for Codex the marketplace around the plugin).</summary>
     public static string Root(string home, string tool) => Path.Combine(home, "plugins", tool);
 
-    /// <summary>The folder of the plugin itself: <c>aiflow/</c> of the Codex marketplace, else <see cref="Root"/>.</summary>
+    /// <summary>The folder of the plugin itself: <c>takt/</c> of the Codex marketplace, else <see cref="Root"/>.</summary>
     public static string PluginFolder(string home, string tool) =>
-        tool == CliCatalog.Codex ? Path.Combine(Root(home, tool), "aiflow") : Root(home, tool);
+        tool == CliCatalog.Codex ? Path.Combine(Root(home, tool), "takt") : Root(home, tool);
 
     /// <summary>The version in the stamp of a plugin folder, or null when there is none.</summary>
     public static string? Version(string folder)
@@ -45,11 +45,11 @@ public static class PluginStage
         }
     }
 
-    /// <summary>The folder of the shared plugin assets (<c>AIFLOW.md</c> and <c>skills/**</c>) for app plugins.</summary>
+    /// <summary>The folder of the shared plugin assets (<c>TAKT.md</c> and <c>skills/**</c>) for app plugins.</summary>
     public static string SharedRoot(string home, string version) => Path.Combine(home, "app", version, "plugin");
 
     /// <summary>
-    /// Writes shared aiflow plugin assets (<c>AIFLOW.md</c> and <c>skills/**</c>) into
+    /// Writes shared takt plugin assets (<c>TAKT.md</c> and <c>skills/**</c>) into
     /// <c>&lt;home&gt;/app/&lt;version&gt;/plugin/</c> unless already stamped with <paramref name="version"/>.
     /// </summary>
     public static string StageShared(string home, string version)
@@ -70,15 +70,15 @@ public static class PluginStage
             Put(Path.Combine([dir, "skills", .. relative.Split('/')]), AppFiles.Text(name));
         }
 
-        Put(Path.Combine(dir, "AIFLOW.md"), AppFiles.Text(AppFiles.PluginContext));
+        Put(Path.Combine(dir, "TAKT.md"), AppFiles.Text(AppFiles.PluginContext));
         Put(Path.Combine(dir, Stamp), version + "\n");
         return dir;
     }
 
     /// <summary>
     /// Writes the plugin of <paramref name="tool"/> unless its stamp is <paramref name="version"/> already; returns the
-    /// plugin folder and whether it was written. <paramref name="mcp"/> (the entry of <c>aiflow mcp --config</c>)
-    /// replaces <c>mcpServers.aiflow</c> of the overlay, so the CLI starts the installed binary. The stamp is written
+    /// plugin folder and whether it was written. <paramref name="mcp"/> (the entry of <c>takt mcp --config</c>)
+    /// replaces <c>mcpServers.takt</c> of the overlay, so the CLI starts the installed binary. The stamp is written
     /// last: a write that stopped half way is written again next time. IO errors go to the caller.
     /// </summary>
     public static (string Folder, bool Written) Stage(string home, string tool, string version, JsonObject? mcp)
@@ -117,7 +117,7 @@ public static class PluginStage
             {
                 if (json["mcpServers"] is JsonObject servers)
                 {
-                    servers["aiflow"] = mcp.DeepClone();
+                    servers["takt"] = mcp.DeepClone();
                     if (servers[LspMcp.PluginServer] is JsonObject lsp
                         && JsonRead.AsString(mcp["command"]) is { Length: > 0 } binary)
                     {
@@ -140,9 +140,9 @@ public static class PluginStage
     };
 
     // the context/rules file relative to the plugin folder
-    private static string ContextFile(string tool) => "AIFLOW.md";
+    private static string ContextFile(string tool) => "TAKT.md";
 
-    // the file with mcpServers.aiflow, relative to the plugin folder
+    // the file with mcpServers.takt, relative to the plugin folder
     private static string? McpFile(string tool) => tool switch
     {
         CliCatalog.Codex => "mcp.json",

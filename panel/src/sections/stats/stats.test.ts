@@ -158,7 +158,7 @@ describe("on the page", () => {
     await fireEvent.click(screen.getByRole("radio", { name: "90 days" }));
     await settle();
     expect(asked.at(-1)).toBe("/api/daily?days=90&project=");
-    expect(localStorage.getItem("aiflow.statsDays")).toBe("90");
+    expect(localStorage.getItem("takt.statsDays")).toBe("90");
     expect(tile("Cost over 7 days")).toContain("$14.00");
     come({ days: 90, rows: week.slice(0, 1) });
     await settle();
@@ -272,7 +272,7 @@ describe("on the page", () => {
     expect(card().textContent).toContain("4K");
     expect(legend()).not.toContain("unknown model");
     expect(asked).toHaveLength(before);
-    expect(localStorage.getItem("aiflow.statsRoles")).toBe("designer,worker,agent,reviewer,coordinator");
+    expect(localStorage.getItem("takt.statsRoles")).toBe("designer,worker,agent,reviewer,coordinator");
   });
 
   test("the plugin agent is a role of its own in the charts and in the choice", async () => {
@@ -308,7 +308,7 @@ describe("on the page", () => {
   });
 
   test("the stored roles are read; with none there is nothing to count", async () => {
-    localStorage.setItem("aiflow.statsRoles", "");
+    localStorage.setItem("takt.statsRoles", "");
     await open(() => answer);
     expect(screen.getByText("Choose at least one role")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Cost by model" })).toBeNull();

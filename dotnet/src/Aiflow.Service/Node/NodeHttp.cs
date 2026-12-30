@@ -124,9 +124,9 @@ public static class NodeHttp
         }
 
         using var owned = request;
-        request.Headers.TryAddWithoutValidation("X-Aiflow-Protocol", Protocol);
+        request.Headers.TryAddWithoutValidation("X-Takt-Protocol", Protocol);
         request.Headers.TryAddWithoutValidation("Accept", "application/json");
-        request.Headers.TryAddWithoutValidation("User-Agent", $"aiflow/{BuildInfo.Current}");
+        request.Headers.TryAddWithoutValidation("User-Agent", $"takt/{BuildInfo.Current}");
         foreach (var (name, value) in headers)
         {
             request.Headers.TryAddWithoutValidation(name, value);

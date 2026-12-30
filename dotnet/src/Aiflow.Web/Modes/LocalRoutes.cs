@@ -296,10 +296,10 @@ public static class LocalRoutes
     /// <summary>The preview page: <see cref="AppPreview"/> with the language, the texts, the interface and its arguments.</summary>
     public static string PreviewPage(string appPage, string view, JsonObject args) => AppPreview
         .Replace("__LANG__", Lang.Current, StringComparison.Ordinal)
-        .Replace("__TITLE__", Lang.L("aiflow · просмотр интерфейса для чата", "aiflow · chat interface preview"), StringComparison.Ordinal)
+        .Replace("__TITLE__", Lang.L("Takt · просмотр интерфейса для чата", "Takt · chat interface preview"), StringComparison.Ordinal)
         .Replace("__NOTE__", Lang.L(
-            "Так интерфейс aiflow выглядит в чате Claude. Здесь страница заменяет чат.",
-            "This is how the aiflow interface looks in the Claude chat. Here the page stands in for the chat."), StringComparison.Ordinal)
+            "Так интерфейс Takt выглядит в чате Claude. Здесь страница заменяет чат.",
+            "This is how the Takt interface looks in the Claude chat. Here the page stands in for the chat."), StringComparison.Ordinal)
         .Replace("__APP__", ScriptSafe(AiflowJson.Dumps(JsonValue.Create(appPage))), StringComparison.Ordinal)
         .Replace("__VIEW__", view, StringComparison.Ordinal)
         .Replace("__ARGS__", ScriptSafe(AiflowJson.Line(args)), StringComparison.Ordinal);
@@ -327,7 +327,7 @@ public static class LocalRoutes
 
         if (!preview)
         {
-            return Json(200, tools.CallTool("aiflow_" + view, args));
+            return Json(200, tools.CallTool("takt_" + view, args));
         }
 
         return Results.Content(PreviewPage(tools.AppPage, view, args), "text/html; charset=utf-8", Encoding.UTF8);

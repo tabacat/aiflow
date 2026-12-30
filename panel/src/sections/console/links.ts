@@ -17,7 +17,7 @@ async function openOutside(panel: Panel, href: string): Promise<void> {
   }
 }
 
-/** A link to this panel (`aiflow status` prints them) opens here. In a console window there is nothing to open it in. */
+/** A link to this panel (`takt status` prints them) opens here. In a console window there is nothing to open it in. */
 export function openLink(panel: Panel, uri: string): void {
   if (!URL.canParse(uri, location.href)) return;
   const url = new URL(uri, location.href);

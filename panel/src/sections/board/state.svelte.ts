@@ -16,7 +16,7 @@ import { type Ref, refOf } from "./model/deps.ts";
 import { currentRound, goalEnded, isGoal, isGoalChild, type GoalTask } from "./model/goals.ts";
 import { depsOf, projectsIn } from "./model/live.ts";
 
-const CLOSED_KEY = "aiflow.projClosed";
+const CLOSED_KEY = "takt.projClosed";
 const RELOAD_MS = 600;
 /** GitHub needs a moment to start the jobs again. */
 const RERUN_MS = 1500;

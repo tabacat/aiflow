@@ -8,7 +8,7 @@ using static Aiflow.Core.Lang;
 namespace Aiflow.Service.Harness;
 
 /// <summary>
-/// The Claude app (Claude Desktop): no aiflow plugin; the MCP entry goes into <c>mcpServers.aiflow</c> of every
+/// The Claude app (Claude Desktop): no takt plugin; the MCP entry goes into <c>mcpServers.takt</c> of every
 /// <c>claude_desktop_config.json</c> found. Windows has two places: <c>%APPDATA%\Claude</c> (the regular installer) and
 /// the virtualized copy of the Microsoft Store (MSIX) install under <c>%LOCALAPPDATA%\Packages\&lt;package&gt;</c>,
 /// which the app reads first; the package folder is found by listing, its family name is not documented.
@@ -75,7 +75,7 @@ public sealed class ClaudeDesktopHarness(HarnessEnv env) : IHarness
                 "Restart the Claude app: a running app overwrites the file with its own settings."));
         }
 
-        return ok ? new HarnessStep(true, changed, lines, []) : HarnessStep.Failed(lines, ["aiflow mcp --config"]);
+        return ok ? new HarnessStep(true, changed, lines, []) : HarnessStep.Failed(lines, ["takt mcp --config"]);
     }
 
     /// <summary>The config files the app may read, existing or not; Windows lists the package folders that exist.</summary>
@@ -136,7 +136,7 @@ public sealed class ClaudeDesktopHarness(HarnessEnv env) : IHarness
 
     private string? Folder(string name) => env.Variable(name) is { Length: > 0 } value ? value : null;
 
-    /// <summary>Sets <c>mcpServers.aiflow</c> in one file; the file is written only when the value differs.</summary>
+    /// <summary>Sets <c>mcpServers.takt</c> in one file; the file is written only when the value differs.</summary>
     private static (bool Ok, bool Changed, string Line) Put(string file, JsonObject entry)
     {
         string text;
@@ -166,13 +166,13 @@ public sealed class ClaudeDesktopHarness(HarnessEnv env) : IHarness
             return (false, false, $"{file}: {L("mcpServers не объект, файл не изменён", "mcpServers is not an object, left untouched")}");
         }
 
-        if (JsonNode.DeepEquals(servers["aiflow"], entry))
+        if (JsonNode.DeepEquals(servers["takt"], entry))
         {
-            return (true, false, $"{file}: {L("mcpServers.aiflow уже такой", "mcpServers.aiflow is already set")}");
+            return (true, false, $"{file}: {L("mcpServers.takt уже такой", "mcpServers.takt is already set")}");
         }
 
-        var replaced = servers["aiflow"] is not null;
-        servers["aiflow"] = entry.DeepClone();
+        var replaced = servers["takt"] is not null;
+        servers["takt"] = entry.DeepClone();
         var output = config.ToJsonString(Write).ReplaceLineEndings("\n");
         if (text.EndsWith('\n'))
         {
@@ -189,7 +189,7 @@ public sealed class ClaudeDesktopHarness(HarnessEnv env) : IHarness
         }
 
         return (true, true, $"{file}: " + (replaced
-            ? L("mcpServers.aiflow заменён", "mcpServers.aiflow replaced")
-            : L("mcpServers.aiflow добавлен", "mcpServers.aiflow added")));
+            ? L("mcpServers.takt заменён", "mcpServers.takt replaced")
+            : L("mcpServers.takt добавлен", "mcpServers.takt added")));
     }
 }

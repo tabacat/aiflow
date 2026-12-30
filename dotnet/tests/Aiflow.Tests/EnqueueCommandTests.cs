@@ -68,11 +68,11 @@ public sealed class EnqueueCommandTests : CliCase
         var cp1251 = new byte[] { 0x7B, 0x22, 0x69, 0x64, 0x22, 0x3A, 0x22, 0x61, 0x22, 0x2C, 0x22, 0x74, 0x65, 0x78, 0x74, 0x22, 0x3A, 0x22, 0xF2, 0xE5, 0xF1, 0xF2, 0x22, 0x7D };
         var (code, _, stderr) = RunWithBytes(cp1251, "enqueue");
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: задачи должны быть в UTF-8", stderr);
+        Assert.StartsWith("takt: задачи должны быть в UTF-8", stderr);
         Assert.Empty(Store.Tasks());
         var json = RunWithInput("{not json", "enqueue");
         Assert.Equal(1, json.Code);
-        Assert.StartsWith("aiflow: задачи — не JSON", json.Err);
+        Assert.StartsWith("takt: задачи — не JSON", json.Err);
     }
 
     [Fact]
@@ -81,10 +81,10 @@ public sealed class EnqueueCommandTests : CliCase
         var two = WriteTasks(new JsonArray(new JsonObject { ["id"] = "x1", ["text"] = "one" }, new JsonObject { ["id"] = "x2", ["text"] = "two" }));
         var (code, _, stderr) = Run("enqueue", two);
         Assert.Equal(1, code);
-        Assert.StartsWith("aiflow: 2 tasks in one call, nothing is queued.", stderr);
+        Assert.StartsWith("takt: 2 tasks in one call, nothing is queued.", stderr);
         Assert.Contains("numbered list", stderr);
-        Assert.Contains("/aiflow:intake", stderr);
-        Assert.Contains("`aiflow intake-rules`", stderr);
+        Assert.Contains("/takt:intake", stderr);
+        Assert.Contains("`takt intake-rules`", stderr);
         Assert.DoesNotContain("SKILL.md", stderr);
         Assert.Null(Store.Task("x1"));
         Assert.Equal(0, Run("enqueue", two, "--separate").Code);
@@ -140,7 +140,7 @@ public sealed class EnqueueCommandTests : CliCase
         Add("a");
         var (code, _, stderr) = Run("enqueue", WriteTasks(new JsonObject { ["id"] = "a", ["text"] = "again" }));
         Assert.Equal(1, code);
-        Assert.Equal("aiflow: задача a уже есть в очереди\n", stderr);
+        Assert.Equal("takt: задача a уже есть в очереди\n", stderr);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class EnqueueCommandTests : CliCase
         Assert.Equal(("g", 1L), (JsonRead.Str(Task("a2")["goal"]), JsonRead.Int(Task("a2")["goal_round"]) ?? 0));
         var talk = Run("enqueue", "--goal", "g", WriteTasks(new JsonObject { ["id"] = "talk", ["text"] = "x", ["kind"] = "discuss" }));
         Assert.Equal(1, talk.Code);
-        Assert.Equal("aiflow: --goal: talk is kind discuss; the tasks of a goal are ordinary tasks\n", talk.Err);
+        Assert.Equal("takt: --goal: talk is kind discuss; the tasks of a goal are ordinary tasks\n", talk.Err);
     }
 
     [Fact]
@@ -299,7 +299,13 @@ public sealed class EnqueueCommandTests : CliCase
     {
         Assert.Equal(0, Run("enqueue", WriteTasks(new JsonObject { ["id"] = "g", ["text"] = "цель", ["kind"] = "goal", ["goal_rounds"] = 3 })).Code);
         Assert.Equal(3, JsonRead.Int(Task("g")["goal_max_rounds"]));
-        var rules = File.ReadAllText(Path.Combine(Testing.RepoPaths.Root, "plugins", "aiflow", "skills", "intake", "SKILL.md"));
+        var rulesPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "plugins", "takt", "skills", "intake", "SKILL.md");
+        if (!File.Exists(rulesPath))
+        {
+            rulesPath = Path.Combine(Testing.RepoPaths.Root, "plugins", "takt", "skills", "intake", "SKILL.md");
+        }
+
+        var rules = File.ReadAllText(rulesPath);
         Assert.Contains("\"kind\": \"goal\"", rules);
     }
 

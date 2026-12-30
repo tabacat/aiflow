@@ -15,7 +15,7 @@ public sealed class PlanningTests : ProjectCase
 
         Tick();
         Assert.Equal(["planning", "planning", "new"], new[] { "a", "b", "c" }.Select(State));
-        Assert.Equal(["aiflow:planner", "aiflow:planner"], Claude.Launched.Select(x => JsonRead.Str(x["agent"])));
+        Assert.Equal(["takt:planner", "takt:planner"], Claude.Launched.Select(x => JsonRead.Str(x["agent"])));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class PlanningTests : ProjectCase
         Tick();
         Assert.Equal("trivial", JsonRead.Str(Task("a")["complexity"]));
         var last = LastLaunched;
-        Assert.Equal(("aiflow:worker", "haiku", "high"),
+        Assert.Equal(("takt:worker", "haiku", "high"),
             (JsonRead.Str(last["agent"]), JsonRead.Str(last["model"]), JsonRead.Str(last["effort"])));
     }
 
@@ -135,7 +135,7 @@ public sealed class PlanningTests : ProjectCase
         Gh.AddLabel(7, "plan-approved");
         Tick();
         Assert.Equal("in_progress", State("a")); // approved → waits for a worker → the slot is free
-        Assert.Equal("aiflow:worker", JsonRead.Str(LastLaunched["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(LastLaunched["agent"]));
         var history = ((JsonArray)Task("a")["history"]!).Select(h => JsonRead.AsString(h?["to"]));
         Assert.Contains("approved", history);
     }
@@ -169,7 +169,7 @@ public sealed class PlanningTests : ProjectCase
             Gh.AddLabel(pr, "plan-approved");
             Tick();
             var last = LastLaunched;
-            Assert.Equal(("aiflow:worker", model, "medium"),
+            Assert.Equal(("takt:worker", model, "medium"),
                 (JsonRead.Str(last["agent"]), JsonRead.Str(last["model"]), JsonRead.Str(last["effort"])));
         }
     }
@@ -752,12 +752,12 @@ public sealed class ReportChecksTests : ProjectCase
         (Gh.Prs[7]["additions"], Gh.Prs[7]["deletions"]) = (7, 3);
         Report("a", "worker", "ready_for_review", 7);
         Tick();
-        Assert.Equal("<!-- aiflow:lines -->\n**Lines added:** 5 code · 0 tests · 2 docs (3 removed)\n<!-- /aiflow:lines -->\n\n" + FakeGh.Plan, Body(7));
+        Assert.Equal("<!-- takt:lines -->\n**Lines added:** 5 code · 0 tests · 2 docs (3 removed)\n<!-- /takt:lines -->\n\n" + FakeGh.Plan, Body(7));
 
         Gh.Lines[7] = [new("src/a.cs", 9, 3)];
         (Gh.Prs[7]["additions"], Gh.Prs[7]["body"]) = (9, "## What was done\nmore"); // the agent replaced the description
         NewDispatcher().VerifyPr(Task("a"), "worker", new JsonObject { ["pr"] = 7, ["status"] = "ready_for_review" }, plan: false);
-        Assert.StartsWith("<!-- aiflow:lines -->\n**Lines added:** 9 code", Body(7), StringComparison.Ordinal);
+        Assert.StartsWith("<!-- takt:lines -->\n**Lines added:** 9 code", Body(7), StringComparison.Ordinal);
         Assert.EndsWith("-->\n\n## What was done\nmore", Body(7), StringComparison.Ordinal);
 
         NewDispatcher().VerifyPr(Task("a"), "worker", new JsonObject { ["pr"] = 7, ["status"] = "ready_for_review" }, plan: false);
@@ -884,7 +884,7 @@ public sealed class TurnWithoutReportTests : ProjectCase
         var events = Tick();
         Assert.Equal("planning", State("a"));
         Assert.Contains("nudged", Kinds(events));
-        Assert.Contains("aiflow report a --role planner", LastResumed);
+        Assert.Contains("takt report a --role planner", LastResumed);
         // the session snapshot is still old: no human yet
         Claude.FinishTurn(sid, minutesAgo: 5);
         Tick();

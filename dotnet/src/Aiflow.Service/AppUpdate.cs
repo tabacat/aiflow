@@ -14,7 +14,7 @@ namespace Aiflow.Service;
 /// The updates of the app from the GitHub releases <c>&lt;version&gt;</c> (<c>app-v&lt;version&gt;</c> before 2.0) and, on the
 /// <c>prerelease</c> update channel (<c>update_channel</c>), the one pre-release (its tag is its version). A check reads the release list; an
 /// update on Windows downloads the Velopack package, or only its differences from the installed one, and restarts the app
-/// with it (a hidden helper starts the new <c>aiflow up --open</c> when Update.exe has ended; the update hook cannot start
+/// with it (a hidden helper starts the new <c>takt up --open</c> when Update.exe has ended; the update hook cannot start
 /// the service, Update.exe kills it after the hook); on Linux it gives the <c>install.sh</c> command. Never silent: only the user starts it.
 /// </summary>
 public static class AppUpdate
@@ -48,7 +48,7 @@ public static class AppUpdate
 
     /// <summary>The Linux install and update command of <paramref name="channel"/>.</summary>
     public static string LinuxCommandOf(string channel) => channel == GlobalSettings.PrereleaseChannel
-        ? $"curl -fsSL https://raw.githubusercontent.com/{Repo}/master/dotnet/install.sh | AIFLOW_CHANNEL=prerelease sh"
+        ? $"curl -fsSL https://raw.githubusercontent.com/{Repo}/master/dotnet/install.sh | TAKT_CHANNEL=prerelease sh"
         : $"curl -fsSL {RepoUrl}/releases/latest/download/install.sh | sh";
 
     /// <summary>The update channel of this machine: <c>update_channel</c> of <c>&lt;home&gt;/config.json</c>.</summary>
@@ -242,7 +242,7 @@ public static class AppUpdate
             new UpdateDownload(name, target.Size, update.DeltasToTarget.Sum(d => d.Size), () => new FileInfo(partial) is { Exists: true } f ? f.Length : 0)
                 .Run((told, stop) => manager.DownloadUpdatesAsync(update, told, stop), report, TimeSpan.FromMilliseconds(500), UpdateDownload.Stall);
             report(new UpdateProgress(name, target.Size, 100, Installing: true));
-            // not silent: while the window of aiflow is closed, Update.exe shows its own with the progress. It does not start
+            // not silent: while the window of Takt is closed, Update.exe shows its own with the progress. It does not start
             // the new version itself: it would give this console program a console window.
             manager.WaitExitThenApplyUpdates(target, silent: false, restart: false);
             using var helper = Process.Start(Restart(Environment.ProcessPath!, UpdaterId(locator.UpdateExePath!)));
@@ -267,8 +267,8 @@ public static class AppUpdate
         }
 
         var version = update.TargetFullRelease.Version.ToString();
-        return Lang.L($"Устанавливаю aiflow {version}: приложение перезапустится само.",
-            $"Installing aiflow {version}: the app restarts by itself.");
+        return Lang.L($"Устанавливаю Takt {version}: приложение перезапустится само.",
+            $"Installing Takt {version}: the app restarts by itself.");
     }
 
     /// <summary>
@@ -327,7 +327,7 @@ public static class AppUpdate
     private static JsonNode? Releases()
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("aiflow", BuildInfo.Version));
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("takt", BuildInfo.Version));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         try
         {

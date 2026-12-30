@@ -3,11 +3,14 @@ using System.Text.Json.Nodes;
 
 namespace Aiflow.Core;
 
-/// <summary>The queue state on disk: the project's <c>.aiflow</c> folder.</summary>
+/// <summary>The queue state on disk: the project's <c>.takt</c> folder.</summary>
 public sealed class Store
 {
     /// <summary>The name of the state folder.</summary>
-    public const string StateDirName = ".aiflow";
+    public const string StateDirName = ".takt";
+
+    /// <summary>The folder name used by aiflow before the rename to Takt.</summary>
+    public const string LegacyAiflowStateDirName = ".aiflow";
 
     /// <summary>The folder name before 0.2.85.</summary>
     public const string LegacyStateDirName = "runs";
@@ -43,27 +46,53 @@ public sealed class Store
 
     private string CommandsPath => Path.Combine(Runs, "commands.jsonl");
 
-    /// <summary>The state folder of the repository. The old <c>runs/</c> works until the project moves.</summary>
+    /// <summary>The state folder of the repository. Legacy <c>.aiflow/</c> and <c>runs/</c> work until the project moves.</summary>
     public static string StateDir(string root)
     {
         var fresh = Path.Combine(root, StateDirName);
+        if (Exists(fresh))
+        {
+            return fresh;
+        }
+
+        var legacyAiflow = Path.Combine(root, LegacyAiflowStateDirName);
+        if (File.Exists(Path.Combine(legacyAiflow, "config.json")))
+        {
+            return legacyAiflow;
+        }
+
         var old = Path.Combine(root, LegacyStateDirName);
-        return !Exists(fresh) && File.Exists(Path.Combine(old, "config.json")) ? old : fresh;
+        return File.Exists(Path.Combine(old, "config.json")) ? old : fresh;
     }
 
     /// <summary>
-    /// Moves <c>runs/</c> to <c>.aiflow/</c>, only when no task is running: live sessions already have the old paths in
+    /// Moves <c>.aiflow/</c> or <c>runs/</c> to <c>.takt/</c>, only when no task is running: live sessions already have the old paths in
     /// their prompts. Returns a line for the journal, or null when there is nothing to move or it cannot move yet.
     /// </summary>
     public static string? MigrateStateDir(string root, TimeProvider? clock = null)
     {
         var fresh = Path.Combine(root, StateDirName);
-        var old = Path.Combine(root, LegacyStateDirName);
-        if (Exists(fresh) || !File.Exists(Path.Combine(old, "config.json")))
+        if (Exists(fresh))
         {
             return null;
         }
 
+        string? oldName = null;
+        foreach (var candidate in new[] { LegacyAiflowStateDirName, LegacyStateDirName })
+        {
+            if (File.Exists(Path.Combine(root, candidate, "config.json")))
+            {
+                oldName = candidate;
+                break;
+            }
+        }
+
+        if (oldName is null)
+        {
+            return null;
+        }
+
+        var old = Path.Combine(root, oldName);
         if (new Store(root, clock).Tasks().Any(t => JsonRead.AsString(t["state"]) is not { } s || !TaskStates.Terminal.Contains(s)))
         {
             return null;
@@ -72,17 +101,30 @@ public sealed class Store
         Directory.Move(old, fresh);
         var store = new Store(root, clock);
         var configPath = Path.Combine(fresh, "config.json");
-        if (AiflowJson.Read(configPath) is JsonObject cfg && cfg["protected_paths"] is JsonArray paths
-            && paths.Any(p => JsonRead.AsString(p) == "runs/**"))
+        var oldGlob = oldName + "/**";
+        if (AiflowJson.Read(configPath) is JsonObject cfg)
         {
-            var renamed = new JsonArray();
-            foreach (var p in paths)
+            var changed = false;
+            foreach (var listKey in new[] { "protected_paths", "goal_keep_paths" })
             {
-                renamed.Add(JsonRead.AsString(p) == "runs/**" ? JsonValue.Create(".aiflow/**") : p?.DeepClone());
+                if (cfg[listKey] is JsonArray paths
+                    && paths.Any(p => JsonRead.AsString(p) is ".aiflow/**" or "runs/**"))
+                {
+                    var renamed = new JsonArray();
+                    foreach (var p in paths)
+                    {
+                        renamed.Add(JsonRead.AsString(p) is ".aiflow/**" or "runs/**" ? JsonValue.Create(".takt/**") : p?.DeepClone());
+                    }
+
+                    cfg[listKey] = renamed;
+                    changed = true;
+                }
             }
 
-            cfg["protected_paths"] = renamed;
-            AiflowJson.Write(configPath, cfg);
+            if (changed)
+            {
+                AiflowJson.Write(configPath, cfg);
+            }
         }
 
         var gitignore = Path.Combine(root, ".gitignore");
@@ -91,21 +133,24 @@ public sealed class Store
             var raw = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(File.ReadAllBytes(gitignore));
             var eol = raw.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             var lines = TextTools.SplitLines(raw);
-            if (!lines.Contains(".aiflow/"))
+            if (!lines.Contains(".takt/"))
             {
-                lines = lines.Select(x => x.Trim() is "runs/" or "runs" or "/runs/" or "/runs" ? ".aiflow/" : x).ToList();
-                if (!lines.Contains(".aiflow/"))
+                lines = lines.Select(x => x.Trim() is ".aiflow/" or ".aiflow" or "/.aiflow/" or "/.aiflow"
+                    or "runs/" or "runs" or "/runs/" or "/runs" ? ".takt/" : x).ToList();
+                if (!lines.Contains(".takt/"))
                 {
-                    lines.Add(".aiflow/");
+                    lines.Add(".takt/");
                 }
 
                 File.WriteAllBytes(gitignore, Utf8.GetBytes(string.Join(eol, lines) + eol));
             }
         }
 
-        store.Event("config", null, Lang.L("папка состояния переименована: runs/ → .aiflow/",
-            "state folder renamed: runs/ → .aiflow/"));
-        return "runs/ → .aiflow/";
+        _ = oldGlob;
+        var summary = $"{oldName}/ → .takt/";
+        store.Event("config", null, Lang.L($"папка состояния переименована: {summary}",
+            $"state folder renamed: {summary}"));
+        return summary;
     }
 
     /// <summary>
@@ -314,8 +359,8 @@ public sealed class Store
     /// <exception cref="AiflowError">The file is missing or damaged, or another change holds the lock.</exception>
     public void EditConfig(Func<JsonObject, bool> change)
     {
-        var damaged = Lang.L(".aiflow/config.json не найден или повреждён — выполните aiflow init",
-            ".aiflow/config.json is missing or damaged — run aiflow init");
+        var damaged = Lang.L(".takt/config.json не найден или повреждён — выполните takt init",
+            ".takt/config.json is missing or damaged — run takt init");
         if (UserConfig() is null)
         {
             throw new AiflowError(damaged); // before the lock: there may be no folder for it

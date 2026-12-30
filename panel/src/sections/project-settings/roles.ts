@@ -14,7 +14,7 @@ export const roleParts = ({ controls }: ConfigField) => ({
 
 export const findTool = (config: ConfigAnswer, id: string): RoleTool | undefined => config.models?.tools?.find((tool) => tool.id === id);
 export const toolName = (config: ConfigAnswer, id: string): string => findTool(config, id)?.name ?? id;
-/** The file names a tool that aiflow does not have. */
+/** The file names a tool that Takt does not have. */
 export const isGone = (config: ConfigAnswer, id: string): boolean => !!config.models?.tools?.length && !findTool(config, id);
 
 const provider = (model: string, fallback: string): string => (model.includes("/") ? model.split("/")[0]! : fallback);
@@ -61,7 +61,7 @@ export const canTake = (tool: RoleTool | undefined) =>
 /** Why the role cannot use the tool; empty when it can. */
 export function refusal(tool: RoleTool, needs: { session: boolean; review: boolean }): string {
   const { name, why } = tool;
-  if (tool.state !== "ok") return T(`${name}: ${why}. Подключите в настройках aiflow → «Инструменты»`, `${name}: ${why}. Connect it in aiflow settings → “Tools”`);
+  if (tool.state !== "ok") return T(`${name}: ${why}. Подключите в настройках Takt → «Инструменты»`, `${name}: ${why}. Connect it in Takt settings → “Tools”`);
   if (needs.session && !tool.session)
     return tool.custom ? T(`${name}: нужна команда продолжения — добавьте её в «Инструменты»`, `${name}: needs a continuation command — add it in “Tools”`)
       : T(`${name}: появится с запуском сессий на других CLI`, `${name}: comes with sessions on other CLIs`);
@@ -73,8 +73,8 @@ export function sessionHint(tool: RoleTool | undefined): string {
   if (!tool) return "";
   if (tool.session_hint) return tool.session_hint;
   if (tool.custom) {
-    return T("На своём CLI aiflow не ограничивает запись и не запускает хуки; правка задачи приходит со следующим ходом. Ответ — последние строки вывода; без id сессии в выводе следующий ход получает краткую историю разговора.",
-      "On a CLI you added aiflow sets no write limits and runs no hooks; an amendment comes with the next turn. The answer is the last lines of the output; without a session id in the output the next turn gets a short history.");
+    return T("На своём CLI Takt не ограничивает запись и не запускает хуки; правка задачи приходит со следующим ходом. Ответ — последние строки вывода; без id сессии в выводе следующий ход получает краткую историю разговора.",
+      "On a CLI you added Takt sets no write limits and runs no hooks; an amendment comes with the next turn. The answer is the last lines of the output; without a session id in the output the next turn gets a short history.");
   }
   return "";
 }

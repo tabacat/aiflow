@@ -29,17 +29,26 @@ public sealed class GitCoAuthorHooksTests : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(tool)),
         };
 
-        var env = cli.TurnEnv(new JsonObject { ["sid"] = $"{tool}-1", ["model"] = model });
+        var prevGitConfigCount = Environment.GetEnvironmentVariable("GIT_CONFIG_COUNT");
+        Environment.SetEnvironmentVariable("GIT_CONFIG_COUNT", null);
+        try
+        {
+            var env = cli.TurnEnv(new JsonObject { ["sid"] = $"{tool}-1", ["model"] = model });
 
-        Assert.Equal(expectedCoAuthor, JsonRead.AsString(env[CoAuthor.EnvVariable]));
-        Assert.Equal("/bin/dotnet", JsonRead.AsString(env["AIFLOW_HOOK_BIN"]));
-        Assert.Equal("/app/Aiflow.dll", JsonRead.AsString(env["AIFLOW_HOOK_DLL"]));
-        Assert.Equal("0", JsonRead.AsString(env["AIFLOW_ORIG_GIT_CONFIG_COUNT"]));
-        Assert.Equal("1", JsonRead.AsString(env["GIT_CONFIG_COUNT"]));
-        Assert.Equal("core.hooksPath", JsonRead.AsString(env["GIT_CONFIG_KEY_0"]));
-        Assert.Equal(Forward(GitCoAuthorHooks.HooksDir(home)), JsonRead.AsString(env["GIT_CONFIG_VALUE_0"]));
-        // TurnEnv stays pure: no hook files written on disk yet
-        Assert.False(Directory.Exists(GitCoAuthorHooks.HooksDir(home)));
+            Assert.Equal(expectedCoAuthor, JsonRead.AsString(env[CoAuthor.EnvVariable]));
+            Assert.Equal("/bin/dotnet", JsonRead.AsString(env["TAKT_HOOK_BIN"]));
+            Assert.Equal("/app/Aiflow.dll", JsonRead.AsString(env["TAKT_HOOK_DLL"]));
+            Assert.Equal("0", JsonRead.AsString(env["TAKT_ORIG_GIT_CONFIG_COUNT"]));
+            Assert.Equal("1", JsonRead.AsString(env["GIT_CONFIG_COUNT"]));
+            Assert.Equal("core.hooksPath", JsonRead.AsString(env["GIT_CONFIG_KEY_0"]));
+            Assert.Equal(Forward(GitCoAuthorHooks.HooksDir(home)), JsonRead.AsString(env["GIT_CONFIG_VALUE_0"]));
+            // TurnEnv stays pure: no hook files written on disk yet
+            Assert.False(Directory.Exists(GitCoAuthorHooks.HooksDir(home)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GIT_CONFIG_COUNT", prevGitConfigCount);
+        }
     }
 
     [Fact]
@@ -62,11 +71,11 @@ public sealed class GitCoAuthorHooksTests : IDisposable
         GitCoAuthorHooks.ApplyEnv(env, CliCatalog.Codex, "gpt-5.4", home, ["/bin/aiflow"],
             name => name == "GIT_CONFIG_COUNT" ? "2" : null);
 
-        Assert.Equal("2", JsonRead.AsString(env["AIFLOW_ORIG_GIT_CONFIG_COUNT"]));
+        Assert.Equal("2", JsonRead.AsString(env["TAKT_ORIG_GIT_CONFIG_COUNT"]));
         Assert.Equal("3", JsonRead.AsString(env["GIT_CONFIG_COUNT"]));
         Assert.Equal("core.hooksPath", JsonRead.AsString(env["GIT_CONFIG_KEY_2"]));
         Assert.Equal(Forward(GitCoAuthorHooks.HooksDir(home)), JsonRead.AsString(env["GIT_CONFIG_VALUE_2"]));
-        Assert.Equal(string.Empty, JsonRead.AsString(env["AIFLOW_HOOK_DLL"]));
+        Assert.Equal(string.Empty, JsonRead.AsString(env["TAKT_HOOK_DLL"]));
     }
 
     [Fact]
@@ -117,9 +126,9 @@ public sealed class GitCoAuthorHooksTests : IDisposable
             "if [ \"$1\" = \"git-hook\" ] && [ \"$2\" = \"prepare-commit-msg\" ]; then",
             "  msg=\"$3\"",
             "  src=\"$4\"",
-            "  if [ \"$src\" = \"merge\" ] || [ \"${AIFLOW_SKIP_COAUTHOR:-}\" = \"1\" ]; then exit 0; fi",
-            "  if grep -Fqi \"Co-Authored-By: ${AIFLOW_COAUTHOR}\" \"$msg\"; then exit 0; fi",
-            "  printf '\\nCo-Authored-By: %s\\n' \"$AIFLOW_COAUTHOR\" >> \"$msg\"",
+            "  if [ \"$src\" = \"merge\" ] || [ \"${TAKT_SKIP_COAUTHOR:-}\" = \"1\" ]; then exit 0; fi",
+            "  if grep -Fqi \"Co-Authored-By: ${TAKT_COAUTHOR}\" \"$msg\"; then exit 0; fi",
+            "  printf '\\nCo-Authored-By: %s\\n' \"$TAKT_COAUTHOR\" >> \"$msg\"",
             "fi",
             "exit 0") + "\n");
 

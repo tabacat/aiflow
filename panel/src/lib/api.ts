@@ -51,7 +51,7 @@ export class Api {
   }
 
   #init(method: Method, body: unknown): RequestInit {
-    const headers: Record<string, string> = { "X-Aiflow-Token": this.#options.token };
+    const headers: Record<string, string> = { "X-Takt-Token": this.#options.token };
     if (method === "GET") return { method, headers, cache: "no-store" };
     if (body instanceof ArrayBuffer) return { method, headers: { ...headers, "Content-Type": "application/octet-stream" }, cache: "no-store", body };
     headers["Content-Type"] = "application/json";

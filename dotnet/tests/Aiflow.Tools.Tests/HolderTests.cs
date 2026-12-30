@@ -244,7 +244,7 @@ public sealed class HolderTests : IDisposable
 
             var launch = ((HolderCli)fake.Cli).ReviewerLaunch(Spec(sid, folder))!;
 
-            Assert.Equal(("aiflow-reviewer", "m/x", "high", (long)major),
+            Assert.Equal(("takt-reviewer", "m/x", "high", (long)major),
                 (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["model"]), JsonRead.Str(launch["variant"]), JsonRead.Int(launch["major"])!.Value));
             Assert.Equal(string.Empty, JsonRead.Str(launch["env"]!["GH_TOKEN"]));
             // the config of the working copy is not loaded: each major version has its own name for it
@@ -253,19 +253,19 @@ public sealed class HolderTests : IDisposable
             var job = HostedSessions.JobDir(sid, fake.Seams.Home);
             var path = JsonRead.Str(launch["env"]![OpencodeCli.ConfigVariable]);
             Assert.Equal(Path.Combine(job, "opencode.json"), path);
-            Assert.Equal("Only read.\n", File.ReadAllText(Path.Combine(job, "aiflow-reviewer.md")));
+            Assert.Equal("Only read.\n", File.ReadAllText(Path.Combine(job, "takt-reviewer.md")));
             var config = (JsonObject)AiflowJson.Read(path)!;
             var slashed = folder.Replace('\\', '/');
             if (major == 1)
             {
-                var permission = config["agent"]!["aiflow-reviewer"]!["permission"]!;
+                var permission = config["agent"]!["takt-reviewer"]!["permission"]!;
                 Assert.Equal(("deny", "deny", "allow"),
                     (JsonRead.Str(permission["edit"]), JsonRead.Str(permission["task"]), JsonRead.Str(permission["external_directory"]![slashed + "/**"])));
                 OnlyReads([.. ((JsonObject)permission["bash"]!).Select(x => (x.Key, JsonRead.Str(x.Value)))]);
                 return;
             }
 
-            var agent = config["agents"]!["aiflow-reviewer"]!;
+            var agent = config["agents"]!["takt-reviewer"]!;
             Assert.Equal("Only read.\n", JsonRead.Str(agent["system"]));
             var rules = agent["permissions"]!.AsArray()
                 .Select(x => (Action: JsonRead.Str(x!["action"]), Resource: JsonRead.Str(x["resource"]), Effect: JsonRead.Str(x["effect"]))).ToList();
@@ -339,7 +339,7 @@ public sealed class HolderTests : IDisposable
 
             var config = (JsonObject)AiflowJson.Read(JsonRead.Str(launch["env"]![OpencodeCli.ConfigVariable]))!;
             Assert.Equal("Acme", JsonRead.Str(config["provider"]!["acme"]!["name"]));
-            Assert.NotNull(config["agent"]!["aiflow-reviewer"]);
+            Assert.NotNull(config["agent"]!["takt-reviewer"]);
         }
         finally
         {
@@ -364,7 +364,7 @@ public sealed class HolderTests : IDisposable
             Assert.Equal(2, fake.Turns.Count);
             foreach (var launch in fake.Turns.Select(t => t["launch"]!))
             {
-                Assert.Equal(("aiflow-reviewer", "m/x", config),
+                Assert.Equal(("takt-reviewer", "m/x", config),
                     (JsonRead.Str(launch["agent"]), JsonRead.Str(launch["model"]), JsonRead.Str(launch["env"]![OpencodeCli.ConfigVariable])));
                 Assert.Equal(HolderCli.DefaultIdleMinutes, JsonRead.Int(launch["idle_minutes"]));
             }
@@ -375,6 +375,18 @@ public sealed class HolderTests : IDisposable
         {
             Opencode.ForgetMajors();
         }
+    }
+
+    [Fact]
+    public void HolderEvents_IsFormat_AcceptsBothTaktAndLegacyAiflowFormats()
+    {
+        Assert.Equal("takt-events/1", HolderEvents.Format);
+        Assert.Equal("aiflow-events/1", HolderEvents.LegacyFormat);
+        Assert.True(HolderEvents.IsFormat(new JsonObject { ["format"] = "takt-events/1" }));
+        Assert.True(HolderEvents.IsFormat(new JsonObject { ["format"] = "aiflow-events/1" }));
+        Assert.False(HolderEvents.IsFormat(new JsonObject { ["format"] = "other/1" }));
+        Assert.False(HolderEvents.IsFormat(new JsonObject()));
+        Assert.False(HolderEvents.IsFormat(null));
     }
 
     [Theory]

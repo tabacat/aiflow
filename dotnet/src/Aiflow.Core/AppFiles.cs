@@ -6,7 +6,7 @@ namespace Aiflow.Core;
 /// The texts that are built into the app: the planner rules (<c>prompts/</c>), the project templates
 /// (<c>templates/</c>), the worker instructions (<c>agents/worker.md</c>) and the intake rules
 /// (<c>plugin/skills/intake/SKILL.md</c>), and the plugin for the other agent CLIs (<c>plugin/</c>). The app never reads the plugin folder. A session reads a text from a file, so
-/// <see cref="FilePath"/> writes the text under <c>~/.aiflow/app/&lt;version&gt;/</c> on first need.
+/// <see cref="FilePath"/> writes the text under <c>~/.takt/app/&lt;version&gt;/</c> on first need.
 /// </summary>
 public static class AppFiles
 {
@@ -19,11 +19,11 @@ public static class AppFiles
     /// <summary>The worker agent instructions (the same file as the plugin's agent).</summary>
     public const string Worker = "agents/worker.md";
 
-    /// <summary>The intake rules (the same file as the plugin's skill <c>/aiflow:intake</c>).</summary>
+    /// <summary>The intake rules (the same file as the plugin's skill <c>/takt:intake</c>).</summary>
     public const string Intake = "plugin/skills/intake/SKILL.md";
 
-    /// <summary>The skill of the aiflow coordinator in the home folder: the files, commands and errors of aiflow.</summary>
-    public const string HomeSkill = "home/aiflow-home.md";
+    /// <summary>The skill of the Takt coordinator in the home folder: the files, commands and errors of Takt.</summary>
+    public const string HomeSkill = "home/takt-home.md";
 
     private static readonly Lock Gate = new();
 
@@ -66,8 +66,8 @@ public static class AppFiles
         Names.Where(n => n.StartsWith($"plugin/{folder}/", StringComparison.Ordinal))
             .Select(n => (n, n[$"plugin/{folder}/".Length..]));
 
-    /// <summary>The context file of the plugin for the other agent CLIs: aiflow explained to a CLI that is not Claude Code.</summary>
-    public const string PluginContext = "plugin/AIFLOW.md";
+    /// <summary>The context file of the plugin for the other agent CLIs: Takt explained to a CLI that is not Claude Code.</summary>
+    public const string PluginContext = "plugin/TAKT.md";
 
     /// <summary>The names of every built-in text, as <c>folder/file</c>.</summary>
     public static IReadOnlyList<string> Names { get; } =
@@ -93,12 +93,12 @@ public static class AppFiles
         WriteIfDifferent(Path.Combine([Folder(home), .. name.Split('/')]), Text(name));
 
     /// <summary>
-    /// The skill <c>aiflow-home</c> of the aiflow coordinator, written to
-    /// <c>&lt;home&gt;/.claude/skills/aiflow-home/SKILL.md</c> when it is missing or differs: Claude Code finds the skills
+    /// The skill <c>takt-home</c> of the Takt coordinator, written to
+    /// <c>&lt;home&gt;/.claude/skills/takt-home/SKILL.md</c> when it is missing or differs: Claude Code finds the skills
     /// of the project folder of a session there, and the coordinator runs in the home folder. Returns the path.
     /// </summary>
     public static string HomeSkillPath(string home) =>
-        WriteIfDifferent(Path.Combine(home, ".claude", "skills", "aiflow-home", "SKILL.md"), Text(HomeSkill));
+        WriteIfDifferent(Path.Combine(home, ".claude", "skills", "takt-home", "SKILL.md"), Text(HomeSkill));
 
     // writes text to path unless the file already holds it; a write goes through a temporary file
     private static string WriteIfDifferent(string path, string text)

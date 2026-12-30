@@ -559,7 +559,7 @@ public sealed class ViewStateTests : ViewCase
     }
 
     [Theory]
-    [InlineData("queue", "aiflow скоро повторит сам: ")]
+    [InlineData("queue", "Takt скоро повторит сам: ")]
     [InlineData("goal", "решает сессия цели: ")]
     public void StopThatAiflowHandlesDoesNotWaitForYou(string by, string line)
     {
@@ -1055,7 +1055,7 @@ public sealed class EnglishViewStateTests() : ViewCase("en")
             (string?)state["review_hold"]!["lifts"]);
         Assert.Equal("no base branch", TaskStates.KeptPauseText(["base_missing"]).Split(" — ")[0]);
         var note = ViewState.BaseFixNote(J("""{"base_fix": {"reruns": 1, "failed": "test A.b"}}"""), J("""{"base_fix": "auto"}"""), new Dictionary<string, JsonObject>(), Clock);
-        Assert.StartsWith("test A.b failed, aiflow reran the failed build jobs", note);
+        Assert.StartsWith("test A.b failed, Takt reran the failed build jobs", note);
     }
 
     private const string NetworkQueue = """

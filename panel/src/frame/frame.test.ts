@@ -245,7 +245,7 @@ describe("states without a board", () => {
     let works = false;
     await open({ "GET /api/state": () => { if (!works) throw new TypeError("network"); return fixture("board"); } });
     expect(screen.getByRole("alert").textContent).toContain("The service does not respond.");
-    expect(screen.getAllByText("The aiflow service does not answer")).toHaveLength(2);
+    expect(screen.getAllByText("The Takt service does not answer")).toHaveLength(2);
     works = true;
     await press("Retry now");
     await vi.advanceTimersByTimeAsync(0);
@@ -287,7 +287,7 @@ describe("states without a board", () => {
 });
 
 describe("the panels", () => {
-  const saved = () => localStorage.getItem("aiflow.dock");
+  const saved = () => localStorage.getItem("takt.dock");
 
   test("a layout survives a reload, also on the server", async () => {
     const { ui } = await open();
@@ -308,7 +308,7 @@ describe("the panels", () => {
 
   test("a layout of an earlier server without the tabs: they come to the steps", async () => {
     const layout: DockNode = { kind: "split", dir: "row", items: [{ kind: "stack", panels: ["steps"], active: "steps" }, { kind: "centre" }, { kind: "stack", panels: ["projects"], active: "projects" }] };
-    localStorage.setItem("aiflow.dock", JSON.stringify({ v: 1, layout }));
+    localStorage.setItem("takt.dock", JSON.stringify({ v: 1, layout }));
     const { ui } = await open({}, { mode: "server" });
     expect(shown()).toEqual(["projects", "steps"]);
     expect(ui.layout).toMatchObject({ items: [{ panels: ["steps", "tabs"], active: "steps" }, { kind: "centre" }, { panels: ["projects"] }] });
@@ -318,7 +318,7 @@ describe("the panels", () => {
     const layout: DockNode = { kind: "split", dir: "row", items: [
       { kind: "stack", panels: ["steps", "tabs"], active: "tabs", size: 480 }, { kind: "centre" }, { kind: "stack", panels: ["projects"], active: "projects" },
     ] };
-    localStorage.setItem("aiflow.dock", JSON.stringify({ v: 1, layout }));
+    localStorage.setItem("takt.dock", JSON.stringify({ v: 1, layout }));
     const before = saved();
     const { ui } = await open();
     const board = document.querySelector<HTMLElement>(".centre")!;
@@ -393,7 +393,7 @@ describe("the drawer", () => {
 
   test("Escape in a console belongs to the session", async () => {
     resize(1200);
-    localStorage.setItem("aiflow.consoles", JSON.stringify({ tabs: [{ project: "shop-api", task: "csv-export", sid: "s1", kind: "chat" }], mode: "tabs" }));
+    localStorage.setItem("takt.consoles", JSON.stringify({ tabs: [{ project: "shop-api", task: "csv-export", sid: "s1", kind: "chat" }], mode: "tabs" }));
     const { ui } = await open({ "GET /api/terminals": () => ({ terminals: [] }), "GET /api/session/*": () => json({ error: "unknown session" }, 404) });
     await vi.advanceTimersByTimeAsync(500); // other windows have half a second to answer
     ui.showPanel("tabs");
@@ -403,7 +403,7 @@ describe("the drawer", () => {
   });
 
   test("a saved width follows the window, and comes back with it", async () => {
-    localStorage.setItem("aiflow.sideW", '{"steps":900}');
+    localStorage.setItem("takt.sideW", '{"steps":900}');
     resize(1200);
     const { ui } = await open();
     expect(ui.column.size).toBe(900);
@@ -483,4 +483,12 @@ test("the title bar is dark while a window is open", async () => {
   removeFirst();
   await tick();
   expect(colors()).toBe("#FFFFFF");
+});
+
+test("the header renders the brand mark SVG and Takt title", async () => {
+  await open();
+  const mark = document.querySelector("header .brand svg.brand-mark");
+  expect(mark).not.toBeNull();
+  expect(mark?.getAttribute("viewBox")).toBe("0 0 32 32");
+  expect(document.querySelector("header .brand h1")?.textContent).toBe("Takt");
 });

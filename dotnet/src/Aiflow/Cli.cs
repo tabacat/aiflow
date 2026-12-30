@@ -105,7 +105,7 @@ public static class Cli
     /// </summary>
     public static int CheckDb(TextWriter stdout, TextWriter stderr, TimeProvider clock)
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"aiflow-check-db-{Environment.ProcessId}");
+        var dir = Path.Combine(Path.GetTempPath(), $"takt-check-db-{Environment.ProcessId}");
         try
         {
             using (var store = Service.SessionStore.Open(dir, line => stderr.Write(line + "\n")))
@@ -165,7 +165,7 @@ public static class Cli
         if (args is ["--version"])
         {
             // cheap: no parser, no state of the machine
-            stdout.Write($"aiflow {BuildInfo.Current}\n");
+            stdout.Write($"takt {BuildInfo.Current}\n");
             return 0;
         }
 
@@ -230,6 +230,10 @@ public static class Cli
         }
 
         // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
+        if (ShouldMigrateHome(args) && AiflowPaths.TryMigrateHomeIfNeeded(msg => stderr.Write(msg + "\n")) == HomeMigrationResult.Deferred)
+        {
+            return 1;
+        }
         Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
         Core.CliTools.CliBridge.Current = new CliChannelBridge();
         GlobalSettings.MigrateDefaultTools();
@@ -251,13 +255,13 @@ public static class Cli
             }
             catch (AiflowError e)
             {
-                stderr.Write($"aiflow: {e.Message}\n");
+                stderr.Write($"takt: {e.Message}\n");
                 return 1;
             }
 
             stdout.Write(AiflowJson.Indented(new System.Text.Json.Nodes.JsonObject
             {
-                ["mcpServers"] = new System.Text.Json.Nodes.JsonObject { ["aiflow"] = entry },
+                ["mcpServers"] = new System.Text.Json.Nodes.JsonObject { ["takt"] = entry },
             }, 2) + "\n");
             return 0;
         }
@@ -278,7 +282,7 @@ public static class Cli
             }
             catch (AiflowError e)
             {
-                stderr.Write($"aiflow: {e.Message}\n");
+                stderr.Write($"takt: {e.Message}\n");
                 return 1;
             }
         }
@@ -332,12 +336,12 @@ public static class Cli
             {
                 return RootlessHandlers.TryGetValue(cmd, out var rootless)
                     ? rootless(new RootlessContext(parsed, root, stdin, stdout, stderr, seams))
-                    : NoHandler($"aiflow {cmd}", stderr);
+                    : NoHandler($"takt {cmd}", stderr);
             }
 
             if (root is null)
             {
-                throw new AiflowError(Lang.L("запустите aiflow внутри git-репозитория", "run aiflow inside a git repository"));
+                throw new AiflowError(Lang.L("запустите takt внутри git-репозитория", "run takt inside a git repository"));
             }
 
             var context = new CliContext(parsed, root, stdin, stdout, stderr, seams);
@@ -346,17 +350,17 @@ public static class Cli
                 return IntakeRulesCommand.Run(context);
             }
 
-            return Handlers.TryGetValue(cmd, out var handler) ? handler(context) : NoHandler($"aiflow {cmd}", stderr);
+            return Handlers.TryGetValue(cmd, out var handler) ? handler(context) : NoHandler($"takt {cmd}", stderr);
         }
         catch (AiflowError e)
         {
-            stderr.Write($"aiflow: {e.Message}\n");
+            stderr.Write($"takt: {e.Message}\n");
             return 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // a file that cannot be read: one line is enough
-            stderr.Write($"aiflow: {e.Message}\n");
+            stderr.Write($"takt: {e.Message}\n");
             return 1;
         }
     }
@@ -374,6 +378,30 @@ public static class Cli
         }
 
         return (seams.TerminalColumns() is int columns and > 0 ? columns : 80) - 2;
+    }
+
+    /// <summary>
+    /// True when a CLI invocation may run <see cref="AiflowPaths.MigrateHomeIfNeeded"/>: skips help flags
+    /// (<c>--help</c>, <c>-h</c>, <c>-?</c>), <c>--version</c>/<c>-V</c>, empty arguments, and <c>ui --demo</c>.
+    /// </summary>
+    public static bool ShouldMigrateHome(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0)
+        {
+            return false;
+        }
+
+        if (args.Any(a => a is "--help" or "-h" or "-?" or "--version" or "-V"))
+        {
+            return false;
+        }
+
+        if (args[0] == "ui" && args.Contains("--demo"))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>The answer of a command that the parser knows and no handler runs: exit 1.</summary>

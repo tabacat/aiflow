@@ -15,7 +15,7 @@ public sealed class AuditTests : IDisposable
     [Fact]
     public async Task Sign_in_writes_login_entry_with_allowed_flag()
     {
-        var alice = await _factory.SignInAsync("alice", "aiflow");
+        var alice = await _factory.SignInAsync("alice", "takt");
         _ = await _factory.SignInAsync("bob");
 
         var page = await alice.GetFromJsonAsync<JsonElement>("/api/audit");
@@ -42,13 +42,13 @@ public sealed class AuditTests : IDisposable
     [Fact]
     public async Task Logout_writes_entry()
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
         var token = (await client.GetFromJsonAsync<JsonElement>("/api/session")).GetProperty("token").GetString();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
-        request.Headers.Add("X-Aiflow-Token", token);
+        request.Headers.Add("X-Takt-Token", token);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
 
-        var reader = await _factory.SignInAsync("reader", "aiflow");
+        var reader = await _factory.SignInAsync("reader", "takt");
         var entries = (await reader.GetFromJsonAsync<JsonElement>("/api/audit")).GetProperty("entries").EnumerateArray().ToList();
 
         var logout = Assert.Single(entries, e => e.GetProperty("action").GetString() == "logout");
@@ -59,7 +59,7 @@ public sealed class AuditTests : IDisposable
     [Fact]
     public async Task Audit_pages_with_before_limit_and_next()
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
         using (var scope = _factory.Services.CreateScope())
         {
             var audit = scope.ServiceProvider.GetRequiredService<AuditLog>();
@@ -103,9 +103,9 @@ public sealed class AuditTests : IDisposable
     [InlineData("limit=1000", 3)]
     public async Task Audit_limit_is_clamped(string query, int expected)
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
-        _ = await _factory.SignInAsync("bob", "aiflow");
-        _ = await _factory.SignInAsync("carol", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
+        _ = await _factory.SignInAsync("bob", "takt");
+        _ = await _factory.SignInAsync("carol", "takt");
 
         var page = await client.GetFromJsonAsync<JsonElement>("/api/audit?" + query);
 
@@ -119,7 +119,7 @@ public sealed class AuditTests : IDisposable
     [InlineData("before=0")]
     public async Task Audit_rejects_invalid_parameters(string query)
     {
-        var client = await _factory.SignInAsync("alice", "aiflow");
+        var client = await _factory.SignInAsync("alice", "takt");
 
         var response = await client.GetAsync("/api/audit?" + query);
 

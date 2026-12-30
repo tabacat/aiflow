@@ -288,7 +288,7 @@ public sealed class CliCodexTests
     {
         var plugin = new CliCodexPlugin(
             run: (_, args, _, _, _) => Task.FromResult(args[0] == "plugin"
-                ? (0, """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.0.0"}]}""", "")
+                ? (0, """{"installed":[{"name":"takt","marketplaceName":"takt-local","version":"1.0.0"}]}""", "")
                 : (0, "0.1.0", "")),
             which: name => name == "codex" ? "/usr/bin/codex" : null,
             pluginFolder: "/plugins/cli-codex");
@@ -298,7 +298,7 @@ public sealed class CliCodexTests
             WorkFolder = "/repo",
             Model = "o3",
             Effort = "high",
-            AiflowArgv = ["/bin/aiflow"],
+            AiflowArgv = ["/bin/takt"],
         }, CancellationToken.None);
         Assert.Null(review.Error);
         Assert.Equal("read-only", review.AdapterConfig?["codex"]?["thread"]?["sandbox"]?.GetValue<string>());
@@ -308,12 +308,14 @@ public sealed class CliCodexTests
         Assert.True(status.Installed);
         Assert.Equal("1.0.0", status.InstalledVersion);
 
-        var dir = Path.Combine(Path.GetTempPath(), "aiflow-cxharness-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(Path.GetTempPath(), "takt-cxharness-" + Guid.NewGuid().ToString("N")[..8]);
         var shared = Path.Combine(dir, "shared");
         Directory.CreateDirectory(Path.Combine(shared, "skills"));
-        File.WriteAllText(Path.Combine(shared, "AIFLOW.md"), "# rules");
+        File.WriteAllText(Path.Combine(shared, "TAKT.md"), "# rules");
+        var prevTaktHome = Environment.GetEnvironmentVariable("TAKT_HOME");
         var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
-        Environment.SetEnvironmentVariable("AIFLOW_HOME", dir);
+        Environment.SetEnvironmentVariable("TAKT_HOME", dir);
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", null);
         try
         {
             var commands = new List<string>();
@@ -328,16 +330,17 @@ public sealed class CliCodexTests
             var inst = await installPlugin.HarnessInstallAsync(new CliHarnessActionRequest
             {
                 HarnessId = "codex",
-                AiflowArgv = ["/bin/aiflow"],
+                AiflowArgv = ["/bin/takt"],
                 SharedAssetsDir = shared,
             }, CancellationToken.None);
             Assert.True(inst.Ok);
             Assert.True(inst.Changed);
             Assert.Contains(commands, c => c.StartsWith("plugin marketplace add ", StringComparison.Ordinal));
-            Assert.Contains(commands, c => c == "plugin add aiflow@aiflow-local --json");
+            Assert.Contains(commands, c => c == "plugin add takt@takt-local --json");
         }
         finally
         {
+            Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
             Directory.Delete(dir, recursive: true);
         }

@@ -25,7 +25,7 @@ public static partial class Reviewer
         var (name, key) = plan ? ("plan-reviewer", "findings") : ("reviewer", "comments");
         var prompt = ReviewerPrompt(r, ctx.BaseBranch, name, templates) + "\n" + OneShotRules + "\n\n# Task\n\n" + message + "\n\n" + brief;
         var (env, _) = GhAccount.Env(["gh"], r.Cwd, r.PlainEnv);
-        var file = Path.Combine(tmp, $"aiflow-{name}-prompt.md");
+        var file = Path.Combine(tmp, $"takt-{name}-prompt.md");
         var last = string.Empty;
         var err = string.Empty;
         for (var attempt = 1; attempt <= ParseAttempts; attempt++)

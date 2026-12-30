@@ -109,7 +109,7 @@ describe("the plugin", () => {
   test("Codex install hides raw command output and switches the button to Update plugin after re-check", async () => {
     await open({
       get_tools: () => change("codex", { state: "ok", plugin: { installed: false, latest: "2.5.7" } }),
-      install_plugin: () => ({ output: "codex plugin add aiflow@aiflow-local: {\"pluginId\":\"aiflow@aiflow-local\"}" }),
+      install_plugin: () => ({ output: "codex plugin add takt@takt-local: {\"pluginId\":\"takt@takt-local\"}" }),
       check_tool: () => change("codex", { state: "ok", plugin: { installed: true, version: "2.5.7", latest: "2.5.7" } }),
     });
     await press("Install", row("Codex"));
@@ -133,7 +133,7 @@ describe("the plugin", () => {
 
   test("Claude Code installs it itself: a command, no button", async () => {
     await open({ get_tools: () => change("claude", { plugin: { installed: false } }) });
-    expect(row("Claude Code").textContent).toContain("claude plugin install aiflow@aiflow-local");
+    expect(row("Claude Code").textContent).toContain("claude plugin install takt@takt-local");
     expect(buttons("Claude Code")).not.toContain("Install");
   });
 

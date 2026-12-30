@@ -15,7 +15,7 @@
   import { cents, longTokens, projectModels, sum, unpricedText, type Period, type UsageReport } from "./usage.ts";
 
   const PERIODS: Period[] = ["week", "month", "all"];
-  const STORED = "aiflow.usagePeriod";
+  const STORED = "takt.usagePeriod";
 
   const { api, store, ui } = getPanel();
   let period = $state<Period>(PERIODS.find((value) => value === readText(STORED)) ?? "week");
@@ -122,7 +122,7 @@
     </DataTable>
     <p class="note">
       {T("Учитываются сессии задачи, их сабагенты и ревьюер opencode. «Циклы» — сколько раз модель получила весь контекст сессии и ответила; у ревьюера это шаги opencode. Цена — оценка по тарифам API с учётом модели и кэша: на подписке вы платите не за токены, поэтому важнее лимиты выше. Свои тарифы — ",
-        "Counts the task's sessions, their subagents and the opencode reviewer. “Cycles” is how many times the model got the whole session context and answered; for the reviewer these are opencode steps. Cost is an estimate at API prices by model and cache: on a subscription you do not pay per token, so the limits above matter more. Your own prices: ")}<code>prices</code>{T(" в ", " in ")}<code>~/.aiflow/config.json</code>.{unpricedText(report.data?.unpriced ?? [])}
+        "Counts the task's sessions, their subagents and the opencode reviewer. “Cycles” is how many times the model got the whole session context and answered; for the reviewer these are opencode steps. Cost is an estimate at API prices by model and cache: on a subscription you do not pay per token, so the limits above matter more. Your own prices: ")}<code>prices</code>{T(" в ", " in ")}<code>~/.takt/config.json</code>.{unpricedText(report.data?.unpriced ?? [])}
     </p>
   </section>
 </div>

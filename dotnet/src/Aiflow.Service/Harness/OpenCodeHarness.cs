@@ -10,8 +10,8 @@ namespace Aiflow.Service.Harness;
 
 /// <summary>
 /// opencode: no plugin package (its hooks need a JS plugin), so the global config points at the staged folder:
-/// <c>mcp.aiflow</c> (a local server), the staged skills in <c>skills.paths</c> and the agent <c>aiflow</c> with
-/// <c>AIFLOW.md</c> as its prompt. The config is <c>OPENCODE_CONFIG</c>, else <c>~/.config/opencode/opencode.json</c>
+/// <c>mcp.takt</c> (a local server), the staged skills in <c>skills.paths</c> and the agent <c>takt</c> with
+/// <c>TAKT.md</c> as its prompt. The config is <c>OPENCODE_CONFIG</c>, else <c>~/.config/opencode/opencode.json</c>
 /// (<c>.jsonc</c> when only that exists). A file with comments or not JSON is not edited. An update writes the new
 /// version into the same folder; the config already points there.
 /// </summary>
@@ -55,7 +55,7 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
     {
         if (Exe() is null)
         {
-            return NotFound([Manual("mcp.aiflow", McpServer())]);
+            return NotFound([Manual("mcp.takt", McpServer())]);
         }
 
         return Merge([], [("mcp", Plugin, McpServer())], null,
@@ -92,18 +92,18 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
         var agent = Agent();
         if (Exe() is null)
         {
-            return NotFound([Manual("mcp.aiflow", McpServer()), Manual("skills.paths", new JsonArray(SkillsPath)), Manual("agent.aiflow", agent)]);
+            return NotFound([Manual("mcp.takt", McpServer()), Manual("skills.paths", new JsonArray(SkillsPath)), Manual("agent.takt", agent)]);
         }
 
         return Merge(lines, [("mcp", Plugin, McpServer()), ("agent", Plugin, agent)], SkillsPath,
-            L("Откройте новую сессию opencode: агент aiflow, навыки и MCP подключаются при запуске.",
-                "Open a new opencode session: the aiflow agent, the skills and the MCP load at start."));
+            L("Откройте новую сессию opencode: агент takt, навыки и MCP подключаются при запуске.",
+                "Open a new opencode session: the takt agent, the skills and the MCP load at start."));
     }
 
-    /// <summary>The MCP server of aiflow in the format of opencode: the installed binary with <c>mcp</c>.</summary>
+    /// <summary>The MCP server of takt in the format of opencode: the installed binary with <c>mcp</c>.</summary>
     private JsonObject McpServer()
     {
-        var command = new JsonArray("aiflow", "mcp");
+        var command = new JsonArray("takt", "mcp");
         try
         {
             var entry = Env.McpEntry();
@@ -111,17 +111,17 @@ public sealed class OpenCodeHarness(HarnessEnv env) : StagedHarness(env)
         }
         catch (AiflowError)
         {
-            // no installed binary (a development run): aiflow on PATH
+            // no installed binary (a development run): takt on PATH
         }
 
         return new JsonObject { ["type"] = "local", ["command"] = command };
     }
 
-    /// <summary>The agent of the staged <c>agent.json</c>, its prompt pointing at the staged <c>AIFLOW.md</c>.</summary>
+    /// <summary>The agent of the staged <c>agent.json</c>, its prompt pointing at the staged <c>TAKT.md</c>.</summary>
     private JsonObject Agent()
     {
         var agent = Read(Path.Combine(StagedRoot, "agent.json")) ?? [];
-        agent["prompt"] = "{file:" + Slashes(Path.Combine(StagedPlugin, "AIFLOW.md")) + "}";
+        agent["prompt"] = "{file:" + Slashes(Path.Combine(StagedPlugin, "TAKT.md")) + "}";
         return agent;
     }
 

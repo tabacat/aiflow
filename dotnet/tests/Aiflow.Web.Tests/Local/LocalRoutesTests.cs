@@ -510,8 +510,8 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         var tasks = await host.GetAsync("/app-data?view=other");
 
         Assert.Equal(HttpStatusCode.OK, usage.Status);
-        Assert.Equal("aiflow_usage", usage.Json.GetProperty("structuredContent").GetProperty("tool").GetString());
-        Assert.Equal([("aiflow_usage", """{"scope":"all","days":"30"}"""), ("aiflow_tasks", "{}")], tools.Calls);
-        Assert.Equal("aiflow_tasks", tasks.Json.GetProperty("structuredContent").GetProperty("tool").GetString());
+        Assert.Equal("takt_usage", usage.Json.GetProperty("structuredContent").GetProperty("tool").GetString());
+        Assert.Equal([("takt_usage", """{"scope":"all","days":"30"}"""), ("takt_tasks", "{}")], tools.Calls);
+        Assert.Equal("takt_tasks", tasks.Json.GetProperty("structuredContent").GetProperty("tool").GetString());
     }
 }

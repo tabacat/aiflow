@@ -9,7 +9,7 @@ const SCENARIOS = ["board", "console", "noprojects", "rows"];
 const GOALS = ["goal", "goalhuman", "goalout", "goaldeciding", "goalreached"];
 /** The chat of the scenario "console". */
 const CHAT = "opencode-5e1a2b3c";
-const backend = process.env.AIFLOW_PANEL_URL || "http://127.0.0.1:8766";
+const backend = process.env.TAKT_PANEL_URL || process.env.AIFLOW_PANEL_URL || "http://127.0.0.1:8766";
 const HEAD = "// Captured from the demo panel by `npm run fixtures`: do not edit.\n";
 
 /** The demo names a folder in the home of the person who runs it: the fixtures are public. */
@@ -27,7 +27,7 @@ function onlyGoal(state: PanelState): PanelState {
 }
 
 async function ask(scenario: string, url: string, init: RequestInit = {}): Promise<unknown> {
-  const answer = await fetch(backend + url, { ...init, headers: { ...init.headers, cookie: `aiflow_demo=${scenario}` } });
+  const answer = await fetch(backend + url, { ...init, headers: { ...init.headers, cookie: `takt_demo=${scenario}` } });
   if (!answer.ok) throw new Error(`${url}: ${answer.status} ${await answer.text()}`);
   return withoutHome(await answer.json());
 }
@@ -47,9 +47,9 @@ for (const name of [...SCENARIOS, ...GOALS]) {
 const page = await (await fetch(backend)).text();
 const token = /name="aiflow-token" content="([^"]*)"/.exec(page)?.[1];
 if (!token) throw new Error(`${backend}: no token in the page`);
-const get = (url: string, scenario = "board") => ask(scenario, url, { headers: { "X-Aiflow-Token": token } });
+const get = (url: string, scenario = "board") => ask(scenario, url, { headers: { "X-Takt-Token": token } });
 const act = (request: object, scenario = "board") =>
-  ask(scenario, "/api/action", { method: "POST", body: JSON.stringify(request), headers: { "X-Aiflow-Token": token, "Content-Type": "application/json" } });
+  ask(scenario, "/api/action", { method: "POST", body: JSON.stringify(request), headers: { "X-Takt-Token": token, "Content-Type": "application/json" } });
 
 const project = { action: "get_project_config", project: "shop-api" };
 const ANSWERS: [name: string, type: string, answer: unknown][] = [

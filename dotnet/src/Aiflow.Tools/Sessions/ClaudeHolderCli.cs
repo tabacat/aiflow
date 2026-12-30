@@ -45,7 +45,7 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
     // allowed git commands only print
     private static readonly string[] DeniedTools =
     [
-        "Edit", "Write", "NotebookEdit", "PowerShell", "Bash(aiflow:*)", "Bash(gh api:*)", "Bash(gh workflow:*)", "Bash(git *--output*)",
+        "Edit", "Write", "NotebookEdit", "PowerShell", "Bash(takt:*)", "Bash(gh api:*)", "Bash(gh workflow:*)", "Bash(git *--output*)",
         .. DeniedGit.Select(c => $"Bash(git {c}:*)"), .. DeniedPr.Select(c => $"Bash(gh pr {c}:*)"),
     ];
 
@@ -64,8 +64,8 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
         "ExitWorktree", "CronCreate", "CronDelete", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Artifact", "AskUserQuestion",
     ];
 
-    // the aiflow plugin brings its server together with the hooks: an agent of a plugin gets only the hooks
-    private const string PluginServer = "mcp__plugin_aiflow_aiflow";
+    // the Takt plugin brings its server together with the hooks: an agent of a plugin gets only the hooks
+    private const string PluginServer = "mcp__plugin_takt_takt";
 
     // more than an answer of a tool has: a longer one goes into a file, which an agent that only reads cannot open
     private const string McpOutputTokens = "200000";
@@ -73,8 +73,9 @@ public sealed partial class ClaudeHolderCli(string root, HostedSeams? seams = nu
     // what a Claude Code session gives its commands (a review that a worker starts): it names another session
     private static readonly string[] SessionVariables =
     [
-        "AIFLOW_SESSION", CoAuthor.EnvVariable, "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET",
-        "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID",
+        "TAKT_SESSION", "AIFLOW_SESSION", CoAuthor.EnvVariable, CoAuthor.LegacyEnvVariable, "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION",
+        "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_EFFORT", "CLAUDE_PID",
     ];
 
     public override string Tool => CliCatalog.Claude;

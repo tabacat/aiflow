@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tabacat/claude-plugins/dotnet/protocol/session-events/event.schema.json",
-  "title": "aiflow-events/1: one line of a session event log",
-  "description": "One JSON line of <home>/sessions/hosted/<sid>.jsonl when the session record has format \"aiflow-events/1\". The holder writes the log; aiflow, the panel and `aiflow session-events` read it. seq rises through the whole file, also across holder restarts. A later line with the same id replaces the earlier one (a part that grows or changes its status).",
+  "title": "takt-events/1: one line of a session event log",
+  "description": "One JSON line of <home>/sessions/hosted/<sid>.jsonl when the session record has format \"takt-events/1\" (or legacy \"aiflow-events/1\"). The holder writes the log; takt, the panel and `takt session-events` read it. seq rises through the whole file, also across holder restarts. A later line with the same id replaces the earlier one (a part that grows or changes its status).",
   "type": "object",
   "required": ["v", "seq", "at", "turn", "kind"],
   "properties": {

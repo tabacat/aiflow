@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Aiflow.Core;
 
-/// <summary>What aiflow answered to a request for protected paths: the new permissions and the paths it does not give.</summary>
+/// <summary>What Takt answered to a request for protected paths: the new permissions and the paths it does not give.</summary>
 public sealed record PathGrant(IReadOnlyList<string> Added, IReadOnlyList<string> Refused);
 
 /// <summary>Protected paths a task asks for.</summary>
@@ -173,22 +173,22 @@ public static partial class ProtectedPaths
             ["from"] = t["state"]?.DeepClone(),
             ["to"] = t["state"]?.DeepClone(),
             ["note"] = (ofGoal
-                ? Lang.L("aiflow разрешил защищённые пути (задача цели): ", "aiflow allowed protected paths (a task of a goal): ")
-                : Lang.L("aiflow разрешил защищённые пути (автоодобрение): ", "aiflow allowed protected paths (automatic approval): ")) + joined,
+                ? Lang.L("Takt разрешил защищённые пути (задача цели): ", "Takt allowed protected paths (a task of a goal): ")
+                : Lang.L("Takt разрешил защищённые пути (автоодобрение): ", "Takt allowed protected paths (automatic approval): ")) + joined,
         });
         if (JsonRead.AsString(t["state"]) == "needs_human")
         {
             // for the session: always in Russian, not translated
-            t["retry_note"] = "aiflow (не человек) разрешил этой задаче защищённые пути: " + joined
+            t["retry_note"] = "Takt (не человек) разрешил этой задаче защищённые пути: " + joined
                 + (refused.Count > 0 ? ". Не разрешил, это может только человек: " + string.Join(", ", refused) : string.Empty);
         }
 
         store.SaveTask(t);
         var id = JsonRead.Str(t["id"]);
         store.Event("config", id, (ofGoal
-            ? Lang.L($"{id}: aiflow разрешил защищённые пути задаче цели — ", $"{id}: aiflow allowed protected paths to a task of the goal: ")
-            : Lang.L($"{id}: aiflow разрешил защищённые пути (автоодобрение) — ",
-                $"{id}: aiflow allowed protected paths (automatic approval): ")) + joined);
+            ? Lang.L($"{id}: Takt разрешил защищённые пути задаче цели — ", $"{id}: Takt allowed protected paths to a task of the goal: ")
+            : Lang.L($"{id}: Takt разрешил защищённые пути (автоодобрение) — ",
+                $"{id}: Takt allowed protected paths (automatic approval): ")) + joined);
         return new PathGrant(added, refused);
     }
 

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Aiflow.Service.Tests;
 
-/// <summary>An <c>aiflow://</c> address of a notification: the click, the buttons, the token and the result told by a notification.</summary>
+/// <summary>An <c>takt://</c> address of a notification: the click, the buttons, the token and the result told by a notification.</summary>
 public abstract class AddressCase : ServiceCase
 {
     protected readonly List<string> _windows = [];
@@ -49,8 +49,8 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Click_on_the_notification_opens_the_panel()
     {
-        Assert.Equal(0, Address().Open("aiflow://panel"));
-        Assert.Equal(0, Address().Open("aiflow:"));
+        Assert.Equal(0, Address().Open("takt://panel"));
+        Assert.Equal(0, Address().Open("takt:"));
 
         Assert.Equal(["http://127.0.0.1:8765/", "http://127.0.0.1:8765/"], _windows);
         Assert.Empty(_actions);
@@ -67,7 +67,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
                 return "окно aiflow";
             });
 
-        Assert.Equal(0, address.Open("aiflow://panel"));
+        Assert.Equal(0, address.Open("takt://panel"));
 
         Assert.Equal(["http://127.0.0.1:8765/"], shown);
         Assert.Empty(_windows);
@@ -76,14 +76,14 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Without_a_panel_nothing_is_done()
     {
-        Assert.Equal(1, Address("").Open("aiflow://panel"));
+        Assert.Equal(1, Address("").Open("takt://panel"));
         Assert.Empty(_windows);
     }
 
     [Fact]
     public void Address_is_written_to_the_service_log_without_the_token()
     {
-        Address().Open("aiflow://approve?id=a&project=p1&k=tok");
+        Address().Open("takt://approve?id=a&project=p1&k=tok");
 
         Assert.Contains("адрес из уведомления: approve a", LogText.ToString());
         Assert.DoesNotContain("tok", LogText.ToString());
@@ -94,21 +94,21 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["undo"] = "c1" });
 
-        var code = Address().Open("aiflow://approve?id=a&project=p1&k=tok");
+        var code = Address().Open("takt://approve?id=a&project=p1&k=tok");
 
         Assert.Equal(0, code);
         Assert.Equal([("http://127.0.0.1:8765/", "approve", "a", "p1", "{\"later\":true}")], _actions);
         var toast = OnlyToast();
-        Assert.Equal("aiflow", toast.Title);
+        Assert.Equal("Takt", toast.Title);
         Assert.Equal("a: план будет одобрен на ближайшем проходе очереди", toast.Text);
-        Assert.Equal("aiflow://panel", toast.Link);
-        Assert.Equal([("Отменить", "aiflow://undo?id=a&project=p1&cid=c1&k=tok")], toast.Actions);
+        Assert.Equal("takt://panel", toast.Link);
+        Assert.Equal([("Отменить", "takt://undo?id=a&project=p1&cid=c1&k=tok")], toast.Actions);
     }
 
     [Fact]
     public void Retry_is_queued_and_has_no_cancel_button_without_an_undo_id()
     {
-        Assert.Equal(0, Address().Open("aiflow://retry?id=a&project=p1&k=tok"));
+        Assert.Equal(0, Address().Open("takt://retry?id=a&project=p1&k=tok"));
 
         Assert.Equal([("http://127.0.0.1:8765/", "retry", "a", "p1", null)], _actions);
         Assert.Equal("a: повтор поставлен в очередь", OnlyToast().Text);
@@ -120,9 +120,9 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["undo"] = "c 1&x" });
 
-        Address().Open("aiflow://approve?id=a%20b&project=p%261&k=tok");
+        Address().Open("takt://approve?id=a%20b&project=p%261&k=tok");
 
-        Assert.Equal("aiflow://undo?id=a%20b&project=p%261&cid=c%201%26x&k=tok", OnlyToast().Actions![0].Url);
+        Assert.Equal("takt://undo?id=a%20b&project=p%261&cid=c%201%26x&k=tok", OnlyToast().Actions![0].Url);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["cmd"] = "approve" });
 
-        var code = Address().Open("aiflow://undo?id=a&project=p1&cid=c1&k=tok");
+        var code = Address().Open("takt://undo?id=a&project=p1&cid=c1&k=tok");
 
         Assert.Equal(0, code);
         Assert.Equal([("http://127.0.0.1:8765/", "undo", "a", "p1", "{\"value\":\"c1\"}")], _actions);
@@ -142,7 +142,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["cmd"] = "other" });
 
-        Address().Open("aiflow://undo?id=a&project=p1&cid=c1&k=tok");
+        Address().Open("takt://undo?id=a&project=p1&cid=c1&k=tok");
 
         Assert.Equal("a: отменено", OnlyToast().Text);
     }
@@ -152,17 +152,17 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (false, "очередь уже выполнила", new JsonObject());
 
-        var code = Address().Open("aiflow://undo?id=a&project=p1&cid=c1&k=tok");
+        var code = Address().Open("takt://undo?id=a&project=p1&cid=c1&k=tok");
 
         Assert.Equal(1, code);
         Assert.Contains("отменить не получилось — очередь уже выполнила", OnlyToast().Text);
     }
 
     [Theory]
-    [InlineData("aiflow://undo?id=a&project=p1&cid=c1&k=bad")]
-    [InlineData("aiflow://approve?id=a&project=p1")]
-    [InlineData("aiflow://retry?id=a&project=p1&k=to")]
-    [InlineData("aiflow://retry?id=a&project=p1&k=tokk")]
+    [InlineData("takt://undo?id=a&project=p1&cid=c1&k=bad")]
+    [InlineData("takt://approve?id=a&project=p1")]
+    [InlineData("takt://retry?id=a&project=p1&k=to")]
+    [InlineData("takt://retry?id=a&project=p1&k=tokk")]
     public void Address_without_the_panel_token_does_nothing(string url)
     {
         Assert.Equal(1, Address().Open(url));
@@ -174,7 +174,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Open_chat_needs_no_token_and_says_nothing()
     {
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Equal([("http://127.0.0.1:8765/", "open_session", "a", "p1", null)], _actions);
         Assert.Empty(Shown);
@@ -184,7 +184,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Open_chat_passes_the_foreground_to_the_service_before_the_panel_action()
     {
-        Address().Open("aiflow://open?id=a&project=p1");
+        Address().Open("takt://open?id=a&project=p1");
 
         Assert.Equal(["4242"], _desktop.Grants);
         Assert.Equal([1], _grantsAtAction);
@@ -195,7 +195,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _servicePid = null;
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Empty(_desktop.Grants);
         Assert.Single(_actions);
@@ -206,7 +206,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["terminal"] = "t1" });
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Equal(["http://127.0.0.1:8765/#open=a&project=p1"], _windows);
         Assert.Empty(Shown);
@@ -217,7 +217,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["terminal"] = null, ["kind"] = "none" });
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Equal(["http://127.0.0.1:8765/#open=a&project=p1"], _windows);
     }
@@ -227,7 +227,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["kind"] = "chat", ["sid"] = "s1", ["role"] = "worker" });
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Equal(["http://127.0.0.1:8765/#open=a&project=p1"], _windows);
     }
@@ -239,7 +239,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, (JsonObject)JsonNode.Parse(answer)!);
 
-        Assert.Equal(0, Address().Open("aiflow://chat?project=p1"));
+        Assert.Equal(0, Address().Open("takt://chat?project=p1"));
 
         Assert.Equal([("http://127.0.0.1:8765/", "open_orchestrator", "", "p1", null)], _actions);
         Assert.Equal([1], _grantsAtAction);
@@ -252,7 +252,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["where"] = "Windows Terminal", ["command"] = "aiflow chat", ["started"] = true });
 
-        Assert.Equal(0, Address().Open("aiflow://chat?project=p1"));
+        Assert.Equal(0, Address().Open("takt://chat?project=p1"));
 
         Assert.Single(_actions);
         Assert.Empty(_windows);
@@ -264,7 +264,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (false, "нет проекта", new JsonObject());
 
-        Assert.Equal(1, Address().Open("aiflow://chat?project=p1"));
+        Assert.Equal(1, Address().Open("takt://chat?project=p1"));
 
         Assert.Equal("чат не открылся — нет проекта", OnlyToast().Text);
         Assert.Empty(_windows);
@@ -275,7 +275,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (true, string.Empty, new JsonObject { ["ok"] = true, ["where"] = "Windows Terminal", ["command"] = "claude" });
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Empty(_windows);
     }
@@ -285,7 +285,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (false, "у задачи нет сессии", new JsonObject());
 
-        Assert.Equal(0, Address().Open("aiflow://open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt://open?id=a&project=p1"));
 
         Assert.Equal(["http://127.0.0.1:8765/#open=a&project=p1"], _windows);
         Assert.Empty(Shown);
@@ -296,21 +296,21 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (false, "у задачи есть открытые вопросы планировщика", new JsonObject());
 
-        var code = Address().Open("aiflow://approve?id=a&project=p1&k=tok");
+        var code = Address().Open("takt://approve?id=a&project=p1&k=tok");
 
         Assert.Equal(1, code);
         var toast = OnlyToast();
         Assert.Equal("a: не получилось — у задачи есть открытые вопросы планировщика", toast.Text);
-        Assert.Equal("aiflow://panel", toast.Link);
+        Assert.Equal("takt://panel", toast.Link);
         Assert.Empty(toast.Actions!);
     }
 
     [Theory]
     [InlineData("http://127.0.0.1:8765/#approve=a")]
-    [InlineData("aiflow://delete?id=a&k=tok")]
-    [InlineData("aiflow://chat")]
-    [InlineData("aiflow://approve?k=tok")]
-    [InlineData("aiflow://approve?id=&k=tok")]
+    [InlineData("takt://delete?id=a&k=tok")]
+    [InlineData("takt://chat")]
+    [InlineData("takt://approve?k=tok")]
+    [InlineData("takt://approve?id=&k=tok")]
     [InlineData("file:///c:/x")]
     [InlineData("not an address")]
     public void Other_addresses_are_ignored(string url)
@@ -325,7 +325,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Address_is_read_in_any_case_and_with_surrounding_spaces()
     {
-        Assert.Equal(0, Address().Open("  AIFLOW://Open?id=a&project=p1  "));
+        Assert.Equal(0, Address().Open("  TAKT://Open?id=a&project=p1  "));
 
         Assert.Equal("open_session", _actions[0].Action);
     }
@@ -333,7 +333,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void The_first_value_of_a_repeated_name_wins_and_plus_is_a_space()
     {
-        Address().Open("aiflow://open?id=a+b&id=c&project=p1");
+        Address().Open("takt://open?id=a+b&id=c&project=p1");
 
         Assert.Equal("a b", _actions[0].Tid);
     }
@@ -341,7 +341,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Action_may_be_in_the_path()
     {
-        Assert.Equal(0, Address().Open("aiflow:///open?id=a&project=p1"));
+        Assert.Equal(0, Address().Open("takt:///open?id=a&project=p1"));
 
         Assert.Equal("open_session", _actions[0].Action);
     }
@@ -349,8 +349,8 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Red_base_answer_accept_and_fix_are_done_on_the_project()
     {
-        Assert.Equal(0, Address().Open("aiflow://acceptred?project=p1&k=tok"));
-        Assert.Equal(0, Address().Open("aiflow://fixbase?project=p1&k=tok"));
+        Assert.Equal(0, Address().Open("takt://acceptred?project=p1&k=tok"));
+        Assert.Equal(0, Address().Open("takt://fixbase?project=p1&k=tok"));
 
         Assert.Equal([("accept_red", "", "p1"), ("fix_base", "", "p1")], _actions.Select(a => (a.Action, a.Tid, a.Project)));
         Assert.Contains("ревью и мерж продолжают", Shown[0][0].Text);
@@ -361,7 +361,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     [Fact]
     public void Red_base_answer_with_a_bad_token_does_nothing()
     {
-        Assert.Equal(1, Address().Open("aiflow://acceptred?project=p1&k=bad"));
+        Assert.Equal(1, Address().Open("takt://acceptred?project=p1&k=bad"));
 
         Assert.Empty(_actions);
         Assert.Contains("устарела", OnlyToast().Text);
@@ -372,7 +372,7 @@ public sealed class AppAddressTests() : AddressCase("ru")
     {
         _answer = (false, "нет проекта", new JsonObject());
 
-        Assert.Equal(1, Address().Open("aiflow://fixbase?project=p1&k=tok"));
+        Assert.Equal(1, Address().Open("takt://fixbase?project=p1&k=tok"));
 
         Assert.Contains("не получилось", OnlyToast().Text);
     }
@@ -384,8 +384,8 @@ public sealed class AppAddressEnglishTests() : AddressCase("en")
     [Fact]
     public void Results_are_in_english()
     {
-        Assert.Equal(0, Open("aiflow://approve?id=a&project=p1&k=tok"));
-        Assert.Equal(0, Open("aiflow://retry?id=a&project=p1&k=tok"));
+        Assert.Equal(0, Open("takt://approve?id=a&project=p1&k=tok"));
+        Assert.Equal(0, Open("takt://retry?id=a&project=p1&k=tok"));
 
         Assert.Equal("a: the plan will be approved on the next queue pass", Shown[0][0].Text);
         Assert.Equal("a: retry queued", Shown[1][0].Text);
@@ -394,11 +394,11 @@ public sealed class AppAddressEnglishTests() : AddressCase("en")
     [Fact]
     public void Cancel_button_stale_button_and_failure_are_in_english()
     {
-        Assert.Equal(1, Open("aiflow://approve?id=a&project=p1&k=bad"));
+        Assert.Equal(1, Open("takt://approve?id=a&project=p1&k=bad"));
         Assert.Contains("out of date", Shown[0][0].Text);
 
         Assert.Equal(1, new AppAddress(Seams, () => "http://127.0.0.1:8765/",
-            (_, _, _, _, _) => (false, "no such task", new JsonObject()), () => "tok").Open("aiflow://approve?id=a&project=p1&k=tok"));
+            (_, _, _, _, _) => (false, "no such task", new JsonObject()), () => "tok").Open("takt://approve?id=a&project=p1&k=tok"));
         Assert.Equal("a: failed: no such task", Shown[1][0].Text);
     }
 
@@ -407,7 +407,7 @@ public sealed class AppAddressEnglishTests() : AddressCase("en")
     {
         new AppAddress(Seams, () => "http://127.0.0.1:8765/",
             (_, _, _, _, _) => (true, string.Empty, new JsonObject { ["undo"] = "c1" }), () => "tok")
-            .Open("aiflow://approve?id=a&project=p1&k=tok");
+            .Open("takt://approve?id=a&project=p1&k=tok");
 
         Assert.Equal("Cancel", Shown[0][0].Actions![0].Label);
     }
@@ -450,7 +450,7 @@ public sealed class AppAddressEnglishTests() : AddressCase("en")
         Environment.SetEnvironmentVariable("AIFLOW_LANG", "ru");
         Aiflow.Core.Lang.Forget();
 
-        Open("aiflow://retry?id=a&project=p1&k=tok");
+        Open("takt://retry?id=a&project=p1&k=tok");
 
         Assert.Equal("a: повтор поставлен в очередь", Shown[0][0].Text);
     }

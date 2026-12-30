@@ -136,7 +136,7 @@ public static partial class Prompts
             items.Add(about.Length > 0 ? $"{name} ({HeadCodePoints(about, 160)})" : name);
         }
 
-        return "\nOther repositories in this aiflow queue: " + string.Join("; ", items) + ". You cannot change them from this "
+        return "\nOther repositories in this Takt queue: " + string.Join("; ", items) + ". You cannot change them from this "
             + "session: a change there is a task for that repository (section \"Work in another repository\" of your "
             + $"instructions). A task there that must wait for this one has \"depends_on\": [\"{Name(store.Root)}/{tid}\"].\n";
     }
@@ -286,7 +286,7 @@ public static partial class Prompts
     }
 
     private static AiflowError NoProject(Store store, string project) =>
-        new(Lang.L($"нет проекта {project} в службе aiflow. Есть: ", $"no project {project} in the aiflow service. There are: ")
+        new(Lang.L($"нет проекта {project} в службе Takt. Есть: ", $"no project {project} in the Takt service. There are: ")
             + (string.Join(", ", TextTools.Sorted(Neighbours(store.Root).Keys)) is { Length: > 0 } names
                 ? names
                 : Lang.L("других проектов нет", "no other projects")));

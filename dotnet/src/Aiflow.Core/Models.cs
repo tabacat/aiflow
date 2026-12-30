@@ -210,10 +210,10 @@ public static partial class Models
         return Lang.L(
             $"модели «{model}» нет в списке opencode models"
             + (near.Count > 0 ? $" — возможно, вы имели в виду {string.Join(" или ", near)}" : string.Empty)
-            + ". Поправьте модель ревьюера в панели («Настройки») или reviewer_model в .aiflow/config.json",
+            + ". Поправьте модель ревьюера в панели («Настройки») или reviewer_model в .takt/config.json",
             $"model \"{model}\" is not in the opencode models list"
             + (near.Count > 0 ? $" — did you mean {string.Join(" or ", near)}?" : string.Empty)
-            + " Fix the reviewer model in the panel (Settings) or reviewer_model in .aiflow/config.json");
+            + " Fix the reviewer model in the panel (Settings) or reviewer_model in .takt/config.json");
     }
 
     /// <summary>

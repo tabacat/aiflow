@@ -35,19 +35,64 @@ public static class ServiceInstance
     public static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..16];
 
     /// <summary>The guard of the service: every logon session of the machine sees it, as it sees the files of the home.</summary>
-    public static string MutexName(string home) => $@"Global\aiflow-service-{Key(home)}";
+    public static string MutexName(string home) => $@"Global\takt-service-{Key(home)}";
 
     /// <summary>The guard of a client start: two clients that find no service start one.</summary>
-    public static string StartGateName(string home) => $@"Global\aiflow-start-{Key(home)}";
+    public static string StartGateName(string home) => $@"Global\takt-start-{Key(home)}";
 
     /// <summary>The name of the pipe of the service (<c>\\.\pipe\…</c> on Windows).</summary>
-    public static string PipeName(string home) => $"aiflow-{Key(home)}";
+    public static string PipeName(string home) => $"takt-{Key(home)}";
 
     /// <summary>
     /// The name of the pipe of the service for the runs of plugin agents: a call takes as long as its tool does, so it never
     /// holds a listener of <see cref="PipeName"/>.
     /// </summary>
-    public static string RunPipeName(string home) => $"aiflow-run-{Key(home)}";
+    public static string RunPipeName(string home) => $"takt-run-{Key(home)}";
+
+    /// <summary>Legacy mutex name of the pre-rename <c>aiflow</c> service on <paramref name="home"/>.</summary>
+    public static string LegacyMutexName(string home) => $@"Global\aiflow-service-{Key(home)}";
+
+    /// <summary>Legacy pipe name of the pre-rename <c>aiflow</c> service on <paramref name="home"/>.</summary>
+    public static string LegacyPipeName(string home) => $"aiflow-{Key(home)}";
+
+    /// <summary>True when a legacy <c>aiflow</c> service currently holds the guard on <paramref name="home"/>.</summary>
+    public static bool LegacyHeld(string home)
+    {
+        if (Acquire(LegacyMutexName(home), TimeSpan.Zero, out _) is not { } probe)
+        {
+            return true;
+        }
+
+        probe.ReleaseMutex();
+        probe.Dispose();
+        return false;
+    }
+
+    /// <summary>
+    /// Stops a running legacy <c>aiflow</c> service on <paramref name="home"/> and waits up to <paramref name="wait"/>
+    /// for its guard to be released. Returns true when no legacy service is running.
+    /// </summary>
+    public static bool StopLegacy(string home, TimeSpan? wait = null)
+    {
+        if (!LegacyHeld(home))
+        {
+            return true;
+        }
+
+        _ = SendLineToPipe(LegacyPipeName(home), """{"cmd":"stop"}""", TimeSpan.FromSeconds(3));
+        var deadline = DateTime.UtcNow + (wait ?? TimeSpan.FromSeconds(60));
+        while (DateTime.UtcNow < deadline)
+        {
+            if (!LegacyHeld(home))
+            {
+                return true;
+            }
+
+            Thread.Sleep(100);
+        }
+
+        return !LegacyHeld(home);
+    }
 
     /// <summary>The longest message line of <see cref="RunPipeName"/>, in bytes: a result of 1 MB with each character escaped.</summary>
     public const int MaxRunLine = 8 * 1024 * 1024;
@@ -114,12 +159,15 @@ public static class ServiceInstance
     }
 
     /// <summary>Sends one line as it is (a test sends a broken one); → the reply line, or null.</summary>
-    public static string? SendLine(string home, string line, TimeSpan? timeout = null)
+    public static string? SendLine(string home, string line, TimeSpan? timeout = null) =>
+        SendLineToPipe(PipeName(home), line, timeout);
+
+    private static string? SendLineToPipe(string pipeName, string line, TimeSpan? timeout = null)
     {
         using var cts = new CancellationTokenSource(timeout ?? Timeout);
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName(home), PipeDirection.InOut,
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             pipe.ConnectAsync(cts.Token).GetAwaiter().GetResult();
             WriteLineAsync(pipe, line, cts.Token).GetAwaiter().GetResult();

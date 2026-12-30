@@ -4,16 +4,16 @@ import { panelLink, parseArgs } from "./args";
 
 test("reads the flags wherever they are on the command line", () => {
   const args = parseArgs([
-    "C:\\aiflow\\current\\desktop\\aiflow-desktop.exe",
+    "C:\\takt\\current\\desktop\\takt-desktop.exe",
     "--allow-file-access-from-files",
-    "--home=C:\\Users\\u\\.aiflow",
+    "--home=C:\\Users\\u\\.takt",
     "--url=http://127.0.0.1:8765/#open=p/t",
-    "--aiflow-exe=C:\\aiflow\\current\\aiflow.exe",
+    "--takt-exe=C:\\takt\\current\\takt.exe",
   ]);
   assert.deepEqual(args, {
     url: "http://127.0.0.1:8765/#open=p/t",
-    aiflowExe: "C:\\aiflow\\current\\aiflow.exe",
-    home: "C:\\Users\\u\\.aiflow",
+    taktExe: "C:\\takt\\current\\takt.exe",
+    home: "C:\\Users\\u\\.takt",
     project: undefined,
     addProject: false,
     background: false,
@@ -21,12 +21,19 @@ test("reads the flags wherever they are on the command line", () => {
   assert.equal(panelLink(args), undefined);
 });
 
+test("accepts legacy --aiflow-exe flag as fallback", () => {
+  const legacy = parseArgs(["takt-desktop.exe", "--aiflow-exe=C:\\a\\aiflow.exe"]);
+  assert.equal(legacy.taktExe, "C:\\a\\aiflow.exe");
+  const both = parseArgs(["takt-desktop.exe", "--aiflow-exe=C:\\a\\aiflow.exe", "--takt-exe=C:\\t\\takt.exe"]);
+  assert.equal(both.taktExe, "C:\\t\\takt.exe");
+});
+
 test("--background is found among the switches of Chromium", () => {
   assert.equal(parseArgs(["electron.exe", "--inspect=0", "C:\\desktop", "--home=C:\\h", "--background"]).background, true);
 });
 
 test("an item of the jump list is found among the switches of Chromium", () => {
-  const start = (arg: string) => parseArgs(["aiflow-desktop.exe", "--allow-file-access-from-files", arg, "--original-process-start-time=1", "--home=C:\\h"]);
+  const start = (arg: string) => parseArgs(["takt-desktop.exe", "--allow-file-access-from-files", arg, "--original-process-start-time=1", "--home=C:\\h"]);
 
   const project = start("--project=00c0ffee11");
   assert.equal(project.home, "C:\\h");
@@ -41,10 +48,10 @@ test("a bad project key is dropped", () => {
 });
 
 test("a missing url is undefined", () => {
-  const args = parseArgs(["aiflow-desktop.exe", "--aiflow-exe=C:\\a\\aiflow.exe"]);
+  const args = parseArgs(["takt-desktop.exe", "--takt-exe=C:\\t\\takt.exe"]);
   assert.equal(args.url, undefined);
   assert.equal(args.home, undefined);
-  assert.equal(args.aiflowExe, "C:\\a\\aiflow.exe");
+  assert.equal(args.taktExe, "C:\\t\\takt.exe");
 });
 
 test("an empty value is missing", () => {

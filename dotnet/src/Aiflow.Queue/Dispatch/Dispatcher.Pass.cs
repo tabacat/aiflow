@@ -192,9 +192,9 @@ public partial class Dispatcher
         }
 
         RestoreTask(t);
-        return Lang.L($"задача {tid}: ошибка в коде aiflow ({why}); остальные задачи идут, трассировка — "
-            + $".aiflow/{tid}/log.jsonl", $"task {tid}: an error in the aiflow code ({why}); the other tasks go "
-            + $"on, the traceback is in .aiflow/{tid}/log.jsonl");
+        return Lang.L($"задача {tid}: ошибка в коде Takt ({why}); остальные задачи идут, трассировка — "
+            + $".takt/{tid}/log.jsonl", $"task {tid}: an error in the Takt code ({why}); the other tasks go "
+            + $"on, the traceback is in .takt/{tid}/log.jsonl");
     }
 
     // the task as it is on disk; it stays as it is when the file cannot be read

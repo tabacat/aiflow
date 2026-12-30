@@ -101,7 +101,7 @@ public sealed class QueueControlCommandTests : ControlCase
         Assert.True(pass.Acquire());
         try
         {
-            Assert.Equal((1, "", "aiflow: tick уже выполняется\n"), Run("hold", "a"));
+            Assert.Equal((1, "", "takt: tick уже выполняется\n"), Run("hold", "a"));
         }
         finally
         {
@@ -120,7 +120,7 @@ public sealed class QueueControlCommandTests : ControlCase
         var (code, stdout, _) = Run("resume");
         Assert.Equal(0, code);
         Assert.EndsWith("Очередь всё ещё на паузе, эта команда её не снимает: нет базовой ветки — пауза снимется сама, "
-            + "когда базовая ветка появится на origin: создайте её или поправьте base_branch в .aiflow/config.json.\n", stdout);
+            + "когда базовая ветка появится на origin: создайте её или поправьте base_branch в .takt/config.json.\n", stdout);
         Assert.DoesNotContain("Очередь возобновлена", stdout);
         // the pass after the command runs the real check of the base branch: the test repository has it on origin, so
         // the pass lifts base_missing itself; the command's answer is what this test checks
@@ -148,8 +148,8 @@ public sealed class QueueControlCommandTests : ControlCase
         var (code, stdout, _) = Run("resume");
         Assert.Equal(0, code);
         Assert.EndsWith("Очередь возобновлена. Ревью и мерж ждут: базовая ветка красная — ревью и мерж продолжатся сами, "
-            + "когда сборка базовой ветки позеленеет. Продолжить их при красной ветке: aiflow resume --red; "
-            + "поставить задачу на починку: aiflow fix-base.\n", stdout);
+            + "когда сборка базовой ветки позеленеет. Продолжить их при красной ветке: takt resume --red; "
+            + "поставить задачу на починку: takt fix-base.\n", stdout);
         Assert.Equal(["integration_red"], PauseReasons());
     }
 
@@ -192,7 +192,7 @@ public sealed class QueueControlCommandTests : ControlCase
         Gh.AddPr(3, "a", draft: true);
         var (code, stdout, _) = Run("hold", "a", "--reason", "ждём дизайн");
         Assert.Equal(0, code);
-        Assert.EndsWith("a: на паузе — очередь её не двигает, идущий ход сессии доработает. Снять: aiflow unhold a\n", stdout);
+        Assert.EndsWith("a: на паузе — очередь её не двигает, идущий ход сессии доработает. Снять: takt unhold a\n", stdout);
         Assert.Equal("ждём дизайн", JsonRead.Str(Task("a")["hold"]!["reason"]));
         var unheld = Run("unhold", "a");
         Assert.Equal(0, unheld.Code);
@@ -215,15 +215,15 @@ public sealed class QueueControlCommandTests : ControlCase
     public void HoldErrors()
     {
         Add("m", new JsonObject { ["state"] = "merged" });
-        Assert.Equal((1, "", "aiflow: нет задачи zz\n"), Run("hold", "zz"));
-        Assert.Equal((1, "", "aiflow: m уже завершена\n"), Run("unhold", "m"));
+        Assert.Equal((1, "", "takt: нет задачи zz\n"), Run("hold", "zz"));
+        Assert.Equal((1, "", "takt: m уже завершена\n"), Run("unhold", "m"));
         Assert.Empty(Commands());
     }
 
     [Fact]
     public void RetryErrsOnlyOnAnUnknownTask()
     {
-        Assert.Equal((1, "", "aiflow: нет задачи zz\n"), Run("retry", "zz"));
+        Assert.Equal((1, "", "takt: нет задачи zz\n"), Run("retry", "zz"));
         Add("m", new JsonObject { ["state"] = "merged" });
         using var _ = new Releaser(Service());
         var (code, stdout, _) = Run("retry", "m");
@@ -267,9 +267,9 @@ public sealed class CancelCommandTests : ControlCase
         Assert.True(JsonRead.Truthy(t["state_at"]));
         Assert.False(t.ContainsKey("retry_requested"));
         var last = (JsonObject)((JsonArray)t["history"]!)[^1]!;
-        Assert.Equal(("in_progress", "cancelled", "aiflow cancel"), (JsonRead.Str(last["from"]), JsonRead.Str(last["to"]), JsonRead.Str(last["note"])));
+        Assert.Equal(("in_progress", "cancelled", "takt cancel"), (JsonRead.Str(last["from"]), JsonRead.Str(last["to"]), JsonRead.Str(last["note"])));
         Assert.Equal(["s2", "s3"], Claude.Stopped);
-        Assert.Equal([["pr", "close", "7", "--comment", "The task is cancelled in aiflow. The branch is kept."]], Gh.Calls);
+        Assert.Equal([["pr", "close", "7", "--comment", "The task is cancelled in Takt. The branch is kept."]], Gh.Calls);
         Assert.Equal(["b"], ((JsonArray)Store.Queue()["review_locks"]!).Select(JsonRead.Str));
         Assert.Equal(["a: снята (была в стадии «реализация»)"], EventTexts("cancelled"));
     }
@@ -364,11 +364,11 @@ public sealed class CancelCommandTests : ControlCase
         Add("m", new JsonObject { ["state"] = "merged" });
         Add("c", new JsonObject { ["state"] = "cancelled" });
         Add("l", new JsonObject { ["state"] = "planning", ["launching"] = Ago(0) });
-        Assert.Equal((1, "", "aiflow: нет задачи zz\n"), Run("cancel", "a", "zz"));
-        Assert.Equal((1, "", "aiflow: m уже смержена\n"), Run("cancel", "a", "m"));
-        Assert.Equal((1, "", "aiflow: c уже снята\n"), Run("cancel", "c"));
-        Assert.Equal((1, "", "aiflow: l: сессия как раз запускается, повторите через минуту\n"), Run("cancel", "l"));
-        Assert.Equal((1, "", "aiflow: от a зависит b: снимите её тоже или поставьте заново без зависимости\n"), Run("cancel", "a"));
+        Assert.Equal((1, "", "takt: нет задачи zz\n"), Run("cancel", "a", "zz"));
+        Assert.Equal((1, "", "takt: m уже смержена\n"), Run("cancel", "a", "m"));
+        Assert.Equal((1, "", "takt: c уже снята\n"), Run("cancel", "c"));
+        Assert.Equal((1, "", "takt: l: сессия как раз запускается, повторите через минуту\n"), Run("cancel", "l"));
+        Assert.Equal((1, "", "takt: от a зависит b: снимите её тоже или поставьте заново без зависимости\n"), Run("cancel", "a"));
         Assert.Equal("in_progress", State("a"));
         Assert.Empty(Gh.Calls);
         Assert.Empty(EventTexts("cancelled"));
@@ -445,7 +445,7 @@ public sealed class AllowPathCommandTests : ControlCase
     public void PathOutsideTheRepositoryIsRefused(string path)
     {
         Add("a", new JsonObject { ["state"] = "in_progress" });
-        Assert.Equal((1, "", $"aiflow: некорректный путь: {path} (нужен glob относительно корня репозитория)\n"), Run("allow-path", "a", path));
+        Assert.Equal((1, "", $"takt: некорректный путь: {path} (нужен glob относительно корня репозитория)\n"), Run("allow-path", "a", path));
         Assert.Empty(Task("a")["allowed_protected_paths"] as JsonArray ?? []);
     }
 
@@ -456,13 +456,13 @@ public sealed class AllowPathCommandTests : ControlCase
         Add("m", new JsonObject { ["state"] = "merged" });
         foreach (var all in new[] { "**", "*", "**/*", "./**" })
         {
-            Assert.Equal("aiflow: разрешать все пути разом нельзя — укажите конкретную папку или файлы\n", Run("allow-path", "a", all).Err);
+            Assert.Equal("takt: разрешать все пути разом нельзя — укажите конкретную папку или файлы\n", Run("allow-path", "a", all).Err);
         }
 
-        Assert.Equal("aiflow: укажите от 1 до 20 путей\n", Run("allow-path", "a", "''", " ").Err);
-        Assert.Equal("aiflow: укажите от 1 до 20 путей\n", Run(["allow-path", "a", .. Enumerable.Range(0, 21).Select(i => $"d{i}/**")]).Err);
-        Assert.Equal("aiflow: нет задачи zz\n", Run("allow-path", "zz", "db/**").Err);
-        Assert.Equal("aiflow: задача m уже завершена\n", Run("allow-path", "m", "db/**").Err);
+        Assert.Equal("takt: укажите от 1 до 20 путей\n", Run("allow-path", "a", "''", " ").Err);
+        Assert.Equal("takt: укажите от 1 до 20 путей\n", Run(["allow-path", "a", .. Enumerable.Range(0, 21).Select(i => $"d{i}/**")]).Err);
+        Assert.Equal("takt: нет задачи zz\n", Run("allow-path", "zz", "db/**").Err);
+        Assert.Equal("takt: задача m уже завершена\n", Run("allow-path", "m", "db/**").Err);
         Assert.Empty(Commands());
     }
 
@@ -536,9 +536,9 @@ public sealed class AttachCommandTests : ControlCase
     {
         Add("m", new JsonObject { ["state"] = "done" });
         Add("a", new JsonObject { ["state"] = "in_progress" });
-        Assert.Equal((1, "", "aiflow: нет файла nope.txt\n"), Run("attach", "a", "nope.txt"));
-        Assert.Equal((1, "", "aiflow: задача m уже завершена — поставьте новую\n"), Run("attach", "m", WriteFile("x.txt")));
-        Assert.Equal((1, "", "aiflow: задача zz не найдена\n"), Run("attach", "zz", "x.txt"));
+        Assert.Equal((1, "", "takt: нет файла nope.txt\n"), Run("attach", "a", "nope.txt"));
+        Assert.Equal((1, "", "takt: задача m уже завершена — поставьте новую\n"), Run("attach", "m", WriteFile("x.txt")));
+        Assert.Equal((1, "", "takt: задача zz не найдена\n"), Run("attach", "zz", "x.txt"));
         Assert.False(Directory.Exists(TaskControl.TaskFilesDir(Store, "m")));
         Assert.Empty(Commands());
     }
@@ -620,8 +620,8 @@ public sealed class NotifyCommandTests : ControlCase
     [Fact]
     public void EmptyOrUndeliveredEventIsAnError()
     {
-        Assert.Equal((1, "", "aiflow: пустое событие: передайте текст аргументом или --file\n"), Run("notify", " "));
-        Assert.Equal((1, "", "aiflow: событие не доставлено: no task matches the event\n"),
+        Assert.Equal((1, "", "takt: пустое событие: передайте текст аргументом или --file\n"), Run("notify", " "));
+        Assert.Equal((1, "", "takt: событие не доставлено: no task matches the event\n"),
             Run("notify", "--task", "nope", "--no-fallback", "текст"));
     }
 
@@ -674,7 +674,7 @@ public sealed class NotifyCommandTests : ControlCase
     {
         PanelUrl = Base;
         Panel.NotifyAnswer = """{"ok": true, "results": [{"ok": false, "error": "no task matches the event"}]}""";
-        Assert.Equal((1, "", "aiflow: событие не доставлено: no task matches the event\n"), Run("notify", "--task", "x", "текст"));
+        Assert.Equal((1, "", "takt: событие не доставлено: no task matches the event\n"), Run("notify", "--task", "x", "текст"));
         Assert.Empty(Commands());
         Assert.Empty(Amendments("x"));
     }
@@ -726,10 +726,10 @@ public sealed class StatuslineCommandTests : ControlCase
         Add("w", new JsonObject { ["state"] = "plan_review" });
         Add("ok", new JsonObject { ["state"] = "plan_review", ["plan_approved"] = true });
         Add("m", new JsonObject { ["state"] = "merged" });
-        Assert.Equal((0, "aiflow: 2 в работе, 1 в очереди, 2 ждут вас, монитор остановлен\n", ""), Run("statusline"));
+        Assert.Equal((0, "takt: 2 в работе, 1 в очереди, 2 ждут вас, монитор остановлен\n", ""), Run("statusline"));
         SetPauses("manual");
         using var _ = new Releaser(Service());
-        Assert.Equal("aiflow: 2 в работе, 1 в очереди, 2 ждут вас, пауза\n", Run("statusline").Out);
+        Assert.Equal("takt: 2 в работе, 1 в очереди, 2 ждут вас, пауза\n", Run("statusline").Out);
     }
 
     [Fact]
@@ -744,7 +744,7 @@ public sealed class StatuslineCommandTests : ControlCase
         }
 
         using var _ = new Releaser(Service());
-        Assert.Equal("aiflow: 2 в работе\n", Run("statusline").Out);
+        Assert.Equal("takt: 2 в работе\n", Run("statusline").Out);
     }
 
     [Fact]
@@ -773,15 +773,15 @@ public sealed class EnglishControlCommandTests() : ControlCase("en")
     [Fact]
     public void RetryAndPause()
     {
-        Assert.Equal((1, "", "aiflow: no task nope\n"), Run("retry", "nope"));
+        Assert.Equal((1, "", "takt: no task nope\n"), Run("retry", "nope"));
         Assert.EndsWith("The queue is paused (new sessions do not start, running ones continue).\n", Run("pause").Out);
         SetPauses("base_missing");
         Assert.EndsWith("The queue is still paused, this command does not lift it: no base branch — the pause lifts on its own "
-            + "when the base branch appears on origin: create it or fix base_branch in .aiflow/config.json.\n", Run("resume").Out);
+            + "when the base branch appears on origin: create it or fix base_branch in .takt/config.json.\n", Run("resume").Out);
         SetPauses("integration_red");
         Assert.EndsWith("The queue continues. The review and the merge wait: base branch is red — review and merge resume on their "
-            + "own when the base branch build turns green. To continue them with the red branch: aiflow resume --red; to add a task "
-            + "that fixes it: aiflow fix-base.\n", Run("resume").Out);
+            + "own when the base branch build turns green. To continue them with the red branch: takt resume --red; to add a task "
+            + "that fixes it: takt fix-base.\n", Run("resume").Out);
         SetPauses();
         Assert.Equal("The base branch does not hold review and merge: nothing to fix.\n", Run("fix-base").Out);
         Assert.Equal("The base branch does not hold review and merge: nothing to continue.\n", Run("resume", "--red").Out);
@@ -794,21 +794,21 @@ public sealed class EnglishControlCommandTests() : ControlCase("en")
         Gh.AddPr(7, "a");
         using (new Releaser(Service()))
         {
-            Assert.Equal("a: paused — the queue does not move it, a running session turn finishes. Lift: aiflow unhold a\n", Run("hold", "a").Out);
+            Assert.Equal("a: paused — the queue does not move it, a running session turn finishes. Lift: takt unhold a\n", Run("hold", "a").Out);
             Assert.Equal("a: resumed\n", Run("unhold", "a").Out);
             Assert.Equal("Retry of a is queued.\n", Run("retry", "a").Out);
             Assert.Equal("a: allowed: db/**. The task continues.\n", Run("allow-path", "a", "db/**").Out);
         }
 
-        Assert.Equal("aiflow: all paths at once cannot be allowed: give a folder or files\n", Run("allow-path", "a", "**").Err);
-        Assert.Equal("aiflow: bad path: ../x (a glob relative to the repository root is needed)\n", Run("allow-path", "a", "../x").Err);
-        Assert.Equal("aiflow: give 1 to 20 paths\n", Run("allow-path", "a", "").Err);
+        Assert.Equal("takt: all paths at once cannot be allowed: give a folder or files\n", Run("allow-path", "a", "**").Err);
+        Assert.Equal("takt: bad path: ../x (a glob relative to the repository root is needed)\n", Run("allow-path", "a", "../x").Err);
+        Assert.Equal("takt: give 1 to 20 paths\n", Run("allow-path", "a", "").Err);
         Gh.CallRc = 1;
         Assert.Equal("Warning: a: PR #7 is not closed: gh failed\nCancelled: a\n", Run("cancel", "a").Out);
-        Assert.Equal(["pr", "close", "7", "--comment", "The task is cancelled in aiflow. The branch is kept."], Gh.Calls[^1]);
+        Assert.Equal(["pr", "close", "7", "--comment", "The task is cancelled in Takt. The branch is kept."], Gh.Calls[^1]);
         Assert.Equal(["a: cancelled (was in the stage \"in progress\")"], EventTexts("cancelled"));
-        Assert.Equal("aiflow: a is already cancelled\n", Run("cancel", "a").Err);
-        Assert.Equal("aiflow: a is already finished\n", Run("hold", "a").Err);
+        Assert.Equal("takt: a is already cancelled\n", Run("cancel", "a").Err);
+        Assert.Equal("takt: a is already finished\n", Run("hold", "a").Err);
     }
 
     [Fact]
@@ -823,17 +823,17 @@ public sealed class EnglishControlCommandTests() : ControlCase("en")
             Assert.StartsWith("a: 1 files attached; the task session gets their paths:\n  ", attached.Out);
             Assert.StartsWith("The user attached files to the task. They are outside the working copy", JsonRead.Str(Commands()[^1]["text"]));
             Assert.EndsWith("\n\nsee", JsonRead.Str(Commands()[^1]["text"]));
-            Assert.Equal("aiflow: 1 in work, 1 queued\n", Run("statusline").Out);
+            Assert.Equal("takt: 1 in work, 1 queued\n", Run("statusline").Out);
         }
 
         Assert.Equal("a file is larger than 50 MB: b", Assert.Throws<AiflowError>(() =>
             TaskControl.SaveTaskFiles(Store, "a", [("b", new byte[TaskControl.FileMax + 1])])).Message);
         Assert.EndsWith("The files are deleted 14 days after the task ends.", TaskControl.FilesAmendment(["x"], " ", 14));
-        Assert.Equal("aiflow: no file y.txt\n", Run("attach", "a", "y.txt").Err);
-        Assert.Equal("aiflow: empty event: give the text as an argument or with --file\n", Run("notify").Err);
+        Assert.Equal("takt: no file y.txt\n", Run("attach", "a", "y.txt").Err);
+        Assert.Equal("takt: empty event: give the text as an argument or with --file\n", Run("notify").Err);
         Assert.Equal("repo/a: the event is accepted\n", Run("notify", "--task", "a", "text").Out);
         // the pass of notify started the new task
-        Assert.Equal("aiflow: 2 in work, monitor stopped\n", Run("statusline").Out);
+        Assert.Equal("takt: 2 in work, monitor stopped\n", Run("statusline").Out);
     }
 }
 

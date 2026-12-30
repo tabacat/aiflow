@@ -1,6 +1,6 @@
 name: hub-image
 
-# Publishes the hub server image (dotnet/) to ghcr.io/<owner>/aiflow.
+# Publishes the hub server image (dotnet/) to ghcr.io/<owner>/takt.
 # - A push to master: the tags `edge` and the short commit.
 # - A stable release (dotnet.yml calls this workflow with `version`): the tags <version> and `latest`.
 # - The old v* tags: the semver tags.
@@ -42,7 +42,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/aiflow
+          images: ghcr.io/${{ github.repository_owner }}/takt
           # Only a stable release (the input `version`) moves `latest`; a push to master is a pre-release and tags edge
           # and the commit. The semver tags stay for the old v* tags.
           tags: |
@@ -55,13 +55,13 @@ jobs:
           # The action fills source, url, version, revision and created from the repository. It takes the
           # description from the GitHub repository and would override the Dockerfile label: set it here.
           labels: |
-            org.opencontainers.image.title=aiflow
-            org.opencontainers.image.description=Server for aiflow nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)
+            org.opencontainers.image.title=takt
+            org.opencontainers.image.description=Server for Takt nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)
             org.opencontainers.image.documentation=https://github.com/${{ github.repository }}/blob/master/dotnet/README.md
             org.opencontainers.image.vendor=tabacat
           annotations: |
-            org.opencontainers.image.title=aiflow
-            org.opencontainers.image.description=Server for aiflow nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)
+            org.opencontainers.image.title=takt
+            org.opencontainers.image.description=Server for Takt nodes: node authentication, state snapshots, remote commands and the web panel (ASP.NET Core, SQLite)
             org.opencontainers.image.documentation=https://github.com/${{ github.repository }}/blob/master/dotnet/README.md
             org.opencontainers.image.vendor=tabacat
 

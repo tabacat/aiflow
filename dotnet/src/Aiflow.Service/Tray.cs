@@ -20,7 +20,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 # один значок на пользователя: новый ждёт, пока значок прежней службы уйдёт вместе с ней
-$mutex = New-Object System.Threading.Mutex($false, 'Local\aiflow-tray')
+$mutex = New-Object System.Threading.Mutex($false, 'Local\takt-tray')
 try { if (-not $mutex.WaitOne(20000)) { exit } } catch [System.Threading.AbandonedMutexException] { }
 
 # the look of a Windows 11 menu. $false: the menu keeps the default look (a policy of the machine can forbid to compile)
@@ -55,6 +55,7 @@ namespace Aiflow
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(NativePoint point, int flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr handle);
 
         const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
 
@@ -86,7 +87,7 @@ namespace Aiflow
         }
 
         // the theme of the taskbar, where the icon is
-        static bool IsDark()
+        public static bool IsDark()
         {
             object light = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 1);
             return light is int && (int)light == 0;
@@ -230,27 +231,66 @@ namespace Aiflow
   } catch { return $false }
 }
 
-function New-AiflowIcon([int]$count) {
+function Get-IsDark {
+  if ($script:look) {
+    try { return [Aiflow.MenuLook]::IsDark() } catch { }
+  }
+  try {
+    $v = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'SystemUsesLightTheme' -ErrorAction Stop).SystemUsesLightTheme
+    return ([int]$v -eq 0)
+  } catch { return $true }
+}
+
+function New-TaktIcon([int]$count, [bool]$dark) {
   $bmp = New-Object System.Drawing.Bitmap 32, 32
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
   $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-  if ($count -gt 0) { $color = [System.Drawing.Color]::FromArgb(217, 89, 38) } else { $color = [System.Drawing.Color]::FromArgb(42, 120, 214) }
-  $brush = New-Object System.Drawing.SolidBrush $color
-  $g.FillEllipse($brush, 1, 1, 30, 30)
-  if ($count -gt 9) { $text = '9+' } elseif ($count -gt 0) { $text = "$count" } else { $text = 'a' }
-  if ($text.Length -gt 1) { $size = 15 } else { $size = 20 }
-  $font = New-Object System.Drawing.Font('Segoe UI', $size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-  $fmt = New-Object System.Drawing.StringFormat
-  $fmt.Alignment = [System.Drawing.StringAlignment]::Center
-  $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $g.DrawString($text, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 0, 0, 32, 31), $fmt)
-  $g.Dispose(); $font.Dispose(); $brush.Dispose()
-  return [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+  $g.Clear([System.Drawing.Color]::Transparent)
+  $file = Join-Path $HomeDir ($(if ($dark) { 'tray-dark.png' } else { 'tray-light.png' }))
+  if (Test-Path $file) {
+    $img = [System.Drawing.Image]::FromFile($file)
+    try { $g.DrawImage($img, 0, 0, 32, 32) } finally { $img.Dispose() }
+  } else {
+    $fallbackBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(217, 119, 6))
+    try { $g.FillEllipse($fallbackBrush, 2, 2, 28, 28) } finally { $fallbackBrush.Dispose() }
+  }
+  if ($count -gt 0) {
+    $badgeBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(217, 89, 38))
+    $text = if ($count -gt 9) { '9+' } else { "$count" }
+    $size = if ($text.Length -gt 1) { 10 } else { 12 }
+    $font = New-Object System.Drawing.Font('Segoe UI', $size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    $fmt = New-Object System.Drawing.StringFormat
+    $fmt.Alignment = [System.Drawing.StringAlignment]::Center
+    $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
+    try {
+      $g.FillEllipse($badgeBrush, 13, 13, 18, 18)
+      $g.DrawString($text, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 13, 13, 18, 18), $fmt)
+    } finally {
+      $fmt.Dispose(); $font.Dispose(); $badgeBrush.Dispose()
+    }
+  }
+  $g.Dispose()
+  $hicon = $bmp.GetHicon()
+  $bmp.Dispose()
+  return [PSCustomObject]@{ Icon = [System.Drawing.Icon]::FromHandle($hicon); Handle = $hicon }
 }
 
-# язык интерфейса: AIFLOW_LANG (служба передаёт своё окружение), иначе "lang" в config.json; по умолчанию английский
+$script:iconHandle = [IntPtr]::Zero
+function Set-TrayIcon([int]$count, [bool]$dark) {
+  $next = New-TaktIcon $count $dark
+  $oldIcon = $script:ni.Icon
+  $oldHandle = $script:iconHandle
+  $script:ni.Icon = $next.Icon
+  $script:iconHandle = $next.Handle
+  if ($oldIcon) { try { $oldIcon.Dispose() } catch { } }
+  if ($oldHandle -ne [IntPtr]::Zero -and $script:look) { try { [void][Aiflow.MenuLook]::DestroyIcon($oldHandle) } catch { } }
+}
+
+# язык интерфейса: TAKT_LANG / AIFLOW_LANG (служба передаёт своё окружение), иначе "lang" в config.json; по умолчанию английский
 function Get-Lang {
+  if ($env:TAKT_LANG -in @('en', 'ru')) { return $env:TAKT_LANG }
   if ($env:AIFLOW_LANG -in @('en', 'ru')) { return $env:AIFLOW_LANG }
   try {
     $cfg = Get-Content -Raw -Encoding UTF8 (Join-Path $HomeDir 'config.json') | ConvertFrom-Json
@@ -270,8 +310,8 @@ function Start-Web([string]$Uri, [string]$Token) {
     $script:web = New-Object System.Net.Http.HttpClient $handler
     $script:web.Timeout = [TimeSpan]::FromSeconds(15)
   }
-  [void]$script:web.DefaultRequestHeaders.Remove('X-Aiflow-Token')
-  if ($Token) { $script:web.DefaultRequestHeaders.Add('X-Aiflow-Token', $Token) }
+  [void]$script:web.DefaultRequestHeaders.Remove('X-Takt-Token')
+  if ($Token) { $script:web.DefaultRequestHeaders.Add('X-Takt-Token', $Token) }
   return $script:web.GetStringAsync($Uri)
 }
 
@@ -299,9 +339,9 @@ function Get-Tray {
   return $null
 }
 
-function Show-Warning([string]$text) { $script:ni.ShowBalloonTip(5000, 'aiflow', $text, [System.Windows.Forms.ToolTipIcon]::Warning) }
+function Show-Warning([string]$text) { $script:ni.ShowBalloonTip(5000, 'Takt', $text, [System.Windows.Forms.ToolTipIcon]::Warning) }
 
-# `aiflow url` opens the chat where the setting session_open says and shows the window: the click lets it take the foreground
+# `takt url` opens the chat where the setting session_open says and shows the window: the click lets it take the foreground
 function Open-Address([string]$address) {
   try {
     if ($Exe -and (Test-Path $Exe)) { Start-Process -FilePath $Exe -ArgumentList 'desktop', 'url', $address -WindowStyle Hidden -ErrorAction Stop }
@@ -312,19 +352,19 @@ function Open-Address([string]$address) {
 }
 
 function Open-Panel {
-  # окно открывает работающая служба (команда show): оболочку aiflow, иначе приложение или окно браузера
+  # окно открывает работающая служба (команда show): оболочку Takt, иначе приложение или окно браузера
   Sync-Url
   if ($Exe -and (Test-Path $Exe)) {
     Start-Process -FilePath $Exe -ArgumentList 'desktop', 'open' -WindowStyle Hidden
     return
   }
-  # установленное приложение (PWA): его ярлык в меню «Пуск» создаёт сам браузер; ярлык установщика aiflow
-  # (папка Programs\aiflow, запуск из %LOCALAPPDATA%\aiflow) — не приложение
+  # установленное приложение (PWA): его ярлык в меню «Пуск» создаёт сам браузер; ярлык установщика Takt
+  # (папка Programs\Takt, запуск из %LOCALAPPDATA%\takt) — не приложение
   $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-  $installer = Join-Path $programs 'aiflow'
-  $appRoot = (Join-Path $env:LOCALAPPDATA 'aiflow') + '\'
+  $installer = Join-Path $programs 'Takt'
+  $appRoot = (Join-Path $env:LOCALAPPDATA 'takt') + '\'
   $shell = New-Object -ComObject WScript.Shell
-  $app = Get-ChildItem -Path $programs -Recurse -Filter 'aiflow.lnk' | Where-Object {
+  $app = Get-ChildItem -Path $programs -Recurse -Filter 'Takt.lnk' | Where-Object {
     $lnk = $shell.CreateShortcut($_.FullName)
     $_.DirectoryName -ne $installer -and -not ("$($lnk.TargetPath) $($lnk.Arguments)".ToLowerInvariant().Contains($appRoot.ToLowerInvariant()))
   } | Select-Object -First 1
@@ -334,7 +374,9 @@ function Open-Panel {
 }
 
 function Stop-Tray {
+  try { if ($script:themeHandler) { [Microsoft.Win32.SystemEvents]::remove_UserPreferenceChanged($script:themeHandler) } } catch { }
   try { $script:timer.Stop(); $script:ni.Visible = $false; $script:ni.Dispose() } catch { }
+  if ($script:iconHandle -ne [IntPtr]::Zero -and $script:look) { try { [void][Aiflow.MenuLook]::DestroyIcon($script:iconHandle) } catch { } }
   try { $mutex.ReleaseMutex() } catch { }
   # the process ends for sure: it does not depend on Run returning
   [Environment]::Exit(0)
@@ -342,11 +384,11 @@ function Stop-Tray {
 
 # "No" is the default button: an accidental click or Enter stops nothing
 function Confirm-Stop {
-  $text = T "Остановить aiflow?`n`nОчередь всех проектов остановится, и этот значок исчезнет. Запущенные сессии агентов продолжат работу, прервётся только текущий ход CLI, которые вы добавили сами. Снова запустить: откройте aiflow из меню «Пуск»." "Stop aiflow?`n`nThe queue of all projects stops and this icon goes away. Running agent sessions keep working, only the current turn of a CLI that you added yourself is interrupted. To start again, open aiflow from the Start menu."
+  $text = T "Остановить Takt?`n`nОчередь всех проектов остановится, и этот значок исчезнет. Запущенные сессии агентов продолжат работу, прервётся только текущий ход CLI, которые вы добавили сами. Снова запустить: откройте Takt из меню «Пуск»." "Stop Takt?`n`nThe queue of all projects stops and this icon goes away. Running agent sessions keep working, only the current turn of a CLI that you added yourself is interrupted. To start again, open Takt from the Start menu."
   $owner = New-Object System.Windows.Forms.Form
   $owner.TopMost = $true # never shown: it keeps the question above the other windows
   try {
-    $answer = [System.Windows.Forms.MessageBox]::Show($owner, $text, 'aiflow', [System.Windows.Forms.MessageBoxButtons]::YesNo,
+    $answer = [System.Windows.Forms.MessageBox]::Show($owner, $text, 'Takt', [System.Windows.Forms.MessageBoxButtons]::YesNo,
       [System.Windows.Forms.MessageBoxIcon]::Warning, [System.Windows.Forms.MessageBoxDefaultButton]::Button2)
     return $answer -eq [System.Windows.Forms.DialogResult]::Yes
   } finally { $owner.Dispose() }
@@ -393,15 +435,15 @@ function Build-Menu {
   if ($state -and $state.waiting -and @($state.waiting).Count) {
     Add-Section (T 'Ждут вас' 'Waiting for you')
     foreach ($w in @($state.waiting)) {
-      Add-Address "$($w.project) · $($w.id) — $($w.needs)" "aiflow://open?id=$([uri]::EscapeDataString($w.id))&project=$([uri]::EscapeDataString($w.key))"
+      Add-Address "$($w.project) · $($w.id) — $($w.needs)" "takt://open?id=$([uri]::EscapeDataString($w.id))&project=$([uri]::EscapeDataString($w.key))"
     }
   }
   if ($state -and $state.projects -and @($state.projects).Count) {
     Add-Section (T 'Чаты координаторов' 'Coordinator chats')
-    foreach ($p in @($state.projects)) { Add-Address $p.name "aiflow://chat?project=$([uri]::EscapeDataString($p.key))" }
+    foreach ($p in @($state.projects)) { Add-Address $p.name "takt://chat?project=$([uri]::EscapeDataString($p.key))" }
   }
   [void]$menu.Items.Add('-')
-  $stop = $menu.Items.Add((T 'Остановить aiflow' 'Stop aiflow'))
+  $stop = $menu.Items.Add((T 'Остановить Takt' 'Stop Takt'))
   $stop.add_Click({ Stop-Aiflow })
   if ($script:look) {
     try { [Aiflow.MenuLook]::Apply($menu) } catch { [Aiflow.MenuLook]::Reset($menu) }
@@ -456,36 +498,46 @@ function New-MenuOpener {
 }
 
 $script:count = -1
+$script:dark = $null
+function Sync-IconTheme([int]$n) {
+  $isDark = Get-IsDark
+  if ($n -ne $script:count -or $isDark -ne $script:dark) {
+    $script:count = $n
+    $script:dark = $isDark
+    Set-TrayIcon $n $isDark
+  }
+}
+
 function Update-Tray {
   $ended = $script:down -and $script:down.HasExited # before the look at the service: `down` ends after it
   if (-not (Get-Process -Id $ServicePid)) { Stop-Tray; return }
   if ($ended) {
     $script:down = $null
     $script:timer.Interval = 5000
-    Show-Warning (T 'Не удалось остановить aiflow: служба продолжает работать.' 'Could not stop aiflow: the service is still running.')
+    Show-Warning (T 'Не удалось остановить Takt: служба продолжает работать.' 'Could not stop Takt: the service is still running.')
   }
   if ($script:down) { return } # the service is stopping: do not wait for its answer
+  Sync-IconTheme $(if ($script:count -ge 0) { $script:count } else { 0 })
   $state = Get-Tray
   if ($script:request) { $script:timer.Interval = 250 } else { $script:timer.Interval = 5000 } # soon again for the answer
   if (-not $state) { return }
   $script:state = $state
   $script:lang = Get-Lang
   $n = @($state.waiting).Count
-  if ($n -ne $script:count) {
-    $script:count = $n
-    $script:ni.Icon = New-AiflowIcon $n
-  }
-  if ($n -gt 0) { $tip = T "aiflow: ждут вас — $n" "aiflow: waiting for you: $n" }
-  elseif ($state.active -gt 0) { $tip = T "aiflow: в работе — $($state.active)" "aiflow: in progress: $($state.active)" }
-  else { $tip = T 'aiflow: очередь пуста' 'aiflow: queue is empty' }
+  Sync-IconTheme $n
+  if ($n -gt 0) { $tip = T "Takt: ждут вас — $n" "Takt: waiting for you: $n" }
+  elseif ($state.active -gt 0) { $tip = T "Takt: в работе — $($state.active)" "Takt: in progress: $($state.active)" }
+  else { $tip = T 'Takt: очередь пуста' 'Takt: queue is empty' }
   if ($state.paused) { $tip += (T ' (пауза)' ' (paused)') }
   $script:ni.Text = $tip
 }
 
 $script:look = Start-MenuLook
 $script:ni = New-Object System.Windows.Forms.NotifyIcon
-$script:ni.Icon = New-AiflowIcon 0
-$script:ni.Text = 'aiflow'
+Sync-IconTheme 0
+$script:ni.Text = 'Takt'
+$script:themeHandler = [Microsoft.Win32.UserPreferenceChangedEventHandler]{ Sync-IconTheme $(if ($script:count -ge 0) { $script:count } else { 0 }) }
+try { [Microsoft.Win32.SystemEvents]::add_UserPreferenceChanged($script:themeHandler) } catch { }
 $script:menu = New-Object System.Windows.Forms.ContextMenuStrip
 Build-Menu # the first build is the slowest one: not at the first click
 $script:ni.ContextMenuStrip = New-MenuOpener
@@ -523,6 +575,8 @@ $mutex.ReleaseMutex()
         var script = Path.Combine(home, "tray.ps1");
         try
         {
+            WriteEmbeddedIcon(home, "tray-dark.png", "desktop/tray-dark.png");
+            WriteEmbeddedIcon(home, "tray-light.png", "desktop/tray-light.png");
             // BOM: Windows PowerShell 5.1 reads a file without it as ANSI and breaks Cyrillic
             File.WriteAllText(script, TrayPs, new UTF8Encoding(true));
             // a test that gives only its own start never touches the real processes
@@ -687,24 +741,24 @@ $mutex.ReleaseMutex()
         return true;
     }
 
-    /// <summary>The root of the app installed by <c>Setup.exe</c>: <c>%LocalAppData%\aiflow</c>.</summary>
+    /// <summary>The root of the app installed by <c>Setup.exe</c>: <c>%LocalAppData%\takt</c>.</summary>
     public static string InstallRoot() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aiflow");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "takt");
 
     /// <summary>
-    /// The shortcut of the installed aiflow app (a PWA) in the Start menu; null: not installed.
-    /// The shortcut of the installer is not the app: the one in <c>Programs\aiflow\</c> and any that runs something
+    /// The shortcut of the installed Takt app (a PWA) in the Start menu; null: not installed.
+    /// The shortcut of the installer is not the app: the one in <c>Programs\Takt\</c> and any that runs something
     /// under <paramref name="installRoot"/> (default <see cref="InstallRoot"/>). Windows only (<paramref name="windows"/>).
     /// </summary>
     public static string? InstalledApp(string home, string? programs = null, string? installRoot = null, bool? windows = null)
     {
         if (!(windows ?? OperatingSystem.IsWindows()) || File.Exists(Path.Combine(home, "aiflow.ico"))) return null;
         programs ??= Programs();
-        var installerFolder = Path.Combine(programs, "aiflow");
+        var installerFolder = Path.Combine(programs, "Takt");
         var root = Path.TrimEndingDirectorySeparator(installRoot ?? InstallRoot()) + Path.DirectorySeparatorChar;
         try
         {
-            return Directory.EnumerateFiles(programs, "aiflow.lnk", SearchOption.AllDirectories)
+            return Directory.EnumerateFiles(programs, "Takt.lnk", SearchOption.AllDirectories)
                 .Where(f => !Desktop.UserPath.Same(Path.GetDirectoryName(f)!, installerFolder) && !Names(f, root))
                 .OrderBy(f => f, StringComparer.Ordinal).FirstOrDefault();
         }
@@ -712,6 +766,19 @@ $mutex.ReleaseMutex()
         {
             return null;
         }
+    }
+
+    private static void WriteEmbeddedIcon(string home, string fileName, string resourceName)
+    {
+        using var stream = typeof(Tray).Assembly.GetManifestResourceStream(resourceName);
+        if (stream is null) return;
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        var expected = ms.ToArray();
+        var path = Path.Combine(home, fileName);
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(expected)) return;
+        Directory.CreateDirectory(home);
+        File.WriteAllBytes(path, expected);
     }
 
     // the shortcut names the folder (its target or arguments): the text of a .lnk is ANSI and UTF-16

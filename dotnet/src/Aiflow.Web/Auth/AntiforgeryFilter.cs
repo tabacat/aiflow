@@ -13,6 +13,14 @@ public sealed class AntiforgeryFilter(IAntiforgery antiforgery) : IEndpointFilte
         var method = context.HttpContext.Request.Method;
         if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
         {
+            var headers = context.HttpContext.Request.Headers;
+            if (!headers.ContainsKey(AuthSetup.AntiforgeryHeader)
+                && headers.TryGetValue(AuthSetup.LegacyAntiforgeryHeader, out var legacyToken)
+                && legacyToken.Count > 0)
+            {
+                headers[AuthSetup.AntiforgeryHeader] = legacyToken;
+            }
+
             try
             {
                 await antiforgery.ValidateRequestAsync(context.HttpContext);

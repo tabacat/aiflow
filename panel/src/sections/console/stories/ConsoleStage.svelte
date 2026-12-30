@@ -43,7 +43,7 @@
       output,
       broken: tabs.filter((tab) => tab.broken).map(({ task }) => terminalId(task)),
     });
-    localStorage.setItem("aiflow.consoles", JSON.stringify({
+    localStorage.setItem("takt.consoles", JSON.stringify({
       tabs: tabs.map(({ task, kind = task ? "attach" : "coordinator", pinned = false }) => ({
         project: task ? "shop-api" : "~home", task, kind, pinned, sid: kind === "chat" ? CHAT : null, terminal: null, role: null, live: false,
       })),

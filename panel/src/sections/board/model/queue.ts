@@ -74,7 +74,7 @@ export function queueView(project: Project): QueueView {
   const stuck = !!paused && kept.length > 0 && kept.length === reasonsOf(paused).length;
 
   const alerts: QueueView["alerts"] = [];
-  if (!project.monitor_pid) alerts.push({ tone: "fail", text: T("Очередь не обрабатывается — выполните aiflow up", "The queue is not being processed — run aiflow up") });
+  if (!project.monitor_pid) alerts.push({ tone: "fail", text: T("Очередь не обрабатывается — выполните takt up", "The queue is not being processed — run takt up") });
   if (kept.length) {
     const weak = stuck ? T(" Кнопка «Продолжить очередь» эту паузу не снимает.", " The “Resume queue” button does not lift this pause.") : "";
     alerts.push({ tone: "wait", text: `${T("Очередь стоит", "The queue is stopped")}: ${keptText}.${weak}` });

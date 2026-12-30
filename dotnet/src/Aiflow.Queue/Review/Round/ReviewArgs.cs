@@ -6,7 +6,7 @@ namespace Aiflow.Queue.Review;
 /// <summary>The arguments of <c>aiflow review --pr N</c>.</summary>
 internal static class ReviewArgs
 {
-    private const string Usage = "usage: aiflow review [-h] --pr PR";
+    private const string Usage = "usage: takt review [-h] --pr PR";
 
     /// <summary>The number of <c>--pr N</c>; null after an error or <c>-h</c> (already written).</summary>
     public static long? Parse(IReadOnlyList<string> argv, TextWriter stdout, TextWriter stderr)
@@ -61,7 +61,7 @@ internal static class ReviewArgs
     private static long? Error(TextWriter stderr, string message)
     {
         stderr.WriteLine(Usage);
-        stderr.WriteLine($"aiflow review: error: {message}");
+        stderr.WriteLine($"takt review: error: {message}");
         return null;
     }
 }

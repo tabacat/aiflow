@@ -60,7 +60,7 @@ export interface Updating {
   error?: string | null;
 }
 
-/** A tool that has, or could have, the plugin of aiflow. */
+/** A tool that has, or could have, the plugin of Takt. */
 export interface Harness {
   name: string;
   title: string;

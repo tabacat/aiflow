@@ -215,7 +215,7 @@ public sealed class CliToolsTests : PanelCase
     public void The_claude_code_row_carries_the_installed_plugin_with_a_short_version()
     {
         Programs.Add("claude");
-        Answer("claude plugin list --json", """[{"id":"other@market","version":"1.0"},{"id":"aiflow@aiflow-local","version":"3f9c2e1a7b8d9e0f1a2b"}]""");
+        Answer("claude plugin list --json", """[{"id":"other@market","version":"1.0"},{"id":"takt@takt-local","version":"3f9c2e1a7b8d9e0f1a2b"}]""");
 
         var plugin = Row(new CliDetector(Seams).Tools(), "claude")["plugin"]!;
 
@@ -228,7 +228,7 @@ public sealed class CliToolsTests : PanelCase
     public void The_rows_of_the_other_clis_carry_their_plugin_and_the_version_of_this_app()
     {
         Programs.Add("codex");
-        Answer("codex plugin list --marketplace aiflow-local --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
+        Answer("codex plugin list --marketplace takt-local --json", """{"installed":[{"name":"takt","marketplaceName":"takt-local","version":"1.2.0"}]}""");
 
         var tools = new CliDetector(Seams).Tools();
 

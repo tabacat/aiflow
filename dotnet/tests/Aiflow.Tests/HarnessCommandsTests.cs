@@ -14,7 +14,7 @@ namespace Aiflow.Tests;
 public sealed class HarnessCommandsTests : CliCase
 {
     private const string ClaudeExe = "/usr/bin/claude";
-    private string _plugins = """[{"id":"aiflow@local","scope":"user"},{"id":"other@local"},{"id":"aiflow@team","scope":"project"},{"id":"aiflow@local","scope":"project"}]""";
+    private string _plugins = """[{"id":"takt@local","scope":"user"},{"id":"other@local"},{"id":"takt@team","scope":"project"},{"id":"takt@local","scope":"project"}]""";
     private int _applied;
     private int _callsAtApply = -1;
 
@@ -76,7 +76,7 @@ public sealed class HarnessCommandsTests : CliCase
 
         Assert.Equal((0, string.Empty), (code, stderr));
         Assert.Equal(
-            ["plugin list --json", "plugin marketplace update local", "plugin update aiflow@local", "plugin marketplace update team", "plugin update aiflow@team"],
+            ["plugin list --json", "plugin marketplace update local", "plugin update takt@local", "plugin marketplace update team", "plugin update takt@team"],
             Runner.Args.Select(Line));
         Assert.All(Runner.Calls, c => Assert.Equal(ClaudeExe, c.Cmd[0]));
         Assert.StartsWith("claude-code: ", stdout, StringComparison.Ordinal);
@@ -92,8 +92,8 @@ public sealed class HarnessCommandsTests : CliCase
         var (code, _, stderr) = Run("plugin", "update", "--harness", "claude-code");
 
         Assert.Equal(1, code);
-        Assert.Contains("плагин aiflow не установлен", stderr);
-        Assert.Contains("claude plugin install aiflow@<marketplace>", stderr);
+        Assert.Contains("плагин takt не установлен", stderr);
+        Assert.Contains("claude plugin install takt@<marketplace>", stderr);
         Assert.Single(Runner.Calls);
     }
 
@@ -104,7 +104,7 @@ public sealed class HarnessCommandsTests : CliCase
 
         Assert.Equal(1, code);
         Assert.Contains("claude не найдена", stderr);
-        Assert.Contains("claude plugin update aiflow@<marketplace>", stderr);
+        Assert.Contains("claude plugin update takt@<marketplace>", stderr);
         Assert.Empty(Runner.Calls);
     }
 
@@ -112,7 +112,7 @@ public sealed class HarnessCommandsTests : CliCase
     public void A_failed_claude_command_gives_the_rest_to_run_by_hand()
     {
         Tools["claude"] = ClaudeExe;
-        _plugins = """[{"id":"aiflow@local"}]""";
+        _plugins = """[{"id":"takt@local"}]""";
         var answer = Runner.Answer;
         Runner.Answer = call => call.Cmd.Contains("marketplace")
             ? RecordingRunner.Result(call, 1, stderr: "network is down")
@@ -122,7 +122,7 @@ public sealed class HarnessCommandsTests : CliCase
 
         Assert.Equal((1, string.Empty), (code, stdout));
         Assert.Contains("network is down", stderr);
-        Assert.Contains("Выполните вручную:\n  claude plugin marketplace update local\n  claude plugin update aiflow@local", stderr);
+        Assert.Contains("Выполните вручную:\n  claude plugin marketplace update local\n  claude plugin update takt@local", stderr);
         Assert.Equal(2, Runner.Calls.Count);
     }
 
@@ -149,7 +149,7 @@ public sealed class HarnessCommandsTests : CliCase
         var (code, stdout, _) = Run("update", "--harness", "claude-code");
 
         Assert.Equal(0, code);
-        Assert.StartsWith("aiflow 1.0.9 — последняя версия\n", stdout, StringComparison.Ordinal);
+        Assert.StartsWith("takt 1.0.9 — последняя версия\n", stdout, StringComparison.Ordinal);
         Assert.Equal(0, _applied);
         Assert.Equal(5, Runner.Calls.Count);
     }
@@ -160,7 +160,7 @@ public sealed class HarnessCommandsTests : CliCase
         Tools["claude"] = ClaudeExe;
         CheckUpdate = () => throw new AiflowError("GitHub did not answer");
 
-        Assert.Equal((1, string.Empty, "aiflow: GitHub did not answer\n"), Run("update", "--harness", "claude-code"));
+        Assert.Equal((1, string.Empty, "takt: GitHub did not answer\n"), Run("update", "--harness", "claude-code"));
         Assert.Empty(Runner.Calls);
     }
 
@@ -174,7 +174,7 @@ public sealed class HarnessCommandsTests : CliCase
         Assert.Equal(1, code);
         Assert.Equal(1, _applied);
         Assert.EndsWith("installing\n", stdout, StringComparison.Ordinal);
-        Assert.Contains("claude plugin update aiflow@<marketplace>", stderr);
+        Assert.Contains("claude plugin update takt@<marketplace>", stderr);
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public sealed class HarnessCommandsTests : CliCase
         var (code, _, stderr) = Run("mcp", "install", "--harness", "claude-code");
 
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Equal(["plugin list --json", "mcp get aiflow", $"mcp add --transport stdio --scope user aiflow -- {exe} mcp"],
+        Assert.Equal(["plugin list --json", "mcp get takt", $"mcp add --transport stdio --scope user takt -- {exe} mcp"],
             Runner.Args.Select(Line));
     }
 
@@ -223,7 +223,7 @@ public sealed class HarnessCommandsTests : CliCase
         _plugins = "[]";
 
         Assert.Equal(0, Run("mcp", "install", "--harness", "claude-code").Code);
-        Assert.Equal(["plugin list --json", "mcp get aiflow"], Runner.Args.Select(Line));
+        Assert.Equal(["plugin list --json", "mcp get takt"], Runner.Args.Select(Line));
     }
 
     [Fact]
@@ -236,12 +236,12 @@ public sealed class HarnessCommandsTests : CliCase
         var (code, stdout, stderr) = Run("mcp", "install", "--harness", "claude-desktop");
 
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Contains("mcpServers.aiflow добавлен", stdout);
+        Assert.Contains("mcpServers.takt добавлен", stdout);
         Assert.Contains("Перезапустите приложение Claude", stdout);
         var config = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
         Assert.Equal(["theme", "mcpServers", "zoom"], config.Select(p => p.Key));
-        Assert.Equal(["other", "aiflow"], config["mcpServers"]!.AsObject().Select(p => p.Key));
-        Assert.True(JsonNode.DeepEquals(Autostart.DesktopEntry(Desktop), config["mcpServers"]!["aiflow"]));
+        Assert.Equal(["other", "takt"], config["mcpServers"]!.AsObject().Select(p => p.Key));
+        Assert.True(JsonNode.DeepEquals(Autostart.DesktopEntry(Desktop), config["mcpServers"]!["takt"]));
 
         var bytes = File.ReadAllBytes(file);
         var written = File.GetLastWriteTimeUtc(file);
@@ -267,16 +267,16 @@ public sealed class HarnessCommandsTests : CliCase
         foreach (var file in new[] { regular, store })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, """{"mcpServers":{"aiflow":{"command":"/old/aiflow","args":["mcp"]}}}""");
+            File.WriteAllText(file, """{"mcpServers":{"takt":{"command":"/old/aiflow","args":["mcp"]}}}""");
         }
 
         var (code, stdout, _) = Run("mcp", "install", "--harness", "claude-desktop");
 
         Assert.Equal(0, code);
-        Assert.Equal(2, stdout.Split("mcpServers.aiflow заменён").Length - 1);
+        Assert.Equal(2, stdout.Split("mcpServers.takt заменён").Length - 1);
         foreach (var file in new[] { regular, store })
         {
-            Assert.True(JsonNode.DeepEquals(Autostart.DesktopEntry(Desktop), JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!["aiflow"]));
+            Assert.True(JsonNode.DeepEquals(Autostart.DesktopEntry(Desktop), JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!["takt"]));
         }
     }
 

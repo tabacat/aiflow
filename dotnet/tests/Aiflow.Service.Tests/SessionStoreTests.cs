@@ -65,7 +65,7 @@ public sealed class SessionStoreTests : IDisposable
 
         Assert.Empty(store.All());
         Assert.True(File.Exists(path + ".bad"));
-        Assert.Contains(_log, line => line.Contains("aiflow.db.bad", StringComparison.Ordinal));
+        Assert.Contains(_log, line => line.Contains("takt.db.bad", StringComparison.Ordinal));
         store.Save("s1", new MeterRow("k1", Totals(1)), TimeProvider.System);
         Assert.Single(store.All());
     }
@@ -92,7 +92,7 @@ public sealed class SessionStoreTests : IDisposable
         using var again = Open();
 
         Assert.True(File.Exists(path + ".bad"));
-        Assert.Contains(_log, line => line.Contains("aiflow.db.bad", StringComparison.Ordinal));
+        Assert.Contains(_log, line => line.Contains("takt.db.bad", StringComparison.Ordinal));
         Assert.Empty(again.All()); // created again: the numbers are computed anew
     }
 
@@ -115,6 +115,29 @@ public sealed class SessionStoreTests : IDisposable
         Assert.Null(SessionStore.Open(_home, _log.Add));
         Assert.Single(_log, line => line.Contains("schema 2", StringComparison.Ordinal));
         Assert.False(File.Exists(SessionStore.PathIn(_home) + ".bad"));
+    }
+
+    [Fact]
+    public void Migrate_db_renames_legacy_aiflow_db_when_takt_db_is_missing()
+    {
+        var legacy = Path.Combine(_home, SessionStore.LegacyFileName);
+        var fresh = Path.Combine(_home, SessionStore.FileName);
+        File.WriteAllText(legacy, "legacy-db");
+        File.WriteAllText(legacy + "-wal", "legacy-wal");
+
+        SessionStore.MigrateDbIfNeeded(_home);
+
+        Assert.False(File.Exists(legacy));
+        Assert.False(File.Exists(legacy + "-wal"));
+        Assert.Equal("legacy-db", File.ReadAllText(fresh));
+        Assert.Equal("legacy-wal", File.ReadAllText(fresh + "-wal"));
+
+        // When takt.db already exists, legacy aiflow.db is not overwritten over it
+        File.WriteAllText(legacy, "old-leftover");
+        SessionStore.MigrateDbIfNeeded(_home);
+
+        Assert.Equal("legacy-db", File.ReadAllText(fresh));
+        Assert.True(File.Exists(legacy));
     }
 
     [Fact]

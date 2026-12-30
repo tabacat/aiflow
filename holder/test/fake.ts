@@ -137,9 +137,9 @@ export interface Rig {
 
 let counter = 0;
 
-/** A holder over a fake server, in a temporary aiflow home. */
+/** A holder over a fake server, in a temporary takt home. */
 export function rig(major: 1 | 2, launch: Partial<Launch> = {}, record: Partial<SessionRecord> = {}): Rig {
-  const home = mkdtempSync(join(tmpdir(), "aiflow-holder-test-"));
+  const home = mkdtempSync(join(tmpdir(), "takt-holder-test-"));
   const sid = `opencode-${(0x10000000 + Math.floor(Math.random() * 0xeffffff)).toString(16)}`;
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });
@@ -147,7 +147,7 @@ export function rig(major: 1 | 2, launch: Partial<Launch> = {}, record: Partial<
     sid,
     tool: "opencode",
     runner: "holder",
-    format: "aiflow-events/1",
+    format: "takt-events/1",
     status: "idle",
     thread_id: null,
     launch: {
@@ -194,7 +194,7 @@ export function rig(major: 1 | 2, launch: Partial<Launch> = {}, record: Partial<
     adapter: adapterFor,
     channelPath: (s) =>
       process.platform === "win32"
-        ? `\\\\.\\pipe\\aiflow-holder-test-${process.pid}-${++counter}-${s}`
+        ? `\\\\.\\pipe\\takt-holder-test-${process.pid}-${++counter}-${s}`
         : join(home, `h${++counter}.sock`),
     exit: (code) => exits.push(code),
   };

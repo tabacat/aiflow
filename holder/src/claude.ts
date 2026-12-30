@@ -515,7 +515,7 @@ export class Claude implements Adapter {
       ...(autocompact ? { extraArgs: { autocompact: String(Math.max(autocompact, MinAutocompact)) } } : {}),
       cwd: this.launch.cwd,
       env,
-      // the user settings load the installed plugins, among them aiflow with its agents
+      // the user settings load the installed plugins, among them takt with its agents
       settingSources: settingSources ?? ["user", "project", "local"],
       settingsDelivery: "initialize",
       pathToClaudeCodeExecutable: this.launch.serve_argv[this.launch.serve_argv.length - 1],

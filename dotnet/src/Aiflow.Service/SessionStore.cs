@@ -18,8 +18,11 @@ public sealed class SessionStore : IDisposable
     /// <summary>The schema version in <c>PRAGMA user_version</c>.</summary>
     public const int SchemaVersion = 1;
 
-    /// <summary>The file name in the aiflow home.</summary>
-    public const string FileName = "aiflow.db";
+    /// <summary>The file name in the Takt home.</summary>
+    public const string FileName = "takt.db";
+
+    /// <summary>Legacy database file name migrated to <see cref="FileName"/> on first open.</summary>
+    public const string LegacyFileName = "aiflow.db";
 
     private readonly SqliteConnection _db;
     private readonly object _gate = new();
@@ -29,12 +32,42 @@ public sealed class SessionStore : IDisposable
     /// <summary>The path of the database in <paramref name="home"/>.</summary>
     public static string PathIn(string home) => Path.Combine(home, FileName);
 
+    /// <summary>Renames <c>aiflow.db</c> (and WAL/SHM sidecars) to <c>takt.db</c> when <c>takt.db</c> does not yet exist.</summary>
+    public static void MigrateDbIfNeeded(string home)
+    {
+        var fresh = Path.Combine(home, FileName);
+        var legacy = Path.Combine(home, LegacyFileName);
+        if (File.Exists(fresh) || !File.Exists(legacy))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Move(legacy, fresh);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var oldSidecar = legacy + suffix;
+                var newSidecar = fresh + suffix;
+                if (File.Exists(oldSidecar) && !File.Exists(newSidecar))
+                {
+                    File.Move(oldSidecar, newSidecar);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // fall through to normal open
+        }
+    }
+
     /// <summary>
     /// Opens or creates the database of <paramref name="home"/>. Null: the store is not used (a newer schema, or the file
     /// cannot be opened even after it was moved aside); <paramref name="log"/> gets one line about it.
     /// </summary>
     public static SessionStore? Open(string home, Action<string> log)
     {
+        MigrateDbIfNeeded(home);
         var path = PathIn(home);
         for (var attempt = 0; attempt < 2; attempt++)
         {

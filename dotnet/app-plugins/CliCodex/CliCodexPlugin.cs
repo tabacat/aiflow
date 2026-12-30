@@ -101,7 +101,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         var (_, verOut, verErr) = await RunProgramAsync(program, ["--version"], request.WorkFolder, 15_000, cancellationToken).ConfigureAwait(false);
         var version = FirstLine(verOut) ?? FirstLine(verErr);
         var effort = ValidEfforts.Contains(request.Effort ?? string.Empty, StringComparer.Ordinal) ? request.Effort : null;
-        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "aiflow-codex-" + request.SessionId);
+        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "takt-codex-" + request.SessionId);
         Directory.CreateDirectory(jobDir);
 
         var thread = BuildThreadParams(request, jobDir);
@@ -112,7 +112,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         }
 
         var serveArgv = new JsonArray([.. program.Select(p => (JsonNode?)p), "app-server"]);
-        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "aiflow"];
+        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
 
         return new CliLaunchResult
         {
@@ -170,7 +170,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         }
 
         var serveArgv = new JsonArray([.. program.Select(p => (JsonNode?)p), "app-server"]);
-        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "aiflow"];
+        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
 
         return Task.FromResult(new CliLaunchResult
         {
@@ -207,7 +207,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false };
         }
 
-        var (code, stdout, _) = await RunProgramAsync(program, ["plugin", "list", "--marketplace", "aiflow-local", "--json"], null, 10_000, cancellationToken).ConfigureAwait(false);
+        var (code, stdout, _) = await RunProgramAsync(program, ["plugin", "list", "--marketplace", "takt-local", "--json"], null, 10_000, cancellationToken).ConfigureAwait(false);
         if (code != 0)
         {
             return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false };
@@ -219,7 +219,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             {
                 foreach (var item in installed.OfType<JsonObject>())
                 {
-                    if (item["name"]?.GetValue<string>() == "aiflow" && item["marketplaceName"]?.GetValue<string>() == "aiflow-local")
+                    if (item["name"]?.GetValue<string>() == "takt" && item["marketplaceName"]?.GetValue<string>() == "takt-local")
                     {
                         var ver = item["version"]?.GetValue<string>();
                         return new CliHarnessStatus
@@ -383,7 +383,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         }
 
         var stagedRoot = StagedCodexRoot();
-        var stagedPlugin = Path.Combine(stagedRoot, "aiflow");
+        var stagedPlugin = Path.Combine(stagedRoot, "takt");
         Directory.CreateDirectory(stagedPlugin);
 
         var assetsDir = Path.Combine(_pluginFolder, "harness");
@@ -400,14 +400,14 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
                 CopyDirectory(srcSkills, Path.Combine(stagedPlugin, "skills"));
             }
 
-            var srcAiflowMd = Path.Combine(shared, "AIFLOW.md");
-            if (File.Exists(srcAiflowMd))
+            var srcTaktMd = Path.Combine(shared, "TAKT.md");
+            if (File.Exists(srcTaktMd))
             {
-                File.Copy(srcAiflowMd, Path.Combine(stagedPlugin, "AIFLOW.md"), overwrite: true);
+                File.Copy(srcTaktMd, Path.Combine(stagedPlugin, "TAKT.md"), overwrite: true);
             }
         }
 
-        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "aiflow"];
+        var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
         var mcpPath = Path.Combine(stagedPlugin, "mcp.json");
         if (File.Exists(mcpPath))
         {
@@ -415,7 +415,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             {
                 ["mcpServers"] = new JsonObject
                 {
-                    ["aiflow"] = new JsonObject
+                    ["takt"] = new JsonObject
                     {
                         ["command"] = aiflowArgv[0],
                         ["args"] = new JsonArray([.. aiflowArgv.Skip(1).Select(a => (JsonNode?)a), "mcp"]),
@@ -425,7 +425,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             File.WriteAllText(mcpPath, mcpObj.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", new UTF8Encoding(false));
         }
 
-        File.WriteAllText(Path.Combine(stagedPlugin, "aiflow-version"), "1.0.0\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(stagedPlugin, "takt-version"), "1.0.0\n", new UTF8Encoding(false));
 
         var (mpCode, _, mpErr) = await RunProgramAsync(program, ["plugin", "marketplace", "add", stagedRoot], null, 30_000, ct).ConfigureAwait(false);
         if (mpCode != 0)
@@ -438,13 +438,13 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             };
         }
 
-        var (addCode, _, addErr) = await RunProgramAsync(program, ["plugin", "add", "aiflow@aiflow-local", "--json"], null, 30_000, ct).ConfigureAwait(false);
+        var (addCode, _, addErr) = await RunProgramAsync(program, ["plugin", "add", "takt@takt-local", "--json"], null, 30_000, ct).ConfigureAwait(false);
         return new CliHarnessActionResult
         {
             Ok = addCode == 0,
             Changed = addCode == 0,
             Path = stagedRoot,
-            Message = addCode == 0 ? $"Installed aiflow plugin into Codex from {stagedRoot}" : null,
+            Message = addCode == 0 ? $"Installed Takt plugin into Codex from {stagedRoot}" : null,
             Error = addCode == 0 ? null : string.IsNullOrWhiteSpace(addErr) ? "codex plugin add failed" : addErr.Trim(),
         };
     }
@@ -475,12 +475,12 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             : null;
         if (aiflowArgv is not null)
         {
-            config["mcp_servers.aiflow.command"] = aiflowArgv[0];
-            config["mcp_servers.aiflow.args"] = new JsonArray([.. aiflowArgv.Skip(1).Select(a => (JsonNode?)a), "mcp"]);
+            config["mcp_servers.takt.command"] = aiflowArgv[0];
+            config["mcp_servers.takt.args"] = new JsonArray([.. aiflowArgv.Skip(1).Select(a => (JsonNode?)a), "mcp"]);
 
             if (request.McpServers is { Count: > 0 })
             {
-                config["mcp_servers.aiflow.enabled"] = false;
+                config["mcp_servers.takt.enabled"] = false;
                 foreach (var srv in request.McpServers)
                 {
                     config[$"mcp_servers.{srv.Name}.command"] = srv.Command;
@@ -621,10 +621,15 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
 
     internal static string StagedCodexRoot()
     {
-        var env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var env = Environment.GetEnvironmentVariable("TAKT_HOME");
+        if (string.IsNullOrWhiteSpace(env))
+        {
+            env = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        }
+
         var home = !string.IsNullOrWhiteSpace(env)
             ? env.Trim()
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aiflow");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".takt");
         return Path.Combine(home, "plugins", "codex");
     }
 

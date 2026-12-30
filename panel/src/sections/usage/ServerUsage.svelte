@@ -11,7 +11,7 @@
   import { serverUsage, unpricedText, type ModelRow } from "./usage.ts";
   import UsageCards from "./UsageCards.svelte";
 
-  const STORED = "aiflow.usageClosed";
+  const STORED = "takt.usageClosed";
 
   const { store, ui } = getPanel();
   const usage = $derived(store.state && serverUsage(store.state, ui.projectSort));
@@ -76,7 +76,7 @@
     {/if}
     <p class="note">
       {T("Учитываются сессии задачи и их сабагенты; ревьюер opencode сюда не входит. «Циклы» — сколько раз модель получила весь контекст сессии и ответила (текстом или вызовами инструментов); у ревьюера это шаги opencode. У задач, законченных до версии 0.2.124, циклов нет. «Токены» на доске — вход + выход + запись в кэш. Цена — оценка по тарифам API Anthropic с учётом модели и кэша (чтение из кэша дешевле входа, запись дороже): на подписке вы платите не за токены. Свои тарифы — ",
-        "Counts the task's sessions and their subagents; the opencode reviewer is not included. “Cycles” is how many times the model got the whole session context and answered (with text or tool calls); for the reviewer these are opencode steps. Tasks finished before version 0.2.124 have no cycles. “Tokens” on the board are input + output + cache write. Cost is an estimate at Anthropic API prices, by model and cache (cache reads cost less than input, cache writes more): on a subscription you do not pay per token. Your own prices: ")}<code>prices</code>{T(" в ", " in ")}<code>~/.aiflow/config.json</code>.{unpricedText(usage.unpriced)}
+        "Counts the task's sessions and their subagents; the opencode reviewer is not included. “Cycles” is how many times the model got the whole session context and answered (with text or tool calls); for the reviewer these are opencode steps. Tasks finished before version 0.2.124 have no cycles. “Tokens” on the board are input + output + cache write. Cost is an estimate at Anthropic API prices, by model and cache (cache reads cost less than input, cache writes more): on a subscription you do not pay per token. Your own prices: ")}<code>prices</code>{T(" в ", " in ")}<code>~/.takt/config.json</code>.{unpricedText(usage.unpriced)}
     </p>
   </section>
 {/if}

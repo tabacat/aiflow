@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hashKey, homeKey, nextStep, parseLink, parsePing, parseReply, pipePath, plainAddress, ReadyLink, request, signInLink } from "./channel";
 
-// the same vector is in ServiceInstanceTests of the aiflow service: both sides find one pipe
+// the same vector is in ServiceInstanceTests of the takt service: both sides find one pipe
 test("the key is the start of sha256 of the home path, shared with the service", () => {
   assert.equal(hashKey("c:\\users\\u\\.aiflow"), "d2005583265c2f72");
   assert.equal(homeKey("C:\\Users\\U\\.aiflow\\", "win32"), "d2005583265c2f72");
-  assert.equal(pipePath("C:\\Users\\U\\.aiflow", "win32"), "\\\\.\\pipe\\aiflow-d2005583265c2f72");
+  assert.equal(pipePath("C:\\Users\\U\\.aiflow", "win32"), "\\\\.\\pipe\\takt-d2005583265c2f72");
 });
 
 test("a reply is one JSON object", () => {
@@ -55,7 +55,7 @@ test("panel_link gives the sign-in link of the same panel, else the plain addres
 });
 
 test("without a service the sign-in link is the plain address", async () => {
-  const home = join(tmpdir(), `aiflow-test-none-${process.pid}`);
+  const home = join(tmpdir(), `takt-test-none-${process.pid}`);
   assert.equal(await signInLink(home, "http://127.0.0.1:8765/", 1000), "http://127.0.0.1:8765/");
 });
 
@@ -79,7 +79,7 @@ test("a sign-in link of --url is loaded once and only the plain address is remem
 });
 
 function serve(onLine: (line: string, reply: (text: string) => void) => void): Promise<{ server: Server; path: string }> {
-  const name = `aiflow-test-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  const name = `takt-test-${process.pid}-${Math.random().toString(16).slice(2)}`;
   const path = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
   const server = createServer((socket) => {
     let text = "";
@@ -118,6 +118,6 @@ test("a silent service is no answer after the timeout", async () => {
 });
 
 test("no service is no answer", async () => {
-  const path = process.platform === "win32" ? "\\\\.\\pipe\\aiflow-test-none" : join(tmpdir(), "aiflow-test-none.sock");
+  const path = process.platform === "win32" ? "\\\\.\\pipe\\takt-test-none" : join(tmpdir(), "takt-test-none.sock");
   assert.equal(await request(path, { cmd: "ping" }, 1000), undefined);
 });

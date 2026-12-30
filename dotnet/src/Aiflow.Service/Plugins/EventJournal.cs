@@ -200,7 +200,7 @@ public sealed partial class EventJournal : IDisposable
             var version = Number("PRAGMA user_version;");
             if (version > SchemaVersion)
             {
-                throw new AiflowError(L($"{FileName} создан более новой версией aiflow", $"{FileName} was created by a newer aiflow"));
+                throw new AiflowError(L($"{FileName} создан более новой версией Takt", $"{FileName} was created by a newer Takt"));
             }
 
             Run("PRAGMA journal_mode=WAL;");

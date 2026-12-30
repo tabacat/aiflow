@@ -77,9 +77,9 @@ public sealed class CliAntigravityHarnessTests : IDisposable
     public async Task HarnessStatusAndInstall_StagesSharedAssetsMcpConfigAndHandlesErrors()
     {
         var sharedDir = Path.Combine(_tempDir, "shared");
-        Directory.CreateDirectory(Path.Combine(sharedDir, "skills", "aiflow"));
-        File.WriteAllText(Path.Combine(sharedDir, "AIFLOW.md"), "# Shared aiflow rules\n");
-        File.WriteAllText(Path.Combine(sharedDir, "skills", "aiflow", "SKILL.md"), "# Skill\n");
+        Directory.CreateDirectory(Path.Combine(sharedDir, "skills", "takt"));
+        File.WriteAllText(Path.Combine(sharedDir, "TAKT.md"), "# Shared takt rules\n");
+        File.WriteAllText(Path.Combine(sharedDir, "skills", "takt", "SKILL.md"), "# Skill\n");
 
         var dataDir = Path.Combine(_tempDir, "data");
         Directory.CreateDirectory(dataDir);
@@ -99,7 +99,7 @@ public sealed class CliAntigravityHarnessTests : IDisposable
                     // Omit version in list JSON to also exercise ReadStamp fallback
                     var listJson = new JsonArray(new JsonObject
                     {
-                        ["name"] = "aiflow",
+                        ["name"] = "takt",
                         ["path"] = installedPath,
                     }).ToJsonString();
                     return Task.FromResult(new AgyCommandResult(0, listJson, string.Empty));
@@ -138,15 +138,15 @@ public sealed class CliAntigravityHarnessTests : IDisposable
         Assert.NotNull(installArgv);
         var stagedDir = installArgv![3];
         Assert.True(File.Exists(Path.Combine(stagedDir, "rules", "AGENTS.md")));
-        Assert.True(File.Exists(Path.Combine(stagedDir, "skills", "aiflow", "SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(stagedDir, "skills", "takt", "SKILL.md")));
 
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(stagedDir, "plugin.json")))!.AsObject();
         Assert.Equal(expectedVersion, manifest["version"]!.GetValue<string>());
 
         var mcp = JsonNode.Parse(File.ReadAllText(Path.Combine(stagedDir, "mcp_config.json")))!.AsObject();
         var servers = mcp["mcpServers"]!.AsObject();
-        Assert.Equal("/opt/aiflow", servers["aiflow"]!["command"]!.GetValue<string>());
-        Assert.Contains("--flag", servers["aiflow"]!["args"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal("/opt/aiflow", servers["takt"]!["command"]!.GetValue<string>());
+        Assert.Contains("--flag", servers["takt"]!["args"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal("/opt/aiflow", servers["lsp"]!["command"]!.GetValue<string>());
 
         var after = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "antigravity" }, CancellationToken.None);

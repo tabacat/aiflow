@@ -45,13 +45,13 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, stderr) = Run("doctor");
         Assert.Equal(string.Empty, stderr);
         var lines = Lines(stdout);
-        Assert.Equal($"✓ движок: dotnet — {CommandLine![^1]} (aiflow {BuildInfo.Current})", lines[0]);
-        Assert.Equal(["✓ git", "✓ gh", "✓ claude", "✓ opencode /opt/oc", "✓ .aiflow/config.json", "✓ review_identity: self",
-            "✓ reviewer_tool: opencode", "✓ reviewer_model в .aiflow/config.json", "✓ gh авторизован",
+        Assert.Equal($"✓ движок: dotnet — {CommandLine![^1]} (takt {BuildInfo.Current})", lines[0]);
+        Assert.Equal(["✓ git", "✓ gh", "✓ claude", "✓ opencode /opt/oc", "✓ .takt/config.json", "✓ review_identity: self",
+            "✓ reviewer_tool: opencode", "✓ reviewer_model в .takt/config.json", "✓ gh авторизован",
             "✓ метки GitHub: " + string.Join(", ", OnGitHub), $"✓ Claude Code {Min} или новее", $"✓ ветка {BaseBranch} на origin"],
             lines[1..13]);
         Assert.DoesNotContain(lines, l => l.Contains("python", StringComparison.OrdinalIgnoreCase));
-        Assert.All(lines[13..], l => Assert.StartsWith("• .aiflow/config.json: ", l, StringComparison.Ordinal));
+        Assert.All(lines[13..], l => Assert.StartsWith("• .takt/config.json: ", l, StringComparison.Ordinal));
         Assert.Equal(0, code);
     }
 
@@ -75,8 +75,8 @@ public sealed class DoctorTests : CliCase
         Assert.Equal(1, code);
         var all = DoctorCommand.LabelNames(Store);
         Assert.Contains("✗ метки GitHub: " + string.Join(", ", all) + " — нет в репозитории: " + string.Join(", ", all.Skip(1))
-            + " — aiflow init создаст их", Lines(stdout));
-        Assert.Contains($"✗ ветка {BaseBranch} на origin — git push origin {BaseBranch} или поправьте base_branch в .aiflow/config.json", Lines(stdout));
+            + " — takt init создаст их", Lines(stdout));
+        Assert.Contains($"✗ ветка {BaseBranch} на origin — git push origin {BaseBranch} или поправьте base_branch в .takt/config.json", Lines(stdout));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, _) = Run("doctor", "--quick");
         Assert.Equal(0, code);
         Assert.Empty(Runner.Calls);
-        Assert.Equal("✓ reviewer_model в .aiflow/config.json", Lines(stdout)[^1]);
+        Assert.Equal("✓ reviewer_model в .takt/config.json", Lines(stdout)[^1]);
     }
 
     [Fact]
@@ -138,10 +138,10 @@ public sealed class DoctorTests : CliCase
     public void EngineLineWithoutTheCommandLineAndInEnglish()
     {
         CommandLine = null;
-        Assert.Equal($"✓ движок: dotnet — ? (aiflow {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
+        Assert.Equal($"✓ движок: dotnet — ? (takt {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
         CommandLine = ["dotnet", "/opt/aiflow/aiflow.dll"];
         SetLang("en");
-        Assert.Equal($"✓ engine: dotnet — /opt/aiflow/aiflow.dll (aiflow {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
+        Assert.Equal($"✓ engine: dotnet — /opt/aiflow/aiflow.dll (takt {BuildInfo.Current})", Lines(Run("doctor", "--quick").Out)[0]);
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class DoctorTests : CliCase
         SetConfig(new() { ["review_identity"] = "robot" });
         var (code, stdout, stderr) = Run("doctor", "--hook");
         Assert.Equal((0, string.Empty), (code, stderr));
-        Assert.Equal("{\"systemMessage\": \"aiflow: среда не готова\\n✗ claude — не найден в PATH\\n"
+        Assert.Equal("{\"systemMessage\": \"takt: среда не готова\\n✗ claude — не найден в PATH\\n"
             + "✗ review_identity: robot — ожидается self или bot\"}\n", stdout);
         Assert.Empty(Runner.Calls); // quick: no process
     }
@@ -215,7 +215,7 @@ public sealed class DoctorTests : CliCase
         var (code, stdout, _) = Run("doctor");
         Assert.Equal(1, code);
         var lines = Lines(stdout);
-        Assert.Contains("✗ .aiflow/config.json — выполните aiflow init", lines);
+        Assert.Contains("✗ .takt/config.json — выполните takt init", lines);
         Assert.DoesNotContain(lines, l => l.Contains("reviewer_model", StringComparison.Ordinal) || l.Contains("метки", StringComparison.Ordinal));
     }
 

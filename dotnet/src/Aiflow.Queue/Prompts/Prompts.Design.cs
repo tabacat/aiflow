@@ -17,7 +17,7 @@ public static partial class Prompts
         var earlier = StrOr(t[TaskKeys.DesignNotes]).Trim();
         var pr = JsonRead.Str(t["pr"]);
         return WithSearchRule(
-            $"aiflow interface design {tid}: {Get(t, "title")}\n"
+            $"Takt interface design {tid}: {Get(t, "title")}\n"
             + TaskText(store, t) + UserMessageNote(t)
             + "You are the designer: draw the interface of this task together with the user, before anyone plans it. After you "
             + "a planner checks the data and plans the work, and a worker connects your components.\n"
@@ -34,7 +34,7 @@ public static partial class Prompts
             + AllAmendments(t, "\n\n")
             + "Draw the first version now, show it in the preview, tell the user what is ready and where to look, and end your "
             + "turn: the user replies in this session. When the user says that the design is ready, commit and run "
-            + $"aiflow report {tid} --role designer --status designed --summary \"<one line>\" --details-file <note for the "
+            + $"takt report {tid} --role designer --status designed --summary \"<one line>\" --details-file <note for the "
             + "planner>, as in your instructions (section \"Finish\").",
             cfg);
     }
@@ -56,7 +56,7 @@ public static partial class Prompts
         return (done
                 ? "The interface of this task is already designed with the user. The branch "
                   + $"ai/{tid} exists and has the design commits: real components with example data. Keep these commits: do not "
-                  + "create the branch again and do not start it from the base branch; aiflow start-pr takes the branch as it is. "
+                  + "create the branch again and do not start it from the base branch; takt start-pr takes the branch as it is. "
                   + "Obey the section \"After the interface design\" of your instructions. The designer's note:\n\n"
                   + $"{StrOr(t[TaskKeys.DesignNotes]).Trim()}\n\n"
                 : string.Empty)
@@ -92,9 +92,9 @@ public static partial class Prompts
     {
         var notes = DesignStage.Notes(cfg);
         var dir = DesignStage.Dir(cfg);
-        return $"The preview of the interface: aiflow serve {tid} (nothing after the id). It runs the project command "
+        return $"The preview of the interface: takt serve {tid} (nothing after the id). It runs the project command "
             + $"`{DesignStage.Command(cfg)}`{(dir.Length > 0 ? $" in {dir}" : string.Empty)}, prints the address and keeps the "
-            + "process; the same command again restarts it. --list shows it, --stop stops it. aiflow refuses any other command at "
+            + "process; the same command again restarts it. --list shows it, --stop stops it. Takt refuses any other command at "
             + "this stage: do not start the application, its servers or a preview of your own.\n"
             + (notes.Length > 0 ? $"The project says about the preview: {notes}\n" : string.Empty);
     }

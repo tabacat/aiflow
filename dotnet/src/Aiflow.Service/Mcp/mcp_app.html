@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aiflow</title>
+<title>Takt</title>
 <style>
 :root {
   --bg: var(--color-background-primary, #fcfcfb);
@@ -99,7 +99,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 </head>
 <body>
 <div class="top">
-  <h1 id="heading">aiflow</h1>
+  <h1 id="heading">Takt</h1>
   <div class="meta"><span id="stamp"></span><button id="refresh" type="button"></button></div>
 </div>
 <div id="root"></div>
@@ -189,7 +189,7 @@ function render() {
 }
 
 function renderTasks(d) {
-  $("heading").textContent = d.scope === "all" ? T("Задачи aiflow — все", "aiflow tasks: all") : T("Задачи aiflow", "aiflow tasks");
+  $("heading").textContent = d.scope === "all" ? T("Задачи Takt — все", "Takt tasks: all") : T("Задачи Takt", "Takt tasks");
   if (!d.projects || !d.projects.length) { setHTML("root", `<div class="empty">${T("Проектов нет.", "No projects.")}</div>`); return; }
   setHTML("root", d.projects.map((p) => {
     const active = p.tasks.filter((t) => !DONE.has(t.state)).length;
@@ -233,8 +233,8 @@ const SERIES = { "Opus": "--s1", "Sonnet": "--s2", "Haiku": "--s3", "Fable": "--
 function color(name) { return `var(${SERIES[name] || "--s6"})`; }
 
 function renderUsage(d) {
-  $("heading").textContent = T(`Расход aiflow за ${d.days} ${plural(d.days, "день", "дня", "дней")}`,
-    `aiflow usage for the last ${d.days} ${en(d.days, "day", "days")}`);
+  $("heading").textContent = T(`Расход Takt за ${d.days} ${plural(d.days, "день", "дня", "дней")}`,
+    `Takt usage for the last ${d.days} ${en(d.days, "day", "days")}`);
   if (!d.by_model || !d.by_model.length) { setHTML("root", `<div class="empty">${T("За это время расхода нет.", "No usage in this period.")}</div>`); return; }
   const tokens = d.by_model.reduce((s, m) => s + m.tokens, 0);
   const hero = `<div class="hero"><div><b>${money(d.total)}</b><span>${T("всего", "total")}</span></div>
@@ -322,7 +322,7 @@ $("refresh").addEventListener("click", async () => {
   const btn = $("refresh");
   btn.disabled = true;
   try {
-    const name = lastData && lastData.view === "usage" ? "aiflow_usage" : "aiflow_tasks";
+    const name = lastData && lastData.view === "usage" ? "takt_usage" : "takt_tasks";
     show(await request("tools/call", { name, arguments: lastArgs }));
   } catch (err) {
     $("stamp").textContent = T("не обновилось: ", "not refreshed: ") + err.message;
@@ -339,7 +339,7 @@ new ResizeObserver(() => { if (lastData && lastData.view === "usage" && !showTab
 setLang(lang);
 setHTML("root", `<div class="empty">${T("Загружаю данные…", "Loading…")}</div>`);
 if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
-request("ui/initialize", { appInfo: { name: "aiflow", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+request("ui/initialize", { appInfo: { name: "takt", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
   .then((res) => { applyContext(res && res.hostContext); notify("ui/notifications/initialized"); })
   .catch(() => notify("ui/notifications/initialized"));
 </script>

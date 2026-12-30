@@ -636,8 +636,8 @@ public static partial class ViewState
         }
 
         var why = HumanCodes.ShortReason(Text(t["human_reason"]));
-        var next = JsonRead.Truthy(t["retry_requested"]) ? Lang.L("aiflow продолжает задачу", "aiflow sends the task on")
-            : JsonRead.AsString(stop["by"]) == "queue" ? Lang.L("aiflow скоро повторит сам", "aiflow retries it soon")
+        var next = JsonRead.Truthy(t["retry_requested"]) ? Lang.L("Takt продолжает задачу", "Takt sends the task on")
+            : JsonRead.AsString(stop["by"]) == "queue" ? Lang.L("Takt скоро повторит сам", "Takt retries it soon")
             : Lang.L("решает сессия цели", "the goal session decides");
         return why.Length > 0 ? $"{next}: {why}" : next;
     }
@@ -725,7 +725,7 @@ public static partial class ViewState
     {
         if (new FileLock(Path.Combine(store.Runs, "monitor.lock")).Owner() == 0)
         {
-            return Lang.L("проверка плагина ждёт службу aiflow", "the plugin check waits for the aiflow service");
+            return Lang.L("проверка плагина ждёт службу Takt", "the plugin check waits for the Takt service");
         }
 
         var run = Obj(t[TaskKeys.AgentRun]);

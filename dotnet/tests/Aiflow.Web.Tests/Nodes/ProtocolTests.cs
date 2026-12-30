@@ -64,7 +64,7 @@ public sealed class ProtocolTests
 
             Assert.Equal(HttpStatusCode.UpgradeRequired, response.StatusCode);
             ProtocolSchemas.AssertValid("unsupported-protocol.426", body);
-            Assert.Contains("update aiflow", JsonDocument.Parse(body).RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Contains("update takt", JsonDocument.Parse(body).RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
         }
     }
 

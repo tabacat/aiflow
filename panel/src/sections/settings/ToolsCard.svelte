@@ -13,8 +13,8 @@
 
 <svelte:window onfocus={list.focused} />
 
-<span class="intro">{T("CLI, которыми aiflow запускает сессии. В настройках проекта для каждой роли выбирается инструмент из подключённых здесь, затем его модель и effort.",
-  "The CLIs aiflow starts sessions with. In the project settings each role picks a tool connected here, then its model and effort.")}</span>
+<span class="intro">{T("CLI, которыми Takt запускает сессии. В настройках проекта для каждой роли выбирается инструмент из подключённых здесь, затем его модель и effort.",
+  "The CLIs Takt starts sessions with. In the project settings each role picks a tool connected here, then its model and effort.")}</span>
 {#if list.list}
   <div class="rows">{#each list.list as tool (tool.id)}<ToolRow {tool} />{/each}</div>
 {:else}

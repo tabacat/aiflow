@@ -75,8 +75,8 @@ public static class DesignCommands
         if (tid != id || hasCommand || !string.IsNullOrEmpty(c.Args.Str("dir")) || (name is not null && name != DesignStage.PreviewName))
         {
             throw new AiflowError(L(
-                $"задача {id} — на этапе «дизайн интерфейса»: aiflow serve запускает только предпросмотр проекта, без команды, --dir и --name. Нужный вызов: aiflow serve {id}",
-                $"task {id} is at the stage \"interface design\": aiflow serve runs only the project preview, without a command, --dir and --name. The correct call: aiflow serve {id}"));
+                $"задача {id} — на этапе «дизайн интерфейса»: takt serve запускает только предпросмотр проекта, без команды, --dir и --name. Нужный вызов: takt serve {id}",
+                $"task {id} is at the stage \"interface design\": takt serve runs only the project preview, without a command, --dir and --name. The correct call: takt serve {id}"));
         }
 
         var cfg = store.Config();

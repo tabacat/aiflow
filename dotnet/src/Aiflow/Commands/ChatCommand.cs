@@ -17,7 +17,7 @@ public static class ChatCommand
         var store = c.Store(root);
         if (!store.Initialized)
         {
-            throw new AiflowError(L("репозиторий не инициализирован: aiflow init", "the repository is not set up: aiflow init"));
+            throw new AiflowError(L("репозиторий не инициализирован: takt init", "the repository is not set up: takt init"));
         }
 
         var clis = c.Seams.ClisOf(root);

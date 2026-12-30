@@ -5,7 +5,7 @@ import { categories, counted, frequent, HALF_LIFE, JumpList, MAX_ITEMS, parsePro
 
 const HOUR = 3600_000;
 const NOW = Date.UTC(2026, 0, 10);
-const SHELL = { program: "C:\\app\\aiflow-desktop.exe", home: "C:\\Users\\a b\\.aiflow", plusIcon: "C:\\app\\plus.ico" };
+const SHELL = { program: "C:\\app\\takt-desktop.exe", home: "C:\\Users\\a b\\.takt", plusIcon: "C:\\app\\plus.ico" };
 const EN = texts("en");
 
 const key = (n: number) => n.toString(16).padStart(10, "0");
@@ -86,14 +86,14 @@ test("a broken file counts as empty, a broken entry is left out", () => {
 test("the items start the shell of the same home", () => {
   const [section, tasks] = categories(projectItems([project(1)], SHELL, EN), SHELL, EN);
   assert.deepEqual([section.type, section.name], ["custom", "Frequent"]);
-  assert.deepEqual([section.items![0].program, section.items![0].args], [SHELL.program, `--project=${key(1)} "--home=C:\\Users\\a b\\.aiflow"`]);
+  assert.deepEqual([section.items![0].program, section.items![0].args], [SHELL.program, `--project=${key(1)} "--home=C:\\Users\\a b\\.takt"`]);
   assert.equal(tasks.type, "tasks");
-  assert.deepEqual([tasks.items![0].title, tasks.items![0].args, tasks.items![0].iconPath], ["Add project", '--add-project "--home=C:\\Users\\a b\\.aiflow"', SHELL.plusIcon]);
+  assert.deepEqual([tasks.items![0].title, tasks.items![0].args, tasks.items![0].iconPath], ["Add project", '--add-project "--home=C:\\Users\\a b\\.takt"', SHELL.plusIcon]);
   // a root folder ends with a \ that must not escape the quote
   assert.equal(projectItems([project(1)], { ...SHELL, home: "D:\\" }, EN)[0].args, `--project=${key(1)} "--home=D:\\\\"`);
 });
 
-test("without projects there is only the task, in the language of aiflow", () => {
+test("without projects there is only the task, in the language of takt", () => {
   assert.deepEqual(titles(categories([], SHELL, texts("ru"))), [["Добавить проект"]]);
 });
 
@@ -110,7 +110,7 @@ test("the list and the file are written only when they change", () => {
   list.opened(key(1));
   assert.deepEqual([state.sets.length, state.writes], [1, 2]);
 
-  list.setProjects([{ key: key(2), name: "renamed" }]); // one is removed from aiflow, one is renamed
+  list.setProjects([{ key: key(2), name: "renamed" }]); // one is removed from takt, one is renamed
   assert.deepEqual(names(), [["renamed"], ["Add project"]]);
   assert.deepEqual(parseStored(state.file).openings, {});
 });

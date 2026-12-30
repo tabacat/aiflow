@@ -10,7 +10,7 @@ test("zero clears the badge and needs no image", () => {
 
 test("a count with a PNG data URL is accepted, with a default description", () => {
   assert.deepEqual(parseBadge(3, PNG, "3 waiting"), { count: 3, dataUrl: PNG, description: "3 waiting" });
-  assert.equal((parseBadge(3, PNG, 5) as { description: string }).description, "aiflow: 3");
+  assert.equal((parseBadge(3, PNG, 5) as { description: string }).description, "Takt: 3");
 });
 
 test("a bad count is refused", () => {

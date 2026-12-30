@@ -79,12 +79,12 @@ public sealed partial class CodexCli(string root, HostedSeams? seams = null) : H
 
         if (Seams.Aiflow() is { Count: > 0 } aiflow)
         {
-            config["mcp_servers.aiflow.command"] = aiflow[0];
-            config["mcp_servers.aiflow.args"] = Strings(aiflow.Skip(1).Append("mcp"));
+            config["mcp_servers.takt.command"] = aiflow[0];
+            config["mcp_servers.takt.args"] = Strings(aiflow.Skip(1).Append("mcp"));
             if (ServerOf(record) is { } server)
             {
                 // the user's own codex can have it too: an agent of a plugin has no use for the board of all projects
-                config["mcp_servers.aiflow.enabled"] = false;
+                config["mcp_servers.takt.enabled"] = false;
                 const string Key = "mcp_servers." + AgentRun.Server;
                 config[Key + ".command"] = server.Argv[0];
                 config[Key + ".args"] = server.Args();
@@ -118,7 +118,7 @@ public sealed partial class CodexCli(string root, HostedSeams? seams = null) : H
     }
 
     /// <summary>
-    /// The launch of one read-only reviewer turn (<c>aiflow-holder once</c>) in the review checkout <paramref name="cwd"/>:
+    /// The launch of one read-only reviewer turn (<c>takt-holder once</c>) in the review checkout <paramref name="cwd"/>:
     /// a new thread that is not kept (<c>ephemeral</c>), the sandbox <c>read-only</c> and no approvals.
     /// </summary>
     public static JsonObject ReviewLaunch(IReadOnlyList<string> program, string model, string effort, string cwd)
@@ -153,9 +153,9 @@ public sealed partial class CodexCli(string root, HostedSeams? seams = null) : H
     }
 
     /// <summary>
-    /// The aiflow hooks for Codex, as the JSON of its <c>hooks</c> table: the search guard before and after the shell and
+    /// The Takt hooks for Codex, as the JSON of its <c>hooks</c> table: the search guard before and after the shell and
     /// the patches, the amendments inbox after a tool and at the end of a turn, the prompts of the user. Each runs
-    /// <c>aiflow hook &lt;name&gt; --cli codex</c>.
+    /// <c>takt hook &lt;name&gt; --cli codex</c>.
     /// </summary>
     public static JsonObject Hooks(IReadOnlyList<string> aiflow)
     {

@@ -307,7 +307,7 @@ public static class Stats
         var o = new StringBuilder();
         var days = Formats.Count(s["days"]);
         var span = days != 0 ? Lang.L($"за {days} дн", $"for {days} days") : Lang.L("за всё время", "for all time");
-        o.Append("aiflow · ").Append(name).Append(" · ").Append(Lang.L("статистика ", "stats ")).Append(span).Append('\n');
+        o.Append("takt · ").Append(name).Append(" · ").Append(Lang.L("статистика ", "stats ")).Append(span).Append('\n');
         var total = Formats.Count(s["tasks"]);
         if (total == 0)
         {

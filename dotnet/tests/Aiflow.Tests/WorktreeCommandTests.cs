@@ -114,7 +114,7 @@ public sealed class DropWorktreeCommandTests : CommandTests
         var res = Drop();
         Assert.Equal("done", JsonRead.Str(res["status"]));
         Assert.Contains("незакоммиченное", JsonRead.Str(res["stashed"]), StringComparison.Ordinal);
-        Assert.Contains("aiflow: a", Stashes(), StringComparison.Ordinal);
+        Assert.Contains("takt: a", Stashes(), StringComparison.Ordinal);
         Assert.Contains("new.txt", Git(Project.Root, "show", "--name-only", "--format=", "stash@{0}^3").Stdout, StringComparison.Ordinal);
     }
 

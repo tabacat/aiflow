@@ -12,7 +12,9 @@ public static class NodeProtocol
     /// <summary>The paths of the first protocol: a node that still uses them is told to update.</summary>
     public const string RetiredPrefix = "/node/v1";
 
-    public const string VersionHeader = "X-Aiflow-Protocol";
+    public const string VersionHeader = "X-Takt-Protocol";
+
+    public const string LegacyVersionHeader = "X-Aiflow-Protocol";
 
     public const int Version = 2;
 
@@ -53,15 +55,18 @@ public static class NodeProtocol
         app.Use(async (context, next) =>
         {
             var retired = context.Request.Path.StartsWithSegments(RetiredPrefix);
+            var versionValues = context.Request.Headers.TryGetValue(VersionHeader, out var taktVersion)
+                ? taktVersion
+                : context.Request.Headers[LegacyVersionHeader];
             if (retired
-                || (context.Request.Path.StartsWithSegments(PathPrefix) && !IsSupported(context.Request.Headers[VersionHeader])))
+                || (context.Request.Path.StartsWithSegments(PathPrefix) && !IsSupported(versionValues)))
             {
                 context.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
                 await context.Response.WriteAsJsonAsync(
                     new UnsupportedBody(
                         "unsupported_protocol",
                         retired
-                            ? "This server needs a newer aiflow: update aiflow on this computer, then connect it again with a code from the panel of the server."
+                            ? "This server needs a newer Takt: update takt on this computer, then connect it again with a code from the panel of the server."
                             : $"Send the header {VersionHeader} with one of the supported versions.",
                         Supported),
                     Json);

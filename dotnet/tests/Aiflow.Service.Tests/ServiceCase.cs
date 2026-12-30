@@ -136,7 +136,7 @@ public abstract class ServiceCase : IDisposable
     /// <summary>The events of the project log (<c>events.jsonl</c>).</summary>
     protected List<JsonObject> LoggedEvents()
     {
-        var path = Path.Combine(Store.Runs, "events.jsonl");
+        var path = Path.Combine(new Store(Root, Clock).Runs, "events.jsonl");
         return File.Exists(path)
             ? [.. File.ReadAllLines(path).Where(l => l.Length > 0).Select(l => (JsonObject)JsonNode.Parse(l)!)]
             : [];

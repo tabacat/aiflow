@@ -65,8 +65,8 @@ public sealed class OriginTests : ServiceCase
         Assert.Equal(404, code);
         Assert.Equal("not_found", JsonRead.Str(data!["error"]));
         var request = Assert.Single(stub.Requests);
-        Assert.Equal("2", request.Headers["x-aiflow-protocol"]);
-        Assert.StartsWith("aiflow/", request.Headers["user-agent"], StringComparison.Ordinal);
+        Assert.Equal("2", request.Headers["x-takt-protocol"]);
+        Assert.StartsWith("takt/", request.Headers["user-agent"], StringComparison.Ordinal);
         Assert.Equal("""{"node_id": "n"}""", request.Body);
         Assert.Equal("application/json", request.Headers["content-type"]);
     }

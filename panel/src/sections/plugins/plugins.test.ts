@@ -39,7 +39,7 @@ const place = () => screen.getByRole("region", { name: "Acme Board" });
 const frame = () => document.querySelector("iframe");
 const names = () => within(place()).queryAllByRole("button").map((one) => one.textContent!.trim());
 const ready = (from: { source?: Window | null; origin?: string; data?: unknown } = {}) => {
-  window.dispatchEvent(new MessageEvent("message", { source: frame()!.contentWindow, origin: "http://localhost:51000", data: { type: "aiflow:ready" }, ...from }));
+  window.dispatchEvent(new MessageEvent("message", { source: frame()!.contentWindow, origin: "http://localhost:51000", data: { type: "takt:ready" }, ...from }));
   return tick();
 };
 /** What the page gets. */
@@ -50,7 +50,7 @@ test.each<[string, Partial<PluginState>, string, string[]]>([
   ["starting again", { state: "starting", tab: { error: "the board is closed" } }, "starts again", []],
   ["off", { state: "off", tab: {} }, "is off", ["Turn on", "Plugin settings"]],
   ["failed", { state: "failed", tab: { error: "the board is closed" } }, "the board is closed", ["Start again", "Plugin settings"]],
-  ["incompatible", { state: "incompatible", tab: { error: "Update aiflow." } }, "Update aiflow.", ["Plugin settings"]],
+  ["incompatible", { state: "incompatible", tab: { error: "Update Takt." } }, "Update Takt.", ["Plugin settings"]],
   ["consent without the old version", { state: "consent", tab: {} }, "needs your consent", ["Plugin settings"]],
 ])("%s: says why there is no page", async (_, changes, text, buttons) => {
   now = { ...board, ...changes };
@@ -138,7 +138,7 @@ test("the page gets the look when it is there, when it loads itself again and at
   await open();
   const post = listen();
   await ready();
-  expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "aiflow:look", scheme: "light", language: "en" }), "http://localhost:51000");
+  expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "takt:look", scheme: "light", language: "en" }), "http://localhost:51000");
   expect(Object.keys((post.mock.calls[0]![0] as { values: object }).values).sort()).toEqual(
     ["bg", "fail", "focus", "font", "ink", "line", "line-strong", "link", "mono", "muted", "ok", "surface", "surface-2", "warn"]);
   await ready();
@@ -154,7 +154,7 @@ test("the page gets the look when it is there, when it loads itself again and at
 });
 
 const openTask = (from: Parameters<typeof ready>[0] = {}) =>
-  ready({ data: { type: "aiflow:open-task", project: "analytics", task: "funnel-dashboard" }, ...from });
+  ready({ data: { type: "takt:open-task", project: "analytics", task: "funnel-dashboard" }, ...from });
 
 test("the page opens a task on the board", async () => {
   const panel = await open();
@@ -167,7 +167,7 @@ test("the page opens a task on the board", async () => {
 test("a task that is gone gives a message, and the page stays", async () => {
   const { ui } = await open();
   await ready();
-  await openTask({ data: { type: "aiflow:open-task", project: "analytics", task: "gone" } });
+  await openTask({ data: { type: "takt:open-task", project: "analytics", task: "gone" } });
   expect(toasts.text).toBe("This task is no longer in the panel");
   expect(ui.tab).toBe("plugin:acme-board");
 });
@@ -176,8 +176,8 @@ test.each([
   ["another window", true, () => ({ source: window })],
   ["another site in the frame", true, () => ({ origin: "http://localhost:51001" })],
   ["a page that is not ready", false, () => ({})],
-  ["a project that is no text", true, () => ({ data: { type: "aiflow:open-task", project: 1, task: "funnel-dashboard" } })],
-  ["a message without a task", true, () => ({ data: { type: "aiflow:open-task", project: "analytics" } })],
+  ["a project that is no text", true, () => ({ data: { type: "takt:open-task", project: 1, task: "funnel-dashboard" } })],
+  ["a message without a task", true, () => ({ data: { type: "takt:open-task", project: "analytics" } })],
 ])("%s opens no task", async (_, isReady, from) => {
   toasts.text = "";
   const { ui } = await open();
@@ -187,19 +187,19 @@ test.each([
   expect(toasts.text).toBe("");
 });
 
-/** Runs the script that aiflow gives to the page of a plugin, in a window whose parent is `parent`. */
+/** Runs the script that Takt gives to the page of a plugin, in a window whose parent is `parent`. */
 function runScript(page: Record<string, unknown>, parent: unknown): { openTask: (project: string, task: string) => void } {
-  const script = readFileSync(path.join(import.meta.dirname, "../../../../dotnet/src/Aiflow.PluginHost/Tab/aiflow.js"), "utf8");
+  const script = readFileSync(path.join(import.meta.dirname, "../../../../dotnet/src/Aiflow.PluginHost/Tab/takt.js"), "utf8");
   new Function("window", "parent", "addEventListener", script)(page, parent, () => undefined);
-  return page.aiflow as ReturnType<typeof runScript>;
+  return page.takt as ReturnType<typeof runScript>;
 }
 
-test("aiflow.js sends the task to the panel, and alone in a window it sends nothing", () => {
+test("takt.js sends the task to the panel, and alone in a window it sends nothing", () => {
   const postMessage = vi.fn();
   const framed = runScript({}, { postMessage });
-  expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "aiflow:ready" }, "*");
+  expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "takt:ready" }, "*");
   framed.openTask("webshop", "paint");
-  expect(postMessage).toHaveBeenLastCalledWith({ type: "aiflow:open-task", project: "webshop", task: "paint" }, "*");
+  expect(postMessage).toHaveBeenLastCalledWith({ type: "takt:open-task", project: "webshop", task: "paint" }, "*");
 
   postMessage.mockClear();
   const alone = { postMessage };

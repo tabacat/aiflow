@@ -1,32 +1,32 @@
-/* On top of aiflow.css, with the colours of the panel. */
+/* On top of takt.css, with the colours of the panel. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 main { max-width: 1000px; margin: 0 auto; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
 h1 { margin: 0; font-size: 20px; }
 h2 { margin: 0; font-size: 17px; }
-h3 { margin: 16px 0 6px; font-size: 13px; color: var(--aiflow-muted); font-weight: 600; }
+h3 { margin: 16px 0 6px; font-size: 13px; color: var(--takt-muted); font-weight: 600; }
 p { margin: 0; }
-code { font: 13px var(--aiflow-mono, monospace); }
-.muted { color: var(--aiflow-muted); }
-.bad { color: var(--aiflow-fail); }
-.ok { color: var(--aiflow-ok); }
-.wait { color: var(--aiflow-warn); }
-.notice { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--aiflow-line-strong); border-left: 3px solid var(--aiflow-warn); border-radius: 8px; }
-.notice.error { border-left-color: var(--aiflow-fail); }
-.empty { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; color: var(--aiflow-muted); }
+code { font: 13px var(--takt-mono, monospace); }
+.muted { color: var(--takt-muted); }
+.bad { color: var(--takt-fail); }
+.ok { color: var(--takt-ok); }
+.wait { color: var(--takt-warn); }
+.notice { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--takt-line-strong); border-left: 3px solid var(--takt-warn); border-radius: 8px; }
+.notice.error { border-left-color: var(--takt-fail); }
+.empty { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; color: var(--takt-muted); }
 button[aria-disabled="true"] { opacity: .5; cursor: default; }
-button.main { background: var(--aiflow-ink); border-color: var(--aiflow-ink); color: var(--aiflow-bg); }
+button.main { background: var(--takt-ink); border-color: var(--takt-ink); color: var(--takt-bg); }
 button.main:hover { opacity: .88; }
-button.link { padding: 0; border: 0; background: none; color: var(--aiflow-link); text-align: left; overflow-wrap: anywhere; }
+button.link { padding: 0; border: 0; background: none; color: var(--takt-link); text-align: left; overflow-wrap: anywhere; }
 button.link:hover { text-decoration: underline; }
 
 .records { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.record { padding: 12px 14px; background: var(--aiflow-surface); border: 1px solid var(--aiflow-line); border-radius: 10px; }
+.record { padding: 12px 14px; background: var(--takt-surface); border: 1px solid var(--takt-line); border-radius: 10px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .what { flex: 1 1 260px; min-width: 0; }
 .name { display: flex; gap: 8px; width: 100%; padding: 0; border: 0; background: none; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-.name:hover { background: none; color: var(--aiflow-link); }
+.name:hover { background: none; color: var(--takt-link); }
 .name::before { content: "›"; flex: none; transition: rotate .12s; }
 .name[aria-expanded="true"]::before { rotate: 90deg; }
 .facts { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13px; }
@@ -34,14 +34,14 @@ button.link:hover { text-decoration: underline; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button { padding: 3px 10px; font-size: 13px; }
 .paused .what { opacity: .6; }
-.text { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; background: var(--aiflow-surface-2); border-radius: 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; background: var(--takt-surface-2); border-radius: 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* what an agent gave: text of another program, of any shape */
-.given { max-width: 60ch; color: var(--aiflow-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.given { max-width: 60ch; color: var(--takt-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .history { width: 100%; border-collapse: collapse; font-size: 13px; }
-.history th { font-weight: 500; text-align: left; color: var(--aiflow-muted); }
-.history :is(th, td) { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--aiflow-line); vertical-align: top; }
+.history th { font-weight: 500; text-align: left; color: var(--takt-muted); }
+.history :is(th, td) { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--takt-line); vertical-align: top; }
 
-dialog { width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; overflow: auto; background: var(--aiflow-bg); color: var(--aiflow-ink); border: 1px solid var(--aiflow-line-strong); border-radius: 12px; }
+dialog { width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 20px; overflow: auto; background: var(--takt-bg); color: var(--takt-ink); border: 1px solid var(--takt-line-strong); border-radius: 12px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 #ask { width: min(420px, calc(100vw - 24px)); }
 form, #ask { gap: 14px; }
@@ -50,7 +50,7 @@ form, #ask[open] { display: grid; }
 .field > :is(label, .label) { font-weight: 500; }
 .field :is(input[type="text"], select, textarea) { width: 100%; }
 .field textarea { min-height: 120px; resize: vertical; }
-.field [aria-invalid="true"] { border-color: var(--aiflow-fail); }
+.field [aria-invalid="true"] { border-color: var(--takt-fail); }
 .about { display: grid; gap: 2px; font-size: 13px; overflow-wrap: anywhere; }
 .about:empty { display: none; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -64,7 +64,7 @@ legend { padding: 0 0 4px; font-weight: 500; }
 @media (max-width: 560px) {
   body { padding: 14px 12px; }
   .history thead { display: none; }
-  .history tr { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--aiflow-line); }
+  .history tr { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--takt-line); }
   .history td { padding: 0; border: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -23,9 +23,9 @@
     <ProjectReference Include="..\Aiflow.Plugin.Cli\Aiflow.Plugin.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- What the page of a plugin gets from aiflow (TabServer). -->
-    <EmbeddedResource Include="Tab\aiflow.js" LogicalName="aiflow.js" />
-    <EmbeddedResource Include="Tab\aiflow.css" LogicalName="aiflow.css" />
+    <!-- What the page of a plugin gets from Takt (TabServer, served as takt.{js,css} and legacy aiflow.{js,css}). -->
+    <EmbeddedResource Include="Tab\takt.js" LogicalName="takt.js" />
+    <EmbeddedResource Include="Tab\takt.css" LogicalName="takt.css" />
   </ItemGroup>
   <!-- The names of the .NET assemblies: in the single file they lie in one bundle with those of the app, and only these are for
        a plugin (PluginLoadContext). -->

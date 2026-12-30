@@ -94,7 +94,7 @@ public sealed class PluginChecksTests : IDisposable
     [Fact]
     public async Task A_script_gets_the_run_on_stdin_and_in_the_environment()
     {
-        const string Names = "AIFLOW_CHECK AIFLOW_PHASE AIFLOW_RESULT_FILE AIFLOW_TOOL AIFLOW_PROJECT AIFLOW_PROJECT_FOLDER AIFLOW_TASK AIFLOW_WORK_FOLDER AIFLOW_PLUGIN AIFLOW_AGENT AIFLOW_PLUGIN_DATA";
+        const string Names = "AIFLOW_CHECK AIFLOW_PHASE AIFLOW_RESULT_FILE AIFLOW_TOOL AIFLOW_PROJECT AIFLOW_PROJECT_FOLDER AIFLOW_TASK AIFLOW_WORK_FOLDER AIFLOW_PLUGIN AIFLOW_AGENT AIFLOW_PLUGIN_DATA TAKT_PLUGIN_DATA";
         var checks = Script($"cat > input; for n in {Names}; do eval \"printf '%s|' \\\"\\$$n\\\"\" >> env; done",
             $$"""
             [IO.File]::WriteAllText("$pwd/input", [Console]::In.ReadToEnd())
@@ -105,7 +105,7 @@ public sealed class PluginChecksTests : IDisposable
 
         Assert.Equal("""{"check":"polite","phase":"after","input":"\"Забор\" & $HOME","format":"json","result":"/runs/result.json"}""",
             File.ReadAllText(Path.Combine(Data, "input")));
-        Assert.Equal($"polite|after|/runs/result.json||webshop|/work/web shop|paint|/work/tree|acme|reader|{Data}|", File.ReadAllText(Path.Combine(Data, "env")));
+        Assert.Equal($"polite|after|/runs/result.json||webshop|/work/web shop|paint|/work/tree|acme|reader|{Data}|{Data}|", File.ReadAllText(Path.Combine(Data, "env")));
         File.Delete(Path.Combine(Data, "env"));
 
         await checks.CallAsync(Call(), Long);

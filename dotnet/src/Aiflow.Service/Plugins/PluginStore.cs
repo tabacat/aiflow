@@ -209,7 +209,7 @@ public sealed class PluginStore(string home)
 
         if (schema != Schema)
         {
-            throw Damaged(L("файл записан другой версией aiflow", "another version of aiflow wrote the file"));
+            throw Damaged(L("файл записан другой версией Takt", "another version of Takt wrote the file"));
         }
 
         if (json["sources"] is not JsonArray sources || sources.Any(s => JsonRead.AsString(s) is null) || json["plugins"] is not JsonObject plugins)

@@ -154,4 +154,43 @@ public sealed class NodeSessionTests : IDisposable
         Assert.Equal((HttpStatusCode.Unauthorized, "unknown_session"), (reply.Status, reply.Error));
         Assert.Empty(_host.WithDb(db => db.Snapshots.ToList()));
     }
+
+    [Fact]
+    public async Task Sealed_request_and_socket_accept_legacy_X_Aiflow_headers()
+    {
+        var token = await _host.ApprovedTokenAsync(_node);
+        var keys = _host.KeysOf(token);
+
+        var pollPath = NodeProtocol.PathPrefix + "/commands/poll";
+        var requestId = NodeKey.NewSecret();
+        var sealedBody = keys.SealRequest("POST", pollPath, token, requestId, Poll);
+        using var client = _host.App.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, pollPath)
+        {
+            Content = new ByteArrayContent(sealedBody),
+        };
+        request.Content.Headers.ContentType = new(SealedRequests.ContentType);
+        request.Headers.Add(NodeProtocol.LegacyVersionHeader, NodeProtocol.Version.ToString());
+        request.Headers.Add(SealedRequests.LegacySessionHeader, token);
+        request.Headers.Add(SealedRequests.LegacyRequestHeader, requestId);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var opened = keys.OpenAnswer("POST", pollPath, token, requestId, 200, await response.Content.ReadAsByteArrayAsync());
+        Assert.NotNull(opened);
+
+        var wsPath = NodeProtocol.PathPrefix + "/live";
+        var wsId = NodeKey.NewSecret();
+        var seal = System.Buffers.Text.Base64Url.EncodeToString(keys.SealRequest("GET", wsPath, token, wsId, []));
+        var wsClient = _host.App.Server.CreateWebSocketClient();
+        wsClient.ConfigureRequest = r =>
+        {
+            r.Headers[NodeProtocol.LegacyVersionHeader] = NodeProtocol.Version.ToString();
+            r.Headers[SealedRequests.LegacySessionHeader] = token;
+            r.Headers[SealedRequests.LegacyRequestHeader] = wsId;
+            r.Headers[SealedRequests.LegacySealHeader] = seal;
+        };
+        using var socket = await wsClient.ConnectAsync(new Uri(_host.App.Server.BaseAddress, wsPath), CancellationToken.None);
+        Assert.Equal(System.Net.WebSockets.WebSocketState.Open, socket.State);
+    }
 }

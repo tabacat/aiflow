@@ -17,7 +17,7 @@ public sealed class CliScenarioTests : CliCase
         Assert.Equal("new", State("csv"));
         Assert.Equal(0, Run("tick").Code);
         Assert.Equal("planning", State("csv"));
-        Assert.Equal("aiflow:planner", JsonRead.Str(Claude.Launched[^1]["agent"]));
+        Assert.Equal("takt:planner", JsonRead.Str(Claude.Launched[^1]["agent"]));
 
         // 2. the planner opens the PR with the plan and reports
         Gh.AddPr(12, "csv", draft: true);
@@ -32,7 +32,7 @@ public sealed class CliScenarioTests : CliCase
         Assert.Contains("plan-approved", Gh.Labels(12));
         Assert.Equal(0, Run("tick").Code);
         Assert.Equal("in_progress", State("csv"));
-        Assert.Equal("aiflow:worker", JsonRead.Str(Claude.Launched[^1]["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(Claude.Launched[^1]["agent"]));
 
         // 4. the worker reports the PR ready; the passes take it to the review
         Gh.Prs[12]["isDraft"] = false;

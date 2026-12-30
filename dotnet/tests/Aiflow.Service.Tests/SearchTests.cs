@@ -325,7 +325,7 @@ public sealed class SearchIndexTests : ServiceCase
         Assert.Null(SearchStore.Open(Home, lines.Add));
         Assert.Contains("newer", Assert.Single(lines), StringComparison.Ordinal);
         Assert.True(File.Exists(path));
-        Assert.Contains("aiflow update", Assert.Throws<AiflowError>(() => SearchStore.OpenRead(Home)).Message, StringComparison.Ordinal);
+        Assert.Contains("takt update", Assert.Throws<AiflowError>(() => SearchStore.OpenRead(Home)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

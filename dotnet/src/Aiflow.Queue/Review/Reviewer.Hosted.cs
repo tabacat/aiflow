@@ -102,8 +102,8 @@ public static partial class Reviewer
         var home = cli.Seams.Home;
         var (name, key) = plan ? ("plan-reviewer", "findings") : ("reviewer", "comments");
         var title = plan
-            ? Lang.L($"aiflow: ревью плана PR #{pr}", $"aiflow: plan review of PR #{pr}")
-            : Lang.L($"aiflow: ревью PR #{pr}, раунд {rnd}", $"aiflow: review of PR #{pr}, round {rnd}");
+            ? Lang.L($"Takt: ревью плана PR #{pr}", $"Takt: plan review of PR #{pr}")
+            : Lang.L($"Takt: ревью PR #{pr}, раунд {rnd}", $"Takt: review of PR #{pr}, round {rnd}");
         var effort = ctx.Tool?.Effort ?? string.Empty;
         sleep ??= Thread.Sleep;
         var last = string.Empty;

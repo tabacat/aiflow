@@ -234,7 +234,7 @@ public sealed class AppAddress(ServiceSeams seams, Func<string> panelBase, Panel
 
     // a quiet notification without a tag
     private void Say(string text, string link, IReadOnlyList<(string Label, string Url)>? actions = null) =>
-        seams.ShowToasts([new ToastItem("aiflow", text, link, actions ?? [], Loud: false, Tag: null)]);
+        seams.ShowToasts([new ToastItem("Takt", text, link, actions ?? [], Loud: false, Tag: null)]);
 
     // percent-encoded, the slash too
     private static string Quote(string value) => Uri.EscapeDataString(value);

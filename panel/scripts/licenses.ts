@@ -11,7 +11,7 @@ export function packageOf(module: string): string | null {
 /** The licence texts of everything that the page contains, in `licenses/` of the build: the fonts and the bundled packages. */
 export function licenses(fonts: string): Plugin {
   return {
-    name: "aiflow-licenses",
+    name: "takt-licenses",
     apply: "build",
     generateBundle(_, bundle) {
       const emit = (fileName: string, file: string) => this.emitFile({ type: "asset", fileName: `licenses/${fileName}`, source: readFileSync(file, "utf8") });

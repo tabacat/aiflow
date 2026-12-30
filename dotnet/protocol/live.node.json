@@ -22,7 +22,7 @@
     },
     "events": {
       "type": "array",
-      "description": "history, events: events of the format aiflow-events/1 (session-events/README.md), sanitized as the state; a tool output over 256 KB is cut.",
+      "description": "history, events: events of the format takt-events/1 (or legacy aiflow-events/1; session-events/README.md), sanitized as the state; a tool output over 256 KB is cut.",
       "items": {
         "type": "object",
         "properties": {

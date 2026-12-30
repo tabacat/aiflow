@@ -9,7 +9,7 @@ import type { Store } from "./store.svelte.ts";
 import { findProject, findTask } from "./tasks.ts";
 import type { ActionRequest, ActionResult } from "./types.ts";
 
-const BUSY_KEY = "aiflow.busy";
+const BUSY_KEY = "takt.busy";
 const BUSY_MS = 3 * 60_000;
 const RELOAD_MS = 600;
 

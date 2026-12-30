@@ -66,10 +66,10 @@ public sealed class ClaudeTaskTests : ProjectCase
     });
 
     [Theory]
-    [InlineData(null, "planner", "aiflow:planner")]
-    [InlineData("ask", "planner", "aiflow:planner")]
-    [InlineData("discuss", "planner", "aiflow:planner")]
-    [InlineData("session", "worker", "aiflow:session")]
+    [InlineData(null, "planner", "takt:planner")]
+    [InlineData("ask", "planner", "takt:planner")]
+    [InlineData("discuss", "planner", "takt:planner")]
+    [InlineData("session", "worker", "takt:session")]
     public void A_role_starts_in_a_holder_and_its_entry_keeps_the_conversation(string? kind, string role, string agent)
     {
         Add("a", kind is null ? null : new JsonObject { ["kind"] = kind });
@@ -293,7 +293,7 @@ public sealed class ClaudeTaskTests : ProjectCase
         var entry = Entry("a", "worker");
         Assert.Equal((OldId, Uuid), (JsonRead.Str(entry["continues"]), JsonRead.Str(entry["session_id"])));
         Assert.StartsWith("claude-", JsonRead.Str(entry["id"]), StringComparison.Ordinal);
-        Assert.Equal("aiflow:worker", JsonRead.Str(Options["agent"]));
+        Assert.Equal("takt:worker", JsonRead.Str(Options["agent"]));
         Assert.Contains("without a final report", LastPrompt);
 
         // imported once: the next wake is in the same session
@@ -327,7 +327,7 @@ public sealed class ClaudeTaskTests : ProjectCase
 
         Amend("a", "ещё одно");
         Tick();
-        Assert.Equal("aiflow:session", JsonRead.Str(Options["agent"]));
+        Assert.Equal("takt:session", JsonRead.Str(Options["agent"]));
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public sealed class ClaudeTaskTests : ProjectCase
         Old("a", "worker", "in_progress", "planner: a", finished: false);
         Tick();
 
-        Assert.Equal("aiflow:planner", JsonRead.Str(Options["agent"]));
+        Assert.Equal("takt:planner", JsonRead.Str(Options["agent"]));
     }
 
     [Fact]
@@ -395,8 +395,8 @@ public sealed class ClaudeTaskTests : ProjectCase
         Assert.True(started);
         Assert.Equal(1, Stops);
         Assert.Null(_cc.Turns[^1]["prompt"]); // the chat is ready without a turn of the model
-        Assert.Equal("aiflow:orchestrator", JsonRead.Str(Options["agent"]));
-        Assert.Contains("aiflow status --intake-rules", JsonRead.Str(Options["systemPrompt"]!["append"]));
+        Assert.Equal("takt:orchestrator", JsonRead.Str(Options["agent"]));
+        Assert.Contains("takt status --intake-rules", JsonRead.Str(Options["systemPrompt"]!["append"]));
         var mark = (JsonObject)AiflowJson.Read(Path.Combine(Store.Runs, "orchestrator_chat.json"))!;
         Assert.Equal((sid, _cc.Cli.SessionId(sid)), (JsonRead.Str(mark["sid"]), JsonRead.Str(mark["session_id"])));
         Assert.Equal((sid, false), Coordinator.Open(Store, Clis));

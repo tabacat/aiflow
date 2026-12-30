@@ -35,7 +35,7 @@ public sealed class AutoApproveTests : ProjectCase
     {
         Add("a", new JsonObject { ["auto_approve"] = Flag() });
         Tick();
-        Assert.Contains("aiflow approves the plan by itself", JsonRead.Str(LastLaunched["prompt"]), StringComparison.Ordinal);
+        Assert.Contains("Takt approves the plan by itself", JsonRead.Str(LastLaunched["prompt"]), StringComparison.Ordinal);
         PlanReady();
 
         List<JsonObject> events = [.. Tick(), .. Tick()];
@@ -312,10 +312,10 @@ public sealed class AutoApprovePathTests : GoalCase
         Assert.Equal([Ci], Granted("a"));
         Assert.Equal("planning", State("a"));
         var note = Assert.Single(Task("a")["history"]!.AsArray(), h => JsonRead.Str(h!["note"]).Contains(Ci, StringComparison.Ordinal)
-            && JsonRead.Str(h["note"]).StartsWith("aiflow разрешил", StringComparison.Ordinal));
+            && JsonRead.Str(h["note"]).StartsWith("Takt разрешил", StringComparison.Ordinal));
         Assert.DoesNotContain("цел", JsonRead.Str(note!["note"]), StringComparison.Ordinal);
         var told = Assert.Single(Store.Events(100).OfType<JsonObject>().Select(e => JsonRead.Str(e["text"])),
-            x => x.Contains("aiflow разрешил защищённые пути", StringComparison.Ordinal));
+            x => x.Contains("Takt разрешил защищённые пути", StringComparison.Ordinal));
         Assert.DoesNotContain("цел", told, StringComparison.Ordinal);
     }
 

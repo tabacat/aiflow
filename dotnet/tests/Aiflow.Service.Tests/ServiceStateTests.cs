@@ -338,7 +338,7 @@ public sealed class ServiceStateTests : ServiceCase
     {
         var e = Assert.Throws<AiflowError>(() => new ServiceState(Seams).Ensure(wait: 1));
 
-        Assert.Equal($"служба aiflow не запустилась, см. {Path.Combine(Home, "service.log")}", e.Message);
+        Assert.Equal($"служба Takt не запустилась, см. {Path.Combine(Home, "service.log")}", e.Message);
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class ServiceStateTests : ServiceCase
         latest = "1.0.4";
         host.CheckRelease();
 
-        Assert.Single(LogText.ToString().Split('\n'), l => l.Contains("доступна версия aiflow 1.0.9", StringComparison.Ordinal));
+        Assert.Single(LogText.ToString().Split('\n'), l => l.Contains("доступна версия Takt 1.0.9", StringComparison.Ordinal));
         Assert.Null(host.NewerRelease);
         Assert.Equal(0, applied);
     }

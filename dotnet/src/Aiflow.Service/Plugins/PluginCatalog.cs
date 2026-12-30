@@ -19,7 +19,7 @@ public sealed record CatalogVersion(string Version, PluginApi Api, string? MinAi
         // a pre-release has what its version will have
         if (MinAiflow is not null && !BuildInfo.IsDevVersion(aiflow) && ServiceClient.CompareVersions(BuildInfo.Numeric(aiflow), MinAiflow) < 0)
         {
-            return L($"Нужен aiflow {MinAiflow} или новее. Обновите aiflow.", $"It needs aiflow {MinAiflow} or newer. Update aiflow.");
+            return L($"Нужен Takt {MinAiflow} или новее. Обновите Takt.", $"It needs Takt {MinAiflow} or newer. Update Takt.");
         }
 
         return Api.Problem(PluginApi.Current);
@@ -51,7 +51,7 @@ public sealed partial record PluginCatalog(IReadOnlyList<CatalogPlugin> Plugins,
 
         if (JsonRead.Int(json["schema"]) != 1)
         {
-            throw new AiflowError(L($"{FileName}: этот aiflow читает только schema 1", $"{FileName}: this aiflow reads only schema 1"));
+            throw new AiflowError(L($"{FileName}: этот Takt читает только schema 1", $"{FileName}: this Takt reads only schema 1"));
         }
 
         var plugins = new List<CatalogPlugin>();
@@ -114,7 +114,8 @@ public sealed partial record PluginCatalog(IReadOnlyList<CatalogPlugin> Plugins,
         var version = JsonRead.AsString(item["version"]);
         var file = JsonRead.AsString(item["file"]) ?? string.Empty;
         var sha = JsonRead.AsString(item["sha256"]) ?? string.Empty;
-        var least = JsonRead.AsString(item["min_aiflow"]);
+        var minNode = item["min_takt"] ?? item["min_aiflow"];
+        var least = JsonRead.AsString(minNode);
         why = string.Empty;
         if (!PluginManifest.IsVersion(version))
         {
@@ -124,9 +125,9 @@ public sealed partial record PluginCatalog(IReadOnlyList<CatalogPlugin> Plugins,
         {
             why = L($"{version}: неверный api", $"{version}: a wrong api");
         }
-        else if (item["min_aiflow"] is not null && !PluginManifest.IsVersion(least))
+        else if (minNode is not null && !PluginManifest.IsVersion(least))
         {
-            why = L($"{version}: неверный min_aiflow", $"{version}: a wrong min_aiflow");
+            why = L($"{version}: неверный min_takt", $"{version}: a wrong min_takt");
         }
         else if (!ShaText().IsMatch(sha))
         {

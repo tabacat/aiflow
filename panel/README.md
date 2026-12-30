@@ -1,6 +1,6 @@
-# The aiflow panel
+# The takt panel
 
-The page of the aiflow panel: Svelte 5, TypeScript, Vite, Storybook. The local service, the server, the installed app and the window of
+The page of the takt panel: Svelte 5, TypeScript, Vite, Storybook. The local service, the server, the installed app and the window of
 the desktop app all show it.
 
 The app contains the build of this folder. `dotnet build` and `dotnet run` make it themselves
@@ -14,7 +14,7 @@ Node 24.2 or newer. All commands run in `panel/`, after `npm ci`.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | dev server on http://127.0.0.1:5173 with the demo panel on port 8766 behind it |
-| `npm run dev:service` | the same with the running aiflow service on port 8765: real projects, real actions |
+| `npm run dev:service` | the same with the running takt service on port 8765: real projects, real actions |
 | `npm run storybook` | Storybook on http://127.0.0.1:6006 |
 | `npm run check` | types of `.ts` and `.svelte` files; a warning is a failure |
 | `npm test` | Vitest |
@@ -28,7 +28,7 @@ Start the demo panel first, from the root of the repository:
 dotnet run --project dotnet/src/Aiflow -- ui --demo --port 8766
 ```
 
-`AIFLOW_PANEL_URL` names another panel. `/?demo=<scenario>` chooses the data of the demo: `board`, `goal`, `console`, `noprojects`,
+`TAKT_PANEL_URL` names another panel. `/?demo=<scenario>` chooses the data of the demo: `board`, `goal`, `console`, `noprojects`,
 `loading`, `offline`, `offlinestale` and others.
 
 The dev server asks the backend for the page on each load and puts its token, mode, language, nonce, CSP and cookies into
@@ -40,7 +40,7 @@ except the avatars of GitHub (images only).
 | Folder | What is in it |
 | --- | --- |
 | `src/styles`, `src/fonts` | colour, shadow and font tokens, reset, fonts. The only global styles |
-| `src/kit` | components without any knowledge of aiflow |
+| `src/kit` | components without any knowledge of takt |
 | `src/lib` | language, API client, the socket to the local service, store, actions, notification links, UI state, formats, the bridge of the desktop app |
 | `src/frame` | the page: header, the dock with the panels around the page of the tab, drawer, banner, first load, no projects |
 | `src/sections/<name>` | the content; one entry point `index.ts` for each section |
@@ -89,9 +89,9 @@ Good to know:
 - A panel can have any width and stand on any side: use `@container dock` (the projects and the steps have it) and `auto-fit`, not the width of
   the window. The body with the tabs is no container: in some browsers a fixed menu inside of one stands in the wrong place. The centre scrolls by itself, the
   window does not, so `--head-h` is 0 in it.
-- `ui.layout` is the layout of a window from 1440 px (`ui.docked`). A change is saved in `aiflow.dock` as `{ "v": 1, "layout": <tree> }`. The ids of the
+- `ui.layout` is the layout of a window from 1440 px (`ui.docked`). A change is saved in `takt.dock` as `{ "v": 1, "layout": <tree> }`. The ids of the
   sessions with places of their own stand in it too: after a load they wait for the tabs, then the ones without a tab go. In a narrower window the frame
-  computes a layout that is not saved: steps and tabs are `ui.column`, in the drawer or beside the preview, with the widths of `aiflow.sideW`, and all sessions are in tabs.
+  computes a layout that is not saved: steps and tabs are `ui.column`, in the drawer or beside the preview, with the widths of `takt.sideW`, and all sessions are in tabs.
 - The chat of a task has a strip above its message field while the task needs the user (`ChatActions` of `board`, which `TabBody` hands to `ChatView`). What it shows
   is decided by `chatStrip` (`src/sections/board/model/chatStrip.ts`): no button, question or PR link, no strip.
 - `stepCounts` gives the numbers in the header and on the title of the steps. It must count what `CurrentSteps` shows.
@@ -109,7 +109,7 @@ Good to know:
   (`src/lib/hub-chats.ts`): it opens with the first chat and closes with the last. A chat uses `panel.chats`, the one of both that the mode has, and learns
   from it why it does not go on (`src/sections/console/chat/trouble.ts`): the computer is away, the proxy lets no WebSocket through, the chats are off.
 - What the server offers of a project comes from `accessOf(mode, project)` (`src/sections/board/model/access.ts`): chats only while the project has `chats`,
-  never terminals, windows of their own or the coordinator of aiflow. A chat takes files (`canAttach`) while the project has `chat_files`.
+  never terminals, windows of their own or the coordinator of takt. A chat takes files (`canAttach`) while the project has `chat_files`.
 - On the server `node_limits` has the limits of each computer. `subscriptionsOf` makes one block of the computers with the same `account` of a provider; without
   an `account` nothing is merged. The holds stay per computer: `allow_limit` goes to the computer of `project`.
 - `project_groups` on the server has the groups of all computers, their ids and keys begin with the computer. Ask `board.canGroup(project)` for each project: an
@@ -150,9 +150,9 @@ Good to know:
 
 ## Stories
 
-`npm run storybook` shows every section and every part of the kit without a backend. In an aiflow task start it only to show the
+`npm run storybook` shows every section and every part of the kit without a backend. In an takt task start it only to show the
 user a look or to check a change of the look, with
-`aiflow serve <task id> --name storybook --dir panel -- npm run storybook -- --port {port} --exact-port`: a direct link to a story is
+`takt serve <task id> --name storybook --dir panel -- npm run storybook -- --port {port} --exact-port`: a direct link to a story is
 `<address>/?path=/story/<story id>`.
 
 `*.stories.svelte` with `defineMeta` from `@storybook/svelte-vite`. The toolbar has the theme, the language and the mode. A story of a section makes its

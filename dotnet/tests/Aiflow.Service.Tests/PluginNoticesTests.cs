@@ -22,7 +22,7 @@ public sealed class PluginNoticesTests : PluginQueueCase
         Show("aiflow", "The plan\nis approved");
 
         var toast = Assert.Single(Toasts.Items);
-        Assert.Equal(("aiflow · Acme Board", "aiflow: The plan is approved", "http://127.0.0.1:8765/", false),
+        Assert.Equal(("Takt · Acme Board", "aiflow: The plan is approved", "http://127.0.0.1:8765/", false),
             (toast.Title, toast.Text, toast.Link, toast.Loud));
         Assert.Empty(toast.Actions);
 

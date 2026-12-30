@@ -265,7 +265,7 @@ export type TaskState =
   | "new" | "designing" | "planning" | "plan_check" | "plan_review" | "discussing" | "approved" | "in_progress" | "ready" | "in_review"
   | "goal_working" | "goal_waiting" | "needs_human" | "merged" | "done" | "answered" | "cancelled";
 
-/** A process that a task keeps with `aiflow serve`: its site or the preview of its interface. */
+/** A process that a task keeps with `takt serve`: its site or the preview of its interface. */
 export interface ServeProcess {
   name: string;
   url: string | null;

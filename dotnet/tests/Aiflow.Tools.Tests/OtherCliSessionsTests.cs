@@ -70,7 +70,7 @@ public sealed class OtherCliSessionsTests : IDisposable
         var config = (JsonObject)AiflowJson.Read(configPath)!;
         Assert.Equal([Slash(Path.Combine(job, "instructions.md"))], config["instructions"]!.AsArray().Select(a => JsonRead.Str(a)));
         Assert.Contains("opencode", File.ReadAllText(Path.Combine(job, "instructions.md")));
-        Assert.Equal(["aiflow", "mcp"], config["mcp"]!["aiflow"]!["command"]!.AsArray().Select(a => JsonRead.Str(a)));
+        Assert.Equal(["aiflow", "mcp"], config["mcp"]!["takt"]!["command"]!.AsArray().Select(a => JsonRead.Str(a)));
         var outside = (JsonObject)config["permission"]!["external_directory"]!;
         Assert.Equal("deny", JsonRead.Str(outside["*"]));
         Assert.Equal("allow", JsonRead.Str(outside[Slash(shared) + "/**"]));
@@ -188,7 +188,7 @@ public sealed class OtherCliSessionsTests : IDisposable
         var job = Slash(HostedSessions.JobDir(sid!));
         Assert.Contains(("external_directory", job + "/*", "allow"), rules);
         Assert.True(rules.IndexOf(("external_directory", "*", "deny")) < rules.IndexOf(("external_directory", job + "/*", "allow")));
-        var server = config["mcp"]!["servers"]!["aiflow"]!;
+        var server = config["mcp"]!["servers"]!["takt"]!;
         Assert.Equal(["aiflow", "mcp"], server["command"]!.AsArray().Select(a => JsonRead.Str(a)));
         Assert.False((bool)server["disabled"]!);
     }

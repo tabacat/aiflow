@@ -54,7 +54,7 @@ function make(options: Partial<PanelOptions> = {}): Service {
 /** The page with the chats of these tasks in the tabs; the last one that was on screen shows again. */
 async function open(tasks = [WORKER, DESIGNER, PLAIN], active: string | null = WORKER): Promise<void> {
   const tabs = tasks.map((task) => ({ project: SHOP, task, sid: `c-${task}-work`, kind: "chat", role: task === DESIGNER ? "designer" : "worker" }));
-  localStorage.setItem("aiflow.consoles", JSON.stringify({ tabs, active: active && `t|${SHOP}|${active}`, mode: "tabs" }));
+  localStorage.setItem("takt.consoles", JSON.stringify({ tabs, active: active && `t|${SHOP}|${active}`, mode: "tabs" }));
   render(Frame, { panel: service.panel });
   await settle(20);
 }
@@ -200,12 +200,12 @@ describe("when it opens", () => {
       const project = next.state.projects.find((one) => one.key === SHOP)!;
       project.tasks = project.tasks!.filter((task) => task.id !== WORKER);
     });
-    expect(localStorage.getItem("aiflow.preview")).toBe("[]");
+    expect(localStorage.getItem("takt.preview")).toBe("[]");
   });
 
   test("the server has no preview", async () => {
     service = make({ mode: "server" });
-    localStorage.setItem("aiflow.preview", JSON.stringify([{ project: SHOP, task: WORKER, open: true }]));
+    localStorage.setItem("takt.preview", JSON.stringify([{ project: SHOP, task: WORKER, open: true }]));
     render(Frame, { panel: service.panel });
     await settle(20);
     expect(frames()).toEqual([]);
@@ -487,7 +487,7 @@ describe("several chats on screen", () => {
   const LINK = "http://127.0.0.1:3000/cart?a=1";
   /** `placed` has a place of its own at the bottom, the others are in the tabs. */
   async function openPlaced(placed: string, active: string): Promise<void> {
-    localStorage.setItem("aiflow.dock",JSON.stringify({ v: 1, layout: { kind: "split", dir: "column", items: [
+    localStorage.setItem("takt.dock",JSON.stringify({ v: 1, layout: { kind: "split", dir: "column", items: [
       { kind: "split", dir: "row", items: [{ kind: "stack", panels: ["projects"], active: "projects" }, { kind: "centre" }, { kind: "stack", panels: ["steps", "tabs"], active: "tabs" }] },
       { kind: "stack", panels: [`console:t|${SHOP}|${placed}`], active: `console:t|${SHOP}|${placed}` },
     ] } }));
@@ -635,7 +635,7 @@ describe("the own window", () => {
     test("it has only the preview, at the address of the query, and says that it is there", async () => {
       await openWindow("&name=web&path=%2Fcart%3Fa%3D1");
       expect(shownFrame()).toBe("http://localhost:3000/cart?a=1");
-      expect(document.title).toBe(`Preview: ${WORKER} · aiflow`);
+      expect(document.title).toBe(`Preview: ${WORKER} · Takt`);
       expect(screen.queryByRole("tab")).toBeNull();
       expect(screen.queryByRole("button", { name: /Collapse|Open in a window/ })).toBeNull();
       expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();

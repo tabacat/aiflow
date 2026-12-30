@@ -21,10 +21,10 @@ public sealed class GoalTests : GoalCase
         StartGoal();
         Assert.Equal("goal_working", State("g"));
         var launched = LastLaunched;
-        Assert.Equal("aiflow:planner", JsonRead.Str(launched["agent"]));
+        Assert.Equal("takt:planner", JsonRead.Str(launched["agent"]));
         Assert.Equal("planner: g", JsonRead.Str(launched["name"]));
         Assert.Equal("opus", JsonRead.Str(launched["model"]));
-        foreach (var part in new[] { "aiflow enqueue --goal g", "--status round", "--status done", "at most 10 rounds" })
+        foreach (var part in new[] { "takt enqueue --goal g", "--status round", "--status done", "at most 10 rounds" })
         {
             Assert.Contains(part, JsonRead.Str(launched["prompt"]));
         }
@@ -88,7 +88,7 @@ public sealed class GoalTests : GoalCase
         var woke = Woken(sid);
         foreach (var part in new[]
         {
-            "Round 1 of the goal g is finished", "- a (a): merged, PR #21", "нет доступа к базе", "aiflow cancel",
+            "Round 1 of the goal g is finished", "- a (a): merged, PR #21", "нет доступа к базе", "takt cancel",
             "Rounds left: 9", "goal-notes.md",
         })
         {
@@ -242,6 +242,6 @@ public sealed class GoalTests : GoalCase
         var text = P.AmendPrompt(Task("g"), "planner", "goal_waiting",
             [new JsonObject { ["n"] = 1, ["at"] = Ago(0), ["text"] = "без логина" }], live: false);
         Assert.Contains("course of the goal", text);
-        Assert.Contains("aiflow enqueue --goal g", text);
+        Assert.Contains("takt enqueue --goal g", text);
     }
 }

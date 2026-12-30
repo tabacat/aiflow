@@ -70,12 +70,12 @@ export class StoryService {
       return opened;
     };
     // The tabs and the layout of an earlier story are in localStorage.
-    localStorage.removeItem("aiflow.dock");
-    localStorage.setItem("aiflow.consoles", JSON.stringify({
+    localStorage.removeItem("takt.dock");
+    localStorage.setItem("takt.consoles", JSON.stringify({
       tabs: terminals ? [] : openChats(this.#state(), preview), active: preview ? tabKey(preview.project, preview.task) : null, wide: false, mode: preview ? "tabs" : "steps",
     }));
-    localStorage.removeItem("aiflow.consoles.out");
-    localStorage.setItem("aiflow.preview", JSON.stringify(preview ? [{ project: preview.project, task: preview.task, open: true }] : []));
+    localStorage.removeItem("takt.consoles.out");
+    localStorage.setItem("takt.preview", JSON.stringify(preview ? [{ project: preview.project, task: preview.task, open: true }] : []));
   }
 
   /** The program has already drawn when the page connects. */
@@ -159,7 +159,7 @@ function ownSessions(state: PanelState): PanelState {
   return state;
 }
 
-/** The task is with the designer, and its `aiflow serve` runs at the address. */
+/** The task is with the designer, and its `takt serve` runs at the address. */
 function withPreview(state: PanelState, preview: Options["preview"]): PanelState {
   const task = preview && state.projects.find((one) => one.key === preview.project)?.tasks?.find((one) => one.id === preview.task);
   if (!task) return state;

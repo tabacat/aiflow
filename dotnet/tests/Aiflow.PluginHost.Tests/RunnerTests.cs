@@ -15,7 +15,7 @@ public sealed class RunnerTests : IDisposable
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
-    private static readonly string Exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "aiflow.exe" : "aiflow");
+    private static readonly string Exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "takt.exe" : "takt");
 
     private static readonly PluginTimes Quick = new()
     {
@@ -210,7 +210,7 @@ public sealed class RunnerTests : IDisposable
 
         Assert.Contains("secrets", runner.Error, StringComparison.Ordinal);
         Assert.Empty(Starts);
-        Assert.Single(LogText.Split('\n'), line => line.Contains("[aiflow]", StringComparison.Ordinal));
+        Assert.Single(LogText.Split('\n'), line => line.Contains("[takt]", StringComparison.Ordinal));
     }
 
     private static Task<ToolResult> CallAsync(PluginRunner runner, string folder, string tool, string input = "{}") => runner.Tools!.CallAsync(
@@ -362,7 +362,7 @@ public sealed class RunnerTests : IDisposable
         var stderr = new StringWriter();
 
         Assert.Equal(2, HostProcess.Run(new MemoryStream(), stderr));
-        Assert.Contains("only the aiflow service", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Contains("only the takt service", stderr.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>The process believes that it has the right, the service knows better.</summary>

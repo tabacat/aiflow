@@ -43,12 +43,12 @@ function makeFakeServer(): {
   };
 }
 
-describe("StdioAdapter (aiflow-adapter/1)", () => {
+describe("StdioAdapter (takt-adapter/1)", () => {
   test("full lifecycle: open, send, part, ask/reply, free, logged, compact, rewind, context_usage, close", async () => {
     const fake = makeFakeServer();
     const launch: Launch = {
       serve_argv: [],
-      adapter_argv: ["aiflow", "cli-adapter"],
+      adapter_argv: ["takt", "cli-adapter"],
       adapter_config: { mode: "code" },
       harness: "adapter",
       cwd: "/repo",
@@ -162,7 +162,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
   test("rejects pending call when adapter process crashes", async () => {
     const fake = makeFakeServer();
     const adapter = new StdioAdapter(
-      { serve_argv: [], adapter_argv: ["aiflow", "cli-adapter"], harness: "adapter", cwd: "/repo" },
+      { serve_argv: [], adapter_argv: ["takt", "cli-adapter"], harness: "adapter", cwd: "/repo" },
       fake.server,
     );
     const p = adapter.open(null);
@@ -171,7 +171,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
   });
 
   test("once mode works with harness: adapter", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-once-adapter-"));
+    const dir = mkdtempSync(join(tmpdir(), "takt-once-adapter-"));
     try {
       const fake = makeFakeServer();
       const launch: Launch = {
@@ -211,7 +211,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
     const fake = makeFakeServer();
     const launch: Launch = {
       serve_argv: [],
-      adapter_argv: ["aiflow", "cli-adapter"],
+      adapter_argv: ["takt", "cli-adapter"],
       harness: "adapter",
       cwd: "/repo",
     };
@@ -287,7 +287,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
   });
 
   test("Holder.start() accepts harness: adapter with adapter_argv only (no serve_argv)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-holder-adapter-"));
+    const dir = mkdtempSync(join(tmpdir(), "takt-holder-adapter-"));
     try {
       const store = new RecordStore(dir, "s-adapter");
       mkdirSync(store.dir, { recursive: true });
@@ -340,7 +340,7 @@ describe("StdioAdapter (aiflow-adapter/1)", () => {
 
 describe("declarativeAcp (launch.acp)", () => {
   test("applies auth_method, steers, resumes, advice, and prompt_file_threshold", () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-decl-acp-"));
+    const dir = mkdtempSync(join(tmpdir(), "takt-decl-acp-"));
     try {
       const dialect = declarativeAcp({
         name: "MyACP",

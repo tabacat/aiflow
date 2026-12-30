@@ -306,7 +306,7 @@ public static partial class WriteFence
 
     /// <summary>The text of the refusal.</summary>
     public static string Reason(string path, string root) =>
-        $"aiflow: a task session writes only inside its working copy, and `{HookIO.NormPath(path)}` is outside it. Write inside "
+        $"takt: a task session writes only inside its working copy, and `{HookIO.NormPath(path)}` is outside it. Write inside "
         + $"{root}. A temporary file (a PR body, a log, a scratch script) goes to $CLAUDE_JOB_DIR/tmp or the "
         + "system temp folder; with Write or Edit give its full Windows path (`cygpath -w \"$CLAUDE_JOB_DIR/tmp\"`), "
         + "not /tmp or a path climbing out with `..`.";

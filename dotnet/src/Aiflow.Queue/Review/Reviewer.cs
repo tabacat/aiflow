@@ -67,7 +67,8 @@ public static partial class Reviewer
     /// </summary>
     public static string ReviewerPrompt(IReviewRunner r, string? baseBranch, string name = "reviewer", string? templates = null)
     {
-        var text = OfBase(r, baseBranch, $".opencode/aiflow-{name}.md");
+        var text = OfBase(r, baseBranch, $".opencode/takt-{name}.md")
+            ?? OfBase(r, baseBranch, $".opencode/aiflow-{name}.md");
         if (text is null && templates is not null)
         {
             text = ReadOrNull(Path.Combine(templates, $"{name}.md"));
@@ -136,7 +137,7 @@ public static partial class Reviewer
     public static Dictionary<string, string> ReviewerConfig(IReviewRunner r, string? baseBranch, string tmp, string name = "reviewer",
         string? templates = null, Func<string, string>? token = null, IReadOnlyList<string>? folders = null)
     {
-        var agent = $"aiflow-{name}";
+        var agent = $"takt-{name}";
         var prompt = Path.Combine(tmp, $"{agent}.md");
         var instructions = ReviewerPrompt(r, baseBranch, name, templates);
         File.WriteAllText(prompt, AiflowJson.TextMode(instructions), new System.Text.UTF8Encoding(false));

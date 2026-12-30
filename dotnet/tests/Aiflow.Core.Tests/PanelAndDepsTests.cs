@@ -164,8 +164,8 @@ public sealed class PanelAndDepsTests : IDisposable
     public void TaskOpenUrlOpensThePanelOrTheService()
     {
         Assert.Equal("http://127.0.0.1:8765/#open=fix-it&project=abc", PanelLinks.TaskOpenUrl("abc", "fix-it", "http://127.0.0.1:8765/", app: false));
-        Assert.Equal("aiflow://open?id=fix-it&project=abc", PanelLinks.TaskOpenUrl("abc", "fix-it", "http://127.0.0.1:8765/", app: true));
-        Assert.Equal("aiflow://open?id=a+b%2Fc&project=k", PanelLinks.TaskOpenUrl("k", "a b/c", "http://x/", app: true));
+        Assert.Equal("takt://open?id=fix-it&project=abc", PanelLinks.TaskOpenUrl("abc", "fix-it", "http://127.0.0.1:8765/", app: true));
+        Assert.Equal("takt://open?id=a+b%2Fc&project=k", PanelLinks.TaskOpenUrl("k", "a b/c", "http://x/", app: true));
         Assert.Equal(string.Empty, PanelLinks.TaskOpenUrl("abc", "fix-it", string.Empty, app: true));
     }
 

@@ -56,12 +56,12 @@ public sealed class PushSender(PushHttp http, PushKey key, PushHosts hosts, IOpt
         var host = address.IdnHost;
         if (!hosts.Allows(address))
         {
-            return new PushResult(PushOutcome.Refused, $"{host}: not in Aiflow:PushHosts");
+            return new PushResult(PushOutcome.Refused, $"{host}: not in Takt:PushHosts");
         }
 
         if (options.Value.PublicOrigin is not { Length: > 0 } origin)
         {
-            return new PushResult(PushOutcome.Refused, "Aiflow:PublicOrigin is not set on the server.");
+            return new PushResult(PushOutcome.Refused, "Takt:PublicOrigin is not set on the server.");
         }
 
         var now = time.GetUtcNow();

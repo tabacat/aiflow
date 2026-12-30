@@ -40,9 +40,9 @@ public sealed class PluginApiCalls(IReadOnlyList<string> rights, string secretsF
         };
     }
 
-    /// <summary>The refusal of a method that this aiflow does not have.</summary>
+    /// <summary>The refusal of a method that this Takt does not have.</summary>
     internal static PluginCallException NoCall(string method) =>
-        new(PluginCallException.Failed, L($"в aiflow нет вызова {method}", $"aiflow has no call {method}"));
+        new(PluginCallException.Failed, L($"в Takt нет вызова {method}", $"Takt has no call {method}"));
 
     private static string Name(JsonObject args) =>
         JsonRead.AsString(args["name"]) is { Length: > 0 and <= MaxName } name ? name

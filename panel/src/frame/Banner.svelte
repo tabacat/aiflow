@@ -27,7 +27,7 @@
   <div>
     <span role="alert">
       {#if silent}
-        <b>{server ? T("Сервер aiflow не отвечает.", "The aiflow server does not respond.") : T("Служба не отвечает.", "The service does not respond.")}</b>
+        <b>{server ? T("Сервер Takt не отвечает.", "The Takt server does not respond.") : T("Служба не отвечает.", "The service does not respond.")}</b>
         {#if at}{T(`Ниже — данные на ${at};`, `Below is the data as of ${at};`)}{/if}
       {:else}
         {trouble.message}
@@ -36,7 +36,7 @@
     </span>
     <span>{silent && at ? T(`следующая попытка через ${left} с.`, `next try in ${left} s.`) : T(`Следующая попытка через ${left} с.`, `Next try in ${left} s.`)}</span>
     {#if silent && !server}
-      <span>{T("Консоли сессий только показывают последний вывод. Проверить:", "Session consoles only show the last output. Check:")} <code>aiflow status</code></span>
+      <span>{T("Консоли сессий только показывают последний вывод. Проверить:", "Session consoles only show the last output. Check:")} <code>takt status</code></span>
     {/if}
   </div>
   <Button size="s" onclick={store.load}>{T("Повторить сейчас", "Retry now")}</Button>

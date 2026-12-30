@@ -6,9 +6,9 @@
 !dotnet/Directory.Build.props
 !dotnet/Directory.Packages.props
 !dotnet/src/
-!plugins/aiflow/agents/
-!plugins/aiflow/skills/
-!plugins/aiflow/cli/
+!plugins/takt/agents/
+!plugins/takt/skills/
+!plugins/takt/cli/
 !panel/
 panel/node_modules/
 panel/dist/

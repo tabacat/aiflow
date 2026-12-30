@@ -130,7 +130,7 @@ public partial class Dispatcher
         counts[role] = Count(counts, role) + 1;
         Store.Log(id, new JsonObject { ["report_rejected"] = problem });
         var text = $"The report {JsonRead.Str(rep["status"])} for task {id} was rejected: {fix}. Correct this and report "
-            + $"again with aiflow report {id} --role {role} and the correct PR number.";
+            + $"again with takt report {id} --role {role} and the correct PR number.";
         if (Count(counts, role) > 2 || !Wake(t, role, text, why: "report"))
         {
             ToHuman(t, Lang.L($"отчёт {role} не принят: {problem}", $"the {role} report was rejected: {problem}"), "report");

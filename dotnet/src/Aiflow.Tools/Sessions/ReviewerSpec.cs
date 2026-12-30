@@ -6,7 +6,7 @@ namespace Aiflow.Tools.Sessions;
 /// What a read-only reviewer session in a holder gets (<see cref="HolderCli.ReviewerLaunch"/>).
 /// </summary>
 /// <param name="Sid">The hosted session; its job folder takes the files of the reviewer.</param>
-/// <param name="Name"><c>reviewer</c> (code) or <c>plan-reviewer</c>: the agent is <c>aiflow-&lt;name&gt;</c>.</param>
+/// <param name="Name"><c>reviewer</c> (code) or <c>plan-reviewer</c>: the agent is <c>takt-&lt;name&gt;</c>.</param>
 /// <param name="Instructions">The instructions of the reviewer (its system prompt).</param>
 /// <param name="Folders">The attached folders it may read outside the working copy.</param>
 /// <param name="Model">The model; empty: the CLI's default.</param>
@@ -23,7 +23,7 @@ public sealed record ReviewerSpec(string Sid, string Name, string Instructions, 
     string Effort, IReadOnlyDictionary<string, string> Env, string Cwd, IReadOnlyDictionary<string, string>? UserEnv = null)
 {
     /// <summary>The agent of the reviewer.</summary>
-    public string Agent => "aiflow-" + Name;
+    public string Agent => "takt-" + Name;
 
     /// <summary><see cref="Env"/> as the <c>env</c> of a launch.</summary>
     public JsonObject EnvObject() => new(Env.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value)));

@@ -45,7 +45,7 @@ public static class WorktreeCommands
         $errs = $null
         [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errs)
         if ($errs -and $errs.Count -gt 0) {
-          Write-Host $env:AIFLOW_CMD_NOTE
+          if ($env:TAKT_CMD_NOTE) { Write-Host $env:TAKT_CMD_NOTE } elseif ($env:AIFLOW_CMD_NOTE) { Write-Host $env:AIFLOW_CMD_NOTE }
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = 'cmd.exe'
           $psi.Arguments = '/d /s /c "' + $text + '"'
@@ -182,9 +182,9 @@ public static class WorktreeCommands
         var key = full.Keys.FirstOrDefault(k => k.Equals("PATH", StringComparison.OrdinalIgnoreCase)) ?? "PATH";
         full[key] = ClaudeEnv.DedupePath(full.GetValueOrDefault(key, string.Empty)); // a long PATH with repeats: cmd.exe did not find python in it
         full["NO_COLOR"] = "1"; // no colour escape codes in the log
-        full["AIFLOW_CMD_NOTE"] = Lang.L("PowerShell не разбирает команду; запускаю её в cmd.exe",
+        full["TAKT_CMD_NOTE"] = Lang.L("PowerShell не разбирает команду; запускаю её в cmd.exe",
             "PowerShell cannot parse the command; running it in cmd.exe");
-        var tmp = Directory.CreateTempSubdirectory("aiflow-cmd-");
+        var tmp = Directory.CreateTempSubdirectory("takt-cmd-");
         try
         {
             return Run(cmds, cwd, full, Path.Combine(tmp.FullName, "command.ps1"), stdout, onCommand, outputs);
@@ -329,9 +329,14 @@ public static class WorktreeCommands
         var cmds = Commands(cfg, "after_merge");
         var t = store.Task(id) ?? [];
         var env = Environ(null);
+        var pr = JsonRead.Truthy(t["pr"]) ? JsonRead.Str(t["pr"]) : string.Empty;
+        var baseBranch = JsonRead.Truthy(cfg["base_branch"]) ? JsonRead.Str(cfg["base_branch"]) : string.Empty;
+        env["TAKT_TASK"] = id;
+        env["TAKT_PR"] = pr;
+        env["TAKT_BASE"] = baseBranch;
         env["AIFLOW_TASK"] = id;
-        env["AIFLOW_PR"] = JsonRead.Truthy(t["pr"]) ? JsonRead.Str(t["pr"]) : string.Empty;
-        env["AIFLOW_BASE"] = JsonRead.Truthy(cfg["base_branch"]) ? JsonRead.Str(cfg["base_branch"]) : string.Empty;
+        env["AIFLOW_PR"] = pr;
+        env["AIFLOW_BASE"] = baseBranch;
         var start = Math.Max(0, fromIndex);
         var prior = JsonRead.Or((JsonRead.Or(t["after_merge"], null) as JsonObject)?["scripts"], null) as JsonArray ?? [];
         var scripts = new List<JsonObject>();
@@ -619,8 +624,8 @@ public static class WorktreeCommands
 
             if (st.Stdout.Trim().Length > 0)
             {
-                var msg = Lang.L($"aiflow: {id} — незакоммиченное из рабочей копии перед её удалением",
-                    $"aiflow: {id}: uncommitted changes from the worktree before it was removed");
+                var msg = Lang.L($"takt: {id} — незакоммиченное из рабочей копии перед её удалением",
+                    $"takt: {id}: uncommitted changes from the worktree before it was removed");
                 var before = StashTop(real);
                 var sp = Git(real, "stash", "push", "--include-untracked", "-m", msg);
                 if (sp.ExitCode != 0)

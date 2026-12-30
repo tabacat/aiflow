@@ -30,7 +30,7 @@ async function start() {
   stop = consoles.start();
   await settle();
 }
-const out = () => JSON.parse(localStorage.getItem("aiflow.consoles.out") ?? "[]");
+const out = () => JSON.parse(localStorage.getItem("takt.consoles.out") ?? "[]");
 const dock = { type: "dock", terminal: "t1", project: "shop-api", task: "cache-cart-totals", kind: "attach", sid: "c-cache-cart-totals-work" };
 
 test("the window shows its console and answers for it", async () => {
@@ -45,7 +45,7 @@ test("the window shows its console and answers for it", async () => {
   const focus = vi.spyOn(window, "focus").mockReturnValue();
   service.connections.receive({ type: "focus", terminal: "t1" });
   expect(focus).toHaveBeenCalledOnce();
-  expect(localStorage.getItem("aiflow.consoles")).toBeNull(); // the tabs are the panel's
+  expect(localStorage.getItem("takt.consoles")).toBeNull(); // the tabs are the panel's
 });
 
 test("no such console, and a service that does not answer yet", async () => {
@@ -70,7 +70,7 @@ test("back to the panel: the window closes when a panel has taken the console", 
   expect(service.connections.openSockets).toHaveLength(0);
   window.dispatchEvent(new Event("pagehide"));
   expect(service.closed).toEqual([]); // the console lives on in the panel
-  expect(sessionStorage.getItem("aiflow.consoles.dock")).toBeNull();
+  expect(sessionStorage.getItem("takt.consoles.dock")).toBeNull();
 });
 
 test("without a panel the window becomes one, with this tab shown", async () => {
@@ -82,13 +82,13 @@ test("without a panel the window becomes one, with this tab shown", async () => 
   vi.stubGlobal("innerWidth", 800);
   const next = new Service();
   next.terminals = [terminal("t2", "csv-export"), terminal("t1", "cache-cart-totals")];
-  expect(sessionStorage.getItem("aiflow.consoles.dock")).toBe("t|shop-api|cache-cart-totals");
+  expect(sessionStorage.getItem("takt.consoles.dock")).toBe("t|shop-api|cache-cart-totals");
   consoles = getConsoles(next.panel);
   stop = consoles.start();
   await settle(500);
   expect(consoles.active?.task).toBe("cache-cart-totals");
   expect(next.panel.ui.drawer).toBe(true); // a narrow window shows the column only in the drawer
-  expect(sessionStorage.getItem("aiflow.consoles.dock")).toBeNull();
+  expect(sessionStorage.getItem("takt.consoles.dock")).toBeNull();
 });
 
 test("a window that the user closes ends its console", async () => {

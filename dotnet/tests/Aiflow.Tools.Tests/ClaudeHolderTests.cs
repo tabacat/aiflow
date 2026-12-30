@@ -43,7 +43,7 @@ public sealed class ClaudeHolderTests : IDisposable
         var denied = Texts(options["settings"]!["permissions"]!["deny"]);
         Assert.Contains("Write", denied);
         Assert.Contains("PowerShell", denied);
-        Assert.All(["Bash(git push:*)", "Bash(git commit:*)", "Bash(gh pr edit:*)", "Bash(aiflow:*)", "Bash(git *--output*)"],
+        Assert.All(["Bash(git push:*)", "Bash(git commit:*)", "Bash(gh pr edit:*)", "Bash(takt:*)", "Bash(git *--output*)"],
             rule => Assert.Contains(rule, denied));
         Assert.Empty(allowed.Intersect(denied));
     }

@@ -21,7 +21,13 @@ internal static partial class CodexHookHelper
 
     public static CliHookInResult TranslateIn(CliHookInRequest request, string? envSession = null)
     {
-        var session = request.SessionId ?? envSession ?? Environment.GetEnvironmentVariable("AIFLOW_SESSION");
+        var envVal = Environment.GetEnvironmentVariable("TAKT_SESSION");
+        if (string.IsNullOrEmpty(envVal))
+        {
+            envVal = Environment.GetEnvironmentVariable("AIFLOW_SESSION");
+        }
+
+        var session = request.SessionId ?? envSession ?? envVal;
         if (request.Plugin && !string.IsNullOrEmpty(session))
         {
             return new CliHookInResult { PassThrough = true, ExitCode = 0 };

@@ -33,13 +33,13 @@ public sealed class DepsTests : PromptTests
     public void TaskRefOfAProjectThatIsNotInTheServiceNamesTheOthers()
     {
         var e = Assert.Throws<AiflowError>(() => TaskRef(Store, "lib/a"));
-        Assert.Equal("нет проекта lib в службе aiflow. Есть: других проектов нет", e.Message);
+        Assert.Equal("нет проекта lib в службе Takt. Есть: других проектов нет", e.Message);
         var lib = Neighbour("lib");
         var other = TaskRef(Store, "lib/a");
         Assert.Equal(lib, other.Store.Root);
         Assert.Equal("a", other.Id);
         e = Assert.Throws<AiflowError>(() => TaskRef(Store, "web/a"));
-        Assert.Equal("нет проекта web в службе aiflow. Есть: lib", e.Message);
+        Assert.Equal("нет проекта web в службе Takt. Есть: lib", e.Message);
     }
 
     [Fact]

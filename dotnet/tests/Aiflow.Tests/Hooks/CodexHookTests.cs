@@ -70,12 +70,18 @@ public sealed class CodexHookCommandTests : HookCase
 {
     private const string HostedSid = "codex-1a2b3c4d";
     private readonly string? _old = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
+    private readonly string? _oldLegacy = Environment.GetEnvironmentVariable(CodexHook.LegacySessionVariable);
 
-    public CodexHookCommandTests() => Environment.SetEnvironmentVariable(CodexHook.SessionVariable, HostedSid);
+    public CodexHookCommandTests()
+    {
+        Environment.SetEnvironmentVariable(CodexHook.SessionVariable, HostedSid);
+        Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, null);
+    }
 
     public override void Dispose()
     {
         Environment.SetEnvironmentVariable(CodexHook.SessionVariable, _old);
+        Environment.SetEnvironmentVariable(CodexHook.LegacySessionVariable, _oldLegacy);
         base.Dispose();
     }
 

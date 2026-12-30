@@ -36,7 +36,7 @@ public sealed class ServiceInstanceTests : ServiceCase
         // the same vector is in desktop/src/channel.test.ts
         Assert.Equal("d2005583265c2f72", ServiceInstance.Hash(@"c:\users\u\.aiflow"));
         Assert.Equal(ServiceInstance.Key(Home), ServiceInstance.Key(Home + Path.DirectorySeparatorChar));
-        Assert.Equal($"aiflow-{ServiceInstance.Key(Home)}", ServiceInstance.PipeName(Home));
+        Assert.Equal($"takt-{ServiceInstance.Key(Home)}", ServiceInstance.PipeName(Home));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class ServiceInstanceTests : ServiceCase
 
         Assert.True(File.Exists(lockFile));
         Assert.True(File.Exists(Path.Combine(Home, "service.json")));
-        Assert.Contains("служба aiflow уже работает", LogText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("служба Takt уже работает", LogText.ToString(), StringComparison.Ordinal);
         Stop(first, serve);
     }
 

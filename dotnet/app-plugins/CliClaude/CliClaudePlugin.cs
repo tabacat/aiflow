@@ -15,7 +15,9 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
 
     private static readonly string[] SessionVariables =
     [
+        "TAKT_SESSION",
         "AIFLOW_SESSION",
+        "TAKT_CO_AUTHOR",
         "AIFLOW_CO_AUTHOR",
         "CLAUDECODE",
         "CLAUDE_CODE_CHILD_SESSION",
@@ -40,7 +42,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         "Bash", "BashOutput", "KillShell", "PowerShell", "REPL", "Monitor", "Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch",
         "Task", "Agent", "Skill", "Workflow", "SendMessage", "ToolSearch", "LSP", "ListMcpResourcesTool", "ReadMcpResourceTool", "EnterWorktree",
         "ExitWorktree", "CronCreate", "CronDelete", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Artifact", "AskUserQuestion",
-        "mcp__plugin_aiflow_aiflow",
+        "mcp__plugin_takt_takt",
     ];
 
     private static readonly string[] ReviewerTools =
@@ -57,7 +59,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
 
     private static readonly string[] ReviewerDenied =
     [
-        "Edit", "Write", "NotebookEdit", "PowerShell", "Bash(aiflow:*)", "Bash(gh api:*)", "Bash(gh workflow:*)", "Bash(git *--output*)",
+        "Edit", "Write", "NotebookEdit", "PowerShell", "Bash(takt:*)", "Bash(gh api:*)", "Bash(gh workflow:*)", "Bash(git *--output*)",
         .. DeniedGit.Select(c => $"Bash(git {c}:*)"), .. DeniedPr.Select(c => $"Bash(gh pr {c}:*)"),
     ];
 
@@ -225,7 +227,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         var adapterScript = Path.Combine(_pluginFolder, "adapter", "claude-adapter.mjs");
         if (string.IsNullOrWhiteSpace(request.HolderExe))
         {
-            return new CliLaunchResult { Error = "aiflow-holder executable is required for CliClaude adapter" };
+            return new CliLaunchResult { Error = "takt-holder executable is required for CliClaude adapter" };
         }
 
         var (verCode, verOut, verErr) = await RunProgramAsync(program, ["--version"], request.WorkFolder, 15_000, cancellationToken).ConfigureAwait(false);
@@ -238,7 +240,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
             };
         }
 
-        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "aiflow-claude-" + request.SessionId);
+        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "takt-claude-" + request.SessionId);
         Directory.CreateDirectory(Path.Combine(jobDir, "tmp"));
 
         var env = BuildSessionEnv(request.ExtraEnv, jobDir);
@@ -248,7 +250,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         if (request.CacheTtl is { Length: > 0 } ttl)
         {
             settingsEnv["CLAUDE_CODE_PROMPT_CACHE_TTL"] = ttl;
-            settingsEnv["AIFLOW_CACHE_TTL"] = ttl;
+            settingsEnv["TAKT_CACHE_TTL"] = ttl;
         }
 
         var settings = new JsonObject { ["env"] = settingsEnv };
@@ -336,7 +338,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
             }
             else if (request.Access == "write")
             {
-                claude["disallowedTools"] = new JsonArray("mcp__plugin_aiflow_aiflow");
+                claude["disallowedTools"] = new JsonArray("mcp__plugin_takt_takt");
             }
         }
 
@@ -373,7 +375,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
 
         if (string.IsNullOrWhiteSpace(request.HolderExe))
         {
-            return new CliLaunchResult { Error = "aiflow-holder executable is required for CliClaude adapter" };
+            return new CliLaunchResult { Error = "takt-holder executable is required for CliClaude adapter" };
         }
 
         var (verCode, verOut, verErr) = await RunProgramAsync(program, ["--version"], request.WorkFolder, 15_000, cancellationToken).ConfigureAwait(false);
@@ -386,7 +388,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
             };
         }
 
-        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "aiflow-claude-review-" + (request.SessionId ?? Guid.NewGuid().ToString("N")[..8]));
+        var jobDir = request.JobDir ?? Path.Combine(Path.GetTempPath(), "takt-claude-review-" + (request.SessionId ?? Guid.NewGuid().ToString("N")[..8]));
         Directory.CreateDirectory(jobDir);
 
         var env = BuildSessionEnv(request.ExtraEnv, jobDir);
@@ -685,7 +687,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         }
     }
 
-    [GeneratedRegex(@"[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/]aiflow[\\/][^\\/]+[\\/]bin[\\/]?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\\/]plugins[\\/]cache[\\/][^\\/]+[\\/](?:takt|aiflow)[\\/][^\\/]+[\\/]bin[\\/]?$", RegexOptions.IgnoreCase)]
     private static partial Regex PluginBinRegex();
 
     [GeneratedRegex(@"\d+\.\d+\.\d+")]

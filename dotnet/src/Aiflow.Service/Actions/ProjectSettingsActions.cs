@@ -37,15 +37,20 @@ internal sealed class ProjectSettingsActions(PanelContext context, UpdateActions
     internal static (int, JsonObject) SetExplorer(Store store, JsonObject body, string origin)
     {
         var value = Value(body);
+        if (string.Equals(value, "aiflow", StringComparison.Ordinal))
+        {
+            value = "takt";
+        }
+
         if (!Prompts.Explorers.Contains(value))
         {
-            return Error(400, L("агент поиска: aiflow или project", "search agent: aiflow or project"));
+            return Error(400, L($"агент поиска: {string.Join(" или ", Prompts.Explorers)}", $"search agent: {string.Join(" or ", Prompts.Explorers)}"));
         }
 
         var (ru, en) = ActionTexts.Source(origin);
         store.SetConfig("explorer", value);
-        store.Event("config", null, L("поиск по коду: " + (value == "project" ? "агент проекта" : "aiflow:explorer") + $" ({ru})",
-            "code search: " + (value == "project" ? "the project's agents" : "aiflow:explorer") + $" ({en})"));
+        store.Event("config", null, L("поиск по коду: " + (value == "project" ? "агент проекта" : "takt:explorer") + $" ({ru})",
+            "code search: " + (value == "project" ? "the project's agents" : "takt:explorer") + $" ({en})"));
         return Ok(new JsonObject { ["explorer"] = value });
     }
 

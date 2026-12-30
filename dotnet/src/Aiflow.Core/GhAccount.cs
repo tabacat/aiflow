@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Aiflow.Core;
 
 /// <summary>
-/// The <c>gh</c> account of a project: gh of aiflow and of the task sessions runs as the project's account, not as the
+/// The <c>gh</c> account of a project: gh of Takt and of the task sessions runs as the project's account, not as the
 /// active account of gh.
 /// </summary>
 public static partial class GhAccount
@@ -22,8 +22,8 @@ public static partial class GhAccount
 
     /// <summary>
     /// The setting <c>gh_account</c> of the project whose folder (or worktree <c>.claude/worktrees/&lt;id&gt;</c>)
-    /// holds <paramref name="start"/>: the first <c>.aiflow/config.json</c> upwards. "" when it is not set or not a
-    /// valid login.
+    /// holds <paramref name="start"/>: the first <c>.takt/config.json</c> (or legacy <c>.aiflow/config.json</c>) upwards.
+    /// "" when it is not set or not a valid login.
     /// </summary>
     public static string For(string? start)
     {
@@ -44,10 +44,14 @@ public static partial class GhAccount
 
         for (var d = here; d is not null; d = Path.GetDirectoryName(d))
         {
-            var cfg = Path.Combine(d, ".aiflow", "config.json");
+            var cfg = Path.Combine(d, Store.StateDirName, "config.json");
             if (!File.Exists(cfg))
             {
-                continue;
+                cfg = Path.Combine(d, Store.LegacyAiflowStateDirName, "config.json");
+                if (!File.Exists(cfg))
+                {
+                    continue;
+                }
             }
 
             JsonNode? data;
@@ -115,9 +119,9 @@ public static partial class GhAccount
 
     /// <summary>The localized error when <paramref name="login"/> is not signed in to <c>gh</c>.</summary>
     public static string NotSignedInError(string login) => Lang.L(
-        $"aiflow: аккаунт gh «{login}» (gh_account в .aiflow/config.json) не авторизован: "
+        $"takt: аккаунт gh «{login}» (gh_account в .takt/config.json) не авторизован: "
         + "gh auth login, затем gh auth switch обратно на прежний аккаунт",
-        $"aiflow: the gh account '{login}' (gh_account in .aiflow/config.json) is not signed in: "
+        $"takt: the gh account '{login}' (gh_account in .takt/config.json) is not signed in: "
         + "gh auth login, then gh auth switch back to the previous account");
 
     /// <summary>

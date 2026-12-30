@@ -8,8 +8,8 @@
 </script>
 
 <Story name="Board" args={{ fixture: "board" }} />
-<Story name="Connected to a server" args={{ fixture: "board", node: () => ({ origin: "https://aiflow.example.com", status: "approved", state: T("подключена", "connected") }) }} />
-<Story name="Server fails" args={{ fixture: "board", node: () => ({ origin: "https://aiflow.example.com", status: "approved", error: true, state: T("подключена: ошибка — HTTP 502", "connected: error: HTTP 502") }) }} />
+<Story name="Connected to a server" args={{ fixture: "board", node: () => ({ origin: "https://takt.example.com", status: "approved", state: T("подключена", "connected") }) }} />
+<Story name="Server fails" args={{ fixture: "board", node: () => ({ origin: "https://takt.example.com", status: "approved", error: true, state: T("подключена: ошибка — HTTP 502", "connected: error: HTTP 502") }) }} />
 <Story name="Loading" args={{ fixture: "board", answers: "never" }} />
 <Story name="No connection" args={{ fixture: "board", answers: "nothing" }} />
 <Story name="Connection lost" args={{ fixture: "board", answers: "once" }} />

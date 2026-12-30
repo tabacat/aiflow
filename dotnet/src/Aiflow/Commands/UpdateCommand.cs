@@ -33,19 +33,19 @@ public static class UpdateCommand
         var current = JsonRead.Str(check["current"]);
         if (!JsonRead.Truthy(check["latest"]))
         {
-            c.Print(L($"aiflow {current}: выпусков приложения на GitHub нет", $"aiflow {current}: there are no app releases on GitHub"));
+            c.Print(L($"takt {current}: выпусков приложения на GitHub нет", $"takt {current}: there are no app releases on GitHub"));
         }
         else if (!JsonRead.Truthy(check["update"]))
         {
             var latest = JsonRead.Str(check["latest"]);
             c.Print(BuildInfo.IsDevVersion(current)
-                ? L($"aiflow {current} — сборка для разработки; последний выпуск: {latest}", $"aiflow {current} is a development build; the latest release: {latest}")
-                : L($"aiflow {current} — последняя версия", $"aiflow {current} is the latest version"));
+                ? L($"takt {current} — сборка для разработки; последний выпуск: {latest}", $"takt {current} is a development build; the latest release: {latest}")
+                : L($"takt {current} — последняя версия", $"takt {current} is the latest version"));
         }
         else
         {
             var latest = JsonRead.Str(check["latest"]);
-            c.Print(L($"aiflow {current} → {latest}: {JsonRead.Str(check["latest_url"])}", $"aiflow {current} → {latest}: {JsonRead.Str(check["latest_url"])}"));
+            c.Print(L($"takt {current} → {latest}: {JsonRead.Str(check["latest_url"])}", $"takt {current} → {latest}: {JsonRead.Str(check["latest_url"])}"));
             if (c.Args.Flag("check"))
             {
                 return 0;

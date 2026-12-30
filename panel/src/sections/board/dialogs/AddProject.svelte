@@ -100,7 +100,7 @@
     ];
     if (registered) return [...found, { mark: "✗", text: T("проект уже есть в службе", "the project is already in the service") }];
     found.push({ mark: "✓", text: T("в службе такого проекта ещё нет", "the service does not have this project yet") });
-    if (initialized) found.push({ mark: "✓", text: T("aiflow в репозитории уже настроен — его настройки останутся", "aiflow is already set up in the repository — its settings stay") });
+    if (initialized) found.push({ mark: "✓", text: T("Takt в репозитории уже настроен — его настройки останутся", "Takt is already set up in the repository — its settings stay") });
     return found;
   });
 
@@ -160,7 +160,7 @@
     </div>
   {/if}
   <p class="foot">
-    {T("То же, что", "The same as")} <code>aiflow up</code>
+    {T("То же, что", "The same as")} <code>takt up</code>
     {T("в этой папке. Проект появится в панели «Проекты»; задачи можно давать сразу.", "in this folder. The project appears in the “Projects” panel; you can give it tasks at once.")}
   </p>
 </Dialog>

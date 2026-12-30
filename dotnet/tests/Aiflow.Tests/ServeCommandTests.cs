@@ -129,7 +129,7 @@ public sealed class ServeCommandTests : CliCase
 
         var start = Run("serve", "live", "--", "npm run dev");
 
-        Assert.Equal((1, "aiflow: задача live уже закончена\n"), (start.Code, start.Err));
+        Assert.Equal((1, "takt: задача live уже закончена\n"), (start.Code, start.Err));
         Assert.Equal("Процессов нет.\n", Run("serve", "live", "--list").Out);
         Assert.Equal("Остановлены: ничего\n", Run("serve", "live", "--stop").Out);
     }
@@ -139,6 +139,6 @@ public sealed class ServeCommandTests : CliCase
     {
         var (code, _, err) = Run("serve", "live", "--name", "Web Server", "--", "npm run dev");
 
-        Assert.Equal((1, "aiflow: имя процесса 'web server': латиница, цифры, - и _\n"), (code, err));
+        Assert.Equal((1, "takt: имя процесса 'web server': латиница, цифры, - и _\n"), (code, err));
     }
 }

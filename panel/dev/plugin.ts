@@ -6,7 +6,7 @@ import type { Plugin, ProxyOptions, ViteDevServer } from "vite";
 import { fillPage, pageValues } from "./page.ts";
 
 /** Everything that the backend serves besides the page itself. */
-const PROXIED = ["/api", "/signin", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const PROXIED = ["/api", "/signin", "/manifest.webmanifest", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 export function backendProxy(backend: string): Record<string, ProxyOptions> {
   const options: ProxyOptions = {
@@ -56,7 +56,7 @@ async function servePage(server: ViteDevServer, backend: string, req: IncomingMe
   } catch (error) {
     res.statusCode = 502;
     res.setHeader("content-type", "text/plain; charset=utf-8");
-    res.end(`The aiflow panel at ${backend} does not answer: ${(error as Error).message}\nSee panel/README.md for how to start it.\n`);
+    res.end(`The Takt panel at ${backend} does not answer: ${(error as Error).message}\nSee panel/README.md for how to start it.\n`);
     return;
   }
   const csp = String(answer.headers["content-security-policy"] ?? "");

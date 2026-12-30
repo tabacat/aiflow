@@ -10,10 +10,30 @@ namespace Aiflow.Core.CliTools;
 public static partial class CoAuthor
 {
     /// <summary>Environment variable carrying the single-line <c>&lt;DisplayName&gt; &lt;&lt;email&gt;&gt;</c> value for git hooks.</summary>
-    public const string EnvVariable = "AIFLOW_COAUTHOR";
+    public const string EnvVariable = "TAKT_COAUTHOR";
+
+    /// <summary>Legacy environment variable for <see cref="EnvVariable"/>.</summary>
+    public const string LegacyEnvVariable = "AIFLOW_COAUTHOR";
 
     /// <summary>Environment variable that suppresses automatic <c>Co-Authored-By:</c> insertion when set to <c>1</c>.</summary>
-    public const string SkipEnvVariable = "AIFLOW_SKIP_COAUTHOR";
+    public const string SkipEnvVariable = "TAKT_SKIP_COAUTHOR";
+
+    /// <summary>Legacy environment variable for <see cref="SkipEnvVariable"/>.</summary>
+    public const string LegacySkipEnvVariable = "AIFLOW_SKIP_COAUTHOR";
+
+    /// <summary>Reads <see cref="EnvVariable"/>, falling back to <see cref="LegacyEnvVariable"/>.</summary>
+    public static string? ReadEnv(Func<string, string?>? getEnv = null)
+    {
+        var read = getEnv ?? Environment.GetEnvironmentVariable;
+        return read(EnvVariable) is { Length: > 0 } v ? v : read(LegacyEnvVariable);
+    }
+
+    /// <summary>True when <see cref="SkipEnvVariable"/> or <see cref="LegacySkipEnvVariable"/> is <c>1</c>.</summary>
+    public static bool IsSkipped(Func<string, string?>? getEnv = null)
+    {
+        var read = getEnv ?? Environment.GetEnvironmentVariable;
+        return read(SkipEnvVariable) == "1" || read(LegacySkipEnvVariable) == "1";
+    }
 
     private sealed record Identity(string Name, string Email);
 

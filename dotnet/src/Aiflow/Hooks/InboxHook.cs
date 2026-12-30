@@ -49,7 +49,7 @@ public static class InboxHook
 
         item["at"] = HookIO.UtcStamp(time);
         File.WriteAllBytes(dst, Encoding.UTF8.GetBytes(AiflowJson.Line(item)));
-        var text = "[aiflow] " + HookIO.StrOr(item, "text");
+        var text = "[takt] " + HookIO.StrOr(item, "text");
         if (evt == "Stop")
         {
             return new JsonObject { ["decision"] = "block", ["reason"] = text };

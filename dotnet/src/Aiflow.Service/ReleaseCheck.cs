@@ -10,7 +10,7 @@ internal sealed class ReleaseCheck(ServiceSeams seams, Action<string> log)
 
     /// <summary>
     /// Checks the app releases (<see cref="ServiceSeams.CheckUpdate"/>) and writes one log line for a version not seen
-    /// before. Applies nothing: the user updates from the panel or with <c>aiflow update</c>.
+    /// before. Applies nothing: the user updates from the panel or with <c>takt update</c>.
     /// </summary>
     public void CheckRelease()
     {
@@ -21,7 +21,7 @@ internal sealed class ReleaseCheck(ServiceSeams seams, Action<string> log)
             var latest = JsonRead.Truthy(r["update"]) ? JsonRead.Str(r["latest"]) : null;
             if (latest is not null && latest != NewerRelease)
             {
-                log($"доступна версия aiflow {latest} (сейчас {BuildInfo.Current}): обновить — в панели или aiflow update");
+                log($"доступна версия Takt {latest} (сейчас {BuildInfo.Current}): обновить — в панели или takt update");
             }
 
             NewerRelease = latest;

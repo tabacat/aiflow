@@ -29,6 +29,7 @@ public sealed class TabServerTests : IAsyncLifetime
         Write("tab/index.html", "<!doctype html><title>Acme</title>");
         Write("tab/lib/board.js", "export {};");
         Write("tab/data.acme", "1");
+        Write("tab/takt.js", "of the package");
         Write("tab/aiflow.js", "of the package");
         Write("plugin.json", "{}");
         _handler.OnRequest((request, _) =>
@@ -86,9 +87,11 @@ public sealed class TabServerTests : IAsyncLifetime
     [InlineData("index.html", "text/html; charset=utf-8", "<title>Acme")]
     [InlineData("lib/board.js", "text/javascript; charset=utf-8", "export {}")]
     [InlineData("data.acme", "application/octet-stream", "1")]
-    [InlineData("aiflow.js", "text/javascript; charset=utf-8", "aiflow:ready")]
-    [InlineData("aiflow.css", "text/css; charset=utf-8", "--aiflow-ink")]
-    public async Task Gives_the_page_and_the_files_of_aiflow(string path, string type, string text)
+    [InlineData("takt.js", "text/javascript; charset=utf-8", "takt:ready")]
+    [InlineData("takt.css", "text/css; charset=utf-8", "--takt-ink")]
+    [InlineData("aiflow.js", "text/javascript; charset=utf-8", "takt:ready")]
+    [InlineData("aiflow.css", "text/css; charset=utf-8", "--takt-ink")]
+    public async Task Gives_the_page_and_the_files_of_takt(string path, string type, string text)
     {
         using var answer = await AskAsync(path);
 
@@ -98,6 +101,23 @@ public sealed class TabServerTests : IAsyncLifetime
         Assert.Equal("frame-ancestors http://127.0.0.1:*", Assert.Single(answer.Headers.GetValues("Content-Security-Policy")));
         Assert.Equal("no-store", answer.Headers.CacheControl!.ToString());
         Assert.Empty(_asked);
+    }
+
+    [Theory]
+    [InlineData("takt.js")]
+    [InlineData("aiflow.js")]
+    public async Task Bridge_script_exposes_takt_and_legacy_aiflow_aliases(string path)
+    {
+        using var answer = await AskAsync(path);
+        var script = await answer.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("window.takt", script, StringComparison.Ordinal);
+        Assert.Contains("window.aiflow", script, StringComparison.Ordinal);
+        Assert.Contains("--takt-", script, StringComparison.Ordinal);
+        Assert.Contains("--aiflow-", script, StringComparison.Ordinal);
+        Assert.Contains("takt:look", script, StringComparison.Ordinal);
+        Assert.Contains("aiflow:look", script, StringComparison.Ordinal);
     }
 
     [Theory]

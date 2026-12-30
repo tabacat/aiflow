@@ -129,9 +129,9 @@ public sealed class CliAntigravityTests : IDisposable
         Assert.Equal(["dotnet", "/app/Aiflow.dll", "cli-adapter", "--folder", pluginDir, "--entry", "CliAntigravity.dll"], launch.AdapterArgv);
         Assert.Equal("accept-edits", launch.Mode);
         Assert.True(launch.AdapterConfig!["auto_approve_aiflow"]!.GetValue<bool>());
-        Assert.Contains("<aiflow-instructions>", launch.Preface);
+        Assert.Contains("<takt-instructions>", launch.Preface);
         Assert.True(File.Exists(Path.Combine(workDir, ".agents", "hooks.json")));
-        Assert.True(File.Exists(Path.Combine(workDir, ".agents", "plugins", "aiflow-session", "mcp_config.json")));
+        Assert.True(File.Exists(Path.Combine(workDir, ".agents", "plugins", "takt-session", "mcp_config.json")));
         Assert.True(File.Exists(Path.Combine(workDir, ".agents", "agents", "explorer.md")));
 
         var legacyMcp = JsonNode.Parse(File.ReadAllText(Path.Combine(workDir, ".agents", "mcp_config.json")))!.AsObject();
@@ -140,7 +140,7 @@ public sealed class CliAntigravityTests : IDisposable
         Assert.Null(legacyServers["aiflow-lsp"]);
         Assert.NotNull(legacyServers["keep"]);
 
-        // Agent run removes untracked aiflow-session plugin and disables auto_approve_aiflow
+        // Agent run removes untracked takt-session plugin and disables auto_approve_aiflow
         var runLaunch = await plugin.PrepareSessionAsync(new CliSessionRequest
         {
             SessionId = "s2",
@@ -154,7 +154,7 @@ public sealed class CliAntigravityTests : IDisposable
         }, CancellationToken.None);
         Assert.Null(runLaunch.Error);
         Assert.False(runLaunch.AdapterConfig!["auto_approve_aiflow"]!.GetValue<bool>());
-        Assert.False(Directory.Exists(Path.Combine(workDir, ".agents", "plugins", "aiflow-session")));
+        Assert.False(Directory.Exists(Path.Combine(workDir, ".agents", "plugins", "takt-session")));
     }
 
     [Fact]

@@ -98,7 +98,7 @@
     <div class="part">
       <span class="name">{toolTitle}</span>
       <ListBox up fill label={toolTitle} options={tools} value={picked} onchange={pickTool}
-        note={T("Другие подключаются в настройках aiflow → «Инструменты»", "Connect others in aiflow settings → “Tools”")} />
+        note={T("Другие подключаются в настройках Takt → «Инструменты»", "Connect others in Takt settings → “Tools”")} />
     </div>
   {/if}
   {#if error}

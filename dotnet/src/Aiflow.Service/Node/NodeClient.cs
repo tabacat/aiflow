@@ -673,8 +673,8 @@ public sealed class NodeClient : INodeClient
                 {
                     ["ok"] = false,
                     ["data"] = null,
-                    ["error"] = L("aiflow перезапустился во время запуска: неизвестно, запустился ли workflow, проверьте на GitHub",
-                        "aiflow restarted during the start: it is not known whether the workflow started, check on GitHub"),
+                    ["error"] = L("Takt перезапустился во время запуска: неизвестно, запустился ли workflow, проверьте на GitHub",
+                        "Takt restarted during the start: it is not known whether the workflow started, check on GitHub"),
                 });
             }
 

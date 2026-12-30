@@ -35,8 +35,8 @@ public static class GhEnvCommand
     /// </summary>
     public static string Line(string login)
     {
-        var msg = L($"aiflow: аккаунт gh {login} (gh_account проекта) не авторизован: gh auth login",
-            $"aiflow: the gh account {login} (gh_account of the project) is not signed in: gh auth login");
+        var msg = L($"takt: аккаунт gh {login} (gh_account проекта) не авторизован: gh auth login",
+            $"takt: the gh account {login} (gh_account of the project) is not signed in: gh auth login");
         return $"gh() {{ local _t; _t=\"$(command gh auth token --hostname github.com --user {login} 2>/dev/null)\" "
             + $"&& [ -n \"$_t\" ] || {{ echo '{msg}' >&2; return 1; }}; GH_TOKEN=\"$_t\" command gh \"$@\"; }}; "
             + "export -f gh 2>/dev/null || true\n";
