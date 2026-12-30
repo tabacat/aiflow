@@ -85,6 +85,12 @@
           "api": "1.7",
           "file": "packages/cli-antigravity-1.0.1.zip",
           "sha256": "a5d4ced3511b7305ad4c044ecb283a357b4d383191dabcb29550ae6453991971"
+        },
+        {
+          "version": "1.0.2",
+          "api": "1.7",
+          "file": "packages/cli-antigravity-1.0.2.zip",
+          "sha256": "e2acf467a7af6ae21440a2029dcca85af527fd13ce39837673a92dfaf0efc963"
         }
       ]
     },
@@ -110,6 +116,12 @@
           "api": "1.7",
           "file": "packages/cli-cursor-1.0.1.zip",
           "sha256": "c8c7d89bc767652c88cacefe6b0f7890d7e51024861268bf360fdddbce85b988"
+        },
+        {
+          "version": "1.0.2",
+          "api": "1.7",
+          "file": "packages/cli-cursor-1.0.2.zip",
+          "sha256": "ec07bc9c6f39b10e3727f1eb3601af76378f52d7a844e4e8ac3f86d6b82ef494"
         }
       ]
     },
