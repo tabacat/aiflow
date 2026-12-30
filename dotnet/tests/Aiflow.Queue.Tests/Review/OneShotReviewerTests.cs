@@ -49,7 +49,7 @@ public sealed class OneShotReviewerTests : RussianTests
         var launch = codex.Launch!;
         Assert.Equal(("adapter", "/work/repo"), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["cwd"])));
         var missing = Assert.Throws<ReviewError>(() =>
-            OneShotCommand.Build(Tool("codex"), Prompt, string.Empty, "/tmp/p.md", "/h", "/w", _ => (null, "no holder")));
+            OneShotCommand.Build(Tool("codex"), Prompt, string.Empty, Path.Combine(_p.Tmp, "p2.md"), homeDir, "/work/repo", _ => (null, "no holder")));
         Assert.Equal("no holder", missing.Message);
     }
 

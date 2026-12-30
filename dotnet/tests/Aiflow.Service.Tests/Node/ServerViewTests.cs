@@ -83,6 +83,7 @@ public sealed class ServerViewTests : PanelCase
             Aiflow.Testing.TestCliPlugins.OpencodeDescriptor(),
         ]);
         var host = new ServiceHost(Seams);
+        host.Limits.Refresh();
         host.Limits.Tick();
         var limits = host.Limits.Limits();
 
