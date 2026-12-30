@@ -13,7 +13,7 @@
   import ConfigGroup from "./ConfigGroup.svelte";
   import ConfigMenu, { type MenuItem } from "./ConfigMenu.svelte";
   import FieldRow from "./FieldRow.svelte";
-  import { Spot } from "./spot.svelte.ts";
+  import { Spot } from "../../kit/spot.svelte.ts";
   import type { ConfigField, ConfigSection } from "./types.ts";
 
   let { project, onclose }: { project: string | null; onclose: () => void } = $props();
