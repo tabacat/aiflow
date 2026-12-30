@@ -41,18 +41,6 @@ public sealed class SessionClis
             }
         }
 
-        HostedCli[] builtins =
-        [
-            new ClaudeHolderCli(root, seams), new CodexCli(root, seams), new OpencodeCli(root, seams),
-        ];
-        foreach (var builtin in builtins)
-        {
-            if (ids.Add(builtin.Tool))
-            {
-                clis.Add(builtin);
-            }
-        }
-
         var customs = seams?.Customs?.Invoke() ?? Customs(seams?.Home);
         foreach (var custom in customs)
         {

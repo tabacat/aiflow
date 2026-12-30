@@ -1,10 +1,17 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core.CliTools;
 
 namespace Aiflow.Core.Tests;
 
 /// <summary>Model choice, settings defaults and task state helpers.</summary>
-public sealed class ModelsAndStatesTests
+[Collection(LanguageCollection.Name)]
+public sealed class ModelsAndStatesTests : IDisposable
 {
+    private readonly CliRegistry _savedRegistry = CliRegistry.Current;
+
+    public ModelsAndStatesTests() => CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+
+    public void Dispose() => CliRegistry.Current = _savedRegistry;
     [Fact]
     public void CheckModelFieldAcceptsAliasesIdsAndEfforts()
     {

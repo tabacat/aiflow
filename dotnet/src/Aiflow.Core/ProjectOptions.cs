@@ -86,7 +86,7 @@ public sealed record ProjectOption(string Key, OptionKind Kind)
     /// <summary>Model and effort: the key of the tool option of the same row (<c>worker_tool.trivial</c>).</summary>
     public string ToolKey { get; init; } = string.Empty;
 
-    /// <summary>Tool: the role runs in a session, so only a CLI with <see cref="CliTools.CliToolSpec.Session"/> fits.</summary>
+    /// <summary>Tool: the role runs in a session, so only a CLI with <see cref="CliTools.CliCapabilities.Session"/> fits.</summary>
     public bool Session { get; init; }
 
     /// <summary>
@@ -392,7 +392,6 @@ public static partial class ProjectOptions
         normalized = null;
         tool ??= DefaultTool(option);
         var plugin = CliTools.CliRegistry.Current.Find(tool);
-        var spec = CliTools.CliCatalog.Find(tool);
         switch (option.Kind)
         {
             case OptionKind.Choice:
@@ -487,12 +486,10 @@ public static partial class ProjectOptions
                     return Lang.L("нужна строка", "a string is needed");
                 }
 
-                var allowedEfforts = plugin is not null
-                    ? (plugin.Capabilities.Efforts.Count > 0 ? plugin.Capabilities.Efforts : null)
-                    : spec?.Efforts;
+                var allowedEfforts = plugin?.Capabilities.Efforts is { Count: > 0 } pe ? pe : null;
                 if (effort.Length > 0 && allowedEfforts is null)
                 {
-                    var name = toolName ?? plugin?.Name ?? spec?.Name ?? tool;
+                    var name = toolName ?? plugin?.Name ?? tool;
                     return Lang.L($"effort у {name} не настраивается", $"{name} has no effort setting");
                 }
 
@@ -534,9 +531,7 @@ public static partial class ProjectOptions
                     return modelError;
                 }
 
-                var aliasModel = plugin is not null
-                    ? plugin.Capabilities.ModelFormat == "alias"
-                    : tool == CliTools.CliCatalog.Claude;
+                var aliasModel = plugin?.Capabilities.ModelFormat == "alias";
                 if (!aliasModel)
                 {
                     normalized = model; // empty: the tool's default; provider/model is checked by the service

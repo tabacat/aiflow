@@ -42,7 +42,6 @@ public sealed class FakeAgentCli
             Home = home,
             Aiflow = () => Installed ? ["aiflow"] : null,
             Which = name => name == exe && Installed ? "/fake/bin/" + exe : name == "/fake/bin/" + exe && Installed ? name : null,
-            OpencodeExe = () => Installed ? "/fake/bin/opencode" : null,
             Customs = () => tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal) && custom is not null ? [custom] : [],
             Spawn = Spawn,
             Log = Log.Add,
@@ -73,7 +72,7 @@ public sealed class FakeAgentCli
 
                 if (argv.Count == 2 && argv[1] == "--version")
                 {
-                    var version = Tool == CliCatalog.Claude ? ClaudeVersion : OpencodeVersion;
+                    var version = Tool == "claude" ? ClaudeVersion : OpencodeVersion;
                     return new ProcessResult([.. argv], 0, version, string.Empty);
                 }
 
@@ -89,20 +88,18 @@ public sealed class FakeAgentCli
             Channel = HolderCommand,
             LockWaitSeconds = lockWait,
         };
-        Cli = tool switch
-        {
-            CliCatalog.Opencode => new OpencodeCli(root, Seams),
-            CliCatalog.Claude => new ClaudeHolderCli(root, Seams),
-            _ when tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal) => new CustomSessionCli(root, tool, custom, Seams),
-            _ => throw new ArgumentException("not a CLI of this fake: " + tool, nameof(tool)),
-        };
+        Cli = tool.StartsWith(CliCatalog.CustomPrefix, StringComparison.Ordinal)
+            ? new CustomSessionCli(root, tool, custom, Seams)
+            : new PluginHolderCli(root, TestCliPlugins.DescriptorFor(tool), Seams,
+                TestCliPlugins.FakeBridge.SessionBridge(() => Installed, tool == "claude" ? ClaudeVersion : OpencodeVersion,
+                    claudeDir: Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR")));
     }
 
     /// <summary>The answer of <c>opencode --version</c>.</summary>
     public string OpencodeVersion { get; set; } = "1.19.5";
 
     /// <summary>The answer of <c>claude --version</c>.</summary>
-    public string ClaudeVersion { get; set; } = ClaudeHolderCli.MinVersion + " (Claude Code)";
+    public string ClaudeVersion { get; set; } = "2.1.354 (Claude Code)";
 
     /// <summary>The CLI the user added prints its session id (<c>session: &lt;id&gt;</c>).</summary>
     public bool PrintSession { get; set; } = true;

@@ -270,7 +270,7 @@ public sealed partial class PanelActions
         }
     }
 
-    private sealed record ToolMeta(string Id, string Name, bool Session, string? ModelFormat, CliDescriptor? Plugin, CliToolSpec? BuiltIn);
+    private sealed record ToolMeta(string Id, string Name, bool Session, string? ModelFormat, CliDescriptor? Plugin);
 
     private static ToolMeta? FindMeta(string? tool)
     {
@@ -281,13 +281,7 @@ public sealed partial class PanelActions
 
         if (CliRegistry.Current.Find(tool) is { } plugin)
         {
-            return new ToolMeta(plugin.CliId, plugin.Name, plugin.Capabilities.Session, plugin.Capabilities.ModelFormat, plugin, null);
-        }
-
-        if (CliCatalog.Find(tool) is { } spec)
-        {
-            var format = spec.Id == CliCatalog.Claude ? "alias" : spec.Id == CliCatalog.Opencode ? "provider/model" : null;
-            return new ToolMeta(spec.Id, spec.Name, spec.Session, format, null, spec);
+            return new ToolMeta(plugin.CliId, plugin.Name, plugin.Capabilities.Session, plugin.Capabilities.ModelFormat, plugin);
         }
 
         return null;
@@ -297,7 +291,7 @@ public sealed partial class PanelActions
     private static ToolMeta MetaOf(string sid)
     {
         var tool = HostedSessions.ToolOf(sid) ?? string.Empty;
-        return FindMeta(tool) ?? new ToolMeta(tool, tool, true, null, null, null);
+        return FindMeta(tool) ?? new ToolMeta(tool, tool, true, null, null);
     }
 
     // the CLI that value.tool names, for the project of the session; none: its own. The error: the chat cannot go to that one
@@ -329,35 +323,24 @@ public sealed partial class PanelActions
     // what the chat can choose from: {tool, name, model_format, models: [{value, label}], efforts: [..] | null, error?}.
     private JsonObject SessionModels(HolderCli cli, ToolMeta spec)
     {
-        IEnumerable<(string Id, string Label)> models;
-        JsonNode? efforts;
-        string? error = null;
-        if (spec.Plugin is null && spec.Id == CliCatalog.Claude)
+        var perFolder = spec.Plugin?.Capabilities.ModelFormat == "provider/model";
+        var row = _c.ToolsDetector.Row(spec.Id, models: !perFolder);
+        IEnumerable<string> ids;
+        string? error;
+        if (perFolder)
         {
-            models = ProjectOptions.ClaudeModels;
-            efforts = new JsonArray([.. Models.Efforts.Select(e => (JsonNode?)e)]);
+            (ids, error) = _c.Models(cli.Root, spec.Id).Get();
         }
         else
         {
-            // opencode (built-in) has its models from its own list, kept longer than a detection
-            var opencode = spec.Plugin is null && spec.Id == CliCatalog.Opencode;
-            var row = _c.ToolsDetector.Row(spec.Id, models: !opencode);
-            IEnumerable<string> ids;
-            if (opencode)
-            {
-                (ids, error) = _c.Models(cli.Root).Get();
-            }
-            else
-            {
-                ids = (row?["models"] as JsonArray ?? []).Select(JsonRead.Str);
-                error = JsonRead.AsString(row?["models_error"]) ?? JsonRead.AsString(row?["error"])
-                    ?? (JsonRead.AsString(row?["state"]) == CliStates.Missing ? JsonRead.AsString(row?["why"]) : null);
-            }
-
-            var labels = row?["model_labels"] as JsonObject;
-            models = ids.Select(m => (m, JsonRead.AsString(labels?[m]) ?? m));
-            efforts = row?["efforts"]?.DeepClone();
+            ids = (row?["models"] as JsonArray ?? []).Select(JsonRead.Str);
+            error = JsonRead.AsString(row?["models_error"]) ?? JsonRead.AsString(row?["error"])
+                ?? (JsonRead.AsString(row?["state"]) == CliStates.Missing ? JsonRead.AsString(row?["why"]) : null);
         }
+
+        var labels = row?["model_labels"] as JsonObject;
+        var models = ids.Select(m => (Id: m, Label: JsonRead.AsString(labels?[m]) ?? m));
+        var efforts = row?["efforts"]?.DeepClone();
 
         var answer = new JsonObject
         {
@@ -390,9 +373,9 @@ public sealed partial class PanelActions
         effort = JsonRead.Str(checkedEffort);
         if (spec.Plugin is { } plugin)
         {
-            if (model.Length > 0 && plugin.Capabilities.ModelFormat == "provider/model" && !OpencodeModels.ModelRegex().IsMatch(model))
+            if (model.Length > 0 && plugin.Capabilities.ModelFormat == "provider/model")
             {
-                return L("модель: формат provider/model (например openai/gpt-5)", "model: expected provider/model format (e.g. openai/gpt-5)");
+                return ProjectConfigSave.ReviewerModelError(_c.Models(cli.Root, spec.Id), model);
             }
 
             if (model.Length > 0 && plugin.Capabilities.FixedModels.Count > 0 && !plugin.Capabilities.FixedModels.Contains(model, StringComparer.Ordinal))
@@ -400,20 +383,9 @@ public sealed partial class PanelActions
                 var allowed = string.Join(", ", plugin.Capabilities.FixedModels);
                 return L($"модель: одна из {allowed}", $"model: one of {allowed}");
             }
-
-            return null;
         }
 
-        if (spec.Id != CliCatalog.Opencode)
-        {
-            return null;
-        }
-
-        // the levels of the catalogue hold only when the installed opencode has --variant
-        return effort.Length > 0 && _c.ToolsDetector.Row(spec.Id, models: false)?["efforts"] is null
-            ? L($"effort у {spec.Name} не настраивается: установленная версия его не принимает",
-                $"{spec.Name} has no effort setting: the installed version does not take it")
-            : ProjectConfigSave.ReviewerModelError(_c.Models(cli.Root), model);
+        return null;
     }
 
     // where the files of a message go: the files folder of the task (the one of add_files) when the session is one of

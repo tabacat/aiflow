@@ -472,25 +472,6 @@ public sealed class SessionTabsTests : PanelCase
     }
 
     [Fact]
-    public void Model_list_takes_the_names_from_the_opencode_output()
-    {
-        ModelsOutput = "\u001b[1mopenai/gpt-5\u001b[0m\nnot a model\ndeepseek/deepseek-chat\nopenai/gpt-5\n";
-        var models = new OpencodeModels(Root, Seams);
-
-        var (found, none) = models.Get();
-        Assert.Equal(["deepseek/deepseek-chat", "openai/gpt-5"], found);
-        Assert.Equal(string.Empty, none);
-
-        var failing = new OpencodeModels(Root, Seams with
-        {
-            Run = (cmd, _, _, _) => new ProcessResult(cmd, 1, string.Empty, "no providers configured"),
-        });
-        var (items, error) = failing.Get();
-        Assert.Empty(items);
-        Assert.Equal("opencode models завершился с ошибкой: no providers configured", error);
-    }
-
-    [Fact]
     public void Open_session_in_the_panel_opens_a_chat_or_the_old_conversation_in_a_terminal()
     {
         const string Live = "claude-0000000a";
@@ -874,10 +855,8 @@ public sealed class SessionTabsTests : PanelCase
         var home = new JsonObject { ["home"] = true, ["target"] = "panel", ["project"] = null };
         var config = Directory.CreateTempSubdirectory("aiflow-trust-config-").FullName;
         var old = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
-        var oldProfile = ClaudeTrust.ProfileDirectory;
         try
         {
-            ClaudeTrust.ProfileDirectory = Directory.CreateDirectory(Path.Combine(config, "profile")).FullName;
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", config);
             Run("open_orchestrator", (JsonObject)home.DeepClone(), actions: actions);
 
@@ -905,7 +884,6 @@ public sealed class SessionTabsTests : PanelCase
         finally
         {
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", old);
-            ClaudeTrust.ProfileDirectory = oldProfile;
             Directory.Delete(config, recursive: true);
         }
     }
@@ -913,6 +891,7 @@ public sealed class SessionTabsTests : PanelCase
     [Fact]
     public void Home_coordinator_launch_failure_that_is_not_about_trust_is_an_error()
     {
+        Env.Trust(Home);
         Claude.FailLaunch = true;
         var terminals = new FakeTerminals();
 

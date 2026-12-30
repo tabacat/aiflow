@@ -133,7 +133,8 @@ public static partial class Models
         var global = globalConfig ?? GlobalSettings.ReadConfig();
         var tool = JsonRead.AsString(ByComplexity(cfg["worker_tool"], cx))
             ?? CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
-        if (!JsonRead.Truthy(effort) && tool == CliTools.CliCatalog.Claude && JsonRead.Str(JsonRead.Or(model, JsonValue.Create(string.Empty))).ToLowerInvariant().Contains("opus", StringComparison.Ordinal))
+        var isAliasTool = CliTools.CliRegistry.Current.Find(tool)?.Capabilities.ModelFormat == "alias";
+        if (!JsonRead.Truthy(effort) && isAliasTool && JsonRead.Str(JsonRead.Or(model, JsonValue.Create(string.Empty))).ToLowerInvariant().Contains("opus", StringComparison.Ordinal))
         {
             effort = JsonRead.Or(cfg["worker_opus_effort"], null);
         }

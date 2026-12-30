@@ -10,24 +10,30 @@ namespace Aiflow.Tools.Tests;
 public sealed class GitCoAuthorHooksTests : IDisposable
 {
     private readonly TempEnv _env = new();
+    private readonly CliRegistry _savedRegistry;
 
-    public void Dispose() => _env.Dispose();
+    public GitCoAuthorHooksTests()
+    {
+        _savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+    }
+
+    public void Dispose()
+    {
+        CliRegistry.Current = _savedRegistry;
+        _env.Dispose();
+    }
 
     private static string Forward(string path) => path.Replace('\\', '/');
 
     [Theory]
-    [InlineData(CliCatalog.Codex, "gpt-5.4", "Codex (gpt-5.4) <267193182+codex@users.noreply.github.com>")]
-    [InlineData(CliCatalog.Opencode, "opencode-go/deepseek", "opencode (opencode-go/deepseek) <219766164+opencode-agent[bot]@users.noreply.github.com>")]
+    [InlineData("codex", "gpt-5.4", "Codex (gpt-5.4) <267193182+codex@users.noreply.github.com>")]
+    [InlineData("opencode", "opencode-go/deepseek", "opencode (opencode-go/deepseek) <219766164+opencode-agent[bot]@users.noreply.github.com>")]
     public void TurnEnv_sets_coauthor_and_git_config_for_non_claude_clis(string tool, string model, string expectedCoAuthor)
     {
         var home = Path.Combine(_env.Dir, "home");
         var seams = new HostedSeams { Home = home, Aiflow = () => ["/bin/dotnet", "/app/Aiflow.dll"] };
-        HostedCli cli = tool switch
-        {
-            CliCatalog.Codex => new CodexCli(_env.Dir, seams),
-            CliCatalog.Opencode => new OpencodeCli(_env.Dir, seams),
-            _ => throw new ArgumentOutOfRangeException(nameof(tool)),
-        };
+        HostedCli cli = new PluginHolderCli(_env.Dir, TestCliPlugins.DescriptorFor(tool), seams, new TestCliPlugins.FakeBridge());
 
         var env = cli.TurnEnv(new JsonObject { ["sid"] = $"{tool}-1", ["model"] = model });
 
@@ -46,7 +52,7 @@ public sealed class GitCoAuthorHooksTests : IDisposable
     public void TurnEnv_skips_git_config_when_aiflow_exe_is_unavailable()
     {
         var home = Path.Combine(_env.Dir, "home");
-        var cli = new CodexCli(_env.Dir, new HostedSeams { Home = home, Aiflow = () => null });
+        var cli = new PluginHolderCli(_env.Dir, TestCliPlugins.CodexDescriptor(), new HostedSeams { Home = home, Aiflow = () => null }, new TestCliPlugins.FakeBridge());
 
         var env = cli.TurnEnv(new JsonObject { ["sid"] = "codex-1", ["model"] = "gpt-5.4" });
 
@@ -59,7 +65,7 @@ public sealed class GitCoAuthorHooksTests : IDisposable
     {
         var home = Path.Combine(_env.Dir, "home");
         var env = new JsonObject();
-        GitCoAuthorHooks.ApplyEnv(env, CliCatalog.Codex, "gpt-5.4", home, ["/bin/aiflow"],
+        GitCoAuthorHooks.ApplyEnv(env, "codex", "gpt-5.4", home, ["/bin/aiflow"],
             name => name == "GIT_CONFIG_COUNT" ? "2" : null);
 
         Assert.Equal("2", JsonRead.AsString(env["AIFLOW_ORIG_GIT_CONFIG_COUNT"]));
@@ -72,17 +78,17 @@ public sealed class GitCoAuthorHooksTests : IDisposable
     [Fact]
     public void Claude_holder_clears_aiflow_coauthor_in_launch_and_reviewer_env()
     {
-        var fake = new FakeAgentCli(CliCatalog.Claude, _env.Dir, home: Path.Combine(_env.Dir, "home"));
+        var fake = new FakeAgentCli("claude", _env.Dir, home: Path.Combine(_env.Dir, "home"));
         _env.Trust(_env.Dir);
         var (sid, output) = fake.Cli.Launch(new LaunchSpec { Agent = "aiflow:worker", Name = "worker: a", Prompt = "do it" });
         Assert.True(sid is not null, output);
         var launchEnv = (JsonObject)Assert.Single(fake.Turns)["launch"]!["env"]!;
-        Assert.Equal(string.Empty, JsonRead.AsString(launchEnv[CoAuthor.EnvVariable]));
+        Assert.True(string.IsNullOrEmpty(JsonRead.AsString(launchEnv[CoAuthor.EnvVariable])));
 
         var spec = new ReviewerSpec("claude-0000abcd", "reviewer", "Only read.\n", [], "sonnet", "high",
             new Dictionary<string, string>(), _env.Dir);
         var reviewerEnv = (JsonObject)((HolderCli)fake.Cli).ReviewerLaunch(spec)!["env"]!;
-        Assert.Equal(string.Empty, JsonRead.AsString(reviewerEnv[CoAuthor.EnvVariable]));
+        Assert.True(string.IsNullOrEmpty(JsonRead.AsString(reviewerEnv[CoAuthor.EnvVariable])));
     }
 
     [Fact]
@@ -123,10 +129,10 @@ public sealed class GitCoAuthorHooksTests : IDisposable
             "fi",
             "exit 0") + "\n");
 
-        var coAuthor = CoAuthor.Format(CliCatalog.Codex, "gpt-5.4")!;
+        var coAuthor = CoAuthor.Format("codex", "gpt-5.4")!;
         var sessionEnv = GhAccount.CurrentEnvironment();
         var envObj = new JsonObject();
-        GitCoAuthorHooks.ApplyEnv(envObj, CliCatalog.Codex, "gpt-5.4", home, [fakeAiflow], _ => null);
+        GitCoAuthorHooks.ApplyEnv(envObj, "codex", "gpt-5.4", home, [fakeAiflow], _ => null);
         foreach (var (k, v) in envObj)
         {
             sessionEnv[k] = JsonRead.Str(v);

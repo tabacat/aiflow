@@ -47,11 +47,10 @@ public abstract class PanelCase : ServiceCase
                 Opened.Add(path);
                 return ShellOk;
             },
-            Which = name => Programs.Contains(name) ? name : null,
+            Which = name => name == "opencode" ? (OpencodeFound ? "opencode" : null) : (Programs.Contains(name) ? name : null),
             Windows = Windows,
             Platform = "windows",
             Background = work => work(),
-            OpencodeExe = () => OpencodeFound ? "opencode" : null,
             // the plugin rows read the CLI folders of a temporary user, never of this machine
             HarnessEnv = new Harness.HarnessEnv
             {
@@ -66,6 +65,41 @@ public abstract class PanelCase : ServiceCase
                 return new ProcessResult(cmd, 0, ModelsOutput, string.Empty);
             },
         };
+        var baseBridge = Aiflow.Core.CliTools.CliBridge.Current;
+        Aiflow.Core.CliTools.CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((pluginId, method, payload) =>
+        {
+            if (method == "cli.detect")
+            {
+                var cliId = pluginId.StartsWith("cli-", StringComparison.Ordinal) ? pluginId[4..] : pluginId;
+                var found = Seams.Which(cliId) is not null;
+                return new JsonObject
+                {
+                    ["installed"] = found,
+                    ["signed_in"] = found,
+                    ["version"] = "1.0.0",
+                    ["executable"] = found ? $"/fake/bin/{cliId}" : null,
+                };
+            }
+
+            if (method == "cli.models" && pluginId == "cli-opencode")
+            {
+                if (!OpencodeFound)
+                {
+                    return new JsonObject { ["models"] = new JsonArray(), ["error"] = "opencode не найден" };
+                }
+
+                ModelRuns++;
+                var arr = new JsonArray();
+                foreach (var line in ModelsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    arr.Add(line);
+                }
+
+                return new JsonObject { ["models"] = arr };
+            }
+
+            return baseBridge?.CallAsync(pluginId, method, payload).GetAwaiter().GetResult() ?? new JsonObject { ["ok"] = true };
+        });
     }
 
     protected List<DesktopLaunch> Launched { get; } = [];

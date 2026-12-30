@@ -230,10 +230,15 @@ public sealed partial class PanelActions
 
         var terminals = Terminals();
         var home = AiflowPaths.Home();
+        var defaults = Store.Defaults(home);
+        var global = GlobalSettings.ReadConfig(home);
+        var tool = JsonRead.Truthy(defaults["coordinator_tool"])
+            ? JsonRead.Str(defaults["coordinator_tool"]).Trim()
+            : Core.CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
 
         // the user is still answering the trust prompt: no session starts until the folder is trusted
         var waiting = TrustTerminals(terminals).FirstOrDefault(t => t.State == TerminalInfo.Running);
-        if (waiting is not null && !ClaudeTrust.Accepted(home))
+        if (waiting is not null && PluginHolderCli.CheckLaunch(tool, home).Untrusted)
         {
             return TrustStep(waiting, home);
         }
@@ -250,8 +255,9 @@ public sealed partial class PanelActions
         }
         catch (HomeCoordinator.NotTrustedError)
         {
-            // a session in the holder cannot ask: an interactive claude shows the trust prompt in the tab
-            return TrustStep(terminals.Open(new TerminalRequest("trust", HomeProject, null, TrustSid, home, _c.Tabs.InteractiveCommand())
+            // a session in the holder cannot ask: an interactive CLI shows the trust prompt in the tab
+            var trustExe = TrustExecutable(tool);
+            return TrustStep(terminals.Open(new TerminalRequest("trust", HomeProject, null, TrustSid, home, _c.Tabs.InteractiveCommand(trustExe))
             {
                 Environment = SessionTabs.PanelEnv(),
             }), home);
@@ -277,6 +283,22 @@ public sealed partial class PanelActions
         }
 
         return Ok(new JsonObject { ["terminal"] = info.Id, ["kind"] = "coordinator", ["sid"] = sid, ["started"] = started });
+    }
+
+    private string TrustExecutable(string? tool)
+    {
+        if (string.IsNullOrEmpty(tool))
+        {
+            return "claude";
+        }
+
+        if (_c.ToolsDetector.Row(tool, models: false) is { } row
+            && JsonRead.AsString(row["path"]) is { Length: > 0 } exe)
+        {
+            return exe;
+        }
+
+        return _c.Seams.Which(tool) ?? tool;
     }
 
     private const string TrustSid = "trust";

@@ -11,6 +11,7 @@ using Aiflow.Testing;
 namespace Aiflow.PluginHost.Tests;
 
 /// <summary>The plugin of <c>app-plugins/RecurringTasks</c> from its build output to a task and an agent in the queue; its rules have tests of their own.</summary>
+[Collection(nameof(OwnLanguage))]
 public sealed class RecurringTasksTests : IDisposable
 {
     private const string Id = "recurring-tasks";
@@ -117,7 +118,17 @@ public sealed class RecurringTasksTests : IDisposable
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), _plugins.Log(owner));
         }
 
-        var run = (await PostAsync(page, $"records/{record}/run", new { }))["runs"]![0]!;
+        var savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+        JsonNode run;
+        try
+        {
+            run = (await PostAsync(page, $"records/{record}/run", new { }))["runs"]![0]!;
+        }
+        finally
+        {
+            CliRegistry.Current = savedRegistry;
+        }
 
         var id = (string)run["task"]!;
         var task = _project.Store.Task(id)!;

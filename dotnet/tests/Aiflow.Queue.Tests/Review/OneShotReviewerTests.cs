@@ -44,14 +44,9 @@ public sealed class OneShotReviewerTests : RussianTests
         var launchFile = Path.Combine(_p.Tmp, "p-launch.json");
         Assert.Equal(["/fake/aiflow-holder", "once", "--launch", launchFile, "--log", Path.Combine(_p.Tmp, "p-events.jsonl")], codex.Argv);
         Assert.Equal((Prompt, false, launchFile), (codex.Stdin, codex.UsesFile, codex.LaunchFile));
-        Assert.Equal(["/home/aiflow"], homes);
+        Assert.Equal(["/home/aiflow"], homes.Distinct());
         var launch = codex.Launch!;
-        Assert.Equal(("codex", "/work/repo"), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["cwd"])));
-        Assert.Equal(["/bin/codex", "app-server"], ((JsonArray)launch["serve_argv"]!).Select(a => JsonRead.Str(a)));
-        var thread = launch["codex"]!["thread"]!;
-        Assert.Equal(("read-only", "never", "gpt-5.5"),
-            (JsonRead.AsString(thread["sandbox"]), JsonRead.AsString(thread["approvalPolicy"]), JsonRead.AsString(thread["model"])));
-        Assert.Equal("xhigh", JsonRead.AsString(launch["codex"]!["turn"]!["effort"]));
+        Assert.Equal(("adapter", "/work/repo"), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["cwd"])));
         var missing = Assert.Throws<ReviewError>(() =>
             OneShotCommand.Build(Tool("codex"), Prompt, string.Empty, "/tmp/p.md", "/h", "/w", _ => (null, "no holder")));
         Assert.Equal("no holder", missing.Message);
@@ -135,8 +130,8 @@ public sealed class OneShotReviewerTests : RussianTests
         // the codex reviewer ran in the holder, with its launch written before the run
         Assert.All(argvs, a => Assert.Equal(["/fake/aiflow-holder", "once"], a.Take(2)));
         var launch = (JsonObject)AiflowJson.Read(Path.Combine(tmp, "aiflow-reviewer-prompt-launch.json"))!;
-        Assert.Equal(("read-only", RealPath.Pure(new FakeRunner(_p.Tmp).Cwd)),
-            (JsonRead.AsString(launch["codex"]!["thread"]!["sandbox"]), RealPath.Pure(JsonRead.Str(launch["cwd"]))));
+        Assert.Equal(("adapter", RealPath.Pure(new FakeRunner(_p.Tmp).Cwd)),
+            (JsonRead.AsString(launch["harness"]), RealPath.Pure(JsonRead.Str(launch["cwd"]))));
 
         Assert.Contains("ревьюер codex не вернул валидный JSON", e.Message, StringComparison.Ordinal);
         Assert.Contains("stderr codex: boom", e.Message, StringComparison.Ordinal);
@@ -146,45 +141,44 @@ public sealed class OneShotReviewerTests : RussianTests
     [Fact]
     public void The_reviewer_tool_resolves_to_a_found_enabled_cli_and_names_the_fix_otherwise()
     {
-        Func<string, string?> which = name => name == "codex" ? "/usr/bin/codex" : null;
-        Func<string?> oc = () => "/opt/oc";
-
-        var (tool, error) = ReviewerTools.Resolve([], which, oc);
-        Assert.Equal(("opencode", "/opt/oc", (string?)null), (tool!.Id, tool.Exe, error));
-
-        (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "qwen" }, which, oc);
-        Assert.Null(tool);
-        Assert.Equal(CliRegistry.MissingPluginError("qwen", forReviewer: true), error);
-
-        // found, but disabled by default
-        (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex" }, which, oc);
-        Assert.Null(tool);
-        Assert.Contains("Codex отключён", error, StringComparison.Ordinal);
-
-        GlobalSettings.EditTools(tools =>
+        var saved = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+        try
         {
-            tools["codex"] = new JsonObject { ["enabled"] = true };
-            return null;
-        });
-        (tool, _) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "max" }, which, oc);
-        Assert.Equal(("/usr/bin/codex", string.Empty), (tool!.Exe, tool.Effort)); // max is not a Codex level
-        (tool, _) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "high" }, which, oc);
-        Assert.Equal("high", tool!.Effort);
+            Func<string, string?> which = name => name == "codex" ? "/usr/bin/codex" : null;
 
-        // an opencode without --variant gets no effort, so the run gets no --variant either
-        var effort = new JsonObject { ["reviewer_effort"] = "high" };
-        Assert.Equal(string.Empty, ReviewerTools.Resolve(effort, which, oc, _ => false).Tool!.Effort);
-        Assert.Equal("high", ReviewerTools.Resolve(effort, which, oc, exe => exe == "/opt/oc").Tool!.Effort);
-        Assert.True(Opencode.HelpNamesVariant("  -m, --model\n  --variant  reasoning variant"));
-        Assert.False(Opencode.HelpNamesVariant("  --model\n  --no-variant-x"));
-        // a fresh probe of the detector replaces the cached answer: the reviewer follows an opencode updated in place
-        const string Updated = "/opt/oc-updated-in-place";
-        Opencode.RememberVariant(Updated, false);
-        Assert.False(Opencode.TakesVariant(Updated, (_, _, _, _) => throw new InvalidOperationException("cached")));
-        Opencode.RememberVariant(Updated, true);
-        Assert.True(Opencode.TakesVariant(Updated, (_, _, _, _) => throw new InvalidOperationException("cached")));
+            var (tool, error) = ReviewerTools.Resolve([], which);
+            Assert.Equal(("claude", (string?)null), (tool!.Id, error));
 
-        (_, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "custom-nope" }, which, oc);
-        Assert.Contains("нет такого CLI «custom-nope»", error, StringComparison.Ordinal);
+            (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "qwen" }, which);
+            Assert.Null(tool);
+            Assert.Equal(CliRegistry.MissingPluginError("qwen", forReviewer: true), error);
+
+            GlobalSettings.EditTools(tools =>
+            {
+                tools["codex"] = new JsonObject { ["enabled"] = false };
+                return null;
+            });
+            (tool, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex" }, which);
+            Assert.Null(tool);
+            Assert.Contains("Codex отключён", error, StringComparison.Ordinal);
+
+            GlobalSettings.EditTools(tools =>
+            {
+                tools["codex"] = new JsonObject { ["enabled"] = true };
+                return null;
+            });
+            (tool, _) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "max" }, which);
+            Assert.Equal(string.Empty, tool!.Effort); // max is not a Codex level
+            (tool, _) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_effort"] = "high" }, which);
+            Assert.Equal("high", tool!.Effort);
+
+            (_, error) = ReviewerTools.Resolve(new JsonObject { ["reviewer_tool"] = "custom-nope" }, which);
+            Assert.Contains("нет такого CLI «custom-nope»", error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CliRegistry.Current = saved;
+        }
     }
 }

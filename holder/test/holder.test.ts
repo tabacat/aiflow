@@ -6,8 +6,7 @@ import { join } from "node:path";
 import { EventLog } from "../src/events";
 import { adapterFor } from "../src/holder";
 import { acquire } from "../src/lock";
-import { startServer } from "../src/server";
-import { type Rig, rig, started, until } from "./fake";
+import { type AdapterRig, rig, started, until } from "./helpers";
 
 function client(path: string) {
   const socket = net.connect(path);
@@ -89,7 +88,7 @@ describe("event log", () => {
 
 describe("channel", () => {
   test("needs hello with the record's token, then takes commands", async () => {
-    const r = rig(2);
+    const r = rig();
     await started(r);
     const channel = r.record().holder!;
     const c = client(channel.channel);
@@ -97,32 +96,32 @@ describe("channel", () => {
     expect((await c.ask({ cmd: "hello", protocol: 1, token: "wrong" })).ok).toBe(false);
     expect(await c.ask({ cmd: "hello", protocol: 1, token: channel.token })).toEqual({ ok: true, protocol: 1 });
     expect(await c.ask({ cmd: "send", text: "from the panel" })).toEqual({ ok: true });
-    expect(r.fake.calls("POST", "/api/session/ses_new/prompt")[0].body).toEqual({ text: "from the panel", delivery: "steer" });
+    expect(r.adapter.sent[0]).toMatchObject({ text: "from the panel", busy: false });
     expect(await c.ask({ cmd: "status" })).toMatchObject({ ok: true, status: "running", turn: 1 });
     expect((await c.ask({ cmd: "answer", ask_id: "nope", reply: "once" })).ok).toBe(false);
     expect(await c.ask({ cmd: "close" })).toEqual({ ok: true });
     c.end();
     await Bun.sleep(100);
     expect(r.exits).toEqual([0]);
-    r.fake.stop();
+    r.cleanup();
   });
 });
 
 describe("close", () => {
-  const ends = (r: Rig) => r.lines().filter((l) => l.code === "holder_end").map((l) => l.text);
+  const ends = (r: AdapterRig) => r.lines().filter((l) => l.code === "holder_end").map((l) => l.text);
 
   test("without conditions it ends the holder, also in a turn", async () => {
-    const r = rig(2);
+    const r = rig();
     await started(r);
     await r.holder.send("go", "queue");
     expect(await r.holder.command({ cmd: "close" })).toEqual({ ok: true });
     await until(() => r.exits.length > 0);
     expect(ends(r)).toEqual(["closed"]);
-    r.fake.stop();
+    r.cleanup();
   });
 
   test("between turns it ends with the text of why, and takes no more messages", async () => {
-    const r = rig(2);
+    const r = rig();
     await started(r);
     expect(await r.holder.command({ cmd: "close", if_idle: true, why: "the model was changed: acme/one" })).toEqual({ ok: true });
     const refused = await r.holder.command({ cmd: "send", text: "one more" });
@@ -130,79 +129,43 @@ describe("close", () => {
     await until(() => r.exits.length > 0);
     expect(r.exits).toEqual([0]);
     expect(ends(r)).toEqual(["the model was changed: acme/one"]);
-    expect(r.fake.calls("POST", "/api/session/ses_new/prompt")).toHaveLength(0);
-    r.fake.stop();
+    expect(r.adapter.sent).toHaveLength(0);
+    r.cleanup();
   });
 
   test("in a turn or with an open question it is refused, and the turn goes on", async () => {
-    const r = rig(2);
+    const r = rig();
     await started(r);
     await r.holder.send("go", "queue");
     expect(await r.holder.command({ cmd: "close", if_idle: true })).toMatchObject({ ok: false, busy: true });
-    r.fake.push({ id: "e1", type: "permission.asked", data: { sessionID: "ses_new", id: "per_1", action: "shell", resources: ["ls"], save: [] } });
+    r.adapter.sink?.asked({ id: "per_1", kind: "permission", text: "ls", options: ["once", "always", "reject"] });
     await until(() => r.record().status === "waiting");
     expect(await r.holder.command({ cmd: "close", if_idle: true })).toMatchObject({ ok: false, busy: true });
     await Bun.sleep(50);
     expect(r.exits).toEqual([]);
     expect(await r.holder.command({ cmd: "send", text: "and this" })).toEqual({ ok: true });
     await r.holder.end("test end");
-    r.fake.stop();
+    r.cleanup();
   });
 });
 
 describe("launch", () => {
-  test("an unknown opencode major is a clear error", () => {
+  test("an unknown harness is a clear error", () => {
     expect(() =>
-      adapterFor({ serve_argv: ["x"], cwd: ".", major: 3 }, { url: "", password: null, pid: 0, exited: new Promise(() => {}), kill() {} }),
-    ).toThrow("opencode 3.x is not supported");
+      adapterFor({ serve_argv: ["x"], cwd: ".", harness: "opencode" as never }, { url: "", password: null, pid: 0, exited: new Promise(() => {}), kill() {} }),
+    ).toThrow("not supported");
   });
 
   test("a launch error fails the record", async () => {
-    const r = rig(2);
+    const r = rig();
     r.holder.deps.startServer = async () => {
-      throw new Error("opencode not found");
+      throw new Error("adapter not found");
     };
     await r.holder.start();
     expect(r.exits).toEqual([1]);
     expect(r.record().status).toBe("failed");
-    expect(r.record().error).toBe("opencode not found");
-    r.fake.stop();
-  });
-
-  test("reads the url and the printed password of the started server", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-serve-"));
-    const script = join(dir, "serve.js");
-    writeFileSync(
-      script,
-      `console.log("server listening on http://127.0.0.1:5555");\nsetTimeout(() => console.log("server password s3cret"), 50);\nsetTimeout(() => {}, 100000);\n`,
-    );
-    const server = await startServer([process.execPath, script], dir, {}, true);
-    expect(server.url).toBe("http://127.0.0.1:5555");
-    expect(server.password).toBe("s3cret");
-    server.kill();
-    const exit = await server.exited;
-    expect(exit.code === null || typeof exit.code === "number").toBe(true);
-  });
-
-  test("a server that does not print a password gets the one the holder set", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-serve-"));
-    const script = join(dir, "serve.js");
-    writeFileSync(
-      script,
-      `console.log("opencode server listening on http://127.0.0.1:6666 pw=" + process.env.OPENCODE_SERVER_PASSWORD);\nsetTimeout(() => {}, 100000);\n`,
-    );
-    const server = await startServer([process.execPath, script], dir, {}, true, 60_000, 100);
-    expect(server.url).toBe("http://127.0.0.1:6666");
-    expect(typeof server.password).toBe("string");
-    expect(server.password!.length).toBeGreaterThan(10);
-    server.kill();
-  });
-
-  test("a server that exits before it listens is an error with its output", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "aiflow-serve-"));
-    const script = join(dir, "serve.js");
-    writeFileSync(script, `console.error("bad config");\nprocess.exit(4);\n`);
-    await expect(startServer([process.execPath, script], dir, {}, true)).rejects.toThrow("bad config");
+    expect(r.record().error).toBe("adapter not found");
+    r.cleanup();
   });
 });
 
@@ -217,7 +180,7 @@ describe("lock", () => {
   });
 
   test("a change waits for a lock that is held for a few seconds", async () => {
-    const r = rig(2);
+    const r = rig();
     const lock = `${r.store.path}.lock`;
     expect(await acquire(lock, 1)).toBe(true);
     setTimeout(() => unlinkSync(lock), 5500);
@@ -226,21 +189,21 @@ describe("lock", () => {
     });
     expect(r.record().error).toBe("mark");
     expect(existsSync(lock)).toBe(false);
-    r.fake.stop();
+    r.cleanup();
   }, 15_000);
 
   test("a record that is not readable is an error, not a missing record", async () => {
-    const r = rig(2);
+    const r = rig();
     writeFileSync(r.store.path, "{ torn");
     expect(() => r.store.read()).toThrow();
     await expect(r.store.update(() => {})).rejects.toThrow();
     unlinkSync(r.store.path);
     expect(r.store.read()).toBeNull();
-    r.fake.stop();
+    r.cleanup();
   });
 
   test.if(process.platform === "win32")("a program that has the record and the lock open for a moment does not lose a change", async () => {
-    const r = rig(2);
+    const r = rig();
     const lock = `${r.store.path}.lock`;
     writeFileSync(lock, JSON.stringify({ pid: 999999 })); // of a dead owner: it is removed first
     const script = [
@@ -259,6 +222,6 @@ describe("lock", () => {
     });
     expect(r.record().error).toBe("mark");
     expect(existsSync(lock)).toBe(false);
-    r.fake.stop();
+    r.cleanup();
   }, 20_000);
 });

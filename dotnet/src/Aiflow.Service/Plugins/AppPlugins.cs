@@ -64,7 +64,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
     /// (<see cref="Core.CliTools.CliStates"/>); null: it is detected.
     /// </summary>
     public AppPlugins(ServiceSeams seams, string home, Action changed, Action<string> log, PluginAccess? access = null,
-        Func<CliToolSpec, string>? cliState = null)
+        Func<string, string>? cliState = null)
     {
         (_seams, _home, _changed, _log) = (seams, home, changed, log);
         _store = new PluginStore(home);
@@ -77,7 +77,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
         Checks = new PluginCheckCalls(_store.Read, ManifestOf, _runners.GetValueOrDefault, seams.PluginTimes.CheckWait);
         var detector = new CliDetector(seams);
         _runs = new PluginAgentRuns(_tasks, _access, new AgentSources(_store.Read, ManifestOf, _store.Package, _runners.GetValueOrDefault,
-            cliState ?? (spec => JsonRead.Str(detector.Row(spec, models: false)["state"]))), seams.Clock);
+            cliState ?? (cliId => JsonRead.AsString(detector.Row(cliId, models: false)?["state"]) ?? CliStates.Missing)), seams.Clock);
     }
 
     /// <summary>The calls of the tools that the plugins give to agents.</summary>
@@ -525,7 +525,7 @@ public sealed class AppPlugins : Server.Panel.IPanelPlugins, IDisposable
                 ?? throw new AiflowError(L($"у плагина {id} нет агента {agent}", $"the plugin {id} has no agent {agent}"));
             if (value is not null && AgentAccess.Refusal(value.Cli, found.Access) is { } refusal)
             {
-                throw new AiflowError($"{CliRegistry.Current.Find(value.Cli)?.Name ?? CliCatalog.Find(value.Cli)?.Name ?? value.Cli}: {refusal}");
+                throw new AiflowError($"{CliRegistry.Current.Find(value.Cli)?.Name ?? value.Cli}: {refusal}");
             }
 
             var chosen = plugin.RunsOn.Where(r => r.Key != agent).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal);

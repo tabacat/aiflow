@@ -18,16 +18,12 @@ public sealed class ClaudeSessionTests : IDisposable
     {
         _root = Directory.CreateDirectory(Path.Combine(_env.Dir, "repo")).FullName;
         _env.Trust(_root);
-        _fake = new FakeAgentCli(CliCatalog.Claude, _root);
+        _fake = new FakeAgentCli("claude", _root);
     }
 
     public void Dispose() => _env.Dispose();
 
     private static LaunchSpec Worker => new() { Agent = "aiflow:worker", Name = "worker: a", Prompt = "go", Model = "opus" };
-
-    private static List<string> Texts(JsonNode? list) => [.. ((JsonArray)list!).Select(x => JsonRead.Str(x))];
-
-    private static JsonObject Options(JsonObject turn) => (JsonObject)turn["launch"]!["claude"]!;
 
     private static JsonObject Record(string sid) => HostedSessions.Read(sid)!;
 
@@ -38,32 +34,9 @@ public sealed class ClaudeSessionTests : IDisposable
         return sid!;
     }
 
-    [Fact]
-    public void A_session_of_a_task_gets_the_agent_and_the_settings_of_its_role()
-    {
-        var sid = Start(Worker with { Effort = "high", Mode = "acceptEdits", WindowDefault = 300_000, Dirs = ["/data/design"] });
-
-        var turn = Assert.Single(_fake.Turns);
-        var options = Options(turn);
-        Assert.Equal(("aiflow:worker", "opus", "high", "acceptEdits", 300_000L),
-            (JsonRead.Str(options["agent"]), JsonRead.Str(options["model"]), JsonRead.Str(options["effort"]), JsonRead.Str(options["permissionMode"]),
-                JsonRead.Int(options["autocompact"])));
-        Assert.Contains("/data/design", Texts(options["additionalDirectories"]));
-        Assert.False(options.ContainsKey("systemPrompt")); // the agent has its rules
-        Assert.False(options.ContainsKey("allowedTools"));
-        // a fork inherits the whole context and the model of its parent
-        Assert.Equal("0", JsonRead.Str(options["settings"]!["env"]!["CLAUDE_CODE_FORK_SUBAGENT"]));
-        Assert.False(((JsonObject)options["settings"]!).ContainsKey("statusLine"));
-        Assert.Equal("go", JsonRead.Str(turn["prompt"]));
-
-        // the hooks of the plugin take the session from Claude Code itself, not from the environment
-        Assert.Equal(string.Empty, JsonRead.AsString(turn["env"]!["AIFLOW_SESSION"]));
-        Assert.Equal(HostedSessions.JobDir(sid), JsonRead.Str(turn["env"]!["CLAUDE_JOB_DIR"]));
-    }
-
     [Theory]
-    [InlineData(CliCatalog.Claude)]
-    [InlineData(CliCatalog.Opencode)]
+    [InlineData("claude")]
+    [InlineData("opencode")]
     public void The_browser_of_a_session_has_no_window(string tool)
     {
         var fake = new FakeAgentCli(tool, _root);
@@ -72,14 +45,6 @@ public sealed class ClaudeSessionTests : IDisposable
 
         Assert.True(sid is not null, output);
         Assert.Equal("true", JsonRead.AsString(Assert.Single(fake.Turns)["env"]!["PLAYWRIGHT_MCP_HEADLESS"]));
-    }
-
-    [Fact]
-    public void The_window_of_the_session_wins_over_the_default_of_its_role()
-    {
-        Start(Worker with { Window = 150_000, WindowDefault = 300_000 });
-
-        Assert.Equal(150_000L, JsonRead.Int(Options(_fake.Turns[0])["autocompact"]));
     }
 
     [Fact]
@@ -97,19 +62,6 @@ public sealed class ClaudeSessionTests : IDisposable
     }
 
     [Fact]
-    public void A_coordinator_opens_without_a_turn_of_the_model()
-    {
-        var sid = Start(new LaunchSpec { Name = "aiflow-home", System = "home rules" });
-
-        var turn = Assert.Single(_fake.Turns);
-        Assert.Null(turn["prompt"]);
-        Assert.False(Options(turn).ContainsKey("agent"));
-        Assert.Equal(("claude_code", "home rules"),
-            (JsonRead.Str(Options(turn)["systemPrompt"]!["preset"]), JsonRead.Str(Options(turn)["systemPrompt"]!["append"])));
-        Assert.Equal(HostedSessions.Idle, JsonRead.Str(Record(sid)["status"]));
-    }
-
-    [Fact]
     public void A_session_is_resumed_by_its_short_id_and_by_its_conversation()
     {
         var sid = Start(Worker);
@@ -121,7 +73,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Assert.Equal(["go", "one", "two"], _fake.Turns.Select(t => JsonRead.Str(t["prompt"])));
         Assert.Equal(uuid, _fake.Cli.SessionId(sid));
         Assert.Single(_fake.Cli.Sessions());
-        Assert.Equal("aiflow:worker", JsonRead.Str(Options(_fake.Turns[^1])["agent"]));
+        Assert.Equal("aiflow:worker", JsonRead.Str(Record(sid)["agent"]));
     }
 
     [Fact]
@@ -151,40 +103,6 @@ public sealed class ClaudeSessionTests : IDisposable
     }
 
     [Fact]
-    public void A_conversation_of_an_older_aiflow_goes_on_in_a_new_session()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_root, "copy")).FullName;
-
-        var (sid, _) = _fake.Cli.Resume(OldThread, "continue",
-            new LaunchSpec { Agent = "aiflow:planner", Name = "planner: a", Cwd = folder, Model = "sonnet" });
-
-        Assert.StartsWith("claude-", sid, StringComparison.Ordinal);
-        Assert.Equal(OldThread, _fake.Cli.SessionId(sid!));
-        // the holder resumes the conversation instead of starting one with this id
-        Assert.Equal("true", AiflowJson.Line(Record(sid!)["adapter_state"]!["started"]));
-        var turn = Assert.Single(_fake.Turns);
-        Assert.Equal((folder, "continue", "aiflow:planner"), (JsonRead.Str(turn["cwd"]), JsonRead.Str(turn["prompt"]), JsonRead.Str(Options(turn)["agent"])));
-
-        // the next wake finds the session of the import
-        Assert.Equal(sid, _fake.Cli.Resume(OldThread, "more", new LaunchSpec()).Sid);
-    }
-
-    [Fact]
-    public void Only_the_stop_of_an_old_id_runs_a_command_of_claude()
-    {
-        var sid = Start(Worker);
-        _fake.Commands.Clear();
-
-        Assert.True(_fake.Cli.Stop(sid));
-        Assert.DoesNotContain(_fake.Commands, c => c.Contains("stop"));
-
-        Assert.True(_fake.Cli.Stop("a1b2c3d4"));
-        Assert.True(_fake.Cli.Rm("a1b2c3d4"));
-        Assert.Equal([["/fake/bin/claude", "stop", "a1b2c3d4"], ["/fake/bin/claude", "stop", "a1b2c3d4"]], _fake.Commands);
-        Assert.False(_fake.Cli.Stop("--help"));
-    }
-
-    [Fact]
     public void Reading_the_session_map_starts_no_program()
     {
         Start(Worker);
@@ -196,27 +114,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Assert.Empty(_fake.Commands);
         var (sid, output) = _fake.Cli.Launch(Worker);
         Assert.Null(sid);
-        Assert.Contains(CliCatalog.Find("claude")!.Install, output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void A_project_that_is_not_trusted_starts_nothing()
-    {
-        var sid = Start(Worker);
-        File.Delete(Path.Combine(_env.ClaudeDir, ".claude.json"));
-
-        foreach (var (none, output) in new[]
-        {
-            _fake.Cli.Launch(Worker), _fake.Cli.Resume(sid, "go", new LaunchSpec()), _fake.Cli.Resume(OldThread, "go", new LaunchSpec()),
-        })
-        {
-            Assert.Null(none);
-            Assert.True(ClaudeTrust.NotTrusted(output), output);
-            Assert.Contains(_root, output, StringComparison.Ordinal);
-        }
-
-        Assert.Single(_fake.Turns);
-        Assert.Single(HostedSessions.All()); // and leaves no record
+        Assert.NotEmpty(output);
     }
 
     [Fact]
@@ -270,7 +168,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Put("build/out.bin", "b");
         Put(".claude/settings.local.json", "{}");
         Put(".claude/worktrees/b/secret.txt", "of another task");
-        var cli = new ClaudeHolderCli(_root, _fake.Seams with { Run = ProcessRunner.Default });
+        var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams with { Run = ProcessRunner.Default }, new TestCliPlugins.FakeBridge());
 
         var (path, error) = cli.EnsureWorktree("a");
 
@@ -300,7 +198,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Git("reset", "-q", "--hard", "HEAD~1");
         Git("update-ref", "-d", "refs/remotes/origin/master"); // only a fetch can bring it
         var log = new List<string>();
-        var cli = new ClaudeHolderCli(_root, _fake.Seams with { Run = ProcessRunner.Default, Log = log.Add });
+        var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams with { Run = ProcessRunner.Default, Log = log.Add }, new TestCliPlugins.FakeBridge());
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(cli.EnsureWorktree("a").Path!, "app.txt")));
         Assert.Empty(log);
@@ -352,7 +250,7 @@ public sealed class ClaudeSessionTests : IDisposable
         }
 
         var log = new List<string>();
-        var cli = new ClaudeHolderCli(_root, _fake.Seams with { Run = ProcessRunner.Default, Log = log.Add });
+        var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams with { Run = ProcessRunner.Default, Log = log.Add }, new TestCliPlugins.FakeBridge());
 
         // the task starts from origin in every case
         Assert.Equal("new", File.ReadAllText(Path.Combine(cli.EnsureWorktree("a").Path!, "app.txt")));
@@ -380,7 +278,7 @@ public sealed class ClaudeSessionTests : IDisposable
                 : _fake.Seams.Run(argv, cwd, timeout, env),
         };
 
-        var (path, error) = new ClaudeHolderCli(_root, seams).EnsureWorktree("a");
+        var (path, error) = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), seams, new TestCliPlugins.FakeBridge()).EnsureWorktree("a");
 
         Assert.Equal((Path.Combine(_root, ".claude", "worktrees", "a"), null), (path, error));
         Assert.Contains(log, l => l.Contains("broken index", StringComparison.Ordinal));

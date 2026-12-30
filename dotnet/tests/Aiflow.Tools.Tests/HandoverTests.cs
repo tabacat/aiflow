@@ -13,6 +13,7 @@ public sealed class HandoverTests : IDisposable
 
     private readonly TempEnv _env = new();
     private readonly string _root;
+    private readonly CliRegistry _savedRegistry;
     private readonly FakeAgentCli _from;
     private readonly FakeAgentCli _to;
 
@@ -21,11 +22,12 @@ public sealed class HandoverTests : IDisposable
 
     public HandoverTests()
     {
+        _savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
         _root = Path.Combine(_env.Dir, "repo");
         Directory.CreateDirectory(_root);
-        Opencode.ForgetMajors();
-        _from = new FakeAgentCli(CliCatalog.Claude, _root) { Tracked = false };
-        _to = new FakeAgentCli(CliCatalog.Opencode, _root)
+        _from = new FakeAgentCli("claude", _root) { Tracked = false };
+        _to = new FakeAgentCli("opencode", _root)
         {
             Spawning = sid => _notes.AddRange(HolderStart.Pending(HostedSessions.Read(sid)!).Select(m => m.Note)),
         };
@@ -33,7 +35,7 @@ public sealed class HandoverTests : IDisposable
 
     public void Dispose()
     {
-        Opencode.ForgetMajors();
+        CliRegistry.Current = _savedRegistry;
         _env.Dispose();
     }
 
@@ -154,15 +156,15 @@ public sealed class HandoverTests : IDisposable
     }
 
     [Theory]
-    [InlineData(CliCatalog.Opencode)]
-    [InlineData(CliCatalog.Claude)]
-    [InlineData(CliCatalog.Codex)]
+    [InlineData("opencode")]
+    [InlineData("claude")]
+    [InlineData("codex")]
     public void The_new_record_is_that_of_a_launch_but_nothing_runs(string tool)
     {
         _env.Trust(_root);
         var old = Old;
         var spawned = new List<string>();
-        var cli = tool == CliCatalog.Codex
+        var cli = tool == "codex"
             ? new FakeCodex(_root) { Spawning = spawned.Add }.Cli
             : (HolderCli)new FakeAgentCli(tool, _root) { Tracked = false, Spawning = spawned.Add }.Cli;
         var spec = new LaunchSpec
@@ -192,7 +194,7 @@ public sealed class HandoverTests : IDisposable
         }
 
         Assert.Contains("the rules of the chat", JsonRead.Str(record["instructions"]), StringComparison.Ordinal);
-        Assert.Equal(launched["thread_id"] is null || tool != CliCatalog.Claude, record["thread_id"] is null); // Claude Code gets its id from aiflow
+        Assert.Equal(launched["thread_id"] is null || tool != "claude", record["thread_id"] is null); // Claude Code gets its id from aiflow
         Assert.Equal(("openai/gpt-5", "high", "session", old),
             (JsonRead.Str(record["model"]), JsonRead.Str(record["effort"]), JsonRead.Str(record["model_source"]), JsonRead.Str(record["previous"])));
         Assert.Contains("hello", File.ReadAllText(JsonRead.Str(record["handover"]!["path"])), StringComparison.Ordinal);

@@ -60,7 +60,7 @@ public sealed partial class PanelActions
         return GetProjectConfig(store, new JsonObject { ["cached"] = true }, origin);
     }
 
-    private ConfigTools Tools(Func<OpencodeModels> models) => new(() => _c.ToolsDetector, models);
+    private ConfigTools Tools(Func<PluginCliModels> models) => new(() => _c.ToolsDetector, models);
 
     private static (int, JsonObject) NotSaved(JsonObject fields)
     {
@@ -154,7 +154,7 @@ public sealed partial class PanelActions
     }
 
     // the models for the role rows of the window: opencode's (as before) and every CLI's from the last detection
-    private JsonObject ModelList(OpencodeModels models, JsonObject body, bool local)
+    private JsonObject ModelList(PluginCliModels models, JsonObject body, bool local)
     {
         var fresh = true;
         List<string> items;

@@ -158,11 +158,11 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         CliBridge.Current = bridge;
 
         var stderr = new StringWriter();
-        var prevSession = Environment.GetEnvironmentVariable(CodexHook.SessionVariable);
+        var prevSession = Environment.GetEnvironmentVariable(HookCommand.SessionVariable);
         try
         {
             // Fast-exit when --plugin and AIFLOW_SESSION is set: never calls bridge
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, "antigravity-test");
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, "antigravity-test");
             using (var skipStdin = new MemoryStream(Encoding.UTF8.GetBytes("{}")))
             {
                 var skipOut = new StringWriter();
@@ -172,7 +172,7 @@ public sealed class CliPluginBridgeHookTests : IDisposable
             }
 
             // Without AIFLOW_SESSION: forwards --plugin and --event to cli.hook_in
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, null);
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, null);
             using var stdin = new MemoryStream(Encoding.UTF8.GetBytes("{\"tool\":\"bash\"}"));
             var stdout = new StringWriter();
             var code = HookCommand.Run(["prompt", "--cli", "pi", "--plugin", "--event", "PreToolUse"], stdin, stdout, stderr, new CliSeams());
@@ -193,7 +193,7 @@ public sealed class CliPluginBridgeHookTests : IDisposable
         }
         finally
         {
-            Environment.SetEnvironmentVariable(CodexHook.SessionVariable, prevSession);
+            Environment.SetEnvironmentVariable(HookCommand.SessionVariable, prevSession);
         }
     }
 

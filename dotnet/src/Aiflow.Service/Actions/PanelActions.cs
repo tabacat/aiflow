@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Core.CliTools;
 using Aiflow.Queue.Dispatch;
 using Aiflow.Server.Modes;
 using Aiflow.Service.Node;
 using Aiflow.Tools;
+using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
 using static Aiflow.Service.Actions.ActionReplies;
 
@@ -74,7 +76,7 @@ public sealed partial class PanelActions
             ["add_project"] = (_, b, _) => a.AddProject(b),
             ["open_session"] = (s, b, _) => a.OpenSession(s!, b),
             ["open_orchestrator"] = (s, b, _) => JsonRead.Truthy(b["home"]) ? a.OpenHomeCoordinator(b) : a.OpenOrchestrator(s!, b),
-            ["home_trusted"] = (_, _, _) => (200, new JsonObject { ["trusted"] = ClaudeTrust.Accepted(AiflowPaths.Home()) }),
+            ["home_trusted"] = (_, _, _) => (200, new JsonObject { ["trusted"] = HomeTrusted() }),
             ["open_reviewer"] = (s, b, _) => a.OpenReviewer(s!, b),
             ["allow_paths"] = (s, b, _) => a.AllowPaths(s!, b),
             ["add_files"] = (s, b, _) => a.AddFiles(s!, b),
@@ -211,4 +213,15 @@ public sealed partial class PanelActions
     /// <summary>The task is there and not finished.</summary>
     private static bool Open(Store store, string tid) =>
         store.Task(tid) is { } t && !TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty);
+
+    private static bool HomeTrusted()
+    {
+        var home = AiflowPaths.Home();
+        var defaults = Store.Defaults(home);
+        var global = GlobalSettings.ReadConfig(home);
+        var tool = JsonRead.Truthy(defaults["coordinator_tool"])
+            ? JsonRead.Str(defaults["coordinator_tool"]).Trim()
+            : CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
+        return !PluginHolderCli.CheckLaunch(tool, home).Untrusted;
+    }
 }

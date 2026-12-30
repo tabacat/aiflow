@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core.CliTools;
 using Aiflow.Tools.Sessions;
 
 namespace Aiflow.Tools.Tests;
@@ -33,25 +34,34 @@ public sealed class HostedSessionsTests : IDisposable
     [Fact]
     public void The_router_picks_the_cli_by_tool_and_the_owner_by_the_id()
     {
-        var clis = Clis;
-        Assert.Equal("claude", clis.For(null).Tool);
-        Assert.Equal("claude", clis.For("claude").Tool);
-        Assert.Equal("codex", clis.For("codex").Tool);
-        Assert.Throws<AiflowError>(() => clis.For("gemini")); // left the catalogue: an unknown CLI
-        Assert.Throws<AiflowError>(() => clis.For("cursor"));
+        var savedRegistry = CliRegistry.Current;
+        CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+        try
+        {
+            var clis = Clis;
+            Assert.Equal("claude", clis.For(null).Tool);
+            Assert.Equal("claude", clis.For("claude").Tool);
+            Assert.Equal("codex", clis.For("codex").Tool);
+            Assert.Throws<AiflowError>(() => clis.For("gemini")); // left the catalogue: an unknown CLI
+            Assert.Throws<AiflowError>(() => clis.For("cursor"));
 
-        Assert.Equal("codex", clis.Of("codex-1a2b3c4d").Tool);
-        Assert.Same(_claude, clis.Of("claude-1a2b3c4d"));
-        Assert.Same(_claude, clis.Of("a1b2c3d4")); // a background session of an older aiflow
-        Assert.IsType<ClaudeHolderCli>(SessionClis.HostedFor("claude", _root));
-        Assert.IsType<ClaudeHolderCli>(SessionClis.OwnerOf("claude-1a2b3c4d", _root));
-        Assert.IsType<CodexCli>(SessionClis.OwnerOf("codex-1a2b3c4d", _root));
-        Assert.Null(SessionClis.OwnerOf("a1b2c3d4", _root));
-        Assert.Equal("claude", clis.Of("cursor-1a2b3c4d").Tool); // no such CLI here
-        Assert.Equal(["claude", "codex", "opencode"],
-            SessionClis.HostedOf(_root, new HostedSeams { Customs = () => [] }).Select(c => c.Tool));
-        Assert.Equal("claude", SessionClis.EntryTool(new JsonObject { ["id"] = "s1" }));
-        Assert.Equal("codex", SessionClis.EntryTool(new JsonObject { ["tool"] = "codex" }));
+            Assert.Equal("codex", clis.Of("codex-1a2b3c4d").Tool);
+            Assert.Same(_claude, clis.Of("claude-1a2b3c4d"));
+            Assert.Same(_claude, clis.Of("a1b2c3d4")); // a background session of an older aiflow
+            Assert.IsType<PluginHolderCli>(SessionClis.HostedFor("claude", _root));
+            Assert.IsType<PluginHolderCli>(SessionClis.OwnerOf("claude-1a2b3c4d", _root));
+            Assert.IsType<PluginHolderCli>(SessionClis.OwnerOf("codex-1a2b3c4d", _root));
+            Assert.Null(SessionClis.OwnerOf("a1b2c3d4", _root));
+            Assert.Equal("claude", clis.Of("cursor-1a2b3c4d").Tool); // no such CLI here
+            Assert.Equal(["claude", "codex", "opencode"],
+                SessionClis.HostedOf(_root, new HostedSeams { Customs = () => [] }).Select(c => c.Tool).Order(StringComparer.Ordinal));
+            Assert.Equal("claude", SessionClis.EntryTool(new JsonObject { ["id"] = "s1" }));
+            Assert.Equal("codex", SessionClis.EntryTool(new JsonObject { ["tool"] = "codex" }));
+        }
+        finally
+        {
+            CliRegistry.Current = savedRegistry;
+        }
     }
 
     [Fact]
@@ -70,7 +80,7 @@ public sealed class HostedSessionsTests : IDisposable
     }
 
     [Fact]
-    public void A_session_starts_a_holder_on_codex_app_server_with_the_settings_and_the_next_one_continues_the_thread()
+    public void A_session_starts_a_holder_with_the_settings_and_the_next_one_continues_the_thread()
     {
         var cli = _codex.Cli;
         var shared = Path.Combine(_env.Dir, "shared");
@@ -93,29 +103,9 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.Equal([FakeCodex.HolderExe, "--home", _env.AiflowHome, "--start", argv[4], "--sid", sid!], argv);
         Assert.Equal("do it", JsonRead.Str(first["prompt"]));
         var launch = Launch(first);
-        Assert.Equal(("codex", "codex-cli 0.179.0", 0L), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["version"]), JsonRead.Int(launch["major"])));
-        Assert.Equal(["/fake/bin/codex", "app-server"], ((JsonArray)launch["serve_argv"]!).Select(a => JsonRead.Str(a)));
+        Assert.Equal("adapter", JsonRead.AsString(launch["harness"]));
         Assert.Equal((_root, "gpt-5.2", "high"), (JsonRead.Str(launch["cwd"]), JsonRead.AsString(launch["model"]), JsonRead.AsString(launch["effort"])));
         Assert.Equal(sid, JsonRead.AsString(launch["env"]!["AIFLOW_SESSION"]));
-        Assert.Equal("high", JsonRead.AsString(launch["codex"]!["turn"]!["effort"]));
-
-        var thread = Thread(first);
-        Assert.Equal((_root, "gpt-5.2", "workspace-write", "on-request"),
-            (JsonRead.Str(thread["cwd"]), JsonRead.AsString(thread["model"]), JsonRead.AsString(thread["sandbox"]), JsonRead.AsString(thread["approvalPolicy"])));
-        Assert.Contains("Codex", JsonRead.Str(thread["developerInstructions"]));
-        Assert.Contains(Directory.EnumerateFiles(Path.Combine(_env.AiflowHome, "app"), "worker.md", SearchOption.AllDirectories),
-            p => p.Replace('\\', '/').Contains("/cli/codex/", StringComparison.Ordinal));
-
-        // the config of codex: typed values under dotted keys
-        var config = Config(first);
-        Assert.Equal(System.Text.Json.JsonValueKind.True, config["sandbox_workspace_write.network_access"]!.GetValueKind());
-        var roots = ((JsonArray)config["sandbox_workspace_write.writable_roots"]!).Select(r => JsonRead.Str(r)).ToList();
-        Assert.Equal([HostedSessions.JobDir(sid!), shared], roots);
-        Assert.Equal(System.Text.Json.JsonValueKind.Number, config["model_auto_compact_token_limit"]!.GetValueKind());
-        Assert.Equal(200_000L, JsonRead.Int(config["model_auto_compact_token_limit"]));
-        Assert.Equal("aiflow", JsonRead.AsString(config["mcp_servers.aiflow.command"]));
-        Assert.Equal(["mcp"], ((JsonArray)config["mcp_servers.aiflow.args"]!).Select(a => JsonRead.Str(a)));
-        Assert.Equal("aiflow hook search-guard --cli codex", JsonRead.AsString(config["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!["command"]));
 
         var record = HostedSessions.Read(sid!)!;
         Assert.Equal((HostedSessions.Idle, $"thread-{sid}"), (JsonRead.AsString(record["status"]), JsonRead.AsString(record["thread_id"])));
@@ -128,9 +118,6 @@ public sealed class HostedSessionsTests : IDisposable
         var second = _codex.Turns[^1];
         Assert.Equal("next", JsonRead.Str(second["prompt"]));
         Assert.Equal($"thread-{sid}", JsonRead.AsString(HostedSessions.Read(sid!)!["thread_id"]));
-        // an effort outside the catalogue is not passed: Codex keeps its own
-        Assert.Null(Launch(second)["effort"]);
-        Assert.Empty((JsonObject)Launch(second)["codex"]!["turn"]!);
     }
 
     [Fact]
@@ -174,17 +161,6 @@ public sealed class HostedSessionsTests : IDisposable
         // a session of no project role: the default of aiflow, no setting to name
         var (other, _) = _codex.Cli.Launch(new LaunchSpec { Name = "y", Prompt = "go" });
         Assert.Equal((null, null, HostedCli.DefaultWindow, string.Empty), Window(other!));
-    }
-
-    [Fact]
-    public void Full_access_only_for_bypass_permissions()
-    {
-        var (sid, _) = _codex.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Mode = "bypassPermissions" });
-
-        var thread = Thread(_codex.Turns[^1]);
-        Assert.Equal(("danger-full-access", "never"), (JsonRead.AsString(thread["sandbox"]), JsonRead.AsString(thread["approvalPolicy"])));
-        Assert.DoesNotContain(Config(_codex.Turns[^1]), kv => kv.Key.StartsWith("sandbox_workspace_write", StringComparison.Ordinal));
-        Assert.NotNull(sid);
     }
 
     [Fact]
@@ -323,25 +299,12 @@ public sealed class HostedSessionsTests : IDisposable
     public void Without_a_holder_program_the_launch_fails_with_its_error()
     {
         var codex = new FakeCodex(_root);
-        var cli = new CodexCli(_root, codex.Seams with { Holder = _ => (null, "no aiflow-holder here") });
+        var cli = new PluginHolderCli(_root, TestCliPlugins.CodexDescriptor(), codex.Seams with { Holder = _ => (null, "no aiflow-holder here") }, new TestCliPlugins.FakeBridge());
 
         var (sid, output) = cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
 
         Assert.Null(sid);
         Assert.Equal("no aiflow-holder here", output);
-    }
-
-    [Fact]
-    public void The_launch_names_the_full_codex_version_or_none_when_codex_does_not_answer()
-    {
-        _codex.Version = "codex-cli 1.2.3-alpha";
-        _codex.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go" });
-        Assert.Equal(("codex-cli 1.2.3-alpha", 1L), (JsonRead.AsString(Launch(_codex.Turns[^1])["version"]), JsonRead.Int(Launch(_codex.Turns[^1])["major"])));
-
-        var silent = new CodexCli(_root, _codex.Seams with { Run = (argv, _, _, _) => new ProcessResult([.. argv], 1, string.Empty, "unknown") });
-        Assert.NotNull(silent.Launch(new LaunchSpec { Name = "y", Prompt = "go" }).Sid);
-        Assert.Null(Launch(_codex.Turns[^1])["version"]);
-        Assert.Equal(0, CodexCli.Major(null));
     }
 
     [Fact]
@@ -489,48 +452,4 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.Equal((1000L, 200L, 300L), (JsonRead.Int(row["input"]), JsonRead.Int(row["cache_read"]), JsonRead.Int(row["output"])));
     }
 
-    [Theory]
-    [InlineData("opus")]
-    [InlineData("sonnet[1m]")]
-    [InlineData("claude-opus-5-5")]
-    public void A_model_of_claude_code_left_in_the_row_is_not_passed_to_codex(string model)
-    {
-        var (sid, _) = _codex.Cli.Launch(new LaunchSpec { Name = "x", Prompt = "go", Model = model });
-
-        Assert.False(Thread(_codex.Turns[^1]).ContainsKey("model"));
-        Assert.Null(Launch(_codex.Turns[^1])["model"]);
-        Assert.Null(HostedSessions.Read(sid!)!["model"]);
-    }
-
-    [Fact]
-    public void The_hooks_are_a_json_table_with_the_aiflow_commands_quoted_for_a_shell()
-    {
-        var hooks = CodexCli.Hooks(["C:/Program Files/aiflow.exe"]);
-
-        Assert.Equal(["PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop"], hooks.Select(kv => kv.Key));
-        Assert.Equal("Bash|shell|apply_patch|Edit|Write", JsonRead.AsString(hooks["PreToolUse"]![0]!["matcher"]));
-        var inbox = (JsonObject)hooks["PostToolUse"]![0]!;
-        Assert.False(inbox.ContainsKey("matcher"));
-        Assert.Equal(("command", "\"C:/Program Files/aiflow.exe\" hook inbox --cli codex"),
-            (JsonRead.AsString(inbox["hooks"]![0]!["type"]), JsonRead.AsString(inbox["hooks"]![0]!["command"])));
-        Assert.Equal("search-guard", JsonRead.Str(hooks["PostToolUse"]![1]!["hooks"]![0]!["command"]).Split(' ')[^3]);
-        Assert.Equal("\"C:/Program Files/aiflow.exe\" hook inbox --cli codex", JsonRead.AsString(hooks["Stop"]![0]!["hooks"]![0]!["command"]));
-    }
-
-    [Fact]
-    public void The_review_launch_is_read_only_with_no_approvals_in_a_thread_that_is_not_kept()
-    {
-        var launch = CodexCli.ReviewLaunch(["node", "/npm/codex.js"], "gpt-5.5", "xhigh", "/work/repo");
-
-        Assert.Equal(("codex", "/work/repo", "gpt-5.5"), (JsonRead.AsString(launch["harness"]), JsonRead.AsString(launch["cwd"]), JsonRead.AsString(launch["model"])));
-        Assert.Equal(["node", "/npm/codex.js", "app-server"], ((JsonArray)launch["serve_argv"]!).Select(a => JsonRead.Str(a)));
-        var thread = (JsonObject)launch["codex"]!["thread"]!;
-        Assert.Equal(("read-only", "never", true, "gpt-5.5"),
-            (JsonRead.AsString(thread["sandbox"]), JsonRead.AsString(thread["approvalPolicy"]), JsonRead.Truthy(thread["ephemeral"]), JsonRead.AsString(thread["model"])));
-        Assert.Equal("xhigh", JsonRead.AsString(launch["codex"]!["turn"]!["effort"]));
-
-        var plain = CodexCli.ReviewLaunch(["codex"], string.Empty, "max", "/work/repo");
-        Assert.False(((JsonObject)plain["codex"]!["thread"]!).ContainsKey("model"));
-        Assert.Empty((JsonObject)plain["codex"]!["turn"]!); // max is not a level of codex
-    }
 }

@@ -42,6 +42,70 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
     protected override bool Runs(string model) =>
         Descriptor.Capabilities.ModelFormat == "alias" || !Models.IsClaudeModel(model);
 
+    /// <summary>Result of a <c>cli.check_launch</c> plugin RPC call.</summary>
+    public sealed record LaunchCheckOutcome(bool Ok, bool Untrusted, string? Error);
+
+    /// <summary>
+    /// Calls <c>cli.check_launch</c> on the enabled CLI plugin for <paramref name="tool"/>.
+    /// Returns <c>Ok: true, Untrusted: false</c> when the plugin or bridge is absent or does not implement the RPC,
+    /// <c>Untrusted: true</c> only when the plugin reports <c>trusted == false</c> or <c>code == "untrusted"</c>,
+    /// and <c>Ok: false, Untrusted: false</c> for other launch errors (missing or outdated CLI).
+    /// </summary>
+    public static LaunchCheckOutcome CheckLaunch(
+        string? tool,
+        string workFolder,
+        bool fixedLaunch = false,
+        ICliPluginBridge? bridge = null,
+        CliRegistry? registry = null)
+    {
+        var reg = registry ?? CliRegistry.Current;
+        var activeBridge = bridge ?? CliBridge.Current;
+        if (string.IsNullOrEmpty(tool) || reg.Find(tool) is not { } descriptor || activeBridge is null)
+        {
+            return new LaunchCheckOutcome(Ok: true, Untrusted: false, Error: null);
+        }
+
+        return CheckLaunch(descriptor, activeBridge, workFolder, fixedLaunch);
+    }
+
+    private static LaunchCheckOutcome CheckLaunch(
+        CliDescriptor descriptor,
+        ICliPluginBridge activeBridge,
+        string workFolder,
+        bool fixedLaunch)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var res = activeBridge.CallAsync(descriptor.PluginId, "cli.check_launch", new JsonObject
+            {
+                ["work_folder"] = workFolder,
+                ["fixed_launch"] = fixedLaunch,
+            }, cts.Token).GetAwaiter().GetResult();
+            if (res is null)
+            {
+                return new LaunchCheckOutcome(Ok: true, Untrusted: false, Error: null);
+            }
+
+            var untrusted = (res["trusted"] is JsonValue tv && tv.GetValueKind() == JsonValueKind.False)
+                || string.Equals(JsonRead.AsString(res["code"]), "untrusted", StringComparison.OrdinalIgnoreCase);
+            var failed = untrusted || (res["ok"] is JsonValue v && v.GetValueKind() == JsonValueKind.False);
+            if (!failed)
+            {
+                return new LaunchCheckOutcome(Ok: true, Untrusted: false, Error: null);
+            }
+
+            var error = JsonRead.AsString(res["error"])
+                ?? Lang.L($"CLI «{descriptor.Name}» не готов к запуску", $"CLI \"{descriptor.Name}\" cannot launch");
+            return new LaunchCheckOutcome(Ok: false, Untrusted: untrusted, Error: error);
+        }
+        catch (Exception)
+        {
+            // older plugins or test doubles may not implement cli.check_launch
+            return new LaunchCheckOutcome(Ok: true, Untrusted: false, Error: null);
+        }
+    }
+
     protected override string? LaunchError() => CheckLaunch(fixedLaunch: false);
 
     protected override string? TurnError(JsonObject record) => CheckLaunch(fixedLaunch: FixedLaunch(record));
@@ -53,31 +117,13 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             return Lang.L($"сессии на «{Descriptor.Name}» не поддерживаются", $"sessions on “{Descriptor.Name}” are not supported");
         }
 
-        if (!Descriptor.Enabled || Bridge is null)
+        if (!Descriptor.Enabled || Bridge is not { } activeBridge)
         {
             return CliRegistry.MissingPluginError(Tool);
         }
 
-        try
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var res = Bridge.CallAsync(Descriptor.PluginId, "cli.check_launch", new JsonObject
-            {
-                ["work_folder"] = Root,
-                ["fixed_launch"] = fixedLaunch,
-            }, cts.Token).GetAwaiter().GetResult();
-            if (res is not null && res["ok"] is JsonValue v && v.GetValueKind() == JsonValueKind.False)
-            {
-                return JsonRead.AsString(res["error"])
-                    ?? Lang.L($"CLI «{Descriptor.Name}» не готов к запуску", $"CLI \"{Descriptor.Name}\" cannot launch");
-            }
-        }
-        catch (Exception)
-        {
-            // older plugins or test doubles may not implement cli.check_launch
-        }
-
-        return null;
+        var outcome = CheckLaunch(Descriptor, activeBridge, Root, fixedLaunch);
+        return outcome.Ok ? null : outcome.Error;
     }
 
     public override (string? Sid, string Output) Resume(string sessionId, string? prompt, LaunchSpec spec)

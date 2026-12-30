@@ -25,8 +25,8 @@ public sealed class GhShimSessionTests : IDisposable
     public void Dispose() => _env.Dispose();
 
     [Theory]
-    [InlineData(CliCatalog.Opencode)]
-    [InlineData(CliCatalog.Claude)]
+    [InlineData("opencode")]
+    [InlineData("claude")]
     public void HolderCliPreparesShimAndPrependsPathWithoutWritingToken(string tool)
     {
         var fake = new FakeAgentCli(tool, _root) { Tracked = false };
@@ -74,7 +74,7 @@ public sealed class GhShimSessionTests : IDisposable
             Spawn = (_, _, _) => 4343,
             Alive = _ => false,
         };
-        var cli = new CodexCli(_root, seams);
+        var cli = new PluginHolderCli(_root, TestCliPlugins.CodexDescriptor(), seams, new TestCliPlugins.FakeBridge());
 
         var (sid, output) = cli.Launch(new LaunchSpec { Name = "worker: codex", Prompt = "do it" });
         Assert.Equal(string.Empty, output);

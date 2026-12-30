@@ -65,7 +65,26 @@ public sealed class ServerViewTests : PanelCase
     public void Snapshot_with_limits_and_groups_is_valid_against_the_schema()
     {
         Group("g00000001", "Shop", Key, Shop);
-        var limits = new ServiceHost(Seams).Limits.Limits();
+        Aiflow.Core.CliTools.CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((pluginId, method, _) =>
+            method == "cli.limits" && pluginId is "cli-claude" or "cli-opencode"
+                ? new JsonObject
+                {
+                    ["state"] = "ok",
+                    ["windows"] = new JsonArray(new JsonObject
+                    {
+                        ["key"] = "week",
+                        ["used_percent"] = 20,
+                        ["resets_at"] = Time.Iso(Clock.Now.AddDays(2)),
+                    }),
+                }
+                : new JsonObject { ["ok"] = true });
+        Aiflow.Core.CliTools.CliRegistry.Current = new Aiflow.Core.CliTools.CliRegistry([
+            Aiflow.Testing.TestCliPlugins.ClaudeDescriptor(),
+            Aiflow.Testing.TestCliPlugins.OpencodeDescriptor(),
+        ]);
+        var host = new ServiceHost(Seams);
+        host.Limits.Tick();
+        var limits = host.Limits.Limits();
 
         var snap = Snapshot(limits);
 
@@ -223,16 +242,24 @@ public sealed class ServerViewTests : PanelCase
 
     private void Hold()
     {
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
         Assert.Null(GlobalSettings.SetApproval("claude", "week", 80));
-        AiflowJson.Write(Path.Combine(Home, "limits", "claude.json"), new JsonObject
-        {
-            ["captured_at"] = Time.Iso(Clock.Now),
-            ["rate_limits"] = new JsonObject
-            {
-                ["seven_day"] = new JsonObject { ["used_percentage"] = 85, ["resets_at"] = Clock.Now.AddDays(2).ToUnixTimeSeconds() },
-            },
-        });
-        new ServiceHost(Seams).Limits.Tick();
+        Aiflow.Core.CliTools.CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((pluginId, method, _) =>
+            method == "cli.limits" && pluginId == "cli-claude"
+                ? new JsonObject
+                {
+                    ["state"] = "ok",
+                    ["windows"] = new JsonArray(new JsonObject
+                    {
+                        ["key"] = "week",
+                        ["used_percent"] = 85,
+                        ["resets_at"] = Time.Iso(Clock.Now.AddDays(2)),
+                    }),
+                }
+                : new JsonObject { ["ok"] = true });
+        var limits = new ServiceHost(Seams).Limits;
+        limits.Refresh();
+        limits.Tick();
         Assert.Single(LimitHolds.Read());
     }
 
@@ -289,7 +316,7 @@ public sealed class ServerViewTests : PanelCase
     public void Only_the_start_and_the_end_of_a_hold_are_told()
     {
         var told = 0;
-        var monitor = new LimitsMonitor(Seams, Home, () => [], _ => { }, () => null, _ => { }, LogText.WriteLine, () => told++);
+        var monitor = new LimitsMonitor(Seams, Home, () => [], _ => { }, () => null, work => work(), LogText.WriteLine, () => told++);
         Hold();
         LimitHolds.Drop("claude", Home); // the hold of the helper; the monitor starts its own
 

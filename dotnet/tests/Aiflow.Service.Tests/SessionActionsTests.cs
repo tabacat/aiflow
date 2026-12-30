@@ -283,7 +283,7 @@ public sealed class SessionActionsTests : PanelCase
         Assert.Contains("workspace not trusted", untrusted, StringComparison.Ordinal);
         Assert.DoesNotContain("worktrees", untrusted, StringComparison.Ordinal);
 
-        File.WriteAllText(Path.Combine(ClaudeTrust.ProfileDirectory!, ".claude.json"),
+        File.WriteAllText(Path.Combine(Env.ClaudeDir, ".claude.json"),
             new JsonObject { ["projects"] = new JsonObject { [Root] = new JsonObject { ["hasTrustDialogAccepted"] = true } } }.ToJsonString());
         Assert.DoesNotContain("workspace not trusted", Refusal(), StringComparison.Ordinal);
     }
@@ -627,8 +627,9 @@ public sealed class SessionActionsTests : PanelCase
         Assert.Equal(400, Call("session_model", new JsonObject { ["sid"] = Sid, ["model"] = "openai/gpt-5" }).Status);
         Assert.Equal(400, Call("session_model", new JsonObject { ["sid"] = Sid, ["effort"] = "low" }).Status);
 
-        // an opencode without --variant has no effort setting
-        Seams = Seams with { Run = (cmd, _, _, _) => new ProcessResult(cmd, 0, ModelsOutput, string.Empty) };
+        // an opencode plugin without efforts refuses effort changes
+        var baseDesc = Aiflow.Testing.TestCliPlugins.OpencodeDescriptor();
+        CliRegistry.Current = new CliRegistry([baseDesc with { Capabilities = baseDesc.Capabilities with { Efforts = [] } }]);
         Assert.Equal(400, Change().Status);
 
         Assert.Equal(Before, Chosen());
@@ -658,13 +659,10 @@ public sealed class SessionActionsTests : PanelCase
         Assert.Equal(Models.Efforts, Efforts(claude));
         Assert.Equal(0, ModelRuns); // its lists need no program
 
-        // the opencode of this case has no --variant
         var opencode = Offered(Sid);
         Assert.Equal(["deepseek/deepseek-chat", "openai/gpt-5"], Values(opencode));
-        Assert.Null(opencode["efforts"]);
+        Assert.Equal(["low", "medium", "high"], Efforts(opencode));
         Assert.False(opencode.ContainsKey("error"));
-        WithVariant();
-        Assert.Equal(["low", "medium", "high"], Efforts(Offered(Sid)));
 
         // a CLI that lists no models and is not installed
         var codex = Offered("codex-0000abcd");
@@ -678,7 +676,7 @@ public sealed class SessionActionsTests : PanelCase
     {
         var (status, body) = Call("session_tools", new JsonObject { ["sid"] = sid });
         Assert.Equal((200, HostedSessions.ToolOf(sid)), (status, JsonRead.AsString(body["tool"])));
-        Assert.All((JsonArray)body["tools"]!, t => Assert.Equal(CliCatalog.Find(JsonRead.Str(t!["id"]))!.Name, JsonRead.Str(t["name"])));
+        Assert.All((JsonArray)body["tools"]!, t => Assert.Equal(CliRegistry.Current.Find(JsonRead.Str(t!["id"]))?.Name ?? JsonRead.Str(t["id"]), JsonRead.Str(t["name"])));
         return [.. ((JsonArray)body["tools"]!).Select(t => JsonRead.Str(t!["id"]))];
     }
 
@@ -702,10 +700,11 @@ public sealed class SessionActionsTests : PanelCase
         Assert.Equal(["opencode", "claude", "codex"], Tools(Sid));
 
         // not signed in, disabled, not installed
-        Seams = Seams with
-        {
-            Run = (cmd, _, _, _) => new ProcessResult(cmd, cmd[0] == "codex" && cmd.Contains("status") ? 1 : 0, ModelsOutput, string.Empty),
-        };
+        var prevBridge = CliBridge.Current;
+        CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((pluginId, method, payload) =>
+            method == "cli.detect" && pluginId == "cli-codex"
+                ? new JsonObject { ["installed"] = true, ["signed_in"] = false, ["version"] = "1.0.0" }
+                : prevBridge?.CallAsync(pluginId, method, payload).GetAwaiter().GetResult() ?? new JsonObject { ["ok"] = true });
         Programs.Remove("claude");
         Assert.Equal(["opencode"], Tools(Sid));
 

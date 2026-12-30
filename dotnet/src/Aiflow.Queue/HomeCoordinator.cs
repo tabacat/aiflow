@@ -73,11 +73,13 @@ public static class HomeCoordinator
     /// <summary>The lock of the mark.</summary>
     internal static FileLock Gate(string home) => new(Path.Combine(home, "coordinator_chat.lock"));
 
-    // Claude Code finds the skill by itself; the other CLIs get its text in the instructions
+    // CLIs that declare skip_agent_rules find the skill by themselves; the other CLIs get its text in the instructions
     internal static string System(string home, string tool)
     {
         var rules = Prompt(AppFiles.HomeSkillPath(home));
-        return tool == CliCatalog.Claude ? rules : rules + "\n\n" + AppFiles.Text(AppFiles.HomeSkill);
+        return CliRegistry.Current.Find(tool)?.Capabilities.SkipAgentRules == true
+            ? rules
+            : rules + "\n\n" + AppFiles.Text(AppFiles.HomeSkill);
     }
 
     private static (string Sid, bool Started) OpenLocked(string home, string skill, SessionClis clis, bool fresh)
@@ -137,7 +139,7 @@ public static class HomeCoordinator
                 return (resumed, true);
             }
 
-            RefuseUntrusted(why); // a new chat would be refused too, and the conversation must not be lost for it
+            RefuseUntrusted(home, markTool ?? tool, why); // a new chat would be refused too, and the conversation must not be lost for it
         }
 
         string? sid;
@@ -161,7 +163,7 @@ public static class HomeCoordinator
 
         if (string.IsNullOrEmpty(sid))
         {
-            RefuseUntrusted(output);
+            RefuseUntrusted(home, tool, output);
             throw new AiflowError(Lang.L("не удалось запустить сессию координатора aiflow: ",
                 "could not start the aiflow coordinator session: ") + Dispatcher.Tail(output, 200));
         }
@@ -183,12 +185,15 @@ public static class HomeCoordinator
         return (sid, true);
     }
 
-    private static void RefuseUntrusted(string output)
+    private static void RefuseUntrusted(string home, string tool, string output)
     {
-        if (ClaudeTrust.NotTrusted(output))
+        var check = PluginHolderCli.CheckLaunch(tool, home);
+        if (check.Untrusted)
         {
-            throw new NotTrustedError(Lang.L("Claude Code не доверяет папке aiflow: ", "Claude Code does not trust the aiflow folder: ")
-                + Dispatcher.Tail(output, 200));
+            var detail = check.Error is { Length: > 0 } ? check.Error : Dispatcher.Tail(output, 200);
+            var name = CliRegistry.Current.Find(tool)?.Name ?? tool;
+            throw new NotTrustedError(Lang.L($"{name} не доверяет папке aiflow: ", $"{name} does not trust the aiflow folder: ")
+                + Dispatcher.Tail(detail, 200));
         }
     }
 

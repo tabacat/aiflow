@@ -211,7 +211,7 @@ internal sealed class PluginDecisions(PluginAccess access, ServiceSeams seams)
                 $"a setting has a new value and a reset: {string.Join(", ", twice)}"));
         }
 
-        var tools = new ConfigTools(() => new CliDetector(seams), () => new OpencodeModels(store.Root, seams)); // no setting of the list asks them
+        var tools = new ConfigTools(() => new CliDetector(seams), () => new PluginCliModels("opencode", store.Root, seams)); // no setting of the list asks them
         if (ProjectConfigSave.Check(new JsonObject { ["set"] = set, ["reset"] = PluginStore.Texts(reset.Distinct()) }, local: true, defaults: false,
             tools, new ConfigLayers(store.Config(), store.DefaultsConfig()), out var change) is { } wrong)
         {

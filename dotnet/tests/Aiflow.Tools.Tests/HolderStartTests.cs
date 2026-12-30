@@ -19,23 +19,18 @@ public sealed class HolderStartTests : IDisposable
     {
         _root = Path.Combine(_env.Dir, "repo");
         Directory.CreateDirectory(_root);
-        Opencode.ForgetMajors();
-        _agent = new FakeAgentCli(CliCatalog.Opencode, _root);
+        _agent = new FakeAgentCli("opencode", _root);
         _cli = (HolderCli)_agent.Cli;
     }
 
     // the first line of a test that keeps a record busy: its calls give up soon
     private void WaitShortly()
     {
-        _agent = new FakeAgentCli(CliCatalog.Opencode, _root, lockWait: FakeAgentCli.ShortLockWait);
+        _agent = new FakeAgentCli("opencode", _root, lockWait: FakeAgentCli.ShortLockWait);
         _cli = (HolderCli)_agent.Cli;
     }
 
-    public void Dispose()
-    {
-        Opencode.ForgetMajors();
-        _env.Dispose();
-    }
+    public void Dispose() => _env.Dispose();
 
     private static JsonObject Record(string sid) => HostedSessions.Read(sid)!;
 
@@ -415,7 +410,7 @@ public sealed class HolderStartTests : IDisposable
                 return new ProcessResult([.. argv], failed ? 1 : 0, string.Empty, failed ? "fatal: no luck" : string.Empty);
             },
         };
-        return (sid, folder, git, new OpencodeCli(_root, seams));
+        return (sid, folder, git, new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()));
     }
 
     [Fact]
@@ -492,7 +487,7 @@ public sealed class HolderStartTests : IDisposable
             },
         };
 
-        Assert.Equal((sid, string.Empty), new OpencodeCli(_root, seams).Send(sid, "more", "panel"));
+        Assert.Equal((sid, string.Empty), new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()).Send(sid, "more", "panel"));
 
         Assert.True(free);
         Assert.Empty(Pending(sid));
@@ -846,7 +841,7 @@ public sealed class HolderStartTests : IDisposable
             },
         };
 
-        var (none, error) = new OpencodeCli(_root, seams).Edit(sid, 1, "new");
+        var (none, error) = new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()).Edit(sid, 1, "new");
 
         Assert.Null(none);
         Assert.NotEmpty(error);
@@ -933,7 +928,7 @@ public sealed class HolderStartTests : IDisposable
             },
         };
 
-        Assert.Null(new OpencodeCli(_root, seams).Edit(sid, 1, "new").Sid);
+        Assert.Null(new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()).Edit(sid, 1, "new").Sid);
 
         Assert.Equal([("in between", "queue")], Pending(sid));
         Assert.Empty(_agent.Turns);
@@ -1068,9 +1063,9 @@ public sealed class HolderStartTests : IDisposable
         var sid = Opening();
         _agent.Live.Clear();
 
-        Assert.Equal("working", JsonRead.AsString(new OpencodeCli(_root, seams).Sessions()[sid]["state"]));
+        Assert.Equal("working", JsonRead.AsString(new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()).Sessions()[sid]["state"]));
         watched = false;
-        Assert.Equal("blocked", JsonRead.AsString(new OpencodeCli(_root, seams).Sessions()[sid]["state"]));
+        Assert.Equal("blocked", JsonRead.AsString(new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()).Sessions()[sid]["state"]));
     }
 
     [Fact]

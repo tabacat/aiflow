@@ -52,14 +52,15 @@ public sealed class FakeCodex
             Holder = _ => Installed ? (HolderExe, null) : (null, "no holder"),
             Channel = HolderCommand,
         };
-        Cli = new CodexCli(root, Seams);
+        Cli = new PluginHolderCli(root, TestCliPlugins.CodexDescriptor(), Seams,
+            TestCliPlugins.FakeBridge.SessionBridge(() => Installed, Version));
     }
 
     public string Root { get; }
 
     public HostedSeams Seams { get; }
 
-    public CodexCli Cli { get; }
+    public PluginHolderCli Cli { get; }
 
     /// <summary>The answer of <c>codex --version</c>.</summary>
     public string Version { get; set; } = "codex-cli 0.179.0";

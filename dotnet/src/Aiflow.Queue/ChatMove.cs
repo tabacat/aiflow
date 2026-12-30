@@ -214,7 +214,7 @@ public static class ChatMove
     // not known to anybody, and after a crash between the two the queue resumes the old one
     private static string Move(HolderCli own, HolderCli target, string sid, Func<JsonObject, LaunchSpec> spec, Action<string> take)
     {
-        var name = CliCatalog.Find(target.Tool)?.Name ?? target.Tool;
+        var name = CliRegistry.Current.Find(target.Tool)?.Name ?? target.Tool;
         if (own.CloseToLeave(sid, Lang.L($"Чат продолжается в {name}", $"The chat goes on in {name}")) is { } busy)
         {
             throw new AiflowError(busy);

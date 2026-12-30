@@ -13,7 +13,9 @@ public sealed class TempEnv : IDisposable
 {
     private static readonly string[] Names = ["AIFLOW_HOME", "CLAUDE_CONFIG_DIR", "XDG_DATA_HOME"];
     private readonly Dictionary<string, string?> _old = [];
-    private readonly string? _oldProfile;
+
+    private readonly Aiflow.Core.CliTools.CliRegistry _savedRegistry;
+    private readonly Aiflow.Core.CliTools.ICliPluginBridge? _savedBridge;
 
     public TempEnv()
     {
@@ -28,8 +30,14 @@ public sealed class TempEnv : IDisposable
             Environment.SetEnvironmentVariable(name, value);
         }
 
-        _oldProfile = ClaudeTrust.ProfileDirectory;
-        ClaudeTrust.ProfileDirectory = ClaudeDir;
+        _old["GIT_CONFIG_COUNT"] = Environment.GetEnvironmentVariable("GIT_CONFIG_COUNT");
+        Environment.SetEnvironmentVariable("GIT_CONFIG_COUNT", null);
+
+        _savedRegistry = Aiflow.Core.CliTools.CliRegistry.Current;
+        Aiflow.Core.CliTools.CliRegistry.Current = TestCliPlugins.DefaultRegistry();
+        _savedBridge = Aiflow.Core.CliTools.CliBridge.Current;
+        Aiflow.Core.CliTools.CliBridge.Current = TestCliPlugins.FakeBridge.SessionBridge(() => true, claudeDir: ClaudeDir);
+
         Transcripts.ForgetCaches();
     }
 
@@ -65,12 +73,13 @@ public sealed class TempEnv : IDisposable
 
     public void Dispose()
     {
+        Aiflow.Core.CliTools.CliBridge.Current = _savedBridge;
+        Aiflow.Core.CliTools.CliRegistry.Current = _savedRegistry;
         foreach (var (name, value) in _old)
         {
             Environment.SetEnvironmentVariable(name, value);
         }
 
-        ClaudeTrust.ProfileDirectory = _oldProfile;
         Transcripts.ForgetCaches();
         try
         {

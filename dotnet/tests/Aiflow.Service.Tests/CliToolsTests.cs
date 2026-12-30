@@ -6,8 +6,7 @@ using Aiflow.Service.CliTools;
 namespace Aiflow.Service.Tests;
 
 /// <summary>
-/// The agent CLIs of the «Tools» card: what the detector makes of the probes (states, timeouts, cache, the plugin row)
-/// and the tool actions of the panel over the service file.
+/// Custom agent CLIs of the «Tools» card, static helpers, wizard completion, upgrade prompts, and remote guards.
 /// </summary>
 public sealed class CliToolsTests : PanelCase
 {
@@ -34,148 +33,8 @@ public sealed class CliToolsTests : PanelCase
     private void Answer(string line, string stdout = "", int exit = 0) =>
         _answers[line] = cmd => new ProcessResult(cmd, exit, stdout, exit == 0 ? string.Empty : "not signed in");
 
-    private int Calls(string line)
-    {
-        lock (_calls)
-        {
-            return _calls.Count(c => c == line);
-        }
-    }
-
     private static JsonObject Row(JsonObject tools, string id) =>
         tools["tools"]!.AsArray().OfType<JsonObject>().Single(t => JsonRead.AsString(t["id"]) == id);
-
-    private static void Enable(string id, bool on) =>
-        GlobalSettings.EditTools(tools =>
-        {
-            tools[id] = new JsonObject { ["enabled"] = on };
-            return null;
-        });
-
-    [Fact]
-    public void Each_cli_gets_its_state_from_the_probes_and_the_service_file()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        Answer("claude --version", "2.1.3 (Claude Code)\n");
-        Answer("codex login status", exit: 1);
-        Answer("opencode models", "deepseek/deepseek-chat\nopenai/gpt-5\n");
-        Enable("codex", true);
-
-        var tools = new CliDetector(Seams).Tools();
-
-        var claude = Row(tools, "claude");
-        Assert.Equal(CliStates.Ok, (string)claude["state"]!);
-        Assert.Equal("2.1.3", (string)claude["version"]!);
-        Assert.Equal("выполнен", (string)claude["login"]!);
-        Assert.Empty(claude["used_by"]!.AsArray()); // the panel fills it from the configs
-        Assert.Equal(("", true), ((string)claude["why"]!, (bool)claude["session"]!));
-        Assert.Equal("нужен вход", (string)Row(tools, "codex")["why"]!);
-        var opencode = Row(tools, "opencode");
-        Assert.Equal(CliStates.Ok, (string)opencode["state"]!);
-        Assert.Equal(["deepseek/deepseek-chat", "openai/gpt-5"], opencode["models"]!.AsArray().Select(m => (string)m!));
-        Assert.Equal(CliStates.Login, (string)Row(tools, "codex")["state"]!);
-        Assert.True((bool)claude["reviews"]!);
-        Assert.False((bool)tools["setup_done"]!);
-    }
-
-    [Fact]
-    public void Opencode_has_effort_levels_only_when_its_run_takes_variant()
-    {
-        Answer("opencode run --help", "Options:\n  --model     the model\n");
-        Assert.Null(Row(new CliDetector(Seams).Tools(), "opencode")["efforts"]);
-
-        Answer("opencode run --help", "Options:\n  --model     the model\n  --variant   the reasoning variant\n");
-        var efforts = Row(new CliDetector(Seams).Tools(), "opencode")["efforts"]!.AsArray().Select(e => (string)e!);
-        Assert.Equal(CliCatalog.Find("opencode")!.Efforts!, efforts);
-    }
-
-    [Fact]
-    public void The_probes_of_all_clis_run_at_the_same_time()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        using var together = new Barrier(2);
-        foreach (var line in new[] { "claude --version", "codex --version" })
-        {
-            _answers[line] = cmd => together.SignalAndWait(TimeSpan.FromSeconds(5))
-                ? new ProcessResult(cmd, 0, "1.0.0", string.Empty)
-                : new ProcessResult(cmd, 1, string.Empty, "alone");
-        }
-
-        Enable("codex", true);
-
-        var tools = new CliDetector(Seams).Tools();
-
-        Assert.All(new[] { "claude", "codex" }, id => Assert.Equal("1.0.0", (string)Row(tools, id)["version"]!));
-    }
-
-    [Fact]
-    public void A_detection_stays_a_minute_and_one_cli_can_be_checked_again()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        var detector = new CliDetector(Seams);
-
-        detector.Tools();
-        detector.Tools();
-        Assert.Equal(1, Calls("claude --version"));
-
-        detector.Tools(only: "codex");
-        Assert.Equal(1, Calls("claude --version"));
-        Assert.Equal(2, Calls("codex --version"));
-
-        Clock.Now += CliDetector.CacheFor;
-        detector.Tools();
-        Assert.Equal(2, Calls("claude --version"));
-    }
-
-    [Fact]
-    public void The_row_of_one_cli_probes_only_this_cli_and_only_when_it_is_old()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        Answer("opencode models", "deepseek/deepseek-chat\n");
-        Answer("opencode run --help", "  --variant   the reasoning variant\n");
-        var opencode = CliCatalog.Find("opencode")!;
-        var detector = new CliDetector(Seams);
-        detector.Tools();
-        _calls.Clear();
-
-        var row = detector.Row(opencode, models: true);
-        Assert.Equal(["deepseek/deepseek-chat"], row["models"]!.AsArray().Select(m => (string)m!));
-        Assert.Empty(_calls); // the detection is fresh
-
-        Clock.Now += CliDetector.CacheFor;
-        Assert.NotNull(detector.Row(opencode, models: false)["efforts"]);
-        Assert.NotEmpty(_calls);
-        Assert.All(_calls, call => Assert.StartsWith("opencode ", call));
-        Assert.Equal(0, Calls("opencode models")); // nobody asked for them
-        detector.Row(opencode, models: true);
-        Assert.Equal((1, 1), (Calls("opencode models"), Calls("opencode --version")));
-
-        // the others are as old as before: the settings window does not take them, the next detection probes them
-        Assert.Empty(detector.Cached());
-        detector.Tools();
-        Assert.Equal((1, 1), (Calls("claude --version"), Calls("opencode --version")));
-        Assert.NotEmpty(detector.Cached());
-    }
-
-    [Fact]
-    public void The_models_are_read_again_on_request_and_after_a_minute()
-    {
-        Answer("opencode models", "deepseek/deepseek-chat\n");
-        var detector = new CliDetector(Seams);
-
-        detector.Tools();
-        detector.Tools();
-        Assert.Equal(1, Calls("opencode models"));
-
-        Answer("opencode models", "openai/gpt-5\n");
-        Assert.Null(detector.RefreshModels("opencode"));
-        Assert.Equal(2, Calls("opencode models"));
-        Assert.Equal(["openai/gpt-5"], Row(detector.Tools(), "opencode")["models"]!.AsArray().Select(m => (string)m!));
-
-        Clock.Now += CliDetector.CacheFor;
-        detector.Tools();
-        Assert.Equal(3, Calls("opencode models"));
-    }
 
     [Fact]
     public void A_failing_models_command_is_refused_on_add_and_shown_in_the_row_later()
@@ -211,52 +70,6 @@ public sealed class CliToolsTests : PanelCase
         Assert.Contains("aider --list-models: exit 1", (string)row["models_error"]!);
     }
 
-    [Fact]
-    public void The_claude_code_row_carries_the_installed_plugin_with_a_short_version()
-    {
-        Programs.Add("claude");
-        Answer("claude plugin list --json", """[{"id":"other@market","version":"1.0"},{"id":"aiflow@aiflow-local","version":"3f9c2e1a7b8d9e0f1a2b"}]""");
-
-        var plugin = Row(new CliDetector(Seams).Tools(), "claude")["plugin"]!;
-
-        Assert.True((bool)plugin["installed"]!);
-        Assert.Equal("3f9c2e1", (string)plugin["version"]!);
-        Assert.Null(Row(new CliDetector(Seams).Tools(), "codex")["plugin"]);
-    }
-
-    [Fact]
-    public void The_rows_of_the_other_clis_carry_their_plugin_and_the_version_of_this_app()
-    {
-        Programs.Add("codex");
-        Answer("codex plugin list --marketplace aiflow-local --json", """{"installed":[{"name":"aiflow","marketplaceName":"aiflow-local","version":"1.2.0"}]}""");
-
-        var tools = new CliDetector(Seams).Tools();
-
-        string Plugin(string id) => Row(tools, id)["plugin"] is JsonObject p
-            ? $"{(bool)p["installed"]!}:{JsonRead.AsString(p["version"])}:{JsonRead.AsString(p["latest"])}" : "none";
-        Assert.Equal("True:1.2.0:1.2.3", Plugin("codex"));
-        Assert.Equal("False::1.2.3", Plugin("opencode"));
-    }
-
-    [Fact]
-    public void A_plugin_list_that_does_not_answer_leaves_the_rest_of_the_tools()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        Answer("claude --version", "2.1.3 (Claude Code)\n");
-        Answer("codex --version", "codex-cli 0.46.0\n");
-        // a timeout of the real runner comes as an AiflowError
-        _answers["claude plugin list --json"] = _ => throw new AiflowError("timeout 10 s: claude plugin list");
-        _answers["codex plugin list --marketplace aiflow-local --json"] = _ => throw new AiflowError("timeout 10 s: codex plugin list");
-
-        var (status, body) = Run("get_tools", actions: Actions(Seams));
-
-        Assert.Equal(200, status);
-        Assert.Equal("2.1.3", (string)Row(body, "claude")["version"]!);
-        Assert.Null(Row(body, "claude")["plugin"]);
-        Assert.Equal("0.46.0", (string)Row(body, "codex")["version"]!);
-        Assert.False((bool)Row(body, "codex")["plugin"]!["installed"]!); // «Установить» stays reachable
-    }
-
     [Theory]
     [InlineData("codex-cli 0.46.0", "0.46.0")]
     [InlineData("v1.2.3-beta.1 (build)", "1.2.3-beta.1")]
@@ -270,77 +83,6 @@ public sealed class CliToolsTests : PanelCase
     {
         Assert.Equal("MT", CliDetector.Abbr("my tool"));
         Assert.Equal("AI", CliDetector.Abbr("aider"));
-    }
-
-    [Fact]
-    public void Get_tools_lists_the_catalogue_in_the_order_of_the_panel()
-    {
-        var (status, body) = Run("get_tools", actions: Actions(Seams));
-
-        Assert.Equal(200, status);
-        Assert.Equal(["claude", "opencode", "codex"],
-            body["tools"]!.AsArray().Select(t => (string)t!["id"]!));
-    }
-
-    [Fact]
-    public void Each_cli_says_why_it_cannot_run_the_agents_of_plugins()
-    {
-        Programs.Add("aider");
-        var (_, body) = Run("add_tool", new JsonObject { ["name"] = "Aider", ["run"] = "aider --message-file {prompt}" }, actions: Actions(Seams));
-
-        (string? Read, string? Write) Agents(string id) => ((string?)Row(body, id)["agents"]!["read"], (string?)Row(body, id)["agents"]!["write"]);
-
-        Assert.Equal((null, null), Agents("claude"));
-        Assert.Equal((null, null), Agents("opencode"));
-        Assert.Contains("Codex", Agents("codex").Read, StringComparison.Ordinal);
-        Assert.Null(Agents("codex").Write);
-        Assert.NotNull(Agents("custom-aider").Read);
-        Assert.NotNull(Agents("custom-aider").Write);
-    }
-
-    [Fact]
-    public void A_cli_that_roles_run_cannot_be_disabled_and_another_one_can()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        var actions = Actions(Seams);
-
-        var (status, body) = Run("set_tool", new JsonObject { ["id"] = "claude", ["enabled"] = false }, actions: actions);
-        Assert.Equal(409, status);
-        Assert.Contains("Claude Code нельзя отключить", (string)body["error"]!);
-        Assert.Contains("планировщик", (string)body["error"]!);
-        Assert.Null(CliToolConfig.Enabled(GlobalSettings.ReadTools(), "claude"));
-
-        (status, body) = Run("set_tool", new JsonObject { ["id"] = "codex", ["enabled"] = true }, actions: actions);
-        Assert.Equal(200, status);
-        Assert.True(CliToolConfig.Enabled(GlobalSettings.ReadTools(), "codex"));
-        Assert.Equal(CliStates.Ok, (string)Row(body, "codex")["state"]!);
-
-        (status, _) = Run("set_tool", new JsonObject { ["id"] = "codex", ["enabled"] = "yes" }, actions: actions);
-        Assert.Equal(400, status);
-    }
-
-    [Fact]
-    public void Used_by_comes_from_the_configs_and_a_cli_nobody_chose_can_be_disabled()
-    {
-        var actions = Actions(Seams);
-        var project = Path.GetFileName(Root);
-
-        var (_, body) = Run("get_tools", actions: actions);
-        var used = Row(body, "opencode")["used_by"]!.AsArray().OfType<JsonObject>()
-            .Select(u => (JsonRead.AsString(u["project"]), (string)u["role"]!)).ToList();
-        Assert.Equal([(project, "reviewer"), (null, "reviewer")], used);
-
-        var (status, refused) = Run("set_tool", new JsonObject { ["id"] = "opencode", ["enabled"] = false }, actions: actions);
-        Assert.Equal(409, status);
-        Assert.Equal($"opencode нельзя отключить: его выбрали — {project}: ревьюер; умолчания: ревьюер", (string)refused["error"]!);
-
-        // the project follows the defaults: nobody chooses OpenCode any more
-        GlobalSettings.UpdateDefaults(new Dictionary<string, JsonNode?> { ["reviewer_tool"] = "claude" }, []);
-        (status, body) = Run("set_tool", new JsonObject { ["id"] = "opencode", ["enabled"] = false }, actions: actions);
-        Assert.Equal(200, status);
-        Assert.False(CliToolConfig.Enabled(GlobalSettings.ReadTools(), "opencode"));
-        Assert.Empty(Row(body, "opencode")["used_by"]!.AsArray());
-        Assert.Contains(Row(body, "claude")["used_by"]!.AsArray(), u => (string)u!["role"]! == "reviewer");
     }
 
     [Fact]
@@ -401,21 +143,6 @@ public sealed class CliToolsTests : PanelCase
     }
 
     [Fact]
-    public void The_wizard_enables_the_chosen_found_clis_and_keeps_the_used_ones()
-    {
-        Programs.UnionWith(["claude", "codex"]);
-        var actions = Actions(Seams);
-
-        var (status, body) = Run("finish_tools_setup", new JsonObject { ["enable"] = new JsonArray("codex") }, actions: actions);
-
-        Assert.Equal(200, status);
-        Assert.True((bool)body["setup_done"]!);
-        var tools = GlobalSettings.ReadTools();
-        Assert.True(CliToolConfig.Enabled(tools, "codex"));
-        Assert.True(CliToolConfig.Enabled(tools, "claude"));      // the roles run it
-    }
-
-    [Fact]
     public void Later_in_the_wizard_only_marks_the_setup_done()
     {
         var (status, _) = Run("finish_tools_setup", actions: Actions(Seams));
@@ -436,16 +163,104 @@ public sealed class CliToolsTests : PanelCase
     }
 
     [Fact]
-    public void The_login_opens_the_sign_in_command_in_a_terminal()
+    public void Get_tools_emits_upgrade_prompts_for_missing_role_and_enabled_tools_only()
     {
-        Programs.Add("codex");
+        // Only an installed-but-disabled claude plugin is in the registry (FindAny != null, Find == null)
+        CliRegistry.Current = new CliRegistry([Aiflow.Testing.TestCliPlugins.ClaudeDescriptor(enabled: false)]);
+        AiflowJson.Write(Path.Combine(Root, ".aiflow", "config.json"), new JsonObject
+        {
+            ["reviewer_tool"] = "opencode",
+            ["worker_tool"] = "claude",
+        });
+        GlobalSettings.EditTools(tools =>
+        {
+            tools["codex"] = new JsonObject { ["enabled"] = true };
+            tools["qwen"] = new JsonObject { ["enabled"] = false };
+            tools["custom-aider"] = CliToolConfig.Entry(new CustomCli("custom-aider", "Aider", "aider {prompt}", null, true));
+            return null;
+        });
 
-        var (status, body) = Run("tool_login", new JsonObject { ["id"] = "codex" }, actions: Actions(Seams));
+        var (status, body) = Run("get_tools", actions: Actions(Seams));
 
         Assert.Equal(200, status);
-        Assert.Equal("codex login", (string)body["command"]!);
-        var launch = Assert.Single(Launched);
-        Assert.Contains("login", string.Join(' ', launch.Args));
-        Assert.Contains("codex", string.Join(' ', launch.Args));
+        var rows = body["tools"]!.AsArray().OfType<JsonObject>().ToList();
+
+        // (a) *_tool-configured missing CLI -> upgrade_prompt with non-empty used_by
+        var opencode = rows.Single(r => JsonRead.AsString(r["id"]) == "opencode");
+        Assert.True(JsonRead.Truthy(opencode["upgrade_prompt"]));
+        Assert.NotEmpty(opencode["used_by"]!.AsArray());
+
+        // (b) tools.<id>.enabled: true only (not used by any role) -> upgrade_prompt with used_by: []
+        var codex = rows.Single(r => JsonRead.AsString(r["id"]) == "codex");
+        Assert.True(JsonRead.Truthy(codex["upgrade_prompt"]));
+        Assert.Empty(codex["used_by"]!.AsArray());
+
+        // (c) No upgrade prompt for enabled: false, custom-*, or installed-but-disabled plugin (FindAny != null)
+        Assert.DoesNotContain(rows, r => JsonRead.AsString(r["id"]) == "qwen");
+        Assert.DoesNotContain(rows, r => JsonRead.AsString(r["id"]) == "claude" && JsonRead.Truthy(r["upgrade_prompt"]));
+        var custom = rows.Single(r => JsonRead.AsString(r["id"]) == "custom-aider");
+        Assert.False(JsonRead.Truthy(custom["upgrade_prompt"]));
+    }
+
+    [Fact]
+    public void Home_trusted_distinguishes_untrusted_from_other_launch_errors()
+    {
+        var actions = Actions(Seams);
+
+        // Code == "untrusted" / Trusted == false -> home_trusted: false
+        CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((_, method, _) => method == "cli.check_launch"
+            ? new JsonObject { ["ok"] = false, ["trusted"] = false, ["code"] = "untrusted", ["error"] = "Workspace not trusted." }
+            : new JsonObject { ["ok"] = true });
+        var (s1, b1) = Run("home_trusted", new JsonObject(), actions: actions);
+        Assert.Equal((200, false), (s1, (bool)b1["trusted"]!));
+
+        // Missing/old CLI (Ok == false, null Trusted/Code) -> home_trusted stays true
+        CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((_, method, _) => method == "cli.check_launch"
+            ? new JsonObject { ["ok"] = false, ["error"] = "Claude Code 2.1.0 is too old" }
+            : new JsonObject { ["ok"] = true });
+        var (s2, b2) = Run("home_trusted", new JsonObject(), actions: actions);
+        Assert.Equal((200, true), (s2, (bool)b2["trusted"]!));
+    }
+
+    [Fact]
+    public void PluginCliModels_passes_work_folder_caches_for_600s_and_uses_95s_timeout()
+    {
+        Assert.True(Aiflow.Service.Desktop.PluginCliModels.CallTimeoutSeconds >= 90);
+        Assert.Equal(600, Aiflow.Service.Desktop.PluginCliModels.TtlSeconds);
+
+        var workFolders = new List<string?>();
+        var bridge = new Aiflow.Testing.TestCliPlugins.FakeBridge((_, method, payload) =>
+        {
+            if (method == "cli.models")
+            {
+                workFolders.Add(JsonRead.AsString(payload?["work_folder"]));
+                return new JsonObject { ["models"] = new JsonArray("openai/gpt-5", "anthropic/claude-sonnet") };
+            }
+
+            return new JsonObject { ["ok"] = true };
+        });
+
+        var cache = new Aiflow.Service.Desktop.PluginCliModels("opencode", Root, Seams, bridge);
+        var (items1, err1) = cache.Get();
+        Assert.Equal(string.Empty, err1);
+        Assert.Equal(["openai/gpt-5", "anthropic/claude-sonnet"], items1);
+        Assert.Equal([Root], workFolders);
+
+        // Cached within 600 s TTL
+        Clock.Now = Clock.Now.AddSeconds(599);
+        var (items2, _) = cache.Get();
+        Assert.Equal(items1, items2);
+        Assert.Single(workFolders);
+
+        // Expires after 600 s TTL
+        Clock.Now = Clock.Now.AddSeconds(2);
+        cache.Get();
+        Assert.Equal(2, workFolders.Count);
+
+        // Empty when opencode plugin is absent
+        CliRegistry.Current = CliRegistry.Empty;
+        var (empty, emptyErr) = cache.Get(refresh: true);
+        Assert.Empty(empty);
+        Assert.Equal(string.Empty, emptyErr);
     }
 }

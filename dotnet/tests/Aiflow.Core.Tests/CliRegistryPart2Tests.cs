@@ -78,19 +78,10 @@ public sealed class CliRegistryPart2Tests : IDisposable
         Assert.Equal("pi", CliRegistry.ResolveDefaultTool(null, null, forReviewer: false, reg));
         Assert.Equal("pi", CliRegistry.ResolveDefaultTool(null, null, forReviewer: true, reg));
 
-        // 3. Disabled plugin is skipped in auto-selection
+        // 3. Disabled plugin is skipped in auto-selection -> returns null when no other plugins are enabled
         var piDisabled = new JsonObject { ["pi"] = new JsonObject { ["enabled"] = false } };
-        Assert.Equal(CliCatalog.Claude, CliRegistry.ResolveDefaultTool(null, piDisabled, forReviewer: false, reg));
-        Assert.Equal(CliCatalog.Opencode, CliRegistry.ResolveDefaultTool(null, piDisabled, forReviewer: true, reg));
-
-        // 4. All CLIs disabled -> returns null
-        var allDisabled = new JsonObject { ["pi"] = new JsonObject { ["enabled"] = false } };
-        foreach (var s in CliCatalog.All)
-        {
-            allDisabled[s.Id] = new JsonObject { ["enabled"] = false };
-        }
-
-        Assert.Null(CliRegistry.ResolveDefaultTool(null, allDisabled, forReviewer: false, reg));
+        Assert.Null(CliRegistry.ResolveDefaultTool(null, piDisabled, forReviewer: false, reg));
+        Assert.Null(CliRegistry.ResolveDefaultTool(null, piDisabled, forReviewer: true, reg));
     }
 
     [Fact]

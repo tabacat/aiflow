@@ -100,19 +100,21 @@ public sealed class DefaultConfigActionsTests : PanelCase
         Assert.Equal(400, status);
         Assert.Contains("effort", Field(body, "reviewer_effort"));
 
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_model"] = "gpt-5", ["reviewer_effort"] = "xhigh" }).Status);
-        Assert.Equal(("codex", "xhigh"), (JsonRead.AsString(ServiceFile()["reviewer_tool"]), JsonRead.AsString(ServiceFile()["reviewer_effort"])));
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "codex", ["reviewer_model"] = "gpt-5", ["reviewer_effort"] = "minimal" }).Status);
+        Assert.Equal(("codex", "minimal"), (JsonRead.AsString(ServiceFile()["reviewer_tool"]), JsonRead.AsString(ServiceFile()["reviewer_effort"])));
 
-        // the reset of the tool brings back OpenCode: the effort that stays is checked against it
+        // the reset of the tool brings back the default reviewer tool: the effort that stays is checked against it
         (status, body) = Set([], ["reviewer_tool"]);
         Assert.Equal(400, status);
         Assert.NotNull(Field(body, "reviewer_effort"));
 
         // the tool a reset falls back to must be connected as well
+        Programs.Remove("claude");
         OpencodeFound = false;
         (status, body) = Set([], ["reviewer_tool", "reviewer_model", "reviewer_effort"]);
         Assert.Equal(400, status);
-        Assert.Contains("opencode не подключён", Field(body, "reviewer_tool"));
+        Assert.Contains("не подключён", Field(body, "reviewer_tool"));
+        Programs.Add("claude");
         Assert.Equal("codex", JsonRead.AsString(ServiceFile()["reviewer_tool"]));
 
         OpencodeFound = true;

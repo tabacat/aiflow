@@ -12,7 +12,7 @@ namespace Aiflow.Service.Actions;
 /// </summary>
 public sealed class PanelContext
 {
-    private readonly ConcurrentDictionary<string, OpencodeModels> _models = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string ToolId, string RootKey), PluginCliModels> _models = new();
 
     /// <param name="seams">The programs, the clock, the desktop.</param>
     /// <param name="projects">The projects of the panel.</param>
@@ -116,10 +116,10 @@ public sealed class PanelContext
         Hurry(store);
     }
 
-    /// <summary>The cached <c>opencode models</c> of the project.</summary>
-    public OpencodeModels Models(Store store) => Models(store.Root);
+    /// <summary>The cached <c>cli.models</c> list for <paramref name="toolId"/> in the project.</summary>
+    public PluginCliModels Models(Store store, string toolId = "opencode") => Models(store.Root, toolId);
 
-    /// <summary>The cached <c>opencode models</c> run in <paramref name="root"/> (the home folder for the defaults of all projects).</summary>
-    public OpencodeModels Models(string root) =>
-        _models.GetOrAdd(PanelLinks.ProjectKey(root), _ => new OpencodeModels(root, Seams));
+    /// <summary>The cached <c>cli.models</c> list for <paramref name="toolId"/> run in <paramref name="root"/> (the home folder for the defaults of all projects).</summary>
+    public PluginCliModels Models(string root, string toolId = "opencode") =>
+        _models.GetOrAdd((toolId, PanelLinks.ProjectKey(root)), _ => new PluginCliModels(toolId, root, Seams));
 }

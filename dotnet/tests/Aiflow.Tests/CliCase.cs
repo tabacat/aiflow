@@ -125,7 +125,6 @@ public abstract class CliCase : IDisposable
             UserHome = Path.Combine(Project.Tmp, "user"),
             McpEntry = () => Autostart.DesktopEntry(Desktop),
             ClaudeEnvironment = () => new Dictionary<string, string>(),
-            OpencodeExe = () => Tools.GetValueOrDefault("opencode"),
             AiflowHome = () => Env.AiflowHome,
         };
         // the base branch is on origin in every case: no pass runs git ls-remote

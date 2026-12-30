@@ -120,7 +120,7 @@ public static class Handover
         }
 
         var tool = JsonRead.Str(record["tool"]);
-        var output = new StringBuilder($"# {CliCatalog.Find(tool)?.Name ?? tool}, session {JsonRead.Str(record["sid"])}");
+        var output = new StringBuilder($"# {CliRegistry.Current.Find(tool)?.Name ?? tool}, session {JsonRead.Str(record["sid"])}");
         string? last = null;
         var list = false;
         foreach (var (who, text) in parts)
@@ -204,7 +204,7 @@ public static class Handover
     private static string Note(string from, string path, string text)
     {
         var tool = HostedSessions.ToolOf(from);
-        var name = CliCatalog.Find(tool ?? string.Empty)?.Name ?? tool;
+        var name = CliRegistry.Current.Find(tool ?? string.Empty)?.Name ?? tool;
         var cut = text.Length > NoteChars;
         if (cut)
         {

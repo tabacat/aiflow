@@ -45,7 +45,7 @@ public sealed class ProjectConfigActionsTests : PanelCase
         Assert.Equal((false, 2), Lists(Cached()));
         Assert.Equal(1, ModelRuns);
 
-        Clock.Now += TimeSpan.FromSeconds(Desktop.OpencodeModels.Ttl + 1);
+        Clock.Now += TimeSpan.FromSeconds(Desktop.PluginCliModels.TtlSeconds + 1);
         Assert.Equal((true, 2), Lists(Cached())); // the old list until the new one comes
         Assert.Equal(1, ModelRuns);
     }
@@ -55,15 +55,17 @@ public sealed class ProjectConfigActionsTests : PanelCase
     {
         using var probing = new ManualResetEventSlim();
         using var go = new ManualResetEventSlim();
-        var actions = Actions(Seams with
+        Aiflow.Core.CliTools.CliBridge.Current = new Aiflow.Testing.TestCliPlugins.FakeBridge((_, method, _) =>
         {
-            Run = (cmd, cwd, timeout, env) =>
+            if (method == "cli.detect")
             {
                 probing.Set();
                 go.Wait(TimeSpan.FromSeconds(30));
-                return new ProcessResult(cmd, 0, ModelsOutput, string.Empty);
-            },
+            }
+
+            return new JsonObject { ["installed"] = true, ["signed_in"] = true };
         });
+        var actions = Actions(Seams);
         var detection = Task.Run(() => Run("get_tools", actions: actions));
         Assert.True(probing.Wait(TimeSpan.FromSeconds(30)));
 
@@ -231,8 +233,8 @@ public sealed class ProjectConfigActionsTests : PanelCase
     [Fact]
     public void Reviewer_model_outside_the_opencode_list_is_kept_when_opencode_has_no_list()
     {
-        Assert.Equal(400, Set(new JsonObject { ["reviewer_model"] = "deepseek" }).Status);
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_model"] = "deepseek/deepseek-chat" }).Status);
+        Assert.Equal(400, Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_model"] = "deepseek" }).Status);
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_model"] = "deepseek/deepseek-chat" }).Status);
 
         OpencodeFound = false;
         Assert.Equal(200, Set(new JsonObject { ["reviewer_model"] = "acme/any-model" }).Status);
@@ -289,11 +291,12 @@ public sealed class ProjectConfigActionsTests : PanelCase
         Assert.Equal(("codex", "gpt-5", "xhigh"),
             (JsonRead.AsString(File()["reviewer_tool"]), JsonRead.AsString(File()["reviewer_model"]), JsonRead.AsString(File()["reviewer_effort"])));
 
-        // «Reset» of the row: the tool it falls back to (OpenCode) must be connected too
+        // «Reset» of the row: the tool it falls back to must be connected too
+        Programs.Remove("claude");
         OpencodeFound = false;
         (status, body) = Set([], ["reviewer_tool", "reviewer_model", "reviewer_effort"]);
         Assert.Equal(400, status);
-        Assert.Contains("opencode не подключён", Field(body, "reviewer_tool"));
+        Assert.Contains("не подключён", Field(body, "reviewer_tool"));
         Assert.Equal("codex", JsonRead.AsString(File()["reviewer_tool"]));
     }
 
@@ -314,21 +317,23 @@ public sealed class ProjectConfigActionsTests : PanelCase
         (status, body) = Set(new JsonObject { ["reviewer_tool"] = "opencode" });
         Assert.Equal(400, status);
         Assert.NotNull(Field(body, "reviewer_model"));
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_model"] = "deepseek/deepseek-chat", ["reviewer_effort"] = "" }, ["reviewer_tool"]).Status);
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_model"] = "deepseek/deepseek-chat", ["reviewer_effort"] = "" }).Status);
     }
 
     [Fact]
-    public void An_opencode_effort_is_refused_when_the_installed_opencode_has_no_variant()
+    public void An_opencode_effort_is_refused_when_the_plugin_declares_no_efforts()
     {
-        // the fake answers `opencode run --help` with the model list: no --variant there
-        var (status, body) = Set(new JsonObject { ["reviewer_effort"] = "high" });
-        Assert.Equal(400, status);
-        Assert.Equal("effort у opencode не настраивается: установленная версия его не принимает", Field(body, "reviewer_effort"));
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_effort"] = "" }).Status);
+        var baseDesc = Aiflow.Testing.TestCliPlugins.OpencodeDescriptor();
+        var noEffort = baseDesc with { Capabilities = baseDesc.Capabilities with { Efforts = [] } };
+        Aiflow.Core.CliTools.CliRegistry.Current = new Aiflow.Core.CliTools.CliRegistry([noEffort]);
 
-        // a newer opencode: each call here has its own detector, which probes it again
-        ModelsOutput = "deepseek/deepseek-chat\nopenai/gpt-5\n  --variant   the reasoning variant\n";
-        Assert.Equal(200, Set(new JsonObject { ["reviewer_effort"] = "high" }).Status);
+        var (status, body) = Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_effort"] = "high" });
+        Assert.Equal(400, status);
+        Assert.Contains("effort", Field(body, "reviewer_effort"));
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_effort"] = "" }).Status);
+
+        Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
+        Assert.Equal(200, Set(new JsonObject { ["reviewer_tool"] = "opencode", ["reviewer_effort"] = "high" }).Status);
         Assert.Equal("high", JsonRead.AsString(File()["reviewer_effort"]));
     }
 

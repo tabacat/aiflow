@@ -4,7 +4,6 @@ using Aiflow.Queue.Dispatch;
 using Aiflow.Service.Desktop;
 using Aiflow.Service.Node;
 using Aiflow.Tools;
-using Aiflow.Tools.Holder;
 using Aiflow.Tools.Sessions;
 using Microsoft.AspNetCore.Builder;
 
@@ -95,24 +94,6 @@ public sealed record ServiceSeams
     /// <see cref="PanelLinksProvider.ProtocolRegistered"/>.
     /// </summary>
     public Func<bool> AppLinks { get; init; } = () => false;
-
-    /// <summary>
-    /// The HTTP handler of the opencode usage request (<see cref="Limits.OpencodeUsage"/>); tests give a fake. It is
-    /// asked only when an opencode key is stored.
-    /// </summary>
-    public Func<HttpMessageHandler> LimitsHttp { get; init; } = () => new HttpClientHandler();
-
-    /// <summary>
-    /// The Claude Code config folder whose <c>.credentials.json</c> the Claude usage request reads
-    /// (<see cref="Limits.ClaudeUsage"/>): <c>CLAUDE_CONFIG_DIR</c> or <c>~/.claude</c>; tests give a temporary folder.
-    /// </summary>
-    public Func<string> ClaudeConfigDir { get; init; } = () => Limits.ClaudeUsage.ConfigDir(Environment.GetEnvironmentVariable);
-
-    /// <summary>
-    /// The file with the account of the Claude Code login (<see cref="Limits.SubscriptionAccount.ClaudeFile"/>); tests give a
-    /// temporary one.
-    /// </summary>
-    public Func<string> ClaudeAccountFile { get; init; } = () => Limits.SubscriptionAccount.ClaudeFile(Environment.GetEnvironmentVariable);
 
     /// <summary>Starts the web server of a panel; throws when the port is busy or refused.</summary>
     public Action<WebApplication> StartPanel { get; init; } = app => app.StartAsync().GetAwaiter().GetResult();
@@ -215,17 +196,8 @@ public sealed record ServiceSeams
     /// <summary>Runs a wait for a window on a background thread; tests run it at once.</summary>
     public Action<Action> Background { get; init; } = Launcher.Background;
 
-    /// <summary>The opencode program, or null.</summary>
-    public Func<string?> OpencodeExe { get; init; } = () => Opencode.Exe();
-
-    /// <summary>Runs the programs the panel waits for (<c>opencode models</c>).</summary>
+    /// <summary>Runs the programs the panel waits for.</summary>
     public RunProcess Run { get; init; } = ProcessRunner.Default;
-
-    /// <summary>
-    /// The program <c>aiflow-holder</c> for an aiflow home, or why there is none: it asks Codex for its usage
-    /// (<see cref="Limits.CodexUsage"/>).
-    /// </summary>
-    public Func<string, (string? Path, string? Error)> Holder { get; init; } = home => HolderInstall.Ensure(home);
 
     /// <summary>The app version for the panel: <c>{build, release_url, can_update, reason}</c> (<see cref="AppUpdate.Info"/>).</summary>
     public Func<JsonObject> VersionInfo { get; init; } = AppUpdate.Info;
@@ -238,9 +210,6 @@ public sealed record ServiceSeams
 
     /// <summary>What the harnesses of the panel take from outside: the plugin buttons and <c>update_plugin</c>.</summary>
     public Harness.HarnessEnv HarnessEnv { get; init; } = new();
-
-    /// <summary><see cref="HarnessEnv"/> with opencode found as the panel finds it (<see cref="OpencodeExe"/>).</summary>
-    public Harness.HarnessEnv PanelHarnessEnv => HarnessEnv with { OpencodeExe = OpencodeExe };
 
     /// <summary>
     /// The link of this machine to the server for the settings form. "Not joined" by default, so tests read no node

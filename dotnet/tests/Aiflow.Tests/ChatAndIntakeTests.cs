@@ -71,7 +71,7 @@ public sealed class ChatAndIntakeTests : CliCase
     // a session in a fake holder that stays up after its turn; ask: its first turn waits at this ask
     private (FakeAgentCli Fake, string Sid) HolderSession(string? ask = null, string[]? options = null, System.Text.Json.Nodes.JsonArray? questions = null)
     {
-        var fake = new FakeAgentCli(Aiflow.Core.CliTools.CliCatalog.Opencode, Root) { KeepHolder = true, AskNext = ask, AskQuestions = questions };
+        var fake = new FakeAgentCli("opencode", Root) { KeepHolder = true, AskNext = ask, AskQuestions = questions };
         fake.AskOptions.AddRange(options ?? []);
         Hosted = fake.Seams;
         var (sid, output) = fake.Cli.Launch(new Aiflow.Tools.Sessions.LaunchSpec { Name = "x", Prompt = "go" });
@@ -188,7 +188,7 @@ public sealed class ChatAndIntakeTests : CliCase
     [Fact]
     public void SessionViewOfAnOlderQwenSessionShowsItsLogAndOpensNoConversationOfTheCli()
     {
-        Hosted = new FakeAgentCli(Aiflow.Core.CliTools.CliCatalog.Opencode, Root).Seams;
+        Hosted = new FakeAgentCli("opencode", Root).Seams;
         const string Sid = "qwen-0a1b2c3d";
         Aiflow.Tools.Sessions.HostedSessions.Write(new System.Text.Json.Nodes.JsonObject
         {

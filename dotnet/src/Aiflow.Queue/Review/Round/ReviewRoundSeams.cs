@@ -16,12 +16,6 @@ public sealed class ReviewRoundSeams
     /// <summary>Finds a program on <c>PATH</c>; null: there is none.</summary>
     public Func<string, string?> Which { get; init; } = ProcessRunner.Which;
 
-    /// <summary>Finds the opencode program; null: there is none.</summary>
-    public Func<string?> OpencodeExe { get; init; } = () => Opencode.Exe();
-
-    /// <summary>Whether this opencode takes <c>--variant</c> (<see cref="Opencode.TakesVariant"/>).</summary>
-    public Func<string, bool> TakesVariant { get; init; } = exe => Opencode.TakesVariant(exe);
-
     /// <summary>The top of the working copy (<see cref="Reviewer.WorkTop"/>).</summary>
     public Func<string> WorkTop { get; init; } = () => Reviewer.WorkTop();
 

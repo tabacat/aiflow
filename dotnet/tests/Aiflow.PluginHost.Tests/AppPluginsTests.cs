@@ -410,9 +410,18 @@ public sealed class AppPluginsTests : IDisposable
         File.WriteAllText(Path.Combine(Folder, "data", "mode"), "run");
         var source = _packages.Copy("dev");
         _plugins.AddSource(source);
-        Install(source);
+        var savedRegistry = Aiflow.Core.CliTools.CliRegistry.Current;
+        try
+        {
+            Install(source);
+            Aiflow.Core.CliTools.CliRegistry.Current = Aiflow.Testing.TestCliPlugins.DefaultRegistry();
 
-        Assert.Equal("look-at-the-ideas True queued reader run-1", UntilFile("run"));
+            Assert.Equal("look-at-the-ideas True queued reader run-1", UntilFile("run"));
+        }
+        finally
+        {
+            Aiflow.Core.CliTools.CliRegistry.Current = savedRegistry;
+        }
 
         var task = project.Store.Task("look-at-the-ideas")!;
         Assert.True(TaskStates.IsAgent(task));

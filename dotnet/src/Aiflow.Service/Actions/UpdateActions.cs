@@ -24,7 +24,7 @@ internal sealed class UpdateActions(PanelContext context)
             : L("обновление — только в локальной панели", "updating is only in the local panel");
         // the harnesses of this machine: only the local panel updates their plugins
         var harnesses = panel
-            ? new JsonArray([.. new Harness.Harnesses(_c.Seams.PanelHarnessEnv).All.Select(h => (JsonNode)new JsonObject
+            ? new JsonArray([.. new Harness.Harnesses(_c.Seams.HarnessEnv).All.Select(h => (JsonNode)new JsonObject
             {
                 ["name"] = h.Name,
                 ["title"] = h.Title,
@@ -68,7 +68,7 @@ internal sealed class UpdateActions(PanelContext context)
         try
         {
             var name = JsonRead.Truthy(body["harness"]) ? JsonRead.Str(body["harness"]) : string.Empty;
-            var harness = new Harness.Harnesses(_c.Seams.PanelHarnessEnv).Resolve(name.Length > 0 ? [name] : [], operation)[0];
+            var harness = new Harness.Harnesses(_c.Seams.HarnessEnv).Resolve(name.Length > 0 ? [name] : [], operation)[0];
             var step = run(harness);
             LogPlugin(operation, harness.Name, step);
             return step.Ok ? Ok(new JsonObject { ["output"] = step.Text() }) : Error(400, step.Text());
