@@ -211,4 +211,193 @@ public sealed class AiflowPathsTests : IDisposable
         Assert.False(Directory.Exists(oldHome));
         Assert.Equal("""{"lang":"ru"}""", File.ReadAllText(Path.Combine(newHome, "config.json")));
     }
+
+    [Fact]
+    public void TryMigrateHome_MigratesWhenTargetHasOnlyDesktopFolderAndToastIcon()
+    {
+        var oldHome = Path.Combine(_tmp, "desktop-only-aiflow");
+        var newHome = Path.Combine(_tmp, "desktop-only-takt");
+        Directory.CreateDirectory(oldHome);
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"ru"}""");
+        Directory.CreateDirectory(Path.Combine(newHome, "desktop", "Cache"));
+        File.WriteAllText(Path.Combine(newHome, "desktop", "Cache", "data"), "cached");
+        File.WriteAllBytes(Path.Combine(newHome, "takt-toast.ico"), [1, 2, 3]);
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome);
+
+        Assert.Equal(HomeMigrationResult.Moved, outcome.Result);
+        Assert.Null(outcome.Error);
+        Assert.False(Directory.Exists(oldHome));
+        Assert.Equal("""{"lang":"ru"}""", File.ReadAllText(Path.Combine(newHome, "config.json")));
+    }
+
+    [Fact]
+    public void TryMigrateHome_CopyFallbackSucceedsWhenMoveFailsAndNoActiveHolders()
+    {
+        var oldHome = Path.Combine(_tmp, "locked-dir-aiflow");
+        var newHome = Path.Combine(_tmp, "locked-dir-takt");
+        Directory.CreateDirectory(Path.Combine(oldHome, "sessions", "hosted"));
+        Directory.CreateDirectory(Path.Combine(oldHome, "desktop", "Cache"));
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"en"}""");
+        File.WriteAllText(Path.Combine(oldHome, "service.lock"), "transient");
+        File.WriteAllText(Path.Combine(oldHome, "sessions", "hosted", "s1.lock"), "transient");
+        File.WriteAllText(Path.Combine(oldHome, "desktop", "window.json"), """{"x":10}""");
+        File.WriteAllText(Path.Combine(oldHome, "desktop", "Cache", "blob"), "skip-me");
+        AiflowJson.Write(Path.Combine(oldHome, "sessions", "hosted", "s1.json"), new JsonObject
+        {
+            ["pid"] = 99999,
+            ["holder"] = null,
+            ["job_dir"] = Path.Combine(oldHome, "sessions", "hosted", "s1.job"),
+        });
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome,
+            pidAlive: pid => pid == 99999, // root pid alive, but holder is null — must not block
+            moveDirectory: (_, _) => throw new IOException("Access is denied."));
+
+        Assert.Equal(HomeMigrationResult.Moved, outcome.Result);
+        Assert.Null(outcome.Error);
+        Assert.False(Directory.Exists(oldHome));
+        Assert.True(File.Exists(Path.Combine(newHome, "config.json")));
+        Assert.True(File.Exists(Path.Combine(newHome, "desktop", "window.json")));
+        Assert.False(File.Exists(Path.Combine(newHome, "service.lock")));
+        Assert.False(File.Exists(Path.Combine(newHome, "sessions", "hosted", "s1.lock")));
+        Assert.False(Directory.Exists(Path.Combine(newHome, "desktop", "Cache")));
+
+        var migratedHosted = JsonNode.Parse(File.ReadAllText(Path.Combine(newHome, "sessions", "hosted", "s1.json")))!.AsObject();
+        Assert.Equal(Path.Combine(newHome, "sessions", "hosted", "s1.job"), (string?)migratedHosted["job_dir"]);
+    }
+
+    [Fact]
+    public void TryMigrateHome_CopyFallbackBestEffortCleanupRemovesUnlockedEntriesWhenOldFileStaysLocked()
+    {
+        var oldHome = Path.Combine(_tmp, "partial-cleanup-aiflow");
+        var newHome = Path.Combine(_tmp, "partial-cleanup-takt");
+        var unrelatedStaging = Path.Combine(_tmp, "partial-cleanup-takt.migrating.keep-me");
+        Directory.CreateDirectory(oldHome);
+        Directory.CreateDirectory(unrelatedStaging);
+        var unlockedFile = Path.Combine(oldHome, "config.json");
+        var lockedFile = Path.Combine(oldHome, "held.txt");
+        File.WriteAllText(unlockedFile, """{"lang":"en"}""");
+        File.WriteAllText(lockedFile, "held-by-external-tool");
+
+        using var sharedReadHandle = new FileStream(lockedFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome,
+            pidAlive: _ => false,
+            moveDirectory: (_, _) => throw new IOException("Access is denied."));
+
+        Assert.Equal(HomeMigrationResult.Moved, outcome.Result);
+        Assert.Null(outcome.Error);
+        Assert.True(File.Exists(Path.Combine(newHome, "config.json")));
+        Assert.Equal("held-by-external-tool", File.ReadAllText(Path.Combine(newHome, "held.txt")));
+        Assert.False(File.Exists(unlockedFile));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(File.Exists(lockedFile));
+        }
+
+        Assert.True(Directory.Exists(unrelatedStaging));
+    }
+
+    [Fact]
+    public void TryMigrateHome_DefersWithoutCopyingWhenActiveHolderPidIsAlive()
+    {
+        var oldHome = Path.Combine(_tmp, "active-holder-aiflow");
+        var newHome = Path.Combine(_tmp, "active-holder-takt");
+        Directory.CreateDirectory(Path.Combine(oldHome, "sessions", "hosted"));
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"en"}""");
+        AiflowJson.Write(Path.Combine(oldHome, "sessions", "hosted", "s1.json"), new JsonObject
+        {
+            ["holder"] = new JsonObject { ["pid"] = 4242 },
+        });
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome,
+            pidAlive: pid => pid == 4242,
+            moveDirectory: (_, _) => throw new IOException("locked"));
+
+        Assert.Equal(HomeMigrationResult.Deferred, outcome.Result);
+        Assert.NotNull(outcome.Error);
+        Assert.Contains("takt-holder", outcome.Error, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(newHome));
+        Assert.True(File.Exists(Path.Combine(oldHome, "service.log")));
+    }
+
+    [Fact]
+    public void TryMigrateHome_DefersWhenFreshStartingHolderIsAlive()
+    {
+        var oldHome = Path.Combine(_tmp, "starting-holder-aiflow");
+        var newHome = Path.Combine(_tmp, "starting-holder-takt");
+        Directory.CreateDirectory(Path.Combine(oldHome, "sessions", "hosted"));
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"en"}""");
+        AiflowJson.Write(Path.Combine(oldHome, "sessions", "hosted", "s1.json"), new JsonObject
+        {
+            ["starting"] = new JsonObject
+            {
+                ["pid"] = 5151,
+                ["at"] = DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"),
+            },
+        });
+
+        var outcome = AiflowPaths.TryMigrateHome(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome,
+            pidAlive: pid => pid == 5151,
+            moveDirectory: (_, _) => throw new IOException("locked"));
+
+        Assert.Equal(HomeMigrationResult.Deferred, outcome.Result);
+        Assert.NotNull(outcome.Error);
+        Assert.False(Directory.Exists(newHome));
+    }
+
+    [Fact]
+    public void TryMigrateHome_CleansUpStagingAndReturnsRussianErrorFromOldConfigWhenCriticalFileLocked()
+    {
+        var prevTaktLang = Environment.GetEnvironmentVariable("TAKT_LANG");
+        var prevAiflowLang = Environment.GetEnvironmentVariable("AIFLOW_LANG");
+        try
+        {
+            Environment.SetEnvironmentVariable("TAKT_LANG", null);
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", null);
+
+            var oldHome = Path.Combine(_tmp, "locked-file-aiflow");
+            var newHome = Path.Combine(_tmp, "locked-file-takt");
+            Directory.CreateDirectory(oldHome);
+            File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"ru"}""");
+            var lockedFile = Path.Combine(oldHome, "projects.json");
+            File.WriteAllText(lockedFile, "{}");
+
+            using var exclusiveLock = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            var outcome = AiflowPaths.TryMigrateHome(
+                stopLegacy: _ => true,
+                legacyHome: oldHome,
+                targetHome: newHome,
+                pidAlive: _ => false,
+                moveDirectory: (_, _) => throw new IOException("locked"));
+
+            Assert.Equal(HomeMigrationResult.Deferred, outcome.Result);
+            Assert.NotNull(outcome.Error);
+            Assert.Contains("Не удалось перенести данные", outcome.Error, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(newHome));
+            Assert.Empty(Directory.EnumerateDirectories(_tmp, "locked-file-takt.migrating.*"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TAKT_LANG", prevTaktLang);
+            Environment.SetEnvironmentVariable("AIFLOW_LANG", prevAiflowLang);
+        }
+    }
 }

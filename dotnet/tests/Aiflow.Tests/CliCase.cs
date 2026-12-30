@@ -197,6 +197,16 @@ public abstract class CliCase : IDisposable
     /// <summary>Stdout of the runs is a terminal.</summary>
     protected bool StdoutIsTerminal { get; set; }
 
+    /// <summary>Stderr of the runs is attached to an interactive console window.</summary>
+    protected bool StderrIsInteractiveConsole { get; set; }
+
+    /// <summary>Home migration outcome returned by <c>CliSeams.MigrateHome</c>.</summary>
+    protected Func<Action<string>?, HomeMigrationOutcome> MigrateHome { get; set; } =
+        _ => new HomeMigrationOutcome(HomeMigrationResult.Nothing);
+
+    /// <summary>Error dialogs requested by headless GUI launches.</summary>
+    protected List<(string Title, string Message)> ErrorDialogs { get; } = [];
+
     /// <summary>The interactive runs (<c>aiflow chat</c>): the argv, the folder, the environment.</summary>
     protected List<(IReadOnlyList<string> Argv, string Cwd, IReadOnlyDictionary<string, string> Env)> Attached { get; } = [];
 
@@ -258,6 +268,9 @@ public abstract class CliCase : IDisposable
         Which = name => Tools.GetValueOrDefault(name),
         StdinIsTerminal = () => StdinIsTerminal,
         StdoutIsTerminal = () => StdoutIsTerminal,
+        StderrIsInteractiveConsole = () => StderrIsInteractiveConsole,
+        MigrateHome = log => MigrateHome(log),
+        ShowErrorDialog = (title, message) => ErrorDialogs.Add((title, message)),
         Environment = name => Variables.GetValueOrDefault(name),
         Attach = (argv, cwd, env) =>
         {

@@ -16,9 +16,11 @@ public sealed partial class ServiceHost
     /// </summary>
     public int Serve()
     {
-        if (AiflowPaths.TryMigrateHomeIfNeeded(LogLine) == HomeMigrationResult.Deferred)
+        var migration = AiflowPaths.TryMigrateHome(LogLine);
+        if (migration.Result == HomeMigrationResult.Deferred)
         {
-            LogLine("запуск Takt отложен: не удалось перенести ~/.aiflow в ~/.takt (файлы заняты или старая служба ещё работает)");
+            var reason = migration.Error ?? "не удалось перенести ~/.aiflow в ~/.takt (файлы заняты или старая служба ещё работает)";
+            LogLine($"запуск Takt отложен: {reason}");
             return 1;
         }
 
