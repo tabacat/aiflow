@@ -81,6 +81,7 @@ public static class HostProcess
         var nul = Native.CreateFileW("NUL", GenericRead, FileShareReadWrite, 0, OpenExisting, 0, 0);
         if (nul != 0 && nul != -1)
         {
+            Native.SetHandleInformation(nul, HandleFlagInherit, HandleFlagInherit);
             Native.SetStdHandle(StdInputHandle, nul);
         }
     }

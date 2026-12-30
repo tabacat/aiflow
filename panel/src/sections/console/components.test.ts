@@ -677,10 +677,14 @@ describe("the chat", () => {
     expect(service.actions).toMatchObject([{}, { action: "session_interrupt" }]);
   });
 
-  test("a sent message appears in the feed while session_send is pending, transitions cleanly, and disappears on failure", async () => {
+  test("a sent message appears in the feed while session_send is pending, scrolls to the end, transitions cleanly, and disappears on failure", async () => {
     await open(history([], { status: "idle" }));
     const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
     const log = screen.getByRole("log");
+    // Scroll away from the end so `atEnd` becomes false.
+    Object.defineProperty(log, "scrollHeight", { value: 5000, configurable: true });
+    await fireEvent.scroll(log);
+
     let resolveSend = (_: object | Response) => undefined as void;
     service.action = () => new Promise((resolve) => (resolveSend = resolve));
 
@@ -690,6 +694,11 @@ describe("the chat", () => {
     expect(field.value).toBe("");
     expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
 
+    // Sending reset `atEnd` to true, so a subsequent completed turn stays folded rather than auto-opening.
+    for (const one of [event({ kind: "turn_start" }), call("opt"), event({ kind: "turn_end", reason: "stop" })]) await come(one);
+    expect(expanded(/^Worked for/)).toBe("false");
+    expect(screen.queryByRole("button", { name: /call opt/ })).toBeNull();
+
     resolveSend({ ok: true });
     await settle();
     expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
@@ -697,6 +706,19 @@ describe("the chat", () => {
     service.connections.live.openChats[0]!.session({ status: "idle", arriving: [{ id: "m1", text: "optimistic hello" }] });
     await tick();
     expect(within(log).getAllByText("optimistic hello")).toHaveLength(1);
+
+    // A message confirmed via `status.queued` also transitions without duplicates.
+    service.action = () => new Promise((resolve) => (resolveSend = resolve));
+    await fireEvent.input(field, { target: { value: "queued hello" } });
+    await fireEvent.keyDown(field, { key: "Enter" });
+    await tick();
+    expect(within(log).getAllByText("queued hello")).toHaveLength(1);
+
+    resolveSend({ ok: true });
+    await settle();
+    service.connections.live.openChats[0]!.session({ status: "running", queued: [{ id: "q1", text: "queued hello" }] });
+    await tick();
+    expect(within(log).getAllByText("queued hello")).toHaveLength(1);
 
     // On failure, the optimistic bubble is removed and the text returns to the input field.
     service.action = () => new Promise((resolve) => (resolveSend = resolve));
