@@ -275,7 +275,9 @@ public static partial class EnqueueCommand
 
     /// <summary>
     /// Prints a line with the link to the session of each queued task. Without a service with a panel there are no
-    /// links. The wait never breaks the queuing: any error leaves "the session starts later".
+    /// links. Interactive terminals outside an agent session get an OSC 8 hyperlink; redirected stdout and agent
+    /// sessions get the plain URL so tools that strip ANSI sequences still see it. The wait never breaks the queuing:
+    /// any error leaves "the session starts later".
     /// </summary>
     public static void PrintOpenLinks(CliContext c, string root, IReadOnlyList<string> ids, bool wait = true, double? limit = null,
         double poll = 1.0)
@@ -304,15 +306,22 @@ public static partial class EnqueueCommand
             }
         }
 
+        var hyperlink = c.Seams.StdoutIsTerminal() && !InAgentSession(c);
         foreach (var i in ids)
         {
             var state = started.Contains(i) ? L("сессия запущена", "session started") : L("сессия запустится позже", "the session starts later");
-            c.Print($"  {Hyperlink(PanelLinks.TaskOpenUrl(key, i, baseUrl, app: false), i)} ({state})");
+            var url = PanelLinks.TaskOpenUrl(key, i, baseUrl, app: false);
+            var link = hyperlink ? Hyperlink(url, i) : $"{i}: {url}";
+            c.Print($"  {link} ({state})");
         }
     }
 
     /// <summary>An OSC 8 hyperlink: the terminal shows only <paramref name="label"/>, a click opens <paramref name="url"/>.</summary>
     public static string Hyperlink(string url, string label) => $"\u001b]8;;{url}\u001b\\{label}\u001b]8;;\u001b\\";
+
+    private static bool InAgentSession(CliContext c) =>
+        !string.IsNullOrEmpty(c.Seams.Environment("AIFLOW_SESSION"))
+        || !string.IsNullOrEmpty(c.Seams.Environment("CLAUDE_CODE_SESSION_ID"));
 
     private static bool IsTerminal(JsonObject t) => TaskStates.Terminal.Contains(JsonRead.Str(t["state"]));
 
