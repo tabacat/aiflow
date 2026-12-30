@@ -31,10 +31,11 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
     public const string IdleSetting = "session_idle_minutes";
 
     /// <summary>
-    /// What the holder starts for the session of <paramref name="record"/>: <c>serve_argv</c>, <c>cwd</c>, <c>env</c>,
-    /// <c>model</c>, <c>agent</c>, <c>variant</c>, <c>major</c>, <c>harness</c> (none: <c>opencode</c>) and what the
-    /// harness needs (<c>codex</c>, <c>claude</c>); an <see cref="AiflowError"/> says why it cannot. <see cref="Start"/> adds
-    /// <c>idle_minutes</c>, and for the harness <c>acp</c> the server of a run (<c>mcp_servers</c>).
+    /// What the holder starts for the session of <paramref name="record"/>: <c>harness</c> (<c>adapter</c> or
+    /// <c>acp</c>, default <c>adapter</c>), <c>cwd</c>, <c>env</c>, <c>model</c>, <c>effort</c>, and what the harness
+    /// needs (<c>adapter_argv</c> or <c>serve_argv</c> / <c>acp</c>); an <see cref="AiflowError"/> says why it cannot.
+    /// <see cref="Start"/> adds <c>idle_minutes</c>, and for the harness <c>acp</c> the server of a run
+    /// (<c>mcp_servers</c>).
     /// </summary>
     protected abstract JsonObject LaunchOf(JsonObject record);
 
@@ -889,7 +890,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             }
         }
 
-        launch["harness"] ??= "opencode";
+        launch["harness"] ??= "adapter";
         launch["idle_minutes"] = IdleMinutes();
         // the log of an older session in the format of its CLI: the holder goes on after its turns
         var legacyTurns = !HolderEvents.IsFormat(current) && File.Exists(HostedSessions.EventLog(sid, Home))

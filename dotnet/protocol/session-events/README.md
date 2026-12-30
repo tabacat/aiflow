@@ -145,7 +145,7 @@ The service writes `launch` into the record, the holder reads it: `serve_argv`, 
 `version` (when present) is the full version text of the CLI for the errors, and `harness` picks one of the two
 supported holder adapters:
 
-- `adapter`: the holder starts `launch.adapter_argv` and communicates over `aiflow-adapter/1` JSON lines on stdio.
+- `adapter`: the holder starts `launch.adapter_argv` and communicates over `takt-adapter/1` JSON lines on stdio.
   CLI plugins (`CliClaude`, `CliOpencode`, `CliCodex`, `CliCursor`, `CliAntigravity`, `CliPi`) use this harness to
   translate their CLI protocol into the unified event log, permission/question asks, token usage, context breakdowns,
   compaction, rewind, and `adapter_state` (such as `rate_limits` or `totals`).

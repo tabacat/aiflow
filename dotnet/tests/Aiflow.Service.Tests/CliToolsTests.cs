@@ -234,7 +234,12 @@ public sealed class CliToolsTests : PanelCase
             if (method == "cli.models")
             {
                 workFolders.Add(JsonRead.AsString(payload?["work_folder"]));
-                return new JsonObject { ["models"] = new JsonArray("openai/gpt-5", "anthropic/claude-sonnet") };
+                return new JsonObject
+                {
+                    ["models"] = new JsonArray(
+                        new JsonObject { ["id"] = "openai/gpt-5", ["name"] = "GPT-5" },
+                        new JsonObject { ["id"] = "anthropic/claude-sonnet", ["name"] = "Claude Sonnet" }),
+                };
             }
 
             return new JsonObject { ["ok"] = true };

@@ -27,7 +27,7 @@
   и страница загружается снова. Своё окно — `/preview?project=…&task=…&name=…&path=…`, договаривается с панелью через
   `BroadcastChannel("takt-preview")`; что открыто у каждой задачи — `localStorage["takt.preview"]`.
   Агентские CLI машины: реестр активных CLI-плагинов и ключ `tools` файла службы — `Aiflow.Core/CliTools/`
-  (`CliRegistry`, `CliToolConfig`, `CliCatalog` только для `CliStatus`/`CustomPrefix`; ключи машины `tools` и
+  (`CliRegistry`, `CliToolConfig`, `CliCatalog` только для `CliStates`/`CustomPrefix`; ключи машины `tools` и
   `tools_setup` в проекты не копируются), проверки версий, входа и моделей через `cli.detect` плагинов с кэшем на 60 с —
   `Aiflow.Service/CliTools/CliDetector`, действия карточки «Инструменты» (включая строки `upgrade_prompt: true` для
   отсутствующих CLI-плагинов) и мастера первого запуска — `Actions/PanelActions.Tools.cs`, разметка —
@@ -69,7 +69,7 @@
 - `plugins/takt/cli/` — общий `TAKT.md` для агентских CLI; навыки — общие `plugins/takt/skills/`. Файлы
   интеграций отдельных CLI (`codex`, `opencode`, `qwen`, `antigravity`, `cursor`, `claude`) перенесены в их
   CLI-плагины (`dotnet/app-plugins/Cli*`), а `gemini` удалён. Приложение встраивает общие файлы с префиксом `plugin/`
-  (`AppFiles.PluginFiles`) и раскладывает их в `<home>/plugins/shared/` (`Aiflow.Service/Harness/PluginStage.StageShared`)
+  (`AppFiles.PluginFiles`) и раскладывает их в `<home>/app/<version>/plugin/` (`Aiflow.Service/Harness/PluginStage.StageShared`)
   для CLI-плагинов. Все харнессы приходят из CLI-плагинов (`Harnesses.Resolve` → `PluginHarness`); `takt plugin install|update`,
   `takt mcp install` проверяют операцию харнесса. Хуки плагина — `takt hook <имя> --cli <cli> --plugin`
   (`Hooks/HookCommand.cs`): в сессии takt (`TAKT_SESSION`) выходят сразу, все `--cli <cli>` идут через `CliRegistry` →
@@ -77,7 +77,7 @@
   (`Aiflow.Service/Lsp/`: `LspConfig`, `LspProcess`, `LspClient`, `LspPool`, `LspMcpServer`): ленивый LRU-пул языковых
   серверов (TS/JS, C#, Python, Go, Rust + опциональный `lsp.json`) с резолвом подпроектов монорепо, Win32 Job Object для
   очистки дерева процессов и шагом в сторону при `--plugin` в управляемой сессии (`TAKT_SESSION`). Строка плагина в
-  «Инструментах» — `CliDetector.PluginHarness`, действия `install_plugin`/`update_plugin`.
+  «Инструментах» использует действия `install_plugin`/`update_plugin`.
 - `desktop/` — окно takt для Windows: оболочка Electron над локальной панелью (TypeScript, `npm test`,
   `npm run package`). Окно без рамки, заголовок — шапка панели (`titleBarOverlay`), один экземпляр, страница
   ожидания, пока служба не отвечает, внешние ссылки — в браузер; новое окно открывают только вынесенная консоль
@@ -139,7 +139,7 @@
   `takt session-events <sid> --follow`. Тесты настоящие CLI не запускают.
 - Управляемые сессии CLI-плагинов держит отдельная программа `takt-holder` (`holder/`, TypeScript на Bun, по одной на
   сессию, `HolderCli`). У неё два адаптера (`launch.harness`):
-  - `adapter` (`holder/src/stdio.ts`, протокол `takt-adapter/1` по stdio) — для плагинов со своим адаптером
+  - `adapter` (`holder/src/stdio-adapter.ts`, протокол `takt-adapter/1` по stdio) — для плагинов со своим адаптером
     (`CliClaude`, `CliOpencode`, `CliCodex`, `CliCursor`, `CliAntigravity`, `CliPi`);
   - `acp` (`holder/src/acp.ts`, декларативный `launch.acp`) — для стандартных ACP-CLI (`CliQwen` и др.).
   Держатель пишет единый лог событий `takt-events/1` (схема — `dotnet/protocol/session-events/`) и статус записи,

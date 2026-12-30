@@ -126,6 +126,104 @@ public sealed class ClaudeSessionTests : IDisposable
     }
 
     [Fact]
+    public void A_project_that_is_not_trusted_starts_nothing()
+    {
+        var untrusted = Directory.CreateDirectory(Path.Combine(_env.Dir, "untrusted")).FullName;
+        var fake = new FakeAgentCli("claude", untrusted);
+
+        var (sid, error) = fake.Cli.Launch(Worker);
+
+        Assert.Null(sid);
+        Assert.Contains("not trusted", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(fake.Turns);
+        Assert.Empty(fake.Cli.Sessions());
+
+        // Resume also calls TurnError -> cli.check_launch and refuses when trust is revoked
+        var startedSid = Start(Worker);
+        var turnsBefore = _fake.Turns.Count;
+        var prevBridge = CliBridge.Current;
+        try
+        {
+            var seenFixedLaunch = new List<bool>();
+            var revokingBridge = new TestCliPlugins.FakeBridge((_, method, payload) =>
+            {
+                if (method == "cli.check_launch")
+                {
+                    seenFixedLaunch.Add(JsonRead.Truthy(payload?["fixed_launch"]));
+                    return new JsonObject
+                    {
+                        ["ok"] = false,
+                        ["trusted"] = false,
+                        ["code"] = "untrusted",
+                        ["error"] = "workspace trust revoked",
+                    };
+                }
+
+                return new JsonObject { ["ok"] = true };
+            });
+            var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams, revokingBridge);
+
+            var (resumedSid, resumeError) = cli.Resume(startedSid, "continue", new LaunchSpec());
+            Assert.Null(resumedSid);
+            Assert.Equal("workspace trust revoked", resumeError);
+            Assert.Equal(turnsBefore, _fake.Turns.Count);
+            Assert.Contains(false, seenFixedLaunch);
+        }
+        finally
+        {
+            CliBridge.Current = prevBridge;
+        }
+    }
+
+    [Fact]
+    public void CheckLaunch_distinguishes_untrusted_from_missing_or_outdated_cli()
+    {
+        var registry = TestCliPlugins.DefaultRegistry();
+
+        var untrustedBridge = new TestCliPlugins.FakeBridge((_, method, _) =>
+            method == "cli.check_launch"
+                ? new JsonObject
+                {
+                    ["ok"] = false,
+                    ["trusted"] = false,
+                    ["code"] = "untrusted",
+                    ["error"] = "folder not trusted",
+                }
+                : new JsonObject { ["ok"] = true });
+        var untrustedOutcome = PluginHolderCli.CheckLaunch("claude", _root, bridge: untrustedBridge, registry: registry);
+        Assert.False(untrustedOutcome.Ok);
+        Assert.True(untrustedOutcome.Untrusted);
+        Assert.Equal("folder not trusted", untrustedOutcome.Error);
+
+        var missingCliBridge = new TestCliPlugins.FakeBridge((_, method, _) =>
+            method == "cli.check_launch"
+                ? new JsonObject
+                {
+                    ["ok"] = false,
+                    ["error"] = "claude CLI not found or outdated",
+                }
+                : new JsonObject { ["ok"] = true });
+        var missingOutcome = PluginHolderCli.CheckLaunch("claude", _root, bridge: missingCliBridge, registry: registry);
+        Assert.False(missingOutcome.Ok);
+        Assert.False(missingOutcome.Untrusted);
+        Assert.Equal("claude CLI not found or outdated", missingOutcome.Error);
+
+        var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams, missingCliBridge);
+        var (sid, launchError) = cli.Launch(Worker);
+        Assert.Null(sid);
+        Assert.Equal("claude CLI not found or outdated", launchError);
+
+        var okBridge = new TestCliPlugins.FakeBridge((_, method, _) =>
+            method == "cli.check_launch"
+                ? new JsonObject { ["ok"] = true, ["trusted"] = true }
+                : new JsonObject { ["ok"] = true });
+        var okOutcome = PluginHolderCli.CheckLaunch("claude", _root, bridge: okBridge, registry: registry);
+        Assert.True(okOutcome.Ok);
+        Assert.False(okOutcome.Untrusted);
+        Assert.Null(okOutcome.Error);
+    }
+
+    [Fact]
     public void A_session_whose_holder_died_in_a_turn_is_lost_until_its_next_start()
     {
         _fake.RunTurns = false;

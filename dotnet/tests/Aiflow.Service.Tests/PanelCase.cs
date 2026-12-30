@@ -92,7 +92,7 @@ public abstract class PanelCase : ServiceCase
                 var arr = new JsonArray();
                 foreach (var line in ModelsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
-                    arr.Add(line);
+                    arr.Add(new JsonObject { ["id"] = line, ["name"] = line });
                 }
 
                 return new JsonObject { ["models"] = arr };

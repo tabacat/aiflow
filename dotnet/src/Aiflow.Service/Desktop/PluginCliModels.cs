@@ -80,7 +80,8 @@ public sealed class PluginCliModels(string toolId, string root, ServiceSeams sea
             {
                 foreach (var node in arr)
                 {
-                    if (JsonRead.AsString(node)?.Trim() is { Length: > 0 } model)
+                    var model = (node is JsonObject obj ? JsonRead.AsString(obj["id"]) : JsonRead.AsString(node))?.Trim();
+                    if (model is { Length: > 0 })
                     {
                         items.Add(model);
                     }
