@@ -28,11 +28,11 @@ public sealed class OpenLinkTests : CliCase
         Assert.Contains("В очереди: 2 — a, b", output);
         foreach (var i in new[] { "a", "b" })
         {
-            // only the id is visible, the link is behind it
             var url = PanelLinks.TaskOpenUrl(_key, i, Base, app: false);
-            Assert.Contains($"  \u001b]8;;{url}\u001b\\{i}\u001b]8;;\u001b\\ (сессия запустится позже)\n", output);
+            Assert.Contains($"  {i}: {url} (сессия запустится позже)\n", output);
         }
 
+        Assert.DoesNotContain("\u001b]8;;", output);
         Assert.Empty(Sleeps);
         Assert.Equal([_key], Pokes); // one wake, through the service pipe
         Assert.Empty(Panel.Actions); // no panel request: the panel is optional
@@ -51,10 +51,39 @@ public sealed class OpenLinkTests : CliCase
         foreach (var i in new[] { "a", "b" })
         {
             var url = PanelLinks.TaskOpenUrl(_key, i, Base, app: false);
-            Assert.Contains($"  \u001b]8;;{url}\u001b\\{i}\u001b]8;;\u001b\\ (сессия запущена)\n", output);
+            Assert.Contains($"  {i}: {url} (сессия запущена)\n", output);
         }
 
         Assert.Equal([_key], Pokes);
+    }
+
+    [Fact]
+    public void InteractiveTerminalUsesOsc8Hyperlinks()
+    {
+        StdoutIsTerminal = true;
+        var output = Enqueue(["a", "b"]);
+        foreach (var i in new[] { "a", "b" })
+        {
+            // only the id is visible on an interactive terminal, the link is behind it
+            var url = PanelLinks.TaskOpenUrl(_key, i, Base, app: false);
+            Assert.Contains($"  \u001b]8;;{url}\u001b\\{i}\u001b]8;;\u001b\\ (сессия запустится позже)\n", output);
+        }
+    }
+
+    [Fact]
+    public void AgentSessionOnATerminalStillPrintsPlainUrls()
+    {
+        StdoutIsTerminal = true;
+        Variables["AIFLOW_SESSION"] = "s1";
+        var hosted = Enqueue(["a"]);
+        Assert.Contains($"  a: {PanelLinks.TaskOpenUrl(_key, "a", Base, app: false)} (сессия запустится позже)\n", hosted);
+        Assert.DoesNotContain("\u001b]8;;", hosted);
+
+        Variables.Remove("AIFLOW_SESSION");
+        Variables["CLAUDE_CODE_SESSION_ID"] = "c1";
+        var claude = Enqueue(["b"]);
+        Assert.Contains($"  b: {PanelLinks.TaskOpenUrl(_key, "b", Base, app: false)} (сессия запустится позже)\n", claude);
+        Assert.DoesNotContain("\u001b]8;;", claude);
     }
 
     [Fact]
@@ -63,7 +92,7 @@ public sealed class OpenLinkTests : CliCase
         // a chat makes only http(s) links clickable: the aiflow:// address is for notifications only
         Links = new RegisteredProtocol();
         var output = Enqueue(["a"]);
-        Assert.Contains($"  \u001b]8;;{PanelLinks.TaskOpenUrl(_key, "a", Base, app: false)}\u001b\\a\u001b]8;;\u001b\\ ", output);
+        Assert.Contains($"  a: {PanelLinks.TaskOpenUrl(_key, "a", Base, app: false)} ", output);
         Assert.Contains($"{Base}#open=a&project=", output);
         Assert.DoesNotContain("aiflow://", output);
     }

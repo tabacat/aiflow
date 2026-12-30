@@ -195,6 +195,9 @@ public abstract class CliCase : IDisposable
     /// <summary>Stdin of the runs is a terminal.</summary>
     protected bool StdinIsTerminal { get; set; }
 
+    /// <summary>Stdout of the runs is a terminal.</summary>
+    protected bool StdoutIsTerminal { get; set; }
+
     /// <summary>The interactive runs (<c>aiflow chat</c>): the argv, the folder, the environment.</summary>
     protected List<(IReadOnlyList<string> Argv, string Cwd, IReadOnlyDictionary<string, string> Env)> Attached { get; } = [];
 
@@ -255,6 +258,7 @@ public abstract class CliCase : IDisposable
         AutostartEnabled = () => false,
         Which = name => Tools.GetValueOrDefault(name),
         StdinIsTerminal = () => StdinIsTerminal,
+        StdoutIsTerminal = () => StdoutIsTerminal,
         Environment = name => Variables.GetValueOrDefault(name),
         Attach = (argv, cwd, env) =>
         {
