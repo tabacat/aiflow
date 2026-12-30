@@ -414,6 +414,74 @@ public sealed class CliOpencodeTests
         }
     }
 
+    [Fact]
+    public async Task HarnessInstall_RemovesLegacyAiflowEntries()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "takt-oclegacy-" + Guid.NewGuid().ToString("N")[..8]);
+        var shared = Path.Combine(dir, "shared");
+        var cfgFile = Path.Combine(dir, "opencode.json");
+        Directory.CreateDirectory(Path.Combine(shared, "skills", "demo"));
+        File.WriteAllText(Path.Combine(shared, "skills", "demo", "SKILL.md"), "# demo");
+        File.WriteAllText(Path.Combine(shared, "TAKT.md"), "# takt");
+        File.WriteAllText(cfgFile, """
+            {
+              "mcp": {
+                "other": { "type": "local", "command": ["other"] },
+                "aiflow": { "type": "local", "command": ["aiflow", "mcp"] }
+              },
+              "agent": {
+                "aiflow": { "description": "old", "mode": "primary", "prompt": "{file:C:/Users/me/.aiflow/plugins/opencode/AIFLOW.md}" }
+              },
+              "skills": {
+                "paths": [
+                  "C:/Users/me/.aiflow/plugins/opencode/skills",
+                  "C:/custom/skills"
+                ]
+              }
+            }
+            """);
+
+        var prevTaktHome = Environment.GetEnvironmentVariable("TAKT_HOME");
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var prevCfg = Environment.GetEnvironmentVariable("OPENCODE_CONFIG");
+        Environment.SetEnvironmentVariable("TAKT_HOME", dir);
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", null);
+        Environment.SetEnvironmentVariable("OPENCODE_CONFIG", cfgFile);
+        try
+        {
+            var plugin = new CliOpencodePlugin(
+                run: (_, _, _, _, _) => Task.FromResult((0, "2.0.0", "")),
+                which: name => name == "opencode" ? "/usr/bin/opencode" : null);
+
+            var install = await plugin.HarnessInstallAsync(new CliHarnessActionRequest
+            {
+                HarnessId = "opencode",
+                AiflowArgv = ["/bin/takt"],
+                SharedAssetsDir = shared,
+            }, CancellationToken.None);
+            Assert.True(install.Ok);
+            Assert.True(install.Changed);
+
+            var root = JsonNode.Parse(File.ReadAllText(cfgFile))!.AsObject();
+            Assert.Null(root["mcp"]?["aiflow"]);
+            Assert.NotNull(root["mcp"]?["takt"]);
+            Assert.NotNull(root["mcp"]?["other"]);
+            Assert.Null(root["agent"]?["aiflow"]);
+            Assert.NotNull(root["agent"]?["takt"]);
+            var paths = root["skills"]!["paths"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            Assert.DoesNotContain(paths, p => p.Contains(".aiflow", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("C:/custom/skills", paths);
+            Assert.Contains(paths, p => p.EndsWith("/plugins/opencode/skills", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+            Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class RecordingSink(List<JsonObject> parts, List<JsonObject> asks) : IAdapterSink
     {
         public List<string?> TurnStartedRefs { get; } = [];

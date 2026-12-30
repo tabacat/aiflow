@@ -209,4 +209,19 @@ public sealed class PluginChecksTests : IDisposable
 
         Assert.True(PluginJson.To<RunInfo>(await plugin.CallAsync("agents.get", [])).Result == result);
     }
+
+    [Fact]
+    public async Task CallAsync_accepts_parented_args_object()
+    {
+        var name = "aiflow-test-" + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await Task.WhenAll(server.WaitForConnectionAsync(), client.ConnectAsync());
+        using var service = new PluginConnection(new JsonLines(server), (_, args, _) => Task.FromResult<JsonNode?>(new JsonObject { ["echo"] = args["key"]?.GetValue<string>() }));
+        using var plugin = new PluginConnection(new JsonLines(client), (_, _, _) => Task.FromResult<JsonNode?>(null));
+
+        var outer = new JsonObject { ["payload"] = new JsonObject { ["key"] = "val" } };
+        var reply = await plugin.CallAsync("cli.detect", outer["payload"]!.AsObject());
+        Assert.Equal("val", reply?["echo"]?.GetValue<string>());
+    }
 }

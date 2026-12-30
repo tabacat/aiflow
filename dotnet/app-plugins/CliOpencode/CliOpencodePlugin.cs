@@ -501,6 +501,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 changed = true;
             }
 
+            if (mcp.Remove("aiflow"))
+            {
+                changed = true;
+            }
+
             if (root["agent"] is not JsonObject agents)
             {
                 agents = [];
@@ -513,6 +518,16 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 changed = true;
             }
 
+            if (agents.Remove("aiflow"))
+            {
+                changed = true;
+            }
+
+            if (RemoveLegacyAiflowSkillsPath(root))
+            {
+                changed = true;
+            }
+
             if (AddSkillsPath(root, skillsPath))
             {
                 changed = true;
@@ -520,6 +535,28 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
             return changed;
         });
+    }
+
+    private static bool RemoveLegacyAiflowSkillsPath(JsonObject root)
+    {
+        var arr = root["skills"] as JsonArray ?? (root["skills"]?["paths"] as JsonArray);
+        if (arr is null)
+        {
+            return false;
+        }
+
+        var removed = false;
+        for (var i = arr.Count - 1; i >= 0; i--)
+        {
+            if (arr[i]?.GetValueKind() == JsonValueKind.String
+                && Slash(arr[i]!.GetValue<string>()).EndsWith("/.aiflow/plugins/opencode/skills", StringComparison.OrdinalIgnoreCase))
+            {
+                arr.RemoveAt(i);
+                removed = true;
+            }
+        }
+
+        return removed;
     }
 
     private static CliHarnessActionResult UpdateOpencodeConfig(string configFile, Func<JsonObject, bool> mutate)
