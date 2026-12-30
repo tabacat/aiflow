@@ -892,6 +892,48 @@ public sealed class DesktopTests : ServiceCase
         Assert.Equal(shell, ServiceState.DesktopShell(dir));
     }
 
+    [Fact]
+    public void Install_migrates_legacy_home_before_writing_toast_icon_and_defers_cleanly()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var places = Places("windows");
+        var legacy = Path.Combine(_user, AiflowPaths.LegacyDirName);
+        if (Directory.Exists(Home))
+        {
+            Directory.Delete(Home, recursive: true);
+        }
+
+        Directory.CreateDirectory(legacy);
+        AiflowJson.Write(Path.Combine(legacy, "config.json"), new JsonObject { ["lang"] = "ru" });
+        var started = false;
+        try
+        {
+            var deferred = InstallHooks.Install(places, Exe, () => started = true, stopLegacy: _ => false);
+
+            Assert.Contains("home migration deferred", deferred);
+            Assert.False(started);
+            Assert.True(Directory.Exists(legacy));
+            Assert.False(File.Exists(ToastAppId.IconPath(places)));
+            Assert.False(File.Exists(Path.Combine(Home, "config.json")));
+
+            var moved = InstallHooks.Install(places, Exe, () => started = true, stopLegacy: _ => true);
+
+            Assert.Contains("~/.aiflow -> ~/.takt", moved);
+            Assert.True(started);
+            Assert.False(Directory.Exists(legacy));
+            Assert.Equal("ru", JsonRead.AsString(Config()["lang"]));
+            Assert.True(File.Exists(ToastAppId.IconPath(places)));
+        }
+        finally
+        {
+            InstallHooks.Uninstall(places, Exe, () => { });
+        }
+    }
+
     private static string Dq(string s) => "\"" + s.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"";
 
     public override void Dispose()

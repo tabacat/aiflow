@@ -79,14 +79,16 @@ public static class AiflowPaths
 
         if (Directory.Exists(newHome))
         {
-            if (Directory.EnumerateFileSystemEntries(newHome).Any())
+            var entries = Directory.EnumerateFileSystemEntries(newHome).ToList();
+            if (entries.Any(e => !string.Equals(Path.GetFileName(e), "takt-toast.ico", StringComparison.OrdinalIgnoreCase)
+                || Directory.Exists(e)))
             {
                 return HomeMigrationResult.Nothing;
             }
 
             try
             {
-                Directory.Delete(newHome);
+                Directory.Delete(newHome, recursive: true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

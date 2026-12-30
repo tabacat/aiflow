@@ -185,7 +185,7 @@ public static class InstallHooks
     /// turns the start at sign-in on; an <paramref name="update"/> keeps the choice of the user (<c>aiflow down
     /// --no-autostart</c> stays off) and only brings back a missing or stale part of an autostart that is on.
     /// </summary>
-    public static List<string> Install(DesktopPlaces p, string exe, Action startService, bool update = false)
+    public static List<string> Install(DesktopPlaces p, string exe, Action startService, bool update = false, Func<string, bool>? stopLegacy = null)
     {
         var done = new List<string>();
         var folder = Path.GetDirectoryName(Path.GetFullPath(exe))!;
@@ -200,19 +200,40 @@ public static class InstallHooks
             done.Add("takt://");
         }
 
-        // the sender of the notifications: aiflow with its icon, not Windows PowerShell
-        if (ToastAppId.Register(p))
+        var homeDeferred = false;
+        if (string.IsNullOrEmpty(p.Variable("TAKT_HOME")) && string.IsNullOrEmpty(p.Variable("AIFLOW_HOME")))
         {
-            done.Add(@"HKCU\" + p.AppIdKey);
+            var migration = AiflowPaths.TryMigrateHomeIfNeeded(
+                stopLegacy: stopLegacy,
+                legacyHome: Path.Combine(p.UserHome, AiflowPaths.LegacyDirName),
+                targetHome: p.Home());
+            if (migration == HomeMigrationResult.Moved)
+            {
+                done.Add("~/.aiflow -> ~/.takt");
+            }
+            else if (migration == HomeMigrationResult.Deferred)
+            {
+                homeDeferred = true;
+                done.Add("home migration deferred");
+            }
         }
 
-        if (!update)
+        if (!homeDeferred)
         {
-            done.Add(Autostart.Enable(p, true));
-        }
-        else if (Autostart.Heal(p) is { Length: > 0 } healed)
-        {
-            done.Add(healed);
+            // the sender of the notifications: Takt with its icon, not Windows PowerShell
+            if (ToastAppId.Register(p))
+            {
+                done.Add(@"HKCU\" + p.AppIdKey);
+            }
+
+            if (!update)
+            {
+                done.Add(Autostart.Enable(p, true));
+            }
+            else if (Autostart.Heal(p) is { Length: > 0 } healed)
+            {
+                done.Add(healed);
+            }
         }
 
         if (p.Windows)
@@ -234,10 +255,13 @@ public static class InstallHooks
             done.Add(Shortcut(p));
         }
 
-        done.AddRange(LegacyCleanup.Run(p, rewriteEntries: true));
-        if (!update)
+        if (!homeDeferred)
         {
-            startService();
+            done.AddRange(LegacyCleanup.Run(p, rewriteEntries: true));
+            if (!update)
+            {
+                startService();
+            }
         }
 
         return done;

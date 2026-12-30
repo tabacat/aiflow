@@ -191,4 +191,24 @@ public sealed class AiflowPathsTests : IDisposable
         Assert.True(Directory.Exists(oldHome));
         Assert.False(Directory.Exists(newHome));
     }
+
+    [Fact]
+    public void TryMigrateHomeIfNeeded_MigratesWhenTargetHasOnlyInstallerToastIcon()
+    {
+        var oldHome = Path.Combine(_tmp, "toast-only-aiflow");
+        var newHome = Path.Combine(_tmp, "toast-only-takt");
+        Directory.CreateDirectory(oldHome);
+        File.WriteAllText(Path.Combine(oldHome, "config.json"), """{"lang":"ru"}""");
+        Directory.CreateDirectory(newHome);
+        File.WriteAllBytes(Path.Combine(newHome, "takt-toast.ico"), [1, 2, 3]);
+
+        var result = AiflowPaths.TryMigrateHomeIfNeeded(
+            stopLegacy: _ => true,
+            legacyHome: oldHome,
+            targetHome: newHome);
+
+        Assert.Equal(HomeMigrationResult.Moved, result);
+        Assert.False(Directory.Exists(oldHome));
+        Assert.Equal("""{"lang":"ru"}""", File.ReadAllText(Path.Combine(newHome, "config.json")));
+    }
 }
