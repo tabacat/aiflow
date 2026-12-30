@@ -186,6 +186,89 @@ public sealed class PluginHolderCliPart3Tests : IDisposable
         Assert.Null(launchJson["effort"]);
     }
 
+    [Fact]
+    public void PluginHolderCli_passes_original_aiflow_to_plugin_and_stages_adapter_argv()
+    {
+        var desc = new CliDescriptor(
+            PluginId: "cli-antigravity",
+            PluginVersion: "1.0.0",
+            PluginFolder: "/tmp/cli-antigravity",
+            PluginEntry: "CliAntigravity.dll",
+            Enabled: true,
+            CliId: "antigravity",
+            NameText: new CliText("Antigravity", "Antigravity"),
+            Abbr: "Ag",
+            DefaultOn: false,
+            InstallHintText: null,
+            SessionHintText: null,
+            Capabilities: new CliCapabilities(
+                Session: true,
+                Reviews: false,
+                ReviewMode: "none",
+                SteersMidTurn: true,
+                Compact: false,
+                Rewind: false,
+                ResumesCrashed: true,
+                DefaultWindow: 500_000,
+                AgentAccess: ["write"],
+                Efforts: [],
+                FixedModels: [],
+                ModelFormat: null),
+            CoAuthor: null,
+            Preamble: null,
+            PreamblePath: null,
+            Hooks: null,
+            Harnesses: [],
+            Limits: null);
+        CliRegistry.Current = new CliRegistry([desc]);
+
+        var installDir = Path.Combine(_env.Dir, "install");
+        Directory.CreateDirectory(installDir);
+        var installExe = Path.Combine(installDir, "takt.exe");
+        File.WriteAllText(installExe, "single-file-takt");
+
+        JsonObject? receivedPayload = null;
+        var bridge = new StubBridge((_, method, args) =>
+        {
+            if (method == "cli.prepare_session" && args is not null)
+            {
+                receivedPayload = (JsonObject)args.DeepClone();
+                var aiflowExe = JsonRead.Str(args["aiflow_exe"]);
+                return new JsonObject
+                {
+                    ["harness"] = "adapter",
+                    ["adapter_argv"] = new JsonArray(aiflowExe, Aiflow.Tools.Holder.HolderInstall.CliAdapterCommand, "--plugin", "cli-antigravity"),
+                };
+            }
+
+            return new JsonObject();
+        });
+
+        var seams = new HostedSeams
+        {
+            Home = _env.AiflowHome,
+            Aiflow = () => [installExe],
+            Holder = _ => ("/fake/takt-holder", null),
+            Spawn = (_, _, _) => 9999,
+        };
+
+        var cli = new PluginHolderCli(_root, desc, seams, bridge);
+        var (sid, err) = cli.Launch(new LaunchSpec { Name = "worker", Prompt = "hi", Mode = "acceptEdits" });
+
+        Assert.NotNull(sid);
+        Assert.Equal(string.Empty, err);
+        Assert.NotNull(receivedPayload);
+        Assert.Equal(installExe, JsonRead.Str(receivedPayload!["aiflow_exe"]));
+        Assert.Equal([installExe], receivedPayload["aiflow_argv"]!.AsArray().Select(n => JsonRead.Str(n)));
+
+        var record = HostedSessions.Read(sid!, _env.AiflowHome);
+        Assert.NotNull(record);
+        var adapterExe = JsonRead.Str(record!["launch"]!["adapter_argv"]![0]);
+        Assert.NotEqual(installExe, adapterExe);
+        Assert.StartsWith(Path.Combine(_env.AiflowHome, "holder") + Path.DirectorySeparatorChar, adapterExe);
+        Assert.True(File.Exists(adapterExe));
+    }
+
     private sealed class StubBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge
     {
         public Task<JsonObject?> CallAsync(string pluginId, string method, JsonObject? args = null, CancellationToken cancellation = default) =>

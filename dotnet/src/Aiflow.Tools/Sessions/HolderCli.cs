@@ -866,6 +866,7 @@ public abstract class HolderCli(string root, HostedSeams? seams = null) : Hosted
             }
 
             launch = (JsonObject)current["launch"]!.DeepClone();
+            HolderInstall.StageAdapterArgv(launch, Seams.Aiflow(), SessionAiflow());
         }
         else
         {

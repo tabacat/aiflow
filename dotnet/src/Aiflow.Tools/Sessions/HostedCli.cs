@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Core.CliTools;
+using Aiflow.Tools.Holder;
 
 namespace Aiflow.Tools.Sessions;
 
@@ -88,6 +89,9 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     public abstract string Tool { get; }
 
     protected string Home => Seams.Home ?? AiflowPaths.Home();
+
+    /// <summary>The <c>takt</c> command staged under <c>&lt;home&gt;/holder/&lt;key&gt;/</c> for long-lived session subprocesses.</summary>
+    protected IReadOnlyList<string>? SessionAiflow() => HolderInstall.EnsureApp(Home, Seams.Aiflow());
 
     /// <summary>The program of the CLI (with the first arguments); null when it is not installed.</summary>
     protected abstract IReadOnlyList<string>? Program();
@@ -501,7 +505,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             ?? (Seams.Aiflow() is { Count: > 0 } ? null : Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
 
     /// <summary>The MCP server of the run of <paramref name="record"/>, with the aiflow of now; null: it has no run.</summary>
-    protected RunServer? ServerOf(JsonObject record) => SessionRun.Of(record) is { } run && Seams.Aiflow() is { Count: > 0 } aiflow
+    protected RunServer? ServerOf(JsonObject record) => SessionRun.Of(record) is { } run && SessionAiflow() is { Count: > 0 } aiflow
         ? new RunServer([.. aiflow, SessionRun.Command],
             [
                 new(SessionRun.HomeVariable, Home), new(SessionRun.RootVariable, Root),
@@ -577,7 +581,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         }
 
         var program = Program() ?? [];
-        var aiflow = Seams.Aiflow();
+        var aiflow = SessionAiflow();
         if (aiflow is null || aiflow.Count == 0)
         {
             return (null, Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
