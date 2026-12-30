@@ -37,6 +37,10 @@ const bridge = {
   projectOpened(key: unknown): void {
     if (typeof key === "string") ipcRenderer.send("takt:project-opened", key);
   },
+  /** Retries migration or starting the Takt service from waiting.html. */
+  retryStart(): void {
+    ipcRenderer.send("takt:retry-start");
+  },
 };
 
 contextBridge.exposeInMainWorld("taktDesktop", bridge);

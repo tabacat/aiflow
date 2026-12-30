@@ -112,6 +112,15 @@ public sealed record CliSeams
     /// <summary>Stdout is a terminal, not a pipe or a file.</summary>
     public Func<bool> StdoutIsTerminal { get; init; } = () => !Console.IsOutputRedirected;
 
+    /// <summary>Stderr is attached to an interactive console window (not redirected and not headless).</summary>
+    public Func<bool> StderrIsInteractiveConsole { get; init; } = UserAlert.HasInteractiveConsole;
+
+    /// <summary>Migrates <c>~/.aiflow</c> to <c>~/.takt</c> before startup; returns the structured outcome.</summary>
+    public Func<Action<string>?, HomeMigrationOutcome> MigrateHome { get; init; } = log => AiflowPaths.TryMigrateHome(log);
+
+    /// <summary>Shows a native error dialog on headless GUI launches (Windows); tests override it.</summary>
+    public Action<string, string> ShowErrorDialog { get; init; } = UserAlert.ShowError;
+
     /// <summary>A variable of the environment, or null.</summary>
     public Func<string, string?> Environment { get; init; } = System.Environment.GetEnvironmentVariable;
 

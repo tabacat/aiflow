@@ -18,7 +18,8 @@ import { parseBadge } from "./badge";
 import { placement } from "./bounds";
 import { PanelLoader, ping, ReadyLink, signInLink } from "./channel";
 import { JumpList, texts } from "./jumplist";
-import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, outside } from "./nav";
+import { prepareUserData, readHomeLang, runMigrateHome } from "./migration";
+import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, isWaitingPage, outside } from "./nav";
 
 const OVERLAY_HEIGHT = 40;
 const RETRY_MS = 3000;
@@ -28,18 +29,6 @@ const HIDDEN_PING_MS = 15000;
 const LIGHT = { bg: "#EEF0ED", color: "#FFFFFF", symbolColor: "#1C211D" };
 const DARK = { bg: "#111613", color: "#1A211C", symbolColor: "#EEF2EF" };
 
-const args = parseArgs(process.argv);
-const defaultHome = resolve(join(homedir(), ".takt"));
-// absolute always: app.setPath throws on a relative path; an empty TAKT_HOME/AIFLOW_HOME counts as unset
-const home = resolve(args.home || process.env.TAKT_HOME || process.env.AIFLOW_HOME || defaultHome);
-// the window bounds and the cache stay in the Takt home, never in the browser profile of the user
-app.setPath("userData", join(home, "desktop"));
-app.setAppUserModelId("takt.desktop");
-// Chromium gives one address six HTTP/1.1 connections for all windows together: a long request must not hold up the others
-app.commandLine.appendSwitch("ignore-connections-limit", "127.0.0.1,localhost");
-// the windows of a check lie under those of the user: they must draw at full speed there too
-if (args.background) app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
-
 /** takt.exe: the one that started the shell, else `..\takt.exe` next to the shell folder. */
 function taktExe(given: string | undefined): string | undefined {
   if (given) return given;
@@ -47,11 +36,35 @@ function taktExe(given: string | undefined): string | undefined {
   return existsSync(near) ? near : undefined;
 }
 
+const args = parseArgs(process.argv);
+const defaultHome = resolve(join(homedir(), ".takt"));
+const legacyHome = resolve(join(homedir(), ".aiflow"));
+const hasHomeOverride = Boolean(args.home || process.env.TAKT_HOME || process.env.AIFLOW_HOME);
+// absolute always: app.setPath throws on a relative path; an empty TAKT_HOME/AIFLOW_HOME counts as unset
+const home = resolve(args.home || process.env.TAKT_HOME || process.env.AIFLOW_HOME || defaultHome);
+let exe = taktExe(args.taktExe);
+// migrate ~/.aiflow -> ~/.takt before initializing userData under ~/.takt/desktop
+const startup = prepareUserData({
+  home,
+  legacyHome,
+  hasUrl: Boolean(args.url),
+  hasHomeOverride,
+  exe,
+});
+const usingTempUserData = startup.usingTempUserData;
+let migrationError = startup.migrationError;
+// the window bounds and the cache stay in the Takt home (or a temp folder while migration is deferred)
+app.setPath("userData", startup.userData);
+app.setAppUserModelId("takt.desktop");
+// Chromium gives one address six HTTP/1.1 connections for all windows together: a long request must not hold up the others
+app.commandLine.appendSwitch("ignore-connections-limit", "127.0.0.1,localhost");
+// the windows of a check lie under those of the user: they must draw at full speed there too
+if (args.background) app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+
 const ready = new ReadyLink();
 // the `#…` of a click on the jump list until the panel is there to get it. Not a part of `target`: that address is
 // loaded again after a restart of the service, and the chat must open once
 let link = panelLink(args);
-let exe = taktExe(args.taktExe);
 let win: BrowserWindow | null = null;
 // the app quits (or Windows ends the session): a close of the main window is a real close, not a hide
 let quitting = false;
@@ -69,10 +82,12 @@ const loader = new PanelLoader({
   },
   currentUrl: () => (win && !win.isDestroyed() ? win.webContents.getURL() : ""),
   loadURL: (address) => (win && !win.isDestroyed() ? win.loadURL(address) : Promise.resolve()),
-  loadWaiting: () =>
-    win && !win.isDestroyed()
-      ? win.loadFile(join(__dirname, "..", "static", "waiting.html"), { query: { lang: lang() } })
-      : Promise.resolve(),
+  loadWaiting: (error) => {
+    if (!win || win.isDestroyed()) return Promise.resolve();
+    const query: Record<string, string> = { lang: lang() };
+    if (error) query.error = error.slice(0, 1500);
+    return win.loadFile(join(__dirname, "..", "static", "waiting.html"), { query });
+  },
   reloadContents: () => {
     if (win && !win.isDestroyed()) win.webContents.reload();
   },
@@ -141,14 +156,9 @@ function jumpList(): JumpList | null {
   });
 }
 
-/** The interface language of aiflow (`lang` of config.json) for the waiting page and the jump list. */
+/** The interface language of Takt (`lang` of config.json, with `~/.aiflow/config.json` fallback before migration). */
 function lang(): string {
-  try {
-    const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8")) as { lang?: unknown };
-    return cfg.lang === "ru" ? "ru" : "en";
-  } catch {
-    return "en";
-  }
+  return readHomeLang(home, hasHomeOverride ? undefined : legacyHome);
 }
 
 function openExternal(url: string): void {
@@ -187,20 +197,38 @@ function openLink(): void {
   loader.showHash(`${origin()}/${hash}`);
 }
 
-/** `aiflow up`, hidden and apart from the shell: it starts the service of the home. */
+/** `takt up`, hidden and apart from the shell: it starts the service of the home and reports non-zero exit errors. */
 function startUp(): void {
   if (!exe) return;
   const same = process.platform === "win32" ? home.toLowerCase() === defaultHome.toLowerCase() : home === defaultHome;
   try {
-    spawn(exe, ["up"], {
-      cwd: home,
+    const child = spawn(exe, ["up"], {
+      cwd: existsSync(home) ? home : homedir(),
       detached: true,
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true,
       env: same ? process.env : { ...process.env, TAKT_HOME: home },
-    }).unref();
-  } catch {
-    // not started: the waiting page stays, the next open tries again
+    });
+    let stderr = "";
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => {
+      if (stderr.length < 4096) stderr += chunk;
+    });
+    child.on("error", (err) => {
+      loader.setError(err.message);
+    });
+    child.on("close", (code) => {
+      if (code && code !== 0 && loader.page !== "panel") {
+        const message = stderr.trim()
+          || (lang() === "ru"
+            ? `Команда takt up завершилась с кодом ${code}.`
+            : `takt up exited with code ${code}.`);
+        loader.setError(message);
+      }
+    });
+    child.unref();
+  } catch (err) {
+    loader.setError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -458,6 +486,23 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on("takt:project-opened", (event, key: unknown) => {
     if (isPanel(event.senderFrame?.url ?? "", origin())) jump?.opened(key);
   });
+  ipcMain.on("takt:retry-start", (event) => {
+    if (!isWaitingPage(event.senderFrame?.url ?? "")) return;
+    if (usingTempUserData) {
+      if (exe) {
+        const outcome = runMigrateHome(exe);
+        if (!outcome.ok) {
+          migrationError = outcome.error;
+          loader.setError(outcome.error);
+          return;
+        }
+      }
+      app.relaunch();
+      quit();
+      return;
+    }
+    loader.retryStart();
+  });
 
   // torn-off console windows outlive the main window: the app quits when the last window closes (a hidden main
   // window is not closed: it keeps the shell running until the service stops)
@@ -473,7 +518,13 @@ if (!app.requestSingleInstanceLock()) {
     const allowed = new Set(["clipboard-sanitized-write", "clipboard-read"]);
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)));
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
-    if (loader.target) createWindow(loader.target);
-    else loader.userStart(); // the window opens after the ping: the panel at once when the service runs
+    if (migrationError) {
+      createWindow(undefined);
+      loader.setError(migrationError);
+    } else if (loader.target) {
+      createWindow(loader.target);
+    } else {
+      loader.userStart(); // the window opens after the ping: the panel at once when the service runs
+    }
   });
 }

@@ -25,6 +25,9 @@ public sealed record DesktopPlaces
     /// <summary>The home folder of the user.</summary>
     public string UserHome { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    /// <summary>The local application data folder of the user (<c>%LOCALAPPDATA%</c> on Windows).</summary>
+    public string LocalAppData { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
     /// <summary>The Start menu programs folder of the user (Windows): its <c>Startup</c> holds the shortcut.</summary>
     public Func<string> Programs { get; init; } = Tray.Programs;
 

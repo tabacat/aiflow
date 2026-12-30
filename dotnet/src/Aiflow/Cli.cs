@@ -229,10 +229,35 @@ public static class Cli
             return GhShim.Run([.. args.Skip(1)], stderr);
         }
 
-        // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
-        if (ShouldMigrateHome(args) && AiflowPaths.TryMigrateHomeIfNeeded(msg => stderr.Write(msg + "\n")) == HomeMigrationResult.Deferred)
+        if (args is ["migrate-home"])
         {
-            return 1;
+            var outcome = seams.MigrateHome(null);
+            if (outcome.Result == HomeMigrationResult.Deferred)
+            {
+                stderr.Write((outcome.Error ?? "Home migration deferred.") + "\n");
+                return 1;
+            }
+
+            return 0;
+        }
+
+        // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
+        if (ShouldMigrateHome(args))
+        {
+            var outcome = seams.MigrateHome(null);
+            if (outcome.Result == HomeMigrationResult.Deferred)
+            {
+                var error = outcome.Error ?? Lang.L(
+                    "Не удалось перенести ~/.aiflow в ~/.takt (файлы заняты или старая служба ещё работает).",
+                    "Could not migrate ~/.aiflow to ~/.takt (files are locked or the legacy service is still running).");
+                stderr.Write(error + "\n");
+                if (IsGuiLaunch(args) && !seams.StderrIsInteractiveConsole())
+                {
+                    seams.ShowErrorDialog("Takt", error);
+                }
+
+                return 1;
+            }
         }
 
         if (Core.CliTools.CliRegistry.Current.All.Count == 0)
@@ -407,6 +432,22 @@ public static class Cli
         }
 
         return true;
+    }
+
+    /// <summary>True for GUI-facing launches that may have no attached terminal (<c>up --open</c>, <c>ui --open</c>, <c>desktop open</c>).</summary>
+    public static bool IsGuiLaunch(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0)
+        {
+            return false;
+        }
+
+        if (args[0] is "up" or "ui" && args.Contains("--open"))
+        {
+            return true;
+        }
+
+        return args.Count >= 2 && args[0] == DesktopCommands.Verb && args[1] == "open";
     }
 
     /// <summary>The answer of a command that the parser knows and no handler runs: exit 1.</summary>
