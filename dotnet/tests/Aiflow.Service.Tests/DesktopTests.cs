@@ -35,6 +35,7 @@ public sealed class DesktopTests : ServiceCase
         Conhost = () => conhost ? Conhost : null,
         Home = () => Home,
         UserHome = _user,
+        LocalAppData = Path.Combine(_user, "AppData", "Local"),
         Programs = () => Path.Combine(_user, "Programs"),
         RunKey = _testKey + @"\Run",
         ProtocolKey = _testKey + @"\Classes\aiflow",
@@ -942,6 +943,64 @@ public sealed class DesktopTests : ServiceCase
         {
             InstallHooks.Uninstall(places, Exe, () => { });
         }
+    }
+
+    [Fact]
+    public void Legacy_cleanup_preserves_legacy_path_when_running_from_it_and_removes_when_elsewhere()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var localAppData = Path.Combine(_user, "AppData", "Local");
+        var legacyCurrent = Path.Combine(localAppData, "aiflow", "current");
+        var taktCurrent = Path.Combine(localAppData, "takt", "current");
+        Directory.CreateDirectory(legacyCurrent);
+        Directory.CreateDirectory(taktCurrent);
+        var legacyTaktExe = Path.Combine(legacyCurrent, "takt.exe");
+        var freshTaktExe = Path.Combine(taktCurrent, "takt.exe");
+        File.WriteAllText(legacyTaktExe, string.Empty);
+        File.WriteAllText(freshTaktExe, string.Empty);
+
+        var inPlacePlaces = Places("windows") with { Exe = () => legacyTaktExe };
+        UserPath.Set(inPlacePlaces, legacyCurrent, add: true);
+        Assert.Contains(legacyCurrent, UserPath.Folders(inPlacePlaces));
+
+        var doneInPlace = LegacyCleanup.Run(inPlacePlaces, rewriteEntries: true);
+        Assert.DoesNotContain("PATH: " + legacyCurrent, doneInPlace);
+        Assert.Contains(legacyCurrent, UserPath.Folders(inPlacePlaces));
+
+        // Dev run (!rewriteEntries) when takt.exe is installed in legacyCurrent also preserves PATH
+        var devPlaces = Places("windows") with { Exe = () => freshTaktExe };
+        var doneDev = LegacyCleanup.Run(devPlaces, rewriteEntries: false);
+        Assert.DoesNotContain("PATH: " + legacyCurrent, doneDev);
+        Assert.Contains(legacyCurrent, UserPath.Folders(devPlaces));
+
+        // Fresh install in %LOCALAPPDATA%\takt\current (rewriteEntries: true) removes legacyCurrent from PATH
+        var doneFresh = LegacyCleanup.Run(devPlaces, rewriteEntries: true);
+        Assert.Contains("PATH: " + legacyCurrent, doneFresh);
+        Assert.DoesNotContain(legacyCurrent, UserPath.Folders(devPlaces));
+    }
+
+    [Fact]
+    public void Legacy_cleanup_removes_both_legacy_start_menu_shortcuts_and_empty_folder()
+    {
+        var places = Places("windows");
+        var legacyFolder = Path.Combine(_user, "Programs", "aiflow");
+        Directory.CreateDirectory(legacyFolder);
+        var oldAiflowLnk = Path.Combine(legacyFolder, "aiflow.lnk");
+        var oldTaktLnk = Path.Combine(legacyFolder, "Takt.lnk");
+        File.WriteAllText(oldAiflowLnk, "lnk");
+        File.WriteAllText(oldTaktLnk, "lnk");
+
+        var done = LegacyCleanup.Run(places, rewriteEntries: false);
+
+        Assert.Contains(oldAiflowLnk, done);
+        Assert.Contains(oldTaktLnk, done);
+        Assert.False(File.Exists(oldAiflowLnk));
+        Assert.False(File.Exists(oldTaktLnk));
+        Assert.False(Directory.Exists(legacyFolder));
     }
 
     private static string Dq(string s) => "\"" + s.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"";

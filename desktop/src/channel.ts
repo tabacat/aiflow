@@ -166,7 +166,7 @@ export interface PanelLoaderDeps {
   createWindow: (url: string | undefined) => void;
   currentUrl: () => string;
   loadURL: (address: string) => Promise<void>;
-  loadWaiting: () => Promise<void>;
+  loadWaiting: (error?: string) => Promise<void>;
   reloadContents: () => void;
   startUp: () => void;
   openLink: () => void;
@@ -187,6 +187,7 @@ export class PanelLoader {
   target: string | undefined;
   waiting = false;
   page: PageState = "none";
+  error: string | undefined;
   private loads = 0;
   private retry: unknown = null;
   private loadWatch: unknown = null;
@@ -237,6 +238,7 @@ export class PanelLoader {
     this.stopRetry();
     this.stopLoadWatch();
     this.waiting = false;
+    this.error = undefined;
     this.page = "none";
     const turn = ++this.loads;
 
@@ -276,6 +278,32 @@ export class PanelLoader {
     );
   }
 
+  /** Shows a fatal startup or migration error on waiting.html and pauses automatic polling until the user retries. */
+  setError(message: string): void {
+    this.error = message;
+    this.waiting = true;
+    this.page = "none";
+    this.loads += 1;
+    this.stopLoadWatch();
+    this.stopRetry();
+    if (this.deps.hasWindow()) {
+      void this.deps.loadWaiting(message).catch(() => {
+        // best-effort error display
+      });
+    }
+  }
+
+  /** Clears any startup error and retries connecting to or starting the service. */
+  retryStart(): void {
+    this.error = undefined;
+    this.mayStart = true;
+    this.startedUp = false;
+    if (this.deps.hasWindow()) {
+      this.showWaiting(true);
+    }
+    void this.check();
+  }
+
   /** The service does not answer: the waiting page, and the panel again as soon as the service answers its ping. */
   showWaiting(force = false): void {
     if (!this.deps.hasWindow() || (this.waiting && !force)) return;
@@ -284,12 +312,14 @@ export class PanelLoader {
     this.loads += 1;
     this.stopLoadWatch();
     if (force || !isWaitingPage(this.deps.currentUrl())) {
-      void this.deps.loadWaiting().catch(() => {
+      void this.deps.loadWaiting(this.error).catch(() => {
         // retry loop still runs and will attempt panel load once the service responds
       });
     }
     this.stopRetry();
-    this.retry = this.setIntervalFn(() => void this.check(), this.retryMs);
+    if (!this.error) {
+      this.retry = this.setIntervalFn(() => void this.check(), this.retryMs);
+    }
   }
 
   /** Asks the service for its panel: loads it, or shows the waiting page (and starts the service when the user may). */
@@ -304,6 +334,7 @@ export class PanelLoader {
       if (step.kind === "load") {
         const changed = step.url !== this.target;
         this.target = step.url;
+        this.error = undefined;
         this.mayStart = false;
         this.startedUp = false;
         if (!this.deps.hasWindow()) this.deps.createWindow(step.url);
