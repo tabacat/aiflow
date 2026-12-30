@@ -62,7 +62,7 @@ public sealed class ServiceInstanceTests : ServiceCase
 
         Assert.True(File.Exists(lockFile));
         Assert.True(File.Exists(Path.Combine(Home, "service.json")));
-        Assert.Contains("служба aiflow уже работает", LogText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("служба Takt уже работает", LogText.ToString(), StringComparison.Ordinal);
         Stop(first, serve);
     }
 

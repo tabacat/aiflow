@@ -3,6 +3,19 @@ using System.Text.Json.Nodes;
 
 namespace Aiflow.Core;
 
+/// <summary>Outcome of attempting to move legacy <c>~/.aiflow</c> to <c>~/.takt</c>.</summary>
+public enum HomeMigrationResult
+{
+    /// <summary>Nothing to migrate (already migrated, no legacy home, env override, or dev build).</summary>
+    Nothing,
+
+    /// <summary>Legacy home was moved to the new location and hosted session paths were rewritten.</summary>
+    Moved,
+
+    /// <summary>Migration could not complete yet (legacy service still running or files locked); caller must not initialize the new home.</summary>
+    Deferred,
+}
+
 /// <summary>Folders and files of Takt on this machine.</summary>
 public static class AiflowPaths
 {
@@ -39,22 +52,21 @@ public static class AiflowPaths
 
     /// <summary>
     /// Moves <c>~/.aiflow</c> to <c>~/.takt</c> on first start when no <c>TAKT_HOME</c>/<c>AIFLOW_HOME</c> override is
-    /// set and <c>~/.takt</c> has no state yet. Skips local development builds (<c>0.0.0*</c>) unless explicit test paths
-    /// are provided without a dev <paramref name="currentVersion"/>. Stops any running legacy <c>aiflow</c> service
-    /// first, and rewrites cached <c>&lt;oldHome&gt;</c> paths inside <c>sessions/hosted/*.json</c>. Returns true when
-    /// the folder was moved.
+    /// set and <c>~/.takt</c> has no state yet. Returns <see cref="HomeMigrationResult.Deferred"/> if the legacy
+    /// service could not be stopped or files are locked so the caller does not initialize an empty <c>~/.takt</c> and
+    /// orphan <c>~/.aiflow</c>.
     /// </summary>
-    public static bool MigrateHomeIfNeeded(Action<string>? log = null, Func<string, bool>? stopLegacy = null,
+    public static HomeMigrationResult TryMigrateHomeIfNeeded(Action<string>? log = null, Func<string, bool>? stopLegacy = null,
         string? legacyHome = null, string? targetHome = null, string? currentVersion = null)
     {
         if (currentVersion is not null && BuildInfo.IsDevVersion(currentVersion))
         {
-            return false;
+            return HomeMigrationResult.Nothing;
         }
 
         if (legacyHome is null && targetHome is null && (HasHomeOverride() || BuildInfo.IsDevVersion(currentVersion ?? BuildInfo.Current)))
         {
-            return false;
+            return HomeMigrationResult.Nothing;
         }
 
         var oldHome = legacyHome ?? LegacyDefaultHome();
@@ -62,14 +74,14 @@ public static class AiflowPaths
         if (!Directory.Exists(oldHome) || string.Equals(Path.GetFullPath(oldHome), Path.GetFullPath(newHome),
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            return false;
+            return HomeMigrationResult.Nothing;
         }
 
         if (Directory.Exists(newHome))
         {
             if (Directory.EnumerateFileSystemEntries(newHome).Any())
             {
-                return false;
+                return HomeMigrationResult.Nothing;
             }
 
             try
@@ -79,7 +91,7 @@ public static class AiflowPaths
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 log?.Invoke($"Home migration deferred: could not remove empty {newHome}: {e.Message}");
-                return false;
+                return HomeMigrationResult.Deferred;
             }
         }
 
@@ -89,7 +101,7 @@ public static class AiflowPaths
         if (!stopped)
         {
             log?.Invoke($"Home migration deferred: legacy aiflow service on {oldHome} is still running.");
-            return false;
+            return HomeMigrationResult.Deferred;
         }
 
         try
@@ -99,13 +111,18 @@ public static class AiflowPaths
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             log?.Invoke($"Home migration deferred: could not move {oldHome} to {newHome} (files may be in use by a running holder): {e.Message}");
-            return false;
+            return HomeMigrationResult.Deferred;
         }
 
         RewriteHostedSessionPaths(newHome, oldHome, newHome);
         log?.Invoke($"Migrated home directory: {oldHome} -> {newHome}");
-        return true;
+        return HomeMigrationResult.Moved;
     }
+
+    /// <summary>Convenience wrapper returning true when <see cref="TryMigrateHomeIfNeeded"/> moved the home folder.</summary>
+    public static bool MigrateHomeIfNeeded(Action<string>? log = null, Func<string, bool>? stopLegacy = null,
+        string? legacyHome = null, string? targetHome = null, string? currentVersion = null) =>
+        TryMigrateHomeIfNeeded(log, stopLegacy, legacyHome, targetHome, currentVersion) == HomeMigrationResult.Moved;
 
     /// <summary>Rewrites cached <paramref name="oldHome"/> prefixes inside <c>sessions/hosted/*.json</c> to <paramref name="newHome"/>.</summary>
     public static int RewriteHostedSessionPaths(string home, string oldHome, string newHome)

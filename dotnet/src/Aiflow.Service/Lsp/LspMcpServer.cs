@@ -356,7 +356,7 @@ public sealed class LspMcpServer : IDisposable
     {
         if (_stepAside)
         {
-            return McpLines.Text("Plugin LSP server is inactive inside a managed aiflow session; use aiflow-lsp instead.", isError: true);
+            return McpLines.Text("Plugin LSP server is inactive inside a managed takt session; use takt-lsp instead.", isError: true);
         }
 
         if (_rootsTask is { IsCompleted: false } rootsTask)

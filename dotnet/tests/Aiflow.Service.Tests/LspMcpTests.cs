@@ -136,6 +136,7 @@ public sealed class LspMcpTests : IDisposable
 
         Assert.Empty(responses[1]["result"]!["tools"]!.AsArray());
         Assert.True(JsonRead.Truthy(responses[2]["result"]!["isError"]));
+        Assert.Contains("takt-lsp", JsonRead.Str(responses[2]["result"]!["content"]![0]!["text"]), StringComparison.Ordinal);
         Assert.Equal(0, started);
     }
 

@@ -230,9 +230,9 @@ public static class Cli
         }
 
         // Lazy CLI plugin registry & bridge initialization: intentionally placed AFTER fast-exit hooks (<1ms).
-        if (ShouldMigrateHome(args))
+        if (ShouldMigrateHome(args) && AiflowPaths.TryMigrateHomeIfNeeded(msg => stderr.Write(msg + "\n")) == HomeMigrationResult.Deferred)
         {
-            AiflowPaths.MigrateHomeIfNeeded();
+            return 1;
         }
         Core.CliTools.CliRegistry.Current = Core.CliTools.CliRegistry.Load();
         Core.CliTools.CliBridge.Current = new CliChannelBridge();

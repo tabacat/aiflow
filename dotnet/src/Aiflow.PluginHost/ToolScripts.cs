@@ -36,7 +36,7 @@ internal sealed class ToolScripts(string package, string data)
 
     /// <summary>What a call can set and does not always: a value of it must not come from the environment of aiflow.</summary>
     private static readonly string[] OfCalls =
-        ["TAKT_TOOL", "TAKT_CHECK", "TAKT_PHASE", "TAKT_RESULT_FILE", "AIFLOW_TOOL", "AIFLOW_CHECK", "AIFLOW_PHASE", "AIFLOW_RESULT_FILE", "PWD", "OLDPWD"]; // the last two are those of the shell that started Takt
+        ["TAKT_TOOL", "TAKT_CHECK", "TAKT_PHASE", "TAKT_RESULT_FILE", "TAKT_PLUGIN_DATA", "AIFLOW_TOOL", "AIFLOW_CHECK", "AIFLOW_PHASE", "AIFLOW_RESULT_FILE", "AIFLOW_PLUGIN_DATA", "PWD", "OLDPWD"]; // the last two are those of the shell that started Takt
 
     /// <summary>How long a script that ended may keep its output open: a process that it left behind can hold it.</summary>
     private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
@@ -130,7 +130,9 @@ internal sealed class ToolScripts(string package, string data)
             StandardErrorEncoding = new UTF8Encoding(false),
             WorkingDirectory = data,
         };
-        foreach (var (name, value) in OfCalls.Select(n => (n, (string?)null)).Concat(call.Environment).Append(("AIFLOW_PLUGIN_DATA", data)))
+        foreach (var (name, value) in OfCalls.Select(n => (n, (string?)null)).Concat(call.Environment)
+            .Append(("TAKT_PLUGIN_DATA", data))
+            .Append(("AIFLOW_PLUGIN_DATA", data)))
         {
             if (value is null)
             {

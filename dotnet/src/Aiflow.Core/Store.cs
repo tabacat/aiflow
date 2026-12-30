@@ -102,17 +102,29 @@ public sealed class Store
         var store = new Store(root, clock);
         var configPath = Path.Combine(fresh, "config.json");
         var oldGlob = oldName + "/**";
-        if (AiflowJson.Read(configPath) is JsonObject cfg && cfg["protected_paths"] is JsonArray paths
-            && paths.Any(p => JsonRead.AsString(p) is ".aiflow/**" or "runs/**"))
+        if (AiflowJson.Read(configPath) is JsonObject cfg)
         {
-            var renamed = new JsonArray();
-            foreach (var p in paths)
+            var changed = false;
+            foreach (var listKey in new[] { "protected_paths", "goal_keep_paths" })
             {
-                renamed.Add(JsonRead.AsString(p) is ".aiflow/**" or "runs/**" ? JsonValue.Create(".takt/**") : p?.DeepClone());
+                if (cfg[listKey] is JsonArray paths
+                    && paths.Any(p => JsonRead.AsString(p) is ".aiflow/**" or "runs/**"))
+                {
+                    var renamed = new JsonArray();
+                    foreach (var p in paths)
+                    {
+                        renamed.Add(JsonRead.AsString(p) is ".aiflow/**" or "runs/**" ? JsonValue.Create(".takt/**") : p?.DeepClone());
+                    }
+
+                    cfg[listKey] = renamed;
+                    changed = true;
+                }
             }
 
-            cfg["protected_paths"] = renamed;
-            AiflowJson.Write(configPath, cfg);
+            if (changed)
+            {
+                AiflowJson.Write(configPath, cfg);
+            }
         }
 
         var gitignore = Path.Combine(root, ".gitignore");
@@ -347,8 +359,8 @@ public sealed class Store
     /// <exception cref="AiflowError">The file is missing or damaged, or another change holds the lock.</exception>
     public void EditConfig(Func<JsonObject, bool> change)
     {
-        var damaged = Lang.L(".aiflow/config.json не найден или повреждён — выполните aiflow init",
-            ".aiflow/config.json is missing or damaged — run aiflow init");
+        var damaged = Lang.L(".takt/config.json не найден или повреждён — выполните takt init",
+            ".takt/config.json is missing or damaged — run takt init");
         if (UserConfig() is null)
         {
             throw new AiflowError(damaged); // before the lock: there may be no folder for it

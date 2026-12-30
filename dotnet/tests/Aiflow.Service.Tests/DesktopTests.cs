@@ -152,7 +152,7 @@ public sealed class DesktopTests : ServiceCase
     {
         var e = Assert.Throws<AiflowError>(() => Autostart.Enable(Places() with { Exe = () => null }, true));
 
-        Assert.Contains("aiflow", e.Message, StringComparison.Ordinal);
+        Assert.Contains("takt", e.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("macOS", e.Message, StringComparison.Ordinal);
     }
 
@@ -581,7 +581,7 @@ public sealed class DesktopTests : ServiceCase
         Assert.Equal(
             [
                 "старый ярлык aiflow не удалён: locked",
-                $@"адреса aiflow://… открывает эта служба (HKCU\{PanelLinks.ProtocolKey})",
+                $@"адреса takt://… открывает эта служба (HKCU\{PanelLinks.ProtocolKey})",
                 "следы старой поставки не убраны: denied",
                 "автозапуск восстановлен, не было: x",
             ],
@@ -665,11 +665,11 @@ public sealed class DesktopTests : ServiceCase
     {
         Seams = Seams with { Platform = "windows", RegisterToastApp = () => true };
         new ServiceHost(Seams).StartUpSteps();
-        Assert.Contains($@"уведомления показываются от имени aiflow (HKCU\{ToastAppId.Key})", LogText.ToString(), StringComparison.Ordinal);
+        Assert.Contains($@"уведомления показываются от имени Takt (HKCU\{ToastAppId.Key})", LogText.ToString(), StringComparison.Ordinal);
 
         Seams = Seams with { RegisterToastApp = () => throw new UnauthorizedAccessException("denied") };
         new ServiceHost(Seams).StartUpSteps();
-        Assert.Contains("отправитель уведомлений aiflow не зарегистрирован: denied", LogText.ToString(), StringComparison.Ordinal);
+        Assert.Contains("отправитель уведомлений Takt не зарегистрирован: denied", LogText.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

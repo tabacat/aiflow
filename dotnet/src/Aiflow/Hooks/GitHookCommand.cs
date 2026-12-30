@@ -22,7 +22,7 @@ public static class GitHookCommand
             }
 
             var env = getEnv ?? Environment.GetEnvironmentVariable;
-            if (env(CoAuthor.SkipEnvVariable) == "1")
+            if (CoAuthor.IsSkipped(env))
             {
                 return 0;
             }
@@ -33,7 +33,7 @@ public static class GitHookCommand
                 return 0;
             }
 
-            var coAuthor = env(CoAuthor.EnvVariable);
+            var coAuthor = CoAuthor.ReadEnv(env);
             var msgFile = args[1];
             if (string.IsNullOrWhiteSpace(coAuthor) || string.IsNullOrWhiteSpace(msgFile) || !File.Exists(msgFile))
             {

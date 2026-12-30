@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Aiflow.Server.Auth;
 
 namespace Aiflow.Server.Tests;
 
@@ -104,6 +105,22 @@ public sealed class AuthTests : IDisposable
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
         request.Headers.Add("X-Takt-Token", token);
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("{}", await response.Content.ReadAsStringAsync());
+
+        // The cookie is gone: the session is over.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/session")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_accepts_legacy_X_Aiflow_Token_antiforgery_header()
+    {
+        var client = await _factory.SignInAsync("alice", "takt");
+        var token = (await client.GetFromJsonAsync<JsonElement>("/api/session")).GetProperty("token").GetString();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/logout");
+        request.Headers.Add(AuthSetup.LegacyAntiforgeryHeader, token);
         var response = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("{}", await response.Content.ReadAsStringAsync());

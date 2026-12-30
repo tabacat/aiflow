@@ -155,7 +155,7 @@ public sealed class RunMcpServerTests : ServiceCase
 
         var answer = client.Next();
         Assert.True(IsError(answer));
-        Assert.Contains("служба aiflow не отвечает", Text(answer), StringComparison.Ordinal);
+        Assert.Contains("служба Takt не отвечает", Text(answer), StringComparison.Ordinal);
     }
 
     [Fact]

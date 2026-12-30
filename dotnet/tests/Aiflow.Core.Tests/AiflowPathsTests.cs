@@ -50,7 +50,7 @@ public sealed class AiflowPathsTests : IDisposable
         bool existedWhenStopping = false;
         var logs = new List<string>();
 
-        var moved = AiflowPaths.MigrateHomeIfNeeded(
+        var result = AiflowPaths.TryMigrateHomeIfNeeded(
             log: logs.Add,
             stopLegacy: home =>
             {
@@ -61,7 +61,7 @@ public sealed class AiflowPathsTests : IDisposable
             legacyHome: oldHome,
             targetHome: newHome);
 
-        Assert.True(moved);
+        Assert.Equal(HomeMigrationResult.Moved, result);
         Assert.Equal(oldHome, stoppedHome);
         Assert.True(existedWhenStopping);
         Assert.False(Directory.Exists(oldHome));
@@ -74,6 +74,10 @@ public sealed class AiflowPathsTests : IDisposable
         Assert.Equal(Path.Combine(newHome, "app", "1.0", "prompts"), (string?)migratedHosted["nested"]!["prompt_dir"]);
         Assert.Equal(Path.Combine(newHome, "sessions", "hosted", "s1.job", "settings.json"), (string?)migratedHosted["argv"]![1]);
         Assert.Contains(logs, l => l.Contains("Migrated home directory", StringComparison.Ordinal));
+
+        Assert.Equal(HomeMigrationResult.Nothing, AiflowPaths.TryMigrateHomeIfNeeded(
+            legacyHome: oldHome,
+            targetHome: newHome));
     }
 
     [Theory]
@@ -91,13 +95,13 @@ public sealed class AiflowPathsTests : IDisposable
 
             Assert.True(AiflowPaths.HasHomeOverride());
             var stopCalled = false;
-            var moved = AiflowPaths.MigrateHomeIfNeeded(stopLegacy: _ =>
+            var result = AiflowPaths.TryMigrateHomeIfNeeded(stopLegacy: _ =>
             {
                 stopCalled = true;
                 return true;
             });
 
-            Assert.False(moved);
+            Assert.Equal(HomeMigrationResult.Nothing, result);
             Assert.False(stopCalled);
         }
         finally
@@ -118,7 +122,7 @@ public sealed class AiflowPathsTests : IDisposable
         File.WriteAllText(Path.Combine(newHome, "config.json"), "{\"new\":true}");
 
         var stopCalled = false;
-        var moved = AiflowPaths.MigrateHomeIfNeeded(
+        var result = AiflowPaths.TryMigrateHomeIfNeeded(
             stopLegacy: _ =>
             {
                 stopCalled = true;
@@ -127,7 +131,7 @@ public sealed class AiflowPathsTests : IDisposable
             legacyHome: oldHome,
             targetHome: newHome);
 
-        Assert.False(moved);
+        Assert.Equal(HomeMigrationResult.Nothing, result);
         Assert.False(stopCalled);
         Assert.True(Directory.Exists(oldHome));
         Assert.Equal("{\"new\":true}", File.ReadAllText(Path.Combine(newHome, "config.json")));
@@ -142,7 +146,7 @@ public sealed class AiflowPathsTests : IDisposable
         File.WriteAllText(Path.Combine(oldHome, "config.json"), "{}");
 
         var stopCalled = false;
-        var moved = AiflowPaths.MigrateHomeIfNeeded(
+        var result = AiflowPaths.TryMigrateHomeIfNeeded(
             stopLegacy: _ =>
             {
                 stopCalled = true;
@@ -151,10 +155,14 @@ public sealed class AiflowPathsTests : IDisposable
             legacyHome: oldHome,
             targetHome: newHome);
 
-        Assert.False(moved);
+        Assert.Equal(HomeMigrationResult.Deferred, result);
         Assert.True(stopCalled);
         Assert.True(Directory.Exists(oldHome));
         Assert.False(Directory.Exists(newHome));
+        Assert.False(AiflowPaths.MigrateHomeIfNeeded(
+            stopLegacy: _ => false,
+            legacyHome: oldHome,
+            targetHome: newHome));
     }
 
     [Theory]
@@ -168,7 +176,7 @@ public sealed class AiflowPathsTests : IDisposable
         File.WriteAllText(Path.Combine(oldHome, "config.json"), "{}");
 
         var stopCalled = false;
-        var moved = AiflowPaths.MigrateHomeIfNeeded(
+        var result = AiflowPaths.TryMigrateHomeIfNeeded(
             stopLegacy: _ =>
             {
                 stopCalled = true;
@@ -178,7 +186,7 @@ public sealed class AiflowPathsTests : IDisposable
             targetHome: newHome,
             currentVersion: devVersion);
 
-        Assert.False(moved);
+        Assert.Equal(HomeMigrationResult.Nothing, result);
         Assert.False(stopCalled);
         Assert.True(Directory.Exists(oldHome));
         Assert.False(Directory.Exists(newHome));

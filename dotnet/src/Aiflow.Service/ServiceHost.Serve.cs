@@ -16,7 +16,12 @@ public sealed partial class ServiceHost
     /// </summary>
     public int Serve()
     {
-        var migrated = AiflowPaths.MigrateHomeIfNeeded(LogLine);
+        if (AiflowPaths.TryMigrateHomeIfNeeded(LogLine) == HomeMigrationResult.Deferred)
+        {
+            LogLine("запуск Takt отложен: не удалось перенести ~/.aiflow в ~/.takt (файлы заняты или старая служба ещё работает)");
+            return 1;
+        }
+
         var home = ServiceClient.Home();
         Directory.CreateDirectory(home);
         State.SettleLang();
@@ -24,7 +29,6 @@ public sealed partial class ServiceHost
         {
             return 0;
         }
-        _ = migrated;
 
         var serviceLock = State.Lock();
         var extra = new JsonObject { ["version"] = BuildInfo.Version, ["build"] = BuildInfo.Current };
@@ -205,7 +209,7 @@ public sealed partial class ServiceHost
 
             if (Seams.Clock.GetUtcNow() >= deadline)
             {
-                LogLine("служба aiflow уже работает, но не отвечает: этот запуск завершён");
+                LogLine("служба Takt уже работает, но не отвечает: этот запуск завершён");
                 return null;
             }
 
@@ -214,11 +218,11 @@ public sealed partial class ServiceHost
 
         if (!ServiceState.OlderService(other, Seams.OwnVersion))
         {
-            LogLine($"служба aiflow уже работает (pid {PidOf(other)}, версия {ServiceState.BuildOf(other)})");
+            LogLine($"служба Takt уже работает (pid {PidOf(other)}, версия {ServiceState.BuildOf(other)})");
             return null;
         }
 
-        LogLine($"служба aiflow {ServiceState.BuildOf(other)} (pid {PidOf(other)}) старше {BuildInfo.Current}: останавливаю её и запускаюсь");
+        LogLine($"служба Takt {ServiceState.BuildOf(other)} (pid {PidOf(other)}) старше {BuildInfo.Current}: останавливаю её и запускаюсь");
         ServiceInstance.Send(home, new JsonObject { ["cmd"] = "stop" });
         if (ServiceInstance.Acquire(home, TimeSpan.FromSeconds(10)) is { } stopped)
         {
@@ -231,7 +235,7 @@ public sealed partial class ServiceHost
             return killed;
         }
 
-        LogLine($"служба aiflow {ServiceState.BuildOf(other)} (pid {PidOf(other)}) не остановилась: этот запуск завершён");
+        LogLine($"служба Takt {ServiceState.BuildOf(other)} (pid {PidOf(other)}) не остановилась: этот запуск завершён");
         return null;
     }
 
@@ -276,24 +280,24 @@ public sealed partial class ServiceHost
             {
                 if (Seams.RegisterProtocol(true))
                 {
-                    LogLine($@"адреса aiflow://… открывает эта служба (HKCU\{PanelLinks.ProtocolKey})");
+                    LogLine($@"адреса takt://… открывает эта служба (HKCU\{PanelLinks.ProtocolKey})");
                 }
             }
             catch (Exception e)
             {
-                LogLine($"адреса aiflow://… не зарегистрированы: {e.Message}");
+                LogLine($"адреса takt://… не зарегистрированы: {e.Message}");
             }
 
             try
             {
                 if (Seams.RegisterToastApp())
                 {
-                    LogLine($@"уведомления показываются от имени aiflow (HKCU\{Desktop.ToastAppId.Key})");
+                    LogLine($@"уведомления показываются от имени Takt (HKCU\{Desktop.ToastAppId.Key})");
                 }
             }
             catch (Exception e)
             {
-                LogLine($"отправитель уведомлений aiflow не зарегистрирован: {e.Message}");
+                LogLine($"отправитель уведомлений Takt не зарегистрирован: {e.Message}");
             }
         }
 

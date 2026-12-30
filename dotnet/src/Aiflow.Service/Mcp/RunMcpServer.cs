@@ -233,7 +233,7 @@ public sealed class RunMcpServer(string home, string root, string task, string s
         }
         catch (OperationCanceledException)
         {
-            return (null, sent ? L("aiflow не ответил вовремя; вызов не повторён", "aiflow did not answer in time; the call was not repeated") : Missing());
+            return (null, sent ? L("Takt не ответил вовремя; вызов не повторён", "Takt did not answer in time; the call was not repeated") : Missing());
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
         {
@@ -241,8 +241,8 @@ public sealed class RunMcpServer(string home, string root, string task, string s
         }
     }
 
-    private static string Broken() => L("связь с aiflow прервалась во время вызова; вызов не повторён, но мог выполниться",
-        "the connection to aiflow broke during the call; the call was not repeated, but it may have been done");
+    private static string Broken() => L("связь с Takt прервалась во время вызова; вызов не повторён, но мог выполниться",
+        "the connection to Takt broke during the call; the call was not repeated, but it may have been done");
 
-    private static string Missing() => L("служба aiflow не отвечает; повторите позже", "the aiflow service does not answer; try again later");
+    private static string Missing() => L("служба Takt не отвечает; повторите позже", "the Takt service does not answer; try again later");
 }

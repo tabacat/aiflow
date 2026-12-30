@@ -888,7 +888,7 @@ public static partial class ProjectOptions
             F("Поиск по коду", "Code search",
                 "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
                 "As the project does it: the agents of .claude/agents and CLAUDE.md; Takt stops suggesting its own search agent.",
-                Seg("explorer", C("aiflow", "Агент плагина — takt:explorer", "The plugin's agent — takt:explorer"),
+                Seg("explorer", C("takt", "Агент плагина — takt:explorer", "The plugin's agent — takt:explorer"),
                     C("project", "Как принято в проекте", "As the project does it"))),
             F("Поиск символа текстом", "Text search for a symbol",
                 "Сессия ищет класс или метод через grep, rg или Grep по дереву кода. Напоминать — к выводу добавляется подсказка искать через LSP или сабагент; отклонять — команда не выполняется. Строки, логи и названные файлы не затронуты.",

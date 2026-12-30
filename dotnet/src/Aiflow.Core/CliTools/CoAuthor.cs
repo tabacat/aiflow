@@ -22,12 +22,18 @@ public static partial class CoAuthor
     public const string LegacySkipEnvVariable = "AIFLOW_SKIP_COAUTHOR";
 
     /// <summary>Reads <see cref="EnvVariable"/>, falling back to <see cref="LegacyEnvVariable"/>.</summary>
-    public static string? ReadEnv() =>
-        Environment.GetEnvironmentVariable(EnvVariable) is { Length: > 0 } v ? v : Environment.GetEnvironmentVariable(LegacyEnvVariable);
+    public static string? ReadEnv(Func<string, string?>? getEnv = null)
+    {
+        var read = getEnv ?? Environment.GetEnvironmentVariable;
+        return read(EnvVariable) is { Length: > 0 } v ? v : read(LegacyEnvVariable);
+    }
 
     /// <summary>True when <see cref="SkipEnvVariable"/> or <see cref="LegacySkipEnvVariable"/> is <c>1</c>.</summary>
-    public static bool IsSkipped() =>
-        Environment.GetEnvironmentVariable(SkipEnvVariable) == "1" || Environment.GetEnvironmentVariable(LegacySkipEnvVariable) == "1";
+    public static bool IsSkipped(Func<string, string?>? getEnv = null)
+    {
+        var read = getEnv ?? Environment.GetEnvironmentVariable;
+        return read(SkipEnvVariable) == "1" || read(LegacySkipEnvVariable) == "1";
+    }
 
     private sealed record Identity(string Name, string Email);
 

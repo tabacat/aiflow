@@ -46,6 +46,10 @@ public sealed class StateDirTests : IDisposable
         var paths = moved.Config()["protected_paths"]!.AsArray().Select(p => (string)p!).ToList();
         Assert.Contains(".takt/**", paths);
         Assert.DoesNotContain(legacyDirName + "/**", paths);
+        var keepPaths = moved.Config()["goal_keep_paths"]!.AsArray().Select(p => (string)p!).ToList();
+        Assert.Contains(".takt/**", keepPaths);
+        Assert.Contains("docs/notes/**", keepPaths);
+        Assert.DoesNotContain(legacyDirName + "/**", keepPaths);
         Assert.Null(Store.MigrateStateDir(root));
     }
 
@@ -54,7 +58,11 @@ public sealed class StateDirTests : IDisposable
         var root = Path.Combine(_tmp, folderName);
         Directory.CreateDirectory(Path.Combine(root, dirName));
         AiflowJson.Write(Path.Combine(root, dirName, "config.json"),
-            new JsonObject { ["protected_paths"] = new JsonArray(".github/**", dirName + "/**") });
+            new JsonObject
+            {
+                ["protected_paths"] = new JsonArray(".github/**", dirName + "/**"),
+                ["goal_keep_paths"] = new JsonArray("docs/notes/**", dirName + "/**"),
+            });
         File.WriteAllText(Path.Combine(root, ".gitignore"), $"bin/\n{dirName}/\n");
         return root;
     }

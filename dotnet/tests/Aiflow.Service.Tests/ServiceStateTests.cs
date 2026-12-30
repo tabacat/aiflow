@@ -338,7 +338,7 @@ public sealed class ServiceStateTests : ServiceCase
     {
         var e = Assert.Throws<AiflowError>(() => new ServiceState(Seams).Ensure(wait: 1));
 
-        Assert.Equal($"служба aiflow не запустилась, см. {Path.Combine(Home, "service.log")}", e.Message);
+        Assert.Equal($"служба Takt не запустилась, см. {Path.Combine(Home, "service.log")}", e.Message);
     }
 
     [Fact]

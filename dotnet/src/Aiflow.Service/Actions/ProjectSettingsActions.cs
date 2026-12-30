@@ -37,6 +37,11 @@ internal sealed class ProjectSettingsActions(PanelContext context, UpdateActions
     internal static (int, JsonObject) SetExplorer(Store store, JsonObject body, string origin)
     {
         var value = Value(body);
+        if (string.Equals(value, "aiflow", StringComparison.Ordinal))
+        {
+            value = "takt";
+        }
+
         if (!Prompts.Explorers.Contains(value))
         {
             return Error(400, L($"агент поиска: {string.Join(" или ", Prompts.Explorers)}", $"search agent: {string.Join(" or ", Prompts.Explorers)}"));

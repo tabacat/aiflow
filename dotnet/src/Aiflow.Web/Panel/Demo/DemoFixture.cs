@@ -496,7 +496,7 @@ public static class DemoFixture
     public static JsonObject Settings() => new()
     {
         ["reviewer_model"] = string.Empty,
-        ["explorer"] = "aiflow",
+        ["explorer"] = "takt",
         ["coordinator_model"] = "sonnet",
         ["coordinator_effort"] = string.Empty,
         ["description"] = string.Empty,

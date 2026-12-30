@@ -50,7 +50,7 @@ public static class Settings
           "worker_context": 220000,
           "worker_opus_effort": "medium",
           "worker_cache_ttl": "",
-          "explorer": "aiflow",
+          "explorer": "takt",
           "search_guard": "deny",
           "description": "",
           "wait_workflows": true,

@@ -76,7 +76,7 @@ public sealed record DesktopPlaces
     /// <summary>The binary the entries run, or the error that says why there is none.</summary>
     public string NeedBinary() => Binary() ?? throw new AiflowError(Platform == "macos"
         ? Lang.L("нет сборки .NET для macOS", "no .NET build for macOS")
-        : Lang.L("не найден исполняемый файл aiflow", "the aiflow executable is not found"));
+        : Lang.L("не найден исполняемый файл takt", "the takt executable is not found"));
 }
 
 /// <summary>
