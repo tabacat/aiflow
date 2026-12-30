@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aiflow.Plugin;
 using Aiflow.Plugin.Agents;
 using Aiflow.Plugin.Agents.Tools;
@@ -202,6 +203,35 @@ public sealed class TestPlugin : IAppPlugin
                 }
 
                 break;
+            case "child":
+                using (var child = Process.Start(new ProcessStartInfo("git", "--version")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardInput = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                })!)
+                {
+                    var stdout = child.StandardOutput.ReadToEndAsync(CancellationToken.None);
+                    var stderr = child.StandardError.ReadToEndAsync(CancellationToken.None);
+                    if (!child.WaitForExit(3000))
+                    {
+                        try
+                        {
+                            child.Kill(entireProcessTree: true);
+                        }
+                        catch (Exception)
+                        {
+                        }
+
+                        return ToolResult.Fail("child timed out");
+                    }
+
+                    var output = (await stdout).Trim();
+                    await stderr;
+                    return child.ExitCode == 0 ? ToolResult.Ok(output) : ToolResult.Fail($"exit {child.ExitCode}");
+                }
         }
 
         var context = call.Context;

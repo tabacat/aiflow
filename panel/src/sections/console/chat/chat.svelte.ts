@@ -19,6 +19,7 @@ import { fitting, MAX_FILES, uploadError, UPLOADS_MS } from "./upload.ts";
 import type { AnswerEvent, AskEvent, History, QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
 
 const HISTORY_RETRY_MS = 3000;
+const OPTIMISTIC_FALLBACK_MS = 2000;
 
 /** The base64 of a file, without the head of the data URL. */
 const readFile = async (file: File): Promise<SessionFile> => ({ name: file.name, data: (await readUrl(file)).replace(/^data:[^,]*,/, "") });
@@ -44,6 +45,8 @@ export class Chat {
   text = $state("");
   files = $state.raw<File[]>([]);
   sending = $state(false);
+  /** Text of the message currently being sent, shown optimistically until the service confirms it. */
+  sendingMessage = $state<string | null>(null);
   /** On the server: the file number `at` of `of` is on its way there. */
   uploading = $state.raw<{ at: number; of: number } | null>(null);
   /** The user has opened the chat: its message field takes the focus, once. */
@@ -91,6 +94,7 @@ export class Chat {
   /** The new events: they come also while the chat is not on screen. */
   #news: Connection | null = null;
   #retry: ReturnType<typeof setTimeout> | undefined;
+  #optimistic: { seqAtSend: number; knownIds: Set<string>; timer?: ReturnType<typeof setTimeout> } | null = null;
   /** Grows with each question for the lists of models: only the last one is of the picked CLI. */
   #asked = 0;
   /** The sessions that the user has moved into this one: what was written for them is for this one too. */
@@ -166,6 +170,7 @@ export class Chat {
   bind(sid: string | null, keep = false): void {
     if (this.sid === sid && this.phase !== "gone" && this.phase !== "stopped" && (sid || this.phase === "none")) return;
     this.#cut();
+    this.#clearOptimistic();
     if (this.sid !== sid) {
       if (!keep) this.#movedFrom.clear();
       else if (this.sid) this.#movedFrom.add(this.sid);
@@ -196,9 +201,16 @@ export class Chat {
 
   stop(): void {
     this.#cut();
+    this.#clearOptimistic();
     this.contextOpen = false;
     this.modelOpen = false;
     this.phase = "stopped";
+  }
+
+  #clearOptimistic(): void {
+    if (this.#optimistic?.timer !== undefined) clearTimeout(this.#optimistic.timer);
+    this.#optimistic = null;
+    this.sendingMessage = null;
   }
 
   /** The user has opened the chat once more: one that has ended here loads again and goes on, when it can. */
@@ -272,7 +284,12 @@ export class Chat {
         this.#keepDrafts();
       },
       session: (status) => {
-        this.status = status as SessionStatus;
+        const next = status as SessionStatus;
+        this.status = next;
+        if (this.#optimistic) {
+          const { knownIds } = this.#optimistic;
+          if ([...(next.arriving ?? []), ...(next.queued ?? [])].some((m) => !knownIds.has(m.id))) this.#clearOptimistic();
+        }
         this.#keepDrafts();
       },
       gone: () => {
@@ -297,6 +314,7 @@ export class Chat {
       if (typeof event?.seq !== "number" || event.seq <= this.#seq) continue;
       this.#seq = event.seq;
       changed = true;
+      if (this.#optimistic && event.kind === "user" && event.seq > this.#optimistic.seqAtSend) this.#clearOptimistic();
       if (event.kind === "turn_start" && this.editing && event.turn > this.editing.turn) this.editing = null; // the message is not the last one any more
       const key = eventKey(event);
       const at = this.#at.get(key);
@@ -429,10 +447,18 @@ export class Chat {
     // a message that came back can have more than the limit together with the files of the next one
     if (this.onServer && files.length > MAX_FILES)
       return toastError(T(`В сообщении не больше ${MAX_FILES} файлов: уберите лишние`, `A message takes at most ${MAX_FILES} files: remove some`));
+    this.#clearOptimistic();
     this.sending = true;
     // at once, not after the answer: with a key pressed meanwhile the sent text would stay in the field, and go a second time
     this.text = "";
     this.files = [];
+    if (text.trim()) {
+      this.sendingMessage = text;
+      this.#optimistic = {
+        seqAtSend: this.#seq,
+        knownIds: new Set([...(this.status?.arriving ?? []), ...(this.status?.queued ?? [])].map((m) => m.id)),
+      };
+    }
     let contents: SessionFile[] | UploadedFile[] | null = null;
     try {
       contents = this.onServer ? await this.#upload(sid, files) : await Promise.all(files.map(readFile));
@@ -441,7 +467,10 @@ export class Chat {
     }
     if (this.sid === sid) this.uploading = null;
     if (!contents || this.sid !== sid) {
-      if (this.sid === sid) this.sending = false;
+      if (this.sid === sid) {
+        this.sending = false;
+        this.#clearOptimistic();
+      }
       return this.#giveBack(sid, text, files);
     }
     const value = { sid, text, ...(this.#task ? { task: this.#task } : {}), ...(contents.length ? { files: contents } : {}) };
@@ -449,7 +478,16 @@ export class Chat {
     const draft = ask && this.#drafts[ask.id];
     if (draft) delete this.#drafts[ask.id]; // before the question closes: a closed one leaves its draft to the field
     const sent = await this.#act({ action: "session_send", value }, T("Сообщение не ушло: ", "The message was not sent: "));
-    if (sent) return;
+    if (sent) {
+      if (this.sid === sid && this.#optimistic) {
+        const current = this.#optimistic;
+        current.timer = setTimeout(() => {
+          if (this.#optimistic === current) this.#clearOptimistic();
+        }, OPTIMISTIC_FALLBACK_MS);
+      }
+      return;
+    }
+    if (this.sid === sid) this.#clearOptimistic();
     this.#giveBack(sid, text, files);
     if (!draft || this.sid !== sid) return;
     this.#drafts[ask.id] ??= draft;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Plugin.Cli;
 using Aiflow.Plugins.Shared.Acp;
@@ -265,6 +266,44 @@ public sealed class CliAntigravityTests : IDisposable
         Assert.Equal("no_login", CliAntigravityPlugin.ClassifyExit("Error: not signed in"));
         Assert.Equal("unavailable", CliAntigravityPlugin.ClassifyExit("unknown command: usage"));
         Assert.Null(CliAntigravityPlugin.ClassifyExit("connection reset"));
+    }
+
+    [Fact]
+    public void DefaultIsTracked_DetectsTrackedAndUntrackedFilesQuickly()
+    {
+        var repo = Path.Combine(_tempDir, "git-repo");
+        Directory.CreateDirectory(repo);
+        RunGit(repo, "init");
+        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "hello\n");
+        File.WriteAllText(Path.Combine(repo, "untracked.txt"), "world\n");
+        RunGit(repo, "add", "tracked.txt");
+
+        var watch = Stopwatch.StartNew();
+        Assert.True(CliAntigravityPlugin.DefaultIsTracked(repo, "tracked.txt"));
+        Assert.False(CliAntigravityPlugin.DefaultIsTracked(repo, "untracked.txt"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"DefaultIsTracked took {watch.Elapsed}");
+    }
+
+    private static void RunGit(string cwd, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = cwd,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var p = Process.Start(psi)!;
+        p.StandardInput.Close();
+        p.WaitForExit(5000);
+        Assert.Equal(0, p.ExitCode);
     }
 
     [Theory]
