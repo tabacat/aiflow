@@ -1709,6 +1709,126 @@ describe("the chat", () => {
       expect(screen.queryByRole("button", { name: /opus/ })).toBeNull();
     });
   });
+
+  describe("quoting selected text in messages", () => {
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+    const quoteButton = () => screen.queryByRole("button", { name: "Quote" });
+
+    function selectNodeText(node: Node, text: string, collapsed = false) {
+      const rect = { left: 120, top: 180, right: 320, bottom: 200, width: 200, height: 20, x: 120, y: 180, toJSON: () => ({}) } as DOMRect;
+      const range = {
+        startContainer: node,
+        endContainer: node,
+        commonAncestorContainer: node,
+        getBoundingClientRect: () => rect,
+      } as unknown as Range;
+      const removeAllRanges = vi.fn();
+      const selection = {
+        isCollapsed: collapsed,
+        rangeCount: 1,
+        toString: () => text,
+        getRangeAt: () => range,
+        removeAllRanges,
+      } as unknown as Selection;
+      vi.spyOn(window, "getSelection").mockReturnValue(selection);
+      document.dispatchEvent(new Event("selectionchange"));
+      return { removeAllRanges };
+    }
+
+    test("selecting text in agent and user messages shows Quote, appends Markdown blockquote, and focuses the composer", async () => {
+      await open(history([
+        event({ kind: "turn_start" }),
+        event({ kind: "text", text: "First line\nSecond line" }),
+        event({ kind: "user", text: "My own message", source: "panel" }),
+      ], { status: "idle" }));
+
+      const agentText = screen.getByText(/First line/).firstChild!;
+      const { removeAllRanges } = selectNodeText(agentText, "First line\nSecond line");
+      await tick();
+
+      const btn = quoteButton();
+      expect(btn).not.toBeNull();
+      // Mounting the popover must not steal focus from the selection
+      expect(document.activeElement).not.toBe(btn);
+
+      await fireEvent.click(btn!);
+      await tick();
+      expect(removeAllRanges).toHaveBeenCalledOnce();
+      expect(quoteButton()).toBeNull();
+      expect(field().value).toBe("> First line\n> Second line\n\n");
+      expect(document.activeElement).toBe(field());
+      expect(field().selectionStart).toBe(field().value.length);
+
+      // Selecting text in an own user message appends after existing composer text without redundant blank lines
+      const ownText = screen.getByText("My own message").firstChild!;
+      selectNodeText(ownText, "own message");
+      await tick();
+      expect(quoteButton()).not.toBeNull();
+      await fireEvent.click(quoteButton()!);
+      await tick();
+      expect(field().value).toBe("> First line\n> Second line\n\n> own message\n\n");
+      expect(document.activeElement).toBe(field());
+    });
+
+    test("quoting appends at the end and preserves a pre-blur selection in the composer", async () => {
+      await open(history([event({ kind: "text", text: "Agent reply" })], { status: "idle" }));
+      const area = field();
+      area.focus();
+      await tick();
+      area.setRangeText("keep this selected", 0, area.value.length, "end");
+      await fireEvent(area, new InputEvent("input", { inputType: "insertText", bubbles: true }));
+      area.setSelectionRange(5, 18);
+      await fireEvent(document, new Event("selectionchange"));
+      area.blur();
+      await tick();
+
+      const agentText = screen.getByText("Agent reply").firstChild!;
+      selectNodeText(agentText, "Agent reply");
+      await tick();
+      await fireEvent.click(quoteButton()!);
+      await tick();
+
+      expect(area.value).toBe("keep this selected\n\n> Agent reply\n\n");
+      expect(document.activeElement).toBe(area);
+      expect(area.selectionStart).toBe(area.value.length);
+    });
+
+    test("does not show Quote in read-only chats, collapsed selections, non-quotable DOM, or after scrolling", async () => {
+      await open(history([
+        event({ kind: "turn_start" }),
+        event({ kind: "user", text: "editable", source: "panel" }),
+        event({ kind: "text", text: "Agent words" }),
+        event({ kind: "turn_end", reason: "interrupted" }),
+      ], { status: "idle", edit: { turn: 1, rewind: true } }));
+
+      // Collapsed selection
+      const agentText = screen.getByText("Agent words").firstChild!;
+      selectNodeText(agentText, "", true);
+      await tick();
+      expect(quoteButton()).toBeNull();
+
+      // Selection outside quotable message (role header)
+      const header = screen.getByText("Worker").firstChild!;
+      selectNodeText(header, "Worker");
+      await tick();
+      expect(quoteButton()).toBeNull();
+
+      // Valid selection hides on scroll
+      selectNodeText(agentText, "Agent");
+      await tick();
+      expect(quoteButton()).not.toBeNull();
+      await fireEvent.scroll(screen.getByRole("log"));
+      await tick();
+      expect(quoteButton()).toBeNull();
+
+      // Read-only chat suppresses Quote
+      chat.readOnly = true;
+      await tick();
+      selectNodeText(agentText, "Agent");
+      await tick();
+      expect(quoteButton()).toBeNull();
+    });
+  });
 });
 
 test.each(["Escape", "backdrop", "button"])("a pasted picture closes by the %s and gives the focus back", async (way) => {

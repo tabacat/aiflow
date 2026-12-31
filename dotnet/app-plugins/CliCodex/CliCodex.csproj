@@ -2,6 +2,7 @@
   <Import Project="..\Contracts.props" />
   <ItemGroup>
     <None Update="plugin.json;preamble.md;harness\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="harness\.agents\**;harness\takt\.codex-plugin\**" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="CliPlugins.Tests" />
   </ItemGroup>
 </Project>

@@ -274,25 +274,33 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     public Task<CliHarnessStatus> HarnessStatusAsync(CliHarnessRequest request, CancellationToken cancellationToken)
     {
+        var availableVersion = ReadPluginVersion();
         var exe = ResolveExe(null, null);
         if (exe is null)
         {
-            return Task.FromResult(new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false });
+            return Task.FromResult(new CliHarnessStatus
+            {
+                HarnessId = request.HarnessId,
+                Installed = false,
+                AvailableVersion = availableVersion,
+            });
         }
 
         var configFile = ResolveOpencodeConfigFile();
         var stagedDir = StagedOpencodeDir();
         var stampPath = Path.Combine(stagedDir, "takt-version");
         var installedVersion = File.Exists(stampPath) ? File.ReadAllText(stampPath).Trim() : null;
-        var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
+        var skillsPath = NormalizePath(Path.Combine(stagedDir, "skills"));
         var hasSkills = ConfigHasSkillsPath(configFile, skillsPath);
+        var installed = hasSkills && !string.IsNullOrEmpty(installedVersion);
 
         return Task.FromResult(new CliHarnessStatus
         {
             HarnessId = request.HarnessId,
-            Installed = hasSkills && !string.IsNullOrEmpty(installedVersion),
-            UpToDate = hasSkills && !string.IsNullOrEmpty(installedVersion),
-            InstalledVersion = installedVersion,
+            Installed = installed,
+            UpToDate = installed && string.Equals(installedVersion, availableVersion, StringComparison.Ordinal),
+            InstalledVersion = string.IsNullOrEmpty(installedVersion) ? null : installedVersion,
+            AvailableVersion = availableVersion,
             Path = configFile,
         });
     }
@@ -449,7 +457,13 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private CliHarnessActionResult InstallOrUpdateHarness(CliHarnessActionRequest request)
     {
+        var version = ReadPluginVersion();
         var stagedDir = StagedOpencodeDir();
+        if (Directory.Exists(stagedDir))
+        {
+            Directory.Delete(stagedDir, recursive: true);
+        }
+
         Directory.CreateDirectory(stagedDir);
         if (request.SharedAssetsDir is { Length: > 0 } shared && Directory.Exists(shared))
         {
@@ -473,10 +487,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         agentObj["prompt"] = $"{{file:{Slash(Path.Combine(stagedDir, "TAKT.md"))}}}";
 
         var stampFile = Path.Combine(stagedDir, "takt-version");
-        File.WriteAllText(stampFile, "1.0.0\n", new UTF8Encoding(false));
+        File.WriteAllText(stampFile, version + "\n", new UTF8Encoding(false));
 
         var configFile = ResolveOpencodeConfigFile();
-        var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
+        var skillsPath = NormalizePath(Path.Combine(stagedDir, "skills"));
         var argv = request.AiflowArgv is { Count: > 0 }
             ? [.. request.AiflowArgv, "mcp"]
             : new List<string> { request.AiflowExe ?? "takt", "mcp" };
@@ -549,7 +563,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         for (var i = arr.Count - 1; i >= 0; i--)
         {
             if (arr[i]?.GetValueKind() == JsonValueKind.String
-                && Slash(arr[i]!.GetValue<string>()).EndsWith("/.aiflow/plugins/opencode/skills", StringComparison.OrdinalIgnoreCase))
+                && NormalizePath(arr[i]!.GetValue<string>()).EndsWith("/.aiflow/plugins/opencode/skills", StringComparison.OrdinalIgnoreCase))
             {
                 arr.RemoveAt(i);
                 removed = true;
@@ -610,15 +624,16 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private static bool AddSkillsPath(JsonObject root, string skillsPath)
     {
+        var normalized = NormalizePath(skillsPath);
         var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (root["skills"] is JsonArray arr)
         {
-            if (arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp)))
+            if (arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp)))
             {
                 return false;
             }
 
-            arr.Add(skillsPath);
+            arr.Add(normalized);
             return true;
         }
 
@@ -630,16 +645,16 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 obj["paths"] = paths;
             }
 
-            if (paths.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp)))
+            if (paths.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp)))
             {
                 return false;
             }
 
-            paths.Add(skillsPath);
+            paths.Add(normalized);
             return true;
         }
 
-        root["skills"] = new JsonObject { ["paths"] = new JsonArray(skillsPath) };
+        root["skills"] = new JsonObject { ["paths"] = new JsonArray(normalized) };
         return true;
     }
 
@@ -658,9 +673,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 return false;
             }
 
+            var normalized = NormalizePath(skillsPath);
             var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var arr = root["skills"] as JsonArray ?? (root["skills"]?["paths"] as JsonArray);
-            return arr is not null && arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp));
+            return arr is not null && arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -1149,10 +1165,31 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".takt");
     }
 
+    private string ReadPluginVersion()
+    {
+        var path = Path.Combine(_pluginFolder, "plugin.json");
+        try
+        {
+            if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8)) is JsonObject obj
+                && obj["version"]?.GetValueKind() == JsonValueKind.String
+                && obj["version"]!.GetValue<string>() is { Length: > 0 } v)
+            {
+                return v;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return "1.0.0";
+    }
+
     private static string StagedOpencodeDir() =>
         Path.Combine(DefaultAiflowHome(), "plugins", "opencode");
 
     private static string Slash(string path) => path.Replace('\\', '/');
+
+    private static string NormalizePath(string path) => Slash(path).TrimEnd('/');
 
     private static string StripAnsi(string text) => AnsiRegex().Replace(text, string.Empty);
 

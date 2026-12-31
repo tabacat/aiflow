@@ -179,6 +179,114 @@ public sealed class CliAntigravityHarnessTests : IDisposable
     }
 
     [Fact]
+    public async Task HarnessUpdate_FallsBackToInPlaceSyncWhenInstallLockedByAnotherProcess()
+    {
+        var userProfile = Path.Combine(_tempDir, "profile");
+        var installedDir = Path.Combine(userProfile, ".gemini", "config", "plugins", "takt");
+        Directory.CreateDirectory(Path.Combine(installedDir, "skills", "obsolete"));
+        File.WriteAllText(Path.Combine(installedDir, "plugin.json"), """{"name":"takt","version":"1.0.1"}""");
+        File.WriteAllText(Path.Combine(installedDir, "takt-version"), "1.0.1\n");
+        File.WriteAllText(Path.Combine(installedDir, "skills", "obsolete", "SKILL.md"), "# old\n");
+
+        var sharedDir = Path.Combine(_tempDir, "shared-lock");
+        Directory.CreateDirectory(Path.Combine(sharedDir, "skills", "takt"));
+        File.WriteAllText(Path.Combine(sharedDir, "TAKT.md"), "# Updated rules\n");
+        File.WriteAllText(Path.Combine(sharedDir, "skills", "takt", "SKILL.md"), "# New skill\n");
+
+        var dataDir = Path.Combine(_tempDir, "data-lock");
+        Directory.CreateDirectory(dataDir);
+
+        const string lockError = "Error: plugin is in use by another process: another Antigravity process is running it; failed to copy plugin: moving the installed plugin aside: The process cannot access the file because it is being used by another process.";
+
+        var plugin = new CliAntigravityPlugin(
+            (argv, _, _, _) =>
+            {
+                if (argv.SequenceEqual(["/bin/agy", "plugin", "list", "--json"]))
+                {
+                    var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(installedDir, "plugin.json")))!.AsObject();
+                    var listJson = new JsonArray(new JsonObject
+                    {
+                        ["name"] = "takt",
+                        ["version"] = manifest["version"]!.GetValue<string>(),
+                        ["path"] = installedDir,
+                    }).ToJsonString();
+                    return Task.FromResult(new AgyCommandResult(0, listJson, string.Empty));
+                }
+
+                if (argv.Count == 4 && argv[1] == "plugin" && argv[2] == "install")
+                {
+                    return Task.FromResult(new AgyCommandResult(1, string.Empty, lockError));
+                }
+
+                return Task.FromResult(new AgyCommandResult(1, string.Empty, "unexpected"));
+            },
+            name => name == "agy" ? "/bin/agy" : null,
+            (_, _) => false,
+            pluginDirOverride: null,
+            userProfile: userProfile);
+
+        await plugin.StartAsync(new StubPluginContext(dataDir, "en"), CancellationToken.None);
+
+        var expectedDir = Path.GetDirectoryName(typeof(CliAntigravityPlugin).Assembly.Location)!;
+        var expectedVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(expectedDir, "plugin.json")))!["version"]!.GetValue<string>();
+
+        var update = await plugin.HarnessUpdateAsync(new CliHarnessActionRequest
+        {
+            HarnessId = "antigravity",
+            SharedAssetsDir = sharedDir,
+            AiflowArgv = ["/opt/takt"],
+        }, CancellationToken.None);
+
+        Assert.True(update.Ok, update.Error);
+        Assert.True(update.Changed);
+        Assert.Equal(installedDir, update.Path);
+        Assert.True(Directory.Exists(installedDir));
+        Assert.True(File.Exists(Path.Combine(installedDir, "skills", "takt", "SKILL.md")));
+        Assert.False(File.Exists(Path.Combine(installedDir, "skills", "obsolete", "SKILL.md")));
+        Assert.False(Directory.Exists(Path.Combine(installedDir, "skills", "obsolete")));
+
+        var updatedManifest = JsonNode.Parse(File.ReadAllText(Path.Combine(installedDir, "plugin.json")))!.AsObject();
+        Assert.Equal(expectedVersion, updatedManifest["version"]!.GetValue<string>());
+        Assert.Equal(expectedVersion, File.ReadAllText(Path.Combine(installedDir, "takt-version")).Trim());
+
+        var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "antigravity" }, CancellationToken.None);
+        Assert.True(status.Installed);
+        Assert.True(status.UpToDate);
+        Assert.Equal(expectedVersion, status.InstalledVersion);
+    }
+
+    [Fact]
+    public async Task HarnessInstall_LockErrorWithoutExistingPlugin_FailsCleanly()
+    {
+        var userProfile = Path.Combine(_tempDir, "empty-profile");
+        Directory.CreateDirectory(userProfile);
+
+        var dataDir = Path.Combine(_tempDir, "data-empty-lock");
+        Directory.CreateDirectory(dataDir);
+
+        var plugin = new CliAntigravityPlugin(
+            (argv, _, _, _) =>
+            {
+                if (argv.SequenceEqual(["/bin/agy", "plugin", "list", "--json"]))
+                {
+                    return Task.FromResult(new AgyCommandResult(0, "[]", string.Empty));
+                }
+
+                return Task.FromResult(new AgyCommandResult(1, string.Empty, "Error: plugin is in use by another process"));
+            },
+            name => name == "agy" ? "/bin/agy" : null,
+            (_, _) => false,
+            pluginDirOverride: null,
+            userProfile: userProfile);
+
+        await plugin.StartAsync(new StubPluginContext(dataDir, "en"), CancellationToken.None);
+
+        var res = await plugin.HarnessInstallAsync(new CliHarnessActionRequest { HarnessId = "antigravity" }, CancellationToken.None);
+        Assert.False(res.Ok);
+        Assert.Contains("in use by another process", res.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task CleanLegacyMcpConfig_DoesNotRewriteFormattedTrackedFileWithoutManagedKeys()
     {
         var workDir = Path.Combine(_tempDir, "repo");

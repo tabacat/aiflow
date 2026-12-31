@@ -201,16 +201,17 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
 
     public async Task<CliHarnessStatus> HarnessStatusAsync(CliHarnessRequest request, CancellationToken cancellationToken)
     {
+        var availableVersion = ReadPluginVersion();
         var program = ResolveProgram(null);
         if (program is null)
         {
-            return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false };
+            return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false, AvailableVersion = availableVersion };
         }
 
         var (code, stdout, _) = await RunProgramAsync(program, ["plugin", "list", "--marketplace", "takt-local", "--json"], null, 10_000, cancellationToken).ConfigureAwait(false);
         if (code != 0)
         {
-            return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false };
+            return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false, AvailableVersion = availableVersion };
         }
 
         try
@@ -221,15 +222,25 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
                 {
                     if (item["name"]?.GetValue<string>() == "takt" && item["marketplaceName"]?.GetValue<string>() == "takt-local")
                     {
+                        var stagedRoot = StagedCodexRoot();
                         var ver = item["version"]?.GetValue<string>();
+                        if (string.IsNullOrEmpty(ver))
+                        {
+                            var stampPath = Path.Combine(stagedRoot, "takt", "takt-version");
+                            if (File.Exists(stampPath))
+                            {
+                                ver = File.ReadAllText(stampPath, Encoding.UTF8).Trim();
+                            }
+                        }
+
                         return new CliHarnessStatus
                         {
                             HarnessId = request.HarnessId,
                             Installed = true,
-                            UpToDate = true,
-                            InstalledVersion = ver,
-                            AvailableVersion = "1.0.0",
-                            Path = StagedCodexRoot(),
+                            UpToDate = string.Equals(ver, availableVersion, StringComparison.Ordinal),
+                            InstalledVersion = string.IsNullOrEmpty(ver) ? null : ver,
+                            AvailableVersion = availableVersion,
+                            Path = stagedRoot,
                         };
                     }
                 }
@@ -239,7 +250,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
         {
         }
 
-        return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false, AvailableVersion = "1.0.0" };
+        return new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false, UpToDate = false, AvailableVersion = availableVersion };
     }
 
     public Task<CliHarnessActionResult> HarnessInstallAsync(CliHarnessActionRequest request, CancellationToken cancellationToken) =>
@@ -382,8 +393,14 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             return new CliHarnessActionResult { Ok = false, Changed = false, Error = "codex is not installed" };
         }
 
+        var version = ReadPluginVersion();
         var stagedRoot = StagedCodexRoot();
         var stagedPlugin = Path.Combine(stagedRoot, "takt");
+        if (Directory.Exists(stagedRoot))
+        {
+            Directory.Delete(stagedRoot, recursive: true);
+        }
+
         Directory.CreateDirectory(stagedPlugin);
 
         var assetsDir = Path.Combine(_pluginFolder, "harness");
@@ -407,6 +424,13 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             }
         }
 
+        var manifestPath = Path.Combine(stagedPlugin, ".codex-plugin", "plugin.json");
+        if (File.Exists(manifestPath) && JsonNode.Parse(File.ReadAllText(manifestPath, Encoding.UTF8)) is JsonObject manifest)
+        {
+            manifest["version"] = version;
+            File.WriteAllText(manifestPath, manifest.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", new UTF8Encoding(false));
+        }
+
         var aiflowArgv = request.AiflowArgv is { Count: > 0 } ? request.AiflowArgv : [request.AiflowExe ?? "takt"];
         var mcpPath = Path.Combine(stagedPlugin, "mcp.json");
         if (File.Exists(mcpPath))
@@ -425,7 +449,7 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
             File.WriteAllText(mcpPath, mcpObj.ToJsonString(IndentedJson).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", new UTF8Encoding(false));
         }
 
-        File.WriteAllText(Path.Combine(stagedPlugin, "takt-version"), "1.0.0\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(stagedPlugin, "takt-version"), version + "\n", new UTF8Encoding(false));
 
         var (mpCode, _, mpErr) = await RunProgramAsync(program, ["plugin", "marketplace", "add", stagedRoot], null, 30_000, ct).ConfigureAwait(false);
         if (mpCode != 0)
@@ -618,6 +642,25 @@ public sealed partial class CliCodexPlugin : IAppPlugin, ICliIntegration
     private Task<(int Code, string Stdout, string Stderr)> RunProgramAsync(
         IReadOnlyList<string> program, IReadOnlyList<string> extraArgs, string? cwd, int timeoutMs, CancellationToken ct) =>
         _run(program[0], [.. program.Skip(1), .. extraArgs], cwd, timeoutMs, ct);
+
+    private string ReadPluginVersion()
+    {
+        var path = Path.Combine(_pluginFolder, "plugin.json");
+        try
+        {
+            if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8)) is JsonObject obj
+                && obj["version"]?.GetValueKind() == JsonValueKind.String
+                && obj["version"]!.GetValue<string>() is { Length: > 0 } v)
+            {
+                return v;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return "1.0.0";
+    }
 
     internal static string StagedCodexRoot()
     {

@@ -23,6 +23,20 @@
   });
   const none = $derived(chat.phase === "none");
   const closed = $derived(none || chat.cutOff);
+
+  export function quote(raw: string) {
+    if (chat.readOnly || chat.phase === "gone" || closed || !field) return;
+    const quoted = raw.replace(/\r\n?/g, "\n").split("\n").map((line) => `> ${line}`).join("\n");
+    const current = chat.text;
+    let prefix = "";
+    if (current.trim().length > 0) {
+      if (current.endsWith("\n\n")) prefix = "";
+      else if (current.endsWith("\n")) prefix = "\n";
+      else prefix = "\n\n";
+    }
+    field.appendText(`${prefix}${quoted}\n\n`);
+    chat.wantsFocus = true;
+  }
   /** The keyboard of a phone has no Shift+Enter: there Enter is a new line, and the button sends. */
   const touch = matchMedia("(pointer: coarse)").matches;
   const placeholder = $derived(none ? T("Сессии ещё нет — писать можно, когда она начнётся", "No session yet — you can write once it starts")
