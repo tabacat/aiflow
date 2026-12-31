@@ -79,6 +79,6 @@ public static partial class Time
 
     // What the files have: a date, optionally a time (T or space) with seconds, a fraction and an offset (+HH:MM or
     // +HHMM; an offset with seconds is not read).
-    [GeneratedRegex(@"^(?<y>\d{4})-(?<mo>\d{2})-(?<d>\d{2})(?:[T ](?<h>\d{2})(?::(?<mi>\d{2})(?::(?<s>\d{2})(?:\.(?<f>\d{1,6}))?)?)?(?:(?<os>[+-])(?<oh>\d{2}):?(?<om>\d{2}))?)?$")]
+    [GeneratedRegex(@"^(?<y>\d{4})-(?<mo>\d{2})-(?<d>\d{2})(?:[T ](?<h>\d{2})(?::(?<mi>\d{2})(?::(?<s>\d{2})(?:\.(?<f>\d{1,9}))?)?)?(?:(?<os>[+-])(?<oh>\d{2}):?(?<om>\d{2}))?)?$")]
     private static partial Regex IsoPattern();
 }

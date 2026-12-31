@@ -21,6 +21,9 @@ public sealed class TimeAndGlobTests
         Assert.Equal(Noon, Time.ParseIso("2026-12-13T12:00:00"));
         Assert.Equal(Noon, Time.ParseIso("2026-12-13T15:00:00+03:00"));
         Assert.Equal(Noon.AddTicks(1234560), Time.ParseIso("2026-12-13T12:00:00.123456+00:00"));
+        Assert.Equal(Noon, Time.ParseIso("2026-12-13T12:00:00.0000000Z"));
+        Assert.Equal(Noon.AddTicks(1234567), Time.ParseIso(Noon.AddTicks(1234567).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(Noon.AddTicks(1234567), Time.ParseIso("2026-12-13T12:00:00.123456789Z"));
         Assert.Equal(Noon.AddHours(-12), Time.ParseIso("2026-12-13"));
         Assert.Null(Time.ParseIso(null));
         Assert.Null(Time.ParseIso(""));
