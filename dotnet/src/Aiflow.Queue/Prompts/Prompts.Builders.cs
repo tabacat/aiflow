@@ -283,7 +283,7 @@ public static partial class Prompts
             + (brief.Length > 0 ? $"The planner looked at the task first and sent it here. Its notes:\n\n{brief}\n\n" : string.Empty)
             + $"Worker instructions (read the sections \"Tool calls\" and \"Turn 2: review\" when you need them): {AiflowPaths.WorkerMd()}.\n"
             + "Do the first part of the scenario now. For UI/GUI tasks, start the preview server with "
-            + $"takt serve {tid} in this first turn and include the printed URL in your reply so the panel preview pane opens beside the chat. "
+            + $"takt serve {tid} in this first turn and include the printed URL in your reply: on the local Takt panel the running server opens in the built-in preview pane beside the chat. "
             + "Then tell the user what is ready and where to look, and end your turn: "
             + "the user replies in this session. Finish only as your instructions say (section \"Finish\").",
             cfg);
