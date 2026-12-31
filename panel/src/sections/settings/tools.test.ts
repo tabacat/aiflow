@@ -100,10 +100,15 @@ describe("the plugin", () => {
       check_tool: () => change("claude", { plugin: { installed: true, version: "2", latest: "2" } }),
     });
     expect(row("Claude Code").textContent).toContain("installed · 1 · outdated");
+    const updateBtn = within(row("Claude Code")).getByRole<HTMLButtonElement>("button", { name: "Update plugin" });
+    expect(updateBtn.disabled).toBe(false);
+    expect(updateBtn.classList.contains("primary")).toBe(true);
     await press("Update plugin", row("Claude Code"));
     expect(actions("update_plugin", "check_tool")).toEqual([{ action: "update_plugin", harness: "claude-code" }, { action: "check_tool", id: "claude" }]);
     expect(row("Claude Code").textContent).toContain("updated · 2");
     expect(row("Claude Code").textContent).not.toContain("2 files");
+    expect(updateBtn.disabled).toBe(true);
+    expect(updateBtn.classList.contains("primary")).toBe(false);
   });
 
   test("Codex install hides raw command output and switches the button to Update plugin after re-check", async () => {
@@ -118,6 +123,18 @@ describe("the plugin", () => {
     expect(row("Codex").textContent).not.toContain("pluginId");
     expect(buttons("Codex")).toContain("Update plugin");
     expect(buttons("Codex")).not.toContain("Install");
+    const updateBtn = within(row("Codex")).getByRole<HTMLButtonElement>("button", { name: "Update plugin" });
+    expect(updateBtn.disabled).toBe(true);
+    expect(updateBtn.classList.contains("primary")).toBe(false);
+  });
+
+  test("Update plugin stays enabled with default variant when latest version is unknown", async () => {
+    await open({
+      get_tools: () => change("claude", { plugin: { installed: true, version: "1.0.0" } }),
+    });
+    const updateBtn = within(row("Claude Code")).getByRole<HTMLButtonElement>("button", { name: "Update plugin" });
+    expect(updateBtn.disabled).toBe(false);
+    expect(updateBtn.classList.contains("primary")).toBe(false);
   });
 
   test("install reports an error when the re-check still finds no plugin", async () => {

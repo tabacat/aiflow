@@ -37,6 +37,7 @@
 
   const news = $derived(list.plugins.get(id));
   const outdated = $derived(!!plugin?.installed && !!plugin.latest && !!plugin.version && plugin.version !== plugin.latest);
+  const upToDate = $derived(!!plugin?.installed && !!plugin.latest && !!plugin.version && plugin.version === plugin.latest);
   const pluginText = $derived.by(() => {
     switch (news?.kind) {
       case "busy": return plugin?.installed ? T("обновляю…", "updating…") : T("устанавливаю…", "installing…");
@@ -103,7 +104,7 @@
         {#if !plugin.installed && primaryHarness?.install_command}<span class="copy"><CopyCode code={primaryHarness.install_command} /></span>{/if}
       </span>
       {#if plugin.installed && (primaryHarness?.plugin_update ?? true)}
-        <Button class="action" disabled={news?.kind === "busy"} onclick={() => list.installPlugin(id, true)}>{news?.kind === "busy" ? T("Обновляю…", "Updating…") : T("Обновить плагин", "Update plugin")}</Button>
+        <Button class="action" variant={outdated ? "primary" : undefined} disabled={news?.kind === "busy" || upToDate} onclick={() => list.installPlugin(id, true)}>{news?.kind === "busy" ? T("Обновляю…", "Updating…") : T("Обновить плагин", "Update plugin")}</Button>
       {:else if !plugin.installed && (primaryHarness?.plugin_install ?? false)}
         <Button class="action" variant="primary" disabled={news?.kind === "busy"} onclick={() => list.installPlugin(id, false)}>{news?.kind === "busy" ? T("Устанавливаю…", "Installing…") : T("Установить", "Install")}</Button>
       {/if}

@@ -347,6 +347,90 @@ public sealed class CliCodexTests
     }
 
     [Fact]
+    public async Task HarnessPackagingInstallAndStatus_IncludesDotFilesCleansStaleAndTracksVersion()
+    {
+        var expectedDir = Path.GetDirectoryName(typeof(CliCodexPlugin).Assembly.Location)!;
+        var expectedVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(expectedDir, "plugin.json")))!["version"]!.GetValue<string>();
+
+        Assert.True(File.Exists(Path.Combine(expectedDir, "harness", ".agents", "plugins", "marketplace.json")));
+        Assert.True(File.Exists(Path.Combine(expectedDir, "harness", "takt", ".codex-plugin", "plugin.json")));
+
+        var dir = Path.Combine(Path.GetTempPath(), "takt-cxpkg-" + Guid.NewGuid().ToString("N")[..8]);
+        var shared = Path.Combine(dir, "shared");
+        Directory.CreateDirectory(Path.Combine(shared, "skills", "demo"));
+        File.WriteAllText(Path.Combine(shared, "skills", "demo", "SKILL.md"), "# demo");
+        File.WriteAllText(Path.Combine(shared, "TAKT.md"), "# rules");
+
+        var staleRoot = Path.Combine(dir, "plugins", "codex");
+        Directory.CreateDirectory(Path.Combine(staleRoot, "aiflow"));
+        File.WriteAllText(Path.Combine(staleRoot, "aiflow", "stale.txt"), "old");
+
+        var prevTaktHome = Environment.GetEnvironmentVariable("TAKT_HOME");
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        Environment.SetEnvironmentVariable("TAKT_HOME", dir);
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", null);
+        try
+        {
+            var reportedVersion = "1.0.0";
+            var commands = new List<string>();
+            var plugin = new CliCodexPlugin(
+                run: (_, args, _, _, _) =>
+                {
+                    commands.Add(string.Join(' ', args));
+                    if (args.Count >= 2 && args[0] == "plugin" && args[1] == "list")
+                    {
+                        var json = new JsonObject
+                        {
+                            ["installed"] = new JsonArray(new JsonObject
+                            {
+                                ["name"] = "takt",
+                                ["marketplaceName"] = "takt-local",
+                                ["version"] = reportedVersion,
+                            }),
+                        }.ToJsonString();
+                        return Task.FromResult((0, json, ""));
+                    }
+
+                    return Task.FromResult((0, "{}", ""));
+                },
+                which: name => name == "codex" ? "/usr/bin/codex" : null);
+
+            var outdated = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "codex" }, CancellationToken.None);
+            Assert.True(outdated.Installed);
+            Assert.False(outdated.UpToDate);
+            Assert.Equal("1.0.0", outdated.InstalledVersion);
+            Assert.Equal(expectedVersion, outdated.AvailableVersion);
+
+            var inst = await plugin.HarnessInstallAsync(new CliHarnessActionRequest
+            {
+                HarnessId = "codex",
+                AiflowArgv = ["/bin/takt"],
+                SharedAssetsDir = shared,
+            }, CancellationToken.None);
+            Assert.True(inst.Ok, inst.Error);
+            Assert.False(Directory.Exists(Path.Combine(staleRoot, "aiflow")));
+            Assert.True(File.Exists(Path.Combine(staleRoot, ".agents", "plugins", "marketplace.json")));
+
+            var stagedManifest = JsonNode.Parse(File.ReadAllText(Path.Combine(staleRoot, "takt", ".codex-plugin", "plugin.json")))!.AsObject();
+            Assert.Equal(expectedVersion, stagedManifest["version"]?.GetValue<string>());
+            Assert.Equal(expectedVersion, File.ReadAllText(Path.Combine(staleRoot, "takt", "takt-version")).Trim());
+
+            reportedVersion = expectedVersion;
+            var current = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "codex" }, CancellationToken.None);
+            Assert.True(current.Installed);
+            Assert.True(current.UpToDate);
+            Assert.Equal(expectedVersion, current.InstalledVersion);
+            Assert.Equal(expectedVersion, current.AvailableVersion);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CodexSessionAdapter_HandlesApprovalUserInputAndPendingAskOnEof()
     {
         using var toServer = new AnonymousPipeServerStream(PipeDirection.Out);

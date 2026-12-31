@@ -55,6 +55,11 @@
     change(replace(draft, draft.start, draft.end, normalized), "other");
   }
 
+  export function appendText(words: string) {
+    const normalized = words.replace(/\r\n?/g, "\n");
+    change(replace(draft, draft.text.length, draft.text.length, normalized), "other");
+  }
+
   const settle = (next: Draft) => (held() ? next : settled(next, document.activeElement === area));
 
   $effect(() => {

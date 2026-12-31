@@ -59,7 +59,7 @@
   </div>
 {:else}
   <div class="message">
-    <div class="bubble"><Typed {text} /></div>
+    <div class="bubble" data-quotable><Typed {text} /></div>
     {#if edit || replaces}
       <div class="under">
         {#if replaces}<span>{replaces === "rewind" ? T("Изменено", "Edited") : T("Поправка к прежнему сообщению", "Corrects the earlier message")}</span>{/if}

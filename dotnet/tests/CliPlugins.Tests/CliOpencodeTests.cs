@@ -419,12 +419,92 @@ public sealed class CliOpencodeTests
             Assert.True(install.Changed);
             Assert.True(File.Exists(cfgFile));
 
+            var expectedDir = Path.GetDirectoryName(typeof(CliOpencodePlugin).Assembly.Location)!;
+            var expectedVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(expectedDir, "plugin.json")))!["version"]!.GetValue<string>();
+
             var status = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "opencode" }, CancellationToken.None);
             Assert.True(status.Installed);
+            Assert.True(status.UpToDate);
+            Assert.Equal(expectedVersion, status.InstalledVersion);
+            Assert.Equal(expectedVersion, status.AvailableVersion);
 
             var mcp = await plugin.McpInstallAsync(new CliMcpInstallRequest { AiflowArgv = ["/bin/takt"] }, CancellationToken.None);
             Assert.True(mcp.Ok);
             Assert.False(mcp.Changed);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
+            Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
+            Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task HarnessUpdate_CleansStaleFilesTracksVersionAndNormalizesTrailingSlash()
+    {
+        var expectedDir = Path.GetDirectoryName(typeof(CliOpencodePlugin).Assembly.Location)!;
+        var expectedVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(expectedDir, "plugin.json")))!["version"]!.GetValue<string>();
+
+        var dir = Path.Combine(Path.GetTempPath(), "takt-ocver-" + Guid.NewGuid().ToString("N")[..8]);
+        var shared = Path.Combine(dir, "shared");
+        var cfgFile = Path.Combine(dir, "opencode.json");
+        var stagedDir = Path.Combine(dir, "plugins", "opencode");
+        Directory.CreateDirectory(Path.Combine(shared, "skills", "demo"));
+        File.WriteAllText(Path.Combine(shared, "skills", "demo", "SKILL.md"), "# demo");
+        File.WriteAllText(Path.Combine(shared, "TAKT.md"), "# takt");
+
+        Directory.CreateDirectory(stagedDir);
+        File.WriteAllText(Path.Combine(stagedDir, "AIFLOW.md"), "# stale");
+        File.WriteAllText(Path.Combine(stagedDir, "takt-version"), "1.0.0\n");
+
+        var skillsWithSlash = Path.Combine(stagedDir, "skills").Replace('\\', '/') + "/";
+        File.WriteAllText(cfgFile, new JsonObject
+        {
+            ["skills"] = new JsonObject
+            {
+                ["paths"] = new JsonArray(skillsWithSlash),
+            },
+        }.ToJsonString());
+
+        var prevTaktHome = Environment.GetEnvironmentVariable("TAKT_HOME");
+        var prevHome = Environment.GetEnvironmentVariable("AIFLOW_HOME");
+        var prevCfg = Environment.GetEnvironmentVariable("OPENCODE_CONFIG");
+        Environment.SetEnvironmentVariable("TAKT_HOME", dir);
+        Environment.SetEnvironmentVariable("AIFLOW_HOME", null);
+        Environment.SetEnvironmentVariable("OPENCODE_CONFIG", cfgFile);
+        try
+        {
+            var plugin = new CliOpencodePlugin(
+                run: (_, _, _, _, _) => Task.FromResult((0, "2.0.0", "")),
+                which: name => name == "opencode" ? "/usr/bin/opencode" : null);
+
+            var before = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "opencode" }, CancellationToken.None);
+            Assert.True(before.Installed);
+            Assert.False(before.UpToDate);
+            Assert.Equal("1.0.0", before.InstalledVersion);
+            Assert.Equal(expectedVersion, before.AvailableVersion);
+
+            var update = await plugin.HarnessUpdateAsync(new CliHarnessActionRequest
+            {
+                HarnessId = "opencode",
+                AiflowArgv = ["/bin/takt"],
+                SharedAssetsDir = shared,
+            }, CancellationToken.None);
+            Assert.True(update.Ok, update.Error);
+            Assert.False(File.Exists(Path.Combine(stagedDir, "AIFLOW.md")));
+            Assert.Equal(expectedVersion, File.ReadAllText(Path.Combine(stagedDir, "takt-version")).Trim());
+
+            var root = JsonNode.Parse(File.ReadAllText(cfgFile))!.AsObject();
+            var paths = root["skills"]!["paths"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            Assert.Single(paths);
+
+            var after = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "opencode" }, CancellationToken.None);
+            Assert.True(after.Installed);
+            Assert.True(after.UpToDate);
+            Assert.Equal(expectedVersion, after.InstalledVersion);
+            Assert.Equal(expectedVersion, after.AvailableVersion);
         }
         finally
         {
@@ -608,6 +688,10 @@ public sealed class CliOpencodeTests
             Assert.Equal("ok", ok?.State);
             Assert.Equal("go-secret-key", ok?.AccountId);
             Assert.Equal(2, ok?.Windows.Count);
+
+            File.WriteAllText(Path.Combine(dir, "opencode-go.key"), "bad key\nwith newline");
+            var invalidKey = await plugin.LimitsAsync(new CliLimitsRequest { Home = dir }, CancellationToken.None);
+            Assert.Equal("unauthorized", invalidKey?.State);
         }
         finally
         {

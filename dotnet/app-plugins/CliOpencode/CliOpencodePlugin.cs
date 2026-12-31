@@ -274,25 +274,33 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     public Task<CliHarnessStatus> HarnessStatusAsync(CliHarnessRequest request, CancellationToken cancellationToken)
     {
+        var availableVersion = ReadPluginVersion();
         var exe = ResolveExe(null, null);
         if (exe is null)
         {
-            return Task.FromResult(new CliHarnessStatus { HarnessId = request.HarnessId, Installed = false });
+            return Task.FromResult(new CliHarnessStatus
+            {
+                HarnessId = request.HarnessId,
+                Installed = false,
+                AvailableVersion = availableVersion,
+            });
         }
 
         var configFile = ResolveOpencodeConfigFile();
         var stagedDir = StagedOpencodeDir();
         var stampPath = Path.Combine(stagedDir, "takt-version");
         var installedVersion = File.Exists(stampPath) ? File.ReadAllText(stampPath).Trim() : null;
-        var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
+        var skillsPath = NormalizePath(Path.Combine(stagedDir, "skills"));
         var hasSkills = ConfigHasSkillsPath(configFile, skillsPath);
+        var installed = hasSkills && !string.IsNullOrEmpty(installedVersion);
 
         return Task.FromResult(new CliHarnessStatus
         {
             HarnessId = request.HarnessId,
-            Installed = hasSkills && !string.IsNullOrEmpty(installedVersion),
-            UpToDate = hasSkills && !string.IsNullOrEmpty(installedVersion),
-            InstalledVersion = installedVersion,
+            Installed = installed,
+            UpToDate = installed && string.Equals(installedVersion, availableVersion, StringComparison.Ordinal),
+            InstalledVersion = string.IsNullOrEmpty(installedVersion) ? null : installedVersion,
+            AvailableVersion = availableVersion,
             Path = configFile,
         });
     }
@@ -365,6 +373,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 return ErrorLimits("not_covered", key);
             }
 
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                return ErrorLimits("rate_limited", key);
+            }
+
             if (!res.IsSuccessStatusCode)
             {
                 return ErrorLimits("bad_response", key);
@@ -377,11 +390,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             }
 
             var windows = new List<CliLimitWindow>();
-            foreach (var (rawKey, winKey, span) in new[]
+            foreach (var (rawKey, winKey) in new[]
             {
-                ("rolling", "five_hour", TimeSpan.FromHours(5)),
-                ("weekly", "week", TimeSpan.FromDays(7)),
-                ("monthly", "month", TimeSpan.FromDays(30)),
+                ("rolling", "five_hour"),
+                ("weekly", "week"),
+                ("monthly", "month"),
             })
             {
                 if (usage[rawKey] is not JsonObject wObj)
@@ -389,17 +402,19 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                     continue;
                 }
 
-                if (wObj["percent"] is not JsonValue pv || pv.GetValueKind() != JsonValueKind.Number || !pv.TryGetValue(out double pct) || !double.IsFinite(pct) || pct < 0 || pct > 100)
+                if (!TryReadPercent(wObj["percent"], out var pct))
                 {
                     return ErrorLimits("bad_response", key);
                 }
 
+                pct = Math.Clamp(pct, 0, 100);
                 var resetsStr = wObj["resetsAt"]?.GetValueKind() == JsonValueKind.String ? wObj["resetsAt"]!.GetValue<string>() : null;
                 DateTimeOffset? resets = !string.IsNullOrWhiteSpace(resetsStr)
                     && DateTimeOffset.TryParse(resetsStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
                     ? dt
                     : null;
                 var limited = wObj["status"]?.GetValueKind() == JsonValueKind.String && wObj["status"]!.GetValue<string>() == "rate-limited";
+                var span = WindowLength(winKey, resets);
                 var notStarted = pct <= 0 && !limited && resets is { } r && (r - (now + span)).Duration() <= NotStartedSlack;
                 windows.Add(new CliLimitWindow
                 {
@@ -427,6 +442,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 Complete = true,
             };
         }
+        catch (FormatException)
+        {
+            return ErrorLimits("unauthorized", key);
+        }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or OperationCanceledException)
         {
             return ErrorLimits("network", key);
@@ -436,6 +455,38 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             return ErrorLimits("bad_response", key);
         }
     }
+
+    private static bool TryReadPercent(JsonNode? node, out double pct)
+    {
+        pct = 0;
+        if (node is not JsonValue pv)
+        {
+            return false;
+        }
+
+        if (pv.GetValueKind() == JsonValueKind.Number && pv.TryGetValue(out double d) && double.IsFinite(d))
+        {
+            pct = d;
+            return true;
+        }
+
+        if (pv.GetValueKind() == JsonValueKind.String
+            && double.TryParse(pv.GetValue<string>(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            && double.IsFinite(parsed))
+        {
+            pct = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static TimeSpan WindowLength(string winKey, DateTimeOffset? resetsAt) => winKey switch
+    {
+        "five_hour" => TimeSpan.FromHours(5),
+        "week" => TimeSpan.FromDays(7),
+        _ => resetsAt is { } r ? r - r.AddMonths(-1) : TimeSpan.FromDays(30),
+    };
 
     private static CliLimitsResult ErrorLimits(string state, string key) => new()
     {
@@ -449,7 +500,13 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private CliHarnessActionResult InstallOrUpdateHarness(CliHarnessActionRequest request)
     {
+        var version = ReadPluginVersion();
         var stagedDir = StagedOpencodeDir();
+        if (Directory.Exists(stagedDir))
+        {
+            Directory.Delete(stagedDir, recursive: true);
+        }
+
         Directory.CreateDirectory(stagedDir);
         if (request.SharedAssetsDir is { Length: > 0 } shared && Directory.Exists(shared))
         {
@@ -473,10 +530,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         agentObj["prompt"] = $"{{file:{Slash(Path.Combine(stagedDir, "TAKT.md"))}}}";
 
         var stampFile = Path.Combine(stagedDir, "takt-version");
-        File.WriteAllText(stampFile, "1.0.0\n", new UTF8Encoding(false));
+        File.WriteAllText(stampFile, version + "\n", new UTF8Encoding(false));
 
         var configFile = ResolveOpencodeConfigFile();
-        var skillsPath = Slash(Path.Combine(stagedDir, "skills"));
+        var skillsPath = NormalizePath(Path.Combine(stagedDir, "skills"));
         var argv = request.AiflowArgv is { Count: > 0 }
             ? [.. request.AiflowArgv, "mcp"]
             : new List<string> { request.AiflowExe ?? "takt", "mcp" };
@@ -549,7 +606,7 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
         for (var i = arr.Count - 1; i >= 0; i--)
         {
             if (arr[i]?.GetValueKind() == JsonValueKind.String
-                && Slash(arr[i]!.GetValue<string>()).EndsWith("/.aiflow/plugins/opencode/skills", StringComparison.OrdinalIgnoreCase))
+                && NormalizePath(arr[i]!.GetValue<string>()).EndsWith("/.aiflow/plugins/opencode/skills", StringComparison.OrdinalIgnoreCase))
             {
                 arr.RemoveAt(i);
                 removed = true;
@@ -610,15 +667,16 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private static bool AddSkillsPath(JsonObject root, string skillsPath)
     {
+        var normalized = NormalizePath(skillsPath);
         var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (root["skills"] is JsonArray arr)
         {
-            if (arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp)))
+            if (arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp)))
             {
                 return false;
             }
 
-            arr.Add(skillsPath);
+            arr.Add(normalized);
             return true;
         }
 
@@ -630,16 +688,16 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 obj["paths"] = paths;
             }
 
-            if (paths.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp)))
+            if (paths.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp)))
             {
                 return false;
             }
 
-            paths.Add(skillsPath);
+            paths.Add(normalized);
             return true;
         }
 
-        root["skills"] = new JsonObject { ["paths"] = new JsonArray(skillsPath) };
+        root["skills"] = new JsonObject { ["paths"] = new JsonArray(normalized) };
         return true;
     }
 
@@ -658,9 +716,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 return false;
             }
 
+            var normalized = NormalizePath(skillsPath);
             var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var arr = root["skills"] as JsonArray ?? (root["skills"]?["paths"] as JsonArray);
-            return arr is not null && arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(Slash(n.GetValue<string>()), skillsPath, cmp));
+            return arr is not null && arr.Any(n => n?.GetValueKind() == JsonValueKind.String && string.Equals(NormalizePath(n.GetValue<string>()), normalized, cmp));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -1105,7 +1164,8 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private static string? ReadGoKey(string? home)
     {
-        var path = Path.Combine(home ?? DefaultAiflowHome(), "opencode-go.key");
+        var baseDir = !string.IsNullOrWhiteSpace(home) ? home.Trim() : DefaultAiflowHome();
+        var path = Path.Combine(baseDir, "opencode-go.key");
         if (!File.Exists(path))
         {
             return null;
@@ -1149,10 +1209,31 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".takt");
     }
 
+    private string ReadPluginVersion()
+    {
+        var path = Path.Combine(_pluginFolder, "plugin.json");
+        try
+        {
+            if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8)) is JsonObject obj
+                && obj["version"]?.GetValueKind() == JsonValueKind.String
+                && obj["version"]!.GetValue<string>() is { Length: > 0 } v)
+            {
+                return v;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return "1.0.0";
+    }
+
     private static string StagedOpencodeDir() =>
         Path.Combine(DefaultAiflowHome(), "plugins", "opencode");
 
     private static string Slash(string path) => path.Replace('\\', '/');
+
+    private static string NormalizePath(string path) => Slash(path).TrimEnd('/');
 
     private static string StripAnsi(string text) => AnsiRegex().Replace(text, string.Empty);
 

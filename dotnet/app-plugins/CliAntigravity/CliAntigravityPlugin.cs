@@ -51,10 +51,11 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
     private readonly Func<string, string?> _which;
     private readonly Func<string, string, bool> _isTracked;
     private readonly string _pluginDir;
+    private readonly string _userProfile;
     private IPluginContext? _context;
 
     public CliAntigravityPlugin()
-        : this(DefaultRunAsync, DefaultWhich, DefaultIsTracked, null)
+        : this(DefaultRunAsync, DefaultWhich, DefaultIsTracked, null, null)
     {
     }
 
@@ -62,12 +63,16 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         AgyCommandRunner runner,
         Func<string, string?> which,
         Func<string, string, bool>? isTracked = null,
-        string? pluginDirOverride = null)
+        string? pluginDirOverride = null,
+        string? userProfile = null)
     {
         _runner = runner;
         _which = which;
         _isTracked = isTracked ?? ((_, _) => false);
         _pluginDir = pluginDirOverride ?? DefaultPluginDir();
+        _userProfile = !string.IsNullOrWhiteSpace(userProfile)
+            ? userProfile
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
 
     private bool IsRussian => string.Equals(_context?.Language, "ru", StringComparison.OrdinalIgnoreCase);
@@ -1087,6 +1092,15 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         if (res.Error is not null || res.ExitCode != 0)
         {
             var detail = res.Error ?? (res.Stdout + "\n" + res.Stderr).Trim();
+            if (IsPluginLockError(detail))
+            {
+                var fallback = await TryInPlaceUpdateAsync(exe, stageDir, version, cancellationToken).ConfigureAwait(false);
+                if (fallback is not null)
+                {
+                    return fallback;
+                }
+            }
+
             return new CliHarnessActionResult
             {
                 Ok = false,
@@ -1097,9 +1111,182 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         return new CliHarnessActionResult
         {
             Ok = true,
+            Changed = true,
             Path = stageDir,
             Message = "Open a new Antigravity CLI session: plugins load at start.",
         };
+    }
+
+    private static bool IsPluginLockError(string text) =>
+        ContainsAny(text, "in use by another process", "being used by another process");
+
+    private async Task<CliHarnessActionResult?> TryInPlaceUpdateAsync(
+        string exe,
+        string stageDir,
+        string expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        var targetDir = await ResolveInstalledPluginPathAsync(exe, cancellationToken).ConfigureAwait(false);
+        if (targetDir is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            SyncDirectoryInPlace(stageDir, targetDir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new CliHarnessActionResult
+            {
+                Ok = false,
+                Path = targetDir,
+                Error = $"failed to update Antigravity plugin in place at {targetDir}: {e.Message}",
+            };
+        }
+
+        var (listed, listedVersion) = await QueryInstalledPluginVersionAsync(exe, targetDir, cancellationToken).ConfigureAwait(false);
+        if (listed && !string.Equals(listedVersion, expectedVersion, StringComparison.Ordinal))
+        {
+            return new CliHarnessActionResult
+            {
+                Ok = false,
+                Path = targetDir,
+                Error = $"in-place update wrote files to {targetDir}, but agy plugin list still reports version '{listedVersion ?? "unknown"}' instead of '{expectedVersion}'",
+            };
+        }
+
+        return new CliHarnessActionResult
+        {
+            Ok = true,
+            Changed = true,
+            Path = targetDir,
+            Message = "Updated Takt plugin files in place. Open a new Antigravity CLI session: plugins load at start.",
+        };
+    }
+
+    private async Task<string?> ResolveInstalledPluginPathAsync(string exe, CancellationToken cancellationToken)
+    {
+        var res = await _runner([exe, "plugin", "list", "--json"], null, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+        if (res.Error is null && res.ExitCode == 0)
+        {
+            try
+            {
+                if (JsonNode.Parse(res.Stdout) is JsonArray list)
+                {
+                    var entry = list.OfType<JsonObject>().FirstOrDefault(o => AsString(o["name"]) == PluginName);
+                    var listedPath = entry is not null ? AsString(entry["path"]) : null;
+                    if (!string.IsNullOrEmpty(listedPath)
+                        && Directory.Exists(listedPath)
+                        && File.Exists(Path.Combine(listedPath, "plugin.json")))
+                    {
+                        return listedPath;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        if (!string.IsNullOrEmpty(_userProfile))
+        {
+            var defaultPath = Path.Combine(_userProfile, ".gemini", "config", "plugins", PluginName);
+            if (Directory.Exists(defaultPath) && File.Exists(Path.Combine(defaultPath, "plugin.json")))
+            {
+                return defaultPath;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<(bool Listed, string? Version)> QueryInstalledPluginVersionAsync(
+        string exe,
+        string fallbackDir,
+        CancellationToken cancellationToken)
+    {
+        var res = await _runner([exe, "plugin", "list", "--json"], null, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+        if (res.Error is not null || res.ExitCode != 0)
+        {
+            return (false, null);
+        }
+
+        try
+        {
+            if (JsonNode.Parse(res.Stdout) is not JsonArray list)
+            {
+                return (false, null);
+            }
+
+            var entry = list.OfType<JsonObject>().FirstOrDefault(o => AsString(o["name"]) == PluginName);
+            if (entry is null)
+            {
+                return (false, null);
+            }
+
+            var version = AsString(entry["version"]);
+            if (string.IsNullOrEmpty(version))
+            {
+                version = ReadStamp(AsString(entry["path"]) ?? fallbackDir);
+            }
+
+            return (true, version);
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
+    }
+
+    private static void SyncDirectoryInPlace(string sourceDir, string targetDir)
+    {
+        var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var stagedFiles = new HashSet<string>(cmp);
+
+        foreach (var srcFile in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, srcFile);
+            stagedFiles.Add(rel);
+            var destFile = Path.Combine(targetDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(destFile)!);
+            File.Copy(srcFile, destFile, overwrite: true);
+        }
+
+        foreach (var existingFile in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories).ToList())
+        {
+            var rel = Path.GetRelativePath(targetDir, existingFile);
+            if (stagedFiles.Contains(rel))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(existingFile);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        var existingDirs = Directory.EnumerateDirectories(targetDir, "*", SearchOption.AllDirectories)
+            .OrderByDescending(d => d.Length)
+            .ToList();
+        foreach (var dir in existingDirs)
+        {
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 
     private void StageHarnessPlugin(string stageDir, string version, string? sharedAssetsDir, IReadOnlyList<string>? aiflowArgv)

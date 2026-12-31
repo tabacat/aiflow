@@ -9,6 +9,7 @@
   import { arriving, feedRows, pastRows, runKey, toolArgument, waiting, type ToolItem } from "./feed.ts";
   import Markdown from "./Markdown.svelte";
   import OwnMessage from "./OwnMessage.svelte";
+  import SelectionQuote, { type SelectionRect } from "./SelectionQuote.svelte";
   import SessionBreak from "./SessionBreak.svelte";
   import ToolCard from "./ToolCard.svelte";
   import type { QueuedMessage, ToolEvent } from "./types.ts";
@@ -17,7 +18,21 @@
   import WorkRow from "./WorkRow.svelte";
 
   /** What was said and done in the session, the messages that the agent has not got yet, then `children`. It follows its end while the user has not scrolled up. */
-  let { chat, role, note, children }: { chat: Chat; role: string; note: string; children?: Snippet } = $props();
+  let {
+    chat,
+    role,
+    note,
+    shown = true,
+    onquote,
+    children,
+  }: {
+    chat: Chat;
+    role: string;
+    note: string;
+    shown?: boolean;
+    onquote?: ((text: string) => void) | undefined;
+    children?: Snippet;
+  } = $props();
   const NEAR = 40;
   const all = $derived(feedRows(chat.events, chat.status?.status === "running" || chat.status?.status === "waiting"));
   const past = $derived(pastRows(chat.earlier));
@@ -40,7 +55,68 @@
   /** The next change of the size comes from a click on a row: the feed does not follow it, so the row stays under the pointer. */
   let held = false;
   const onlink = (href: string, outside: boolean) => chat.openLink(href, outside);
-  const nearEnd =(feed: HTMLElement) => feed.scrollHeight - feed.scrollTop - feed.clientHeight < NEAR;
+  const nearEnd = (feed: HTMLElement) => feed.scrollHeight - feed.scrollTop - feed.clientHeight < NEAR;
+  const canQuote = $derived(shown && !!onquote && !chat.readOnly && chat.phase !== "gone" && chat.phase !== "none" && !chat.cutOff);
+  let quote = $state<{ text: string; rect: SelectionRect } | null>(null);
+
+  $effect(() => {
+    void chat.sid;
+    void canQuote;
+    quote = null;
+  });
+
+  function quotableOf(node: Node | null): HTMLElement | null {
+    if (!node || !box) return null;
+    const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    if (!el || !box.contains(el)) return null;
+    if (el.closest("textarea, input, button")) return null;
+    return el.closest<HTMLElement>("[data-quotable]");
+  }
+
+  function readSelection() {
+    if (!canQuote || !box) {
+      quote = null;
+      return;
+    }
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      quote = null;
+      return;
+    }
+    const text = selection.toString().trim();
+    if (!text) {
+      quote = null;
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    if (!box.contains(range.commonAncestorContainer)) {
+      quote = null;
+      return;
+    }
+    const startHost = quotableOf(range.startContainer);
+    const endHost = quotableOf(range.endContainer);
+    if (!startHost || !endHost) {
+      quote = null;
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    if (!rect || (!rect.width && !rect.height)) {
+      quote = null;
+      return;
+    }
+    quote = {
+      text,
+      rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+    };
+  }
+
+  function applyQuote() {
+    if (!quote) return;
+    const text = quote.text;
+    quote = null;
+    window.getSelection()?.removeAllRanges();
+    onquote?.(text);
+  }
 
   function toggle(key: string) {
     if (!chat.open.delete(key)) chat.open.add(key);
@@ -129,12 +205,17 @@
 {#snippet fromQueue(text: string)}
   <div class="user">
     <span class="from">{senderOf(role)}</span>
-    <div>{@render markdown(text)}</div>
+    <div data-quotable>{@render markdown(text)}</div>
   </div>
 {/snippet}
 {#snippet pill(text: string, tone: string)}<div class={["pill", tone]}><span>{text}</span></div>{/snippet}
 
-<div class="feed" role="log" aria-live="polite" {@attach followEnd} bind:this={box} onscroll={({ currentTarget: feed }) => (atEnd = nearEnd(feed))}>
+<svelte:document onselectionchange={readSelection} />
+
+<div class="feed" role="log" aria-live="polite" {@attach followEnd} bind:this={box} onscroll={({ currentTarget: feed }) => {
+  atEnd = nearEnd(feed);
+  quote = null;
+}}>
   <div class="rows">
     {#if chat.phase === "none"}
       {#if note}{@render pill(note, "system")}{/if}
@@ -167,7 +248,7 @@
           {:else if row.kind === "user"}
             {@render fromQueue(row.text)}
           {:else if row.kind === "text"}
-            <div class="said">{@render markdown(row.text)}</div>
+            <div class="said" data-quotable>{@render markdown(row.text)}</div>
           {:else if row.kind === "fold"}
             <WorkRow open={chat.open.has(row.key)} ruled ontoggle={() => toggle(row.key)}>
               <span>{T("Работал", "Worked for")} {workTime(row.ms)}</span>
@@ -208,6 +289,9 @@
     {/if}
   </div>
 </div>
+{#if quote}
+  <SelectionQuote rect={quote.rect} onquote={applyQuote} onclose={() => (quote = null)} />
+{/if}
 
 <style>
   .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 18px 32px; font-size: 13.5px; line-height: 1.55; }

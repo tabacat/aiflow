@@ -24,6 +24,7 @@
     actions?: Snippet | undefined;
   }
   let { chat, role, note = "", shown = true, fresh, actions }: Props = $props();
+  let input = $state<Input>();
   let modelButton = $state<HTMLButtonElement>();
   let contextButton = $state<HTMLButtonElement>();
 
@@ -38,12 +39,12 @@
 </script>
 
 <div class="chat" hidden={!shown}>
-  <Feed {chat} {role} {note}>{#if shown && chat.running}<WorkLine {chat} />{/if}</Feed>
+  <Feed {chat} {role} {note} {shown} onquote={(text) => input?.quote(text)}>{#if shown && chat.running}<WorkLine {chat} />{/if}</Feed>
   {#if shown && fresh && stale}
     <StaleNotice idleMs={stale.idleMs} tokens={stale.tokens} busy={fresh.busy} onfresh={fresh.start} onclose={() => (chat.staleClosed = stale.turn)} />
   {/if}
   {#if shown}{@render actions?.()}{/if}
-  <Input {chat} />
+  <Input bind:this={input} {chat} />
   <Footer {chat} bind:modelButton bind:contextButton />
   {#if shown && chat.contextOpen && chat.context}<ContextWindow {chat} info={chat.context} button={contextButton} />{/if}
   {#if shown && chat.modelOpen && chat.switchesModel}

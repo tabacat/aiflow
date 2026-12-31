@@ -48,7 +48,7 @@
 
 <div class="message">
   {#if from}<span class="from">{from}</span>{/if}
-  <div class="bubble">{#if from}<Markdown {text} onlink={(href, outside) => onlink?.(href, outside)} />{:else}<Typed {text} />{/if}</div>
+  <div class="bubble" data-quotable>{#if from}<Markdown {text} onlink={(href, outside) => onlink?.(href, outside)} />{:else}<Typed {text} />{/if}</div>
   {#if note || ontakeback || onsendnow || onagain}
     <div class="under">
       {#if note}<span class="note">{note}</span>{/if}
