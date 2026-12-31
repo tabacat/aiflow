@@ -132,11 +132,12 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
                         ["plan"] = "Go",
                         ["account_id"] = "go-key",
                         ["source"] = "opencode_api",
+                        ["fetched_at"] = DateTimeOffset.UtcNow.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                         ["windows"] = new JsonArray(new JsonObject
                         {
                             ["key"] = "five_hour",
                             ["used_percent"] = 30,
-                            ["resets_at"] = DateTimeOffset.UtcNow.AddHours(3).ToString("O"),
+                            ["resets_at"] = DateTimeOffset.UtcNow.AddHours(3).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                         }),
                         ["complete"] = true,
                     };
@@ -176,6 +177,11 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
             var oc = okProviders?.OfType<JsonObject>().FirstOrDefault(p => p["id"]?.GetValue<string>() == "opencode");
             Assert.NotNull(oc);
             Assert.Equal("ok", oc["status"]?.GetValue<string>());
+            var ocWin = (oc["windows"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(w => w["id"]?.GetValue<string>() == "five_hour");
+            Assert.NotNull(ocWin);
+            Assert.Equal("ok", ocWin["state"]?.GetValue<string>());
+            Assert.Equal(30, ocWin["used_percent"]?.GetValue<double>());
+            Assert.NotNull(ocWin["resets_at"]?.GetValue<string>());
 
             // Unauthorized error preserves prior windows and reports status "error"
             var refreshed = monitor.Refresh();
@@ -183,7 +189,10 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
             Assert.NotNull(errOc);
             Assert.Equal("error", errOc["status"]?.GetValue<string>());
             Assert.Equal("unauthorized", errOc["reason"]?.GetValue<string>());
-            Assert.NotEmpty((errOc["windows"] as JsonArray)!);
+            var errWin = (errOc["windows"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(w => w["id"]?.GetValue<string>() == "five_hour");
+            Assert.NotNull(errWin);
+            Assert.Equal(30, errWin["used_percent"]?.GetValue<double>());
+            Assert.NotNull(errWin["resets_at"]?.GetValue<string>());
         }
         finally
         {
