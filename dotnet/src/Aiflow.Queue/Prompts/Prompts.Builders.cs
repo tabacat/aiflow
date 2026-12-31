@@ -221,14 +221,20 @@ public static partial class Prompts
     {
         var id = JsonRead.Str(t["id"]);
         var dev = StrOr(cfg["dev_server"]).Trim();
+        var commandNote = dev.Length > 0
+            ? $"The project dev server: takt serve {id} (the command from dev_server: {dev}). "
+            : DesignStage.Available(cfg)
+                ? $"The project has no dev_server setting, so takt serve {id} uses ui_preview: {DesignStage.Command(cfg)}"
+                  + (DesignStage.Dir(cfg).Length > 0 ? $" (in {DesignStage.Dir(cfg)})" : string.Empty)
+                  + $". For another command: takt serve {id} -- <command> with {{port}}. "
+                : $"The project has no dev_server or ui_preview setting: takt serve {id} -- <command>, with {{port}} where "
+                  + "the command takes its port (vite: npm run dev -- --port {port} --strictPort). ";
         return $"Long-running processes (a dev server, a watcher): start them only with takt serve {id}, never "
             + "with Bash, also not with run_in_background: Takt stops a session that waits on a silent background "
             + "command. "
-            + (dev.Length > 0
-                ? $"The project dev server: takt serve {id} (the command from dev_server: {dev}). "
-                : $"The project has no dev_server setting: takt serve {id} -- <command>, with {{port}} where "
-                  + "the command takes its port (vite: npm run dev -- --port {port} --strictPort). ")
-            + "It prints the URL: give it to the user. --list, --stop [--name N]; the same command again restarts "
+            + commandNote
+            + "It prints the URL: give it to the user. On the local Takt panel, the running server opens in the "
+            + "built-in preview pane beside the chat. --list, --stop [--name N]; the same command again restarts "
             + "the process. Takt restarts a process that exits and stops them all when the task is finished.\n";
     }
 
@@ -242,8 +248,11 @@ public static partial class Prompts
             return string.Empty;
         }
 
+        var id = JsonRead.Str(t["id"]);
         return "\nThis task is interactive, and this changes the end of the work above: the user works with you in "
-            + "this session. When the implementation is ready, do not report ready_for_review yet. Commit and push, tell the user what is ready and where to "
+            + "this session. When the implementation is ready, do not report ready_for_review yet. Commit and push, "
+            + $"for UI/GUI work start the preview with takt serve {id} and include the printed URL so the user can "
+            + "view it in the panel preview pane, tell the user what is ready and where to "
             + "look, and end your turn. Make the changes the user asks for in the same way, one turn each. Between "
             + "the user's edits do not run tests, the build, the linter or the type check — no exception, also not "
             + "for a risky edit or after changing tests: the user waits for each check, and the full checks find "
@@ -273,7 +282,9 @@ public static partial class Prompts
             + DepsNote(store, t).TrimStart('\n') + ServeNote(t, cfg) + ProtectedNote(t, cfg)
             + (brief.Length > 0 ? $"The planner looked at the task first and sent it here. Its notes:\n\n{brief}\n\n" : string.Empty)
             + $"Worker instructions (read the sections \"Tool calls\" and \"Turn 2: review\" when you need them): {AiflowPaths.WorkerMd()}.\n"
-            + "Do the first part of the scenario now. Then tell the user what is ready and where to look, and end your turn: "
+            + "Do the first part of the scenario now. For UI/GUI tasks, start the preview server with "
+            + $"takt serve {tid} in this first turn and include the printed URL in your reply: on the local Takt panel the running server opens in the built-in preview pane beside the chat. "
+            + "Then tell the user what is ready and where to look, and end your turn: "
             + "the user replies in this session. Finish only as your instructions say (section \"Finish\").",
             cfg);
     }

@@ -191,8 +191,9 @@ background command of the session (a silent background command counts as hung, a
 stopped): `takt serve <id> -- npm run dev -- --port {port} --strictPort`. takt picks a free port
 (5173–5299), waits until it opens, prints the URL and shows it in the panel. The service restarts a
 process that exits (up to 3 times) and stops all of them when the task is finished or cancelled. Set
-`dev_server` in `.takt/config.json` and `takt serve <id>` needs no command. Any session can use it,
-not only an interactive one.
+`dev_server` in `.takt/config.json` and `takt serve <id>` needs no command; when `dev_server` is not set,
+`takt serve <id>` falls back to `ui_preview` (`command` and `dir`, default name `preview`). Any session can
+use it, not only an interactive one.
 
 In an ordinary task the planner and the worker start Storybook, a dev server or a browser only to check a change of
 the look, and stop it in the same turn. The browser of a session has no window: takt starts every session with
@@ -202,10 +203,12 @@ session starts for a check does not show its windows either.
 
 On the local panel the page of such a process opens next to the chat of the task: the «Preview» button in the
 header of the console tab puts it in the place of the board, and a link in the chat to the address of a running
-process opens there too (Ctrl+click opens the browser). The bar of the preview reloads the page, opens it in the
-browser, moves it to a window of its own and collapses it. After a restart of the process the page comes back by
-itself. An application that forbids to be shown inside another page (`X-Frame-Options`, `frame-ancestors`), or that
-needs its login cookie, does not work there: open it in the browser.
+process opens there too (Ctrl+click opens the browser). For interactive sessions (`kind: session` and
+`interactive: true`) as well as designer sessions, the docked preview opens automatically beside the chat when
+a server is running or starts while the tab is shown on the board, until you collapse it for this task. The bar of
+the preview reloads the page, opens it in the browser, moves it to a window of its own and collapses it. After a
+restart of the process the page comes back by itself. An application that forbids to be shown inside another page
+(`X-Frame-Options`, `frame-ancestors`), or that needs its login cookie, does not work there: open it in the browser.
 
 How the session finishes is your call in the chat: a PR into the usual review and merge
 (`ready_for_review`), a PR left open without review (`done --pr N`), tasks for the queue, or nothing.

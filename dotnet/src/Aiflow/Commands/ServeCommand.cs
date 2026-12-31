@@ -59,15 +59,39 @@ public static class ServeCommand
 
         var command = (parts.Count == 1 ? parts[0] : ServeProcesses.JoinCommand(parts)).Trim();
         var stage = DesignCommands.ServeTask(store, task, c.Seams.CurrentDirectory());
+        var cfg = store.Config();
+        var usedPreview = false;
         if (stage is null && command.Length == 0)
         {
-            var dev = store.Config()["dev_server"];
+            var dev = cfg["dev_server"];
             command = JsonRead.Truthy(dev) ? JsonRead.Str(dev).Trim() : string.Empty;
+            if (command.Length == 0 && DesignStage.Available(cfg))
+            {
+                command = DesignStage.Command(cfg);
+                usedPreview = true;
+            }
         }
 
         var dir = c.Args.Str("dir");
         var cwd = string.IsNullOrEmpty(dir) ? c.Seams.CurrentDirectory() : Path.GetFullPath(c.FilePath(dir));
-        var name = c.Args.Str("name") ?? "dev";
+        if (usedPreview && string.IsNullOrEmpty(dir))
+        {
+            var previewDir = DesignStage.Dir(cfg);
+            if (previewDir.Length > 0)
+            {
+                var worktree = Path.Combine(store.Root, ".claude", "worktrees", tid);
+                var baseDir = Directory.Exists(worktree) ? worktree : c.Seams.CurrentDirectory();
+                cwd = Path.GetFullPath(Path.Combine(baseDir, previewDir));
+                if (!DesignStage.IsInnerDir(previewDir) || !Directory.Exists(cwd))
+                {
+                    throw new AiflowError(Lang.L(
+                        $"папки предпросмотра нет в рабочей копии задачи: {cwd} (ui_preview.dir)",
+                        $"the worktree of the task has no preview folder: {cwd} (ui_preview.dir)"));
+                }
+            }
+        }
+
+        var name = c.Args.Str("name") ?? (usedPreview ? DesignStage.PreviewName : "dev");
         if (stage is not null)
         {
             (command, cwd) = DesignCommands.Preview(c, store, stage, tid, command.Length > 0);

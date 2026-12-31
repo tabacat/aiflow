@@ -282,7 +282,8 @@ export interface Task {
   /** A newer service can have a state that this panel does not know. */
   state: TaskState | (string & {});
   label: string;
-  kind: "task" | "goal" | (string & {});
+  kind: "task" | "goal" | "session" | (string & {});
+  interactive?: boolean;
   answer: string | null;
   /** The id of the app plugin that queued the task. */
   queued_by?: string | null;

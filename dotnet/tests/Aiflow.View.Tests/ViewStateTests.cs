@@ -814,6 +814,19 @@ public sealed class ViewStateTests : ViewCase
         Assert.DoesNotContain("  b: ", text);
     }
 
+    [Fact]
+    public void TaskRowMarksInteractiveTasks()
+    {
+        AddNew("regular", new JsonObject { ["state"] = "in_progress" });
+        AddNew("sess", new JsonObject { ["kind"] = "session", ["state"] = "in_progress" });
+        AddNew("inter", new JsonObject { ["interactive"] = true, ["state"] = "in_progress" });
+
+        var rows = ((JsonArray)State()["tasks"]!).ToDictionary(t => (string)t!["id"]!, t => (JsonObject)t!);
+        Assert.False(JsonRead.Truthy(rows["regular"]["interactive"]));
+        Assert.True(JsonRead.Truthy(rows["sess"]["interactive"]));
+        Assert.True(JsonRead.Truthy(rows["inter"]["interactive"]));
+    }
+
     // -- the cache share in the status
 
     [Fact]

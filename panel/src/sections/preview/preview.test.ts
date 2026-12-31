@@ -176,17 +176,109 @@ describe("when it opens", () => {
     expect(pane()).not.toBeNull();
   });
 
-  test("a process that starts while the chat is open brings only the button", async () => {
-    const { serve } = service.task(DESIGNER);
-    service.task(DESIGNER).serve = [];
-    await open([DESIGNER], DESIGNER);
-    await goTo(DESIGNER);
+  test("interactive sessions (kind: session and interactive: true) auto-open on tab select and respect collapse", async () => {
+    service.task(WORKER).kind = "session";
+    await open([WORKER, PLAIN], null);
+    await goTo(WORKER);
+    expect(shownFrame()).toBe("http://localhost:3000/");
+    await press("Collapse the preview");
+    await goTo(PLAIN);
+    await goTo(WORKER);
+    expect(pane()).toBeNull();
+
+    cleanup();
+    localStorage.clear();
+    service = make();
+    service.task(WORKER).interactive = true;
+    await open([WORKER, PLAIN], null);
+    await goTo(WORKER);
+    expect(shownFrame()).toBe("http://localhost:3000/");
+  });
+
+  test("a process that starts while a non-interactive chat is open brings only the button", async () => {
+    const { serve } = service.task(WORKER);
+    service.task(WORKER).serve = [];
+    await open([WORKER], WORKER);
+    await goTo(WORKER);
     expect(toggle()).toBeNull();
-    service.task(DESIGNER).serve = serve;
+    service.task(WORKER).serve = serve;
     await service.tick();
     expect(toggle()!.getAttribute("aria-pressed")).toBe("false");
     expect(pane()).toBeNull();
     expect(asked()).toBe(0);
+  });
+
+  test.each([
+    ["designer", (s: Service) => { s.task(DESIGNER).serve = []; return DESIGNER; }, () => [process("preview", 5173)], "http://localhost:5173/"],
+    ["kind: session", (s: Service) => { s.task(WORKER).kind = "session"; s.task(WORKER).serve = []; return WORKER; }, () => [process("web", 3000)], "http://localhost:3000/"],
+    ["interactive: true", (s: Service) => { s.task(WORKER).interactive = true; s.task(WORKER).serve = []; return WORKER; }, () => [process("web", 3000)], "http://localhost:3000/"],
+  ])("a process that starts while a %s chat is open auto-opens the preview", async (_, setup, nextServe, expected) => {
+    const taskId = setup(service);
+    await open([taskId], taskId);
+    expect(toggle()).toBeNull();
+    expect(pane()).toBeNull();
+    service.task(taskId).serve = nextServe();
+    await service.tick();
+    await settle(20);
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("true");
+    expect(shownFrame()).toBe(expected);
+  });
+
+  test("a live process start does not auto-open when collapsed, detached, on another header tab, expanded, or on initial load", async () => {
+    // Initial load: restored active designer tab does not auto-open on first state
+    await open([DESIGNER], DESIGNER);
+    expect(pane()).toBeNull();
+
+    // Collapsed: stays closed after process stops and starts again
+    await goTo(DESIGNER);
+    expect(pane()).not.toBeNull();
+    await press("Collapse the preview");
+    service.task(DESIGNER).serve = [];
+    await service.tick();
+    service.task(DESIGNER).serve = [process("preview", 5173)];
+    await service.tick();
+    await settle(20);
+    expect(pane()).toBeNull();
+
+    // Detached (/preview window): stays closed on 0 -> running
+    cleanup();
+    localStorage.clear();
+    service = make();
+    service.task(DESIGNER).serve = [];
+    await open([DESIGNER], DESIGNER);
+    service.connections.receive({ type: "here", project: SHOP, task: DESIGNER });
+    await settle();
+    service.task(DESIGNER).serve = [process("preview", 5173)];
+    await service.tick();
+    await settle(20);
+    expect(pane()).toBeNull();
+
+    // Another header tab (ui.tab !== "tasks"): stays closed on 0 -> running
+    cleanup();
+    localStorage.clear();
+    service = make();
+    service.task(WORKER).kind = "session";
+    service.task(WORKER).serve = [];
+    await open([WORKER], WORKER);
+    await fireEvent.click(screen.getByRole("tab", { name: "Usage" }));
+    await settle(20);
+    service.task(WORKER).serve = [process("web", 3000)];
+    await service.tick();
+    await settle(20);
+    expect(pane()).toBeNull();
+
+    // Expanded wide console (ui.expanded !== null): stays closed on 0 -> running
+    cleanup();
+    localStorage.clear();
+    service = make();
+    service.task(WORKER).interactive = true;
+    service.task(WORKER).serve = [];
+    await open([WORKER], WORKER);
+    await press("Expand the console over the board");
+    service.task(WORKER).serve = [process("web", 3000)];
+    await service.tick();
+    await settle(20);
+    expect(pane()).toBeNull();
   });
 
   test("after a reload the open preview is back with its tab, and what belongs to a task that is gone is dropped", async () => {
