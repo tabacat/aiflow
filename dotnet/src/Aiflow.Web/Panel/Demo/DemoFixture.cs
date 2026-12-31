@@ -1819,7 +1819,7 @@ public static class DemoFixture
     }
 
     // a task row with every key of ViewState.TaskRow; the scenario fills what differs
-    private static JsonObject Task(string id, string title, string state, DateTimeOffset now, int ageMinutes, int? pr = null)
+    private static JsonObject Task(string id, string title, string state, DateTimeOffset now, int ageMinutes, int? pr = null, bool interactive = false)
     {
         // ViewState.BoardPosition: a finished task stands on the last step (Done); no after-merge script is pending here
         var stage = TaskStates.Finished.Contains(state) ? TaskStates.Station["done"] : TaskStates.Station.GetValueOrDefault(state, 0);
@@ -1831,6 +1831,7 @@ public static class DemoFixture
             ["state"] = state,
             ["label"] = TaskStates.StageLabel.GetValueOrDefault(state, state),
             ["kind"] = "task",
+            ["interactive"] = interactive,
             ["answer"] = null,
             ["stage"] = stage,
             ["skipped"] = new JsonArray(),

@@ -303,6 +303,7 @@ public static partial class ViewState
             ["state"] = st,
             ["label"] = Label(t, st, doingSelf),
             ["kind"] = C(JsonRead.Or(t["kind"], "task")),
+            ["interactive"] = TaskStates.IsInteractive(t),
             ["answer"] = st == "answered" ? C(Obj(t["answer"])?["summary"]) : st == "done" ? (JsonNode?)Usage.DoneNote(t) : null,
             ["stage"] = stage,
             ["skipped"] = new JsonArray([.. skipped.Select(i => (JsonNode?)i)]),

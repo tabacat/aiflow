@@ -127,7 +127,7 @@ Good to know:
   `{@attach back(close)}` (`src/kit/back.ts`). `close` may ask a question and stay open.
 - `ui.preview` is true while the preview of a task stands in the place of the board. `ui.beside` says whether steps and tabs stand on the page and not in the
   drawer: from 1440 px, and next to the preview from 861 px. Use it, not a media query. The list of projects goes below 1200 px while the preview is open.
-- The preview never opens without the user: a press on the button, the chat of the designer, a link in the chat. Its frames stay loaded while the
+- The preview opens on a press on the button, a link in the chat, or automatically for a designer or interactive session (`kind: "session"` or `interactive: true`) when its server runs (both on tab selection and when a server starts while the chat is shown on the board), unless collapsed or detached. Its frames stay loaded while the
   tab of their task is open. It asks `serve_ready` only while it is on screen and the process has not answered yet.
 - `actions.act({ action: "open_session", … })` opens the external terminal, not the console of the panel.
 - A list, a menu or a window that opens at a button takes its place from `beside` (`src/kit/beside.ts`): it stays whole inside the browser window and no

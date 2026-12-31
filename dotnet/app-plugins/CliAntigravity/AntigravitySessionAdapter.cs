@@ -94,6 +94,7 @@ internal static partial class AiflowCommandAllowlist
         "start-pr",
         "review",
         "reply",
+        "serve",
         "ui",
         "up",
         "session-events",
@@ -368,7 +369,75 @@ internal static partial class AiflowCommandAllowlist
             return !rest.Any(t => IsFlagPrefix(t, UpForbiddenFlags));
         }
 
+        if (name == "serve")
+        {
+            return IsAllowedServe(rest);
+        }
+
         return true;
+    }
+
+    private static bool IsAllowedServe(List<Token> rest)
+    {
+        var hasId = false;
+        for (var i = 0; i < rest.Count; i++)
+        {
+            var token = rest[i];
+            var value = token.Value;
+            if (!token.Quoted && value == "--")
+            {
+                return false;
+            }
+
+            if (value.StartsWith('-'))
+            {
+                if (token.Quoted)
+                {
+                    return false;
+                }
+
+                var lower = value.ToLowerInvariant();
+                if (lower is "--list" or "--stop")
+                {
+                    continue;
+                }
+
+                var eq = lower.IndexOf('=');
+                if (eq >= 0)
+                {
+                    var flag = lower[..eq];
+                    var arg = value[(eq + 1)..];
+                    if (flag is "--name" or "--port" or "--wait" && arg.Length > 0)
+                    {
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                if (lower is "--name" or "--port" or "--wait")
+                {
+                    if (i + 1 >= rest.Count || rest[i + 1].Value.Length == 0 || rest[i + 1].Value.StartsWith('-'))
+                    {
+                        return false;
+                    }
+
+                    i++;
+                    continue;
+                }
+
+                return false;
+            }
+
+            if (hasId || value.Length == 0)
+            {
+                return false;
+            }
+
+            hasId = true;
+        }
+
+        return hasId;
     }
 
     private static string? AsString(JsonNode? node) =>

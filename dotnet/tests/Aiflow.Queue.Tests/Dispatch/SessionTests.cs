@@ -245,6 +245,38 @@ public sealed class InteractiveSessionTests : ProjectCase
         Assert.Empty(Claude.Stopped);
     }
 
+    [Fact]
+    public void SessionPromptMentionsUiPreviewFallbackAndFirstTurnServe()
+    {
+        SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = "npm run storybook -- --port {port}", ["dir"] = "panel" } });
+        Add("ui", new JsonObject { ["kind"] = "session" });
+
+        Tick();
+
+        var prompt = JsonRead.Str(LastLaunched["prompt"]);
+        Assert.Contains("ui_preview: npm run storybook -- --port {port} (in panel)", prompt);
+        Assert.Contains("takt serve ui in this first turn", prompt);
+        Assert.Contains("built-in preview pane beside the chat", prompt);
+    }
+
+    [Fact]
+    public void InteractiveTaskPromptsMentionServeBeforeReviewAndPanelPreview()
+    {
+        SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = "npm run dev -- --port {port}", ["dir"] = "web" } });
+        Add("ui", new JsonObject { ["state"] = "approved", ["pr"] = 12, ["interactive"] = true });
+
+        Tick();
+
+        var workerPrompt = JsonRead.Str(LastLaunched["prompt"]);
+        Assert.Contains("for UI/GUI work start the preview with takt serve ui", workerPrompt);
+        Assert.Contains("ui_preview: npm run dev -- --port {port} (in web)", workerPrompt);
+        Assert.Contains("panel preview pane", workerPrompt);
+
+        var directPrompt = global::Aiflow.Queue.Prompts.Prompts.DirectPrompt(Project.Store, Task("ui"), Project.Store.Config());
+        Assert.Contains("for UI/GUI work start the preview with takt serve ui", directPrompt);
+        Assert.Contains("ui_preview: npm run dev -- --port {port} (in web)", directPrompt);
+    }
+
     private void Amend(string tid, string text, string source) =>
         Patch(tid, new JsonObject
         {
