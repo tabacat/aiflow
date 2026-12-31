@@ -91,6 +91,12 @@
           "api": "1.7",
           "file": "packages/cli-antigravity-1.0.2.zip",
           "sha256": "e2acf467a7af6ae21440a2029dcca85af527fd13ce39837673a92dfaf0efc963"
+        },
+        {
+          "version": "1.0.3",
+          "api": "1.7",
+          "file": "packages/cli-antigravity-1.0.3.zip",
+          "sha256": "c146c7bf7c53339069572dc71b51539f52464bc4cad70ec99289a96dc9aeb796"
         }
       ]
     },
@@ -197,6 +203,12 @@
           "api": "1.8",
           "file": "packages/cli-codex-1.0.1.zip",
           "sha256": "554cc10ee21f451e24caf735fdbcc2edaf5087ec4626aa6ee5c2d856e04b9c22"
+        },
+        {
+          "version": "1.0.2",
+          "api": "1.8",
+          "file": "packages/cli-codex-1.0.2.zip",
+          "sha256": "3e40999f48d59175b06fa2d264135166116065e53a394822b907610ae4f99cd0"
         }
       ]
     },
@@ -228,6 +240,12 @@
           "api": "1.8",
           "file": "packages/cli-opencode-1.0.2.zip",
           "sha256": "a677572d601fc4ccac9444e95135bebce6fc34eeefd06b70d9ab11c8b3109242"
+        },
+        {
+          "version": "1.0.3",
+          "api": "1.8",
+          "file": "packages/cli-opencode-1.0.3.zip",
+          "sha256": "b4ff863cda590e609141cf2a5cb537259d01f335a4f52f3a523a94632905953a"
         }
       ]
     }
