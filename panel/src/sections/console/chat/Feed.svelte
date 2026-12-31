@@ -61,7 +61,8 @@
 
   $effect(() => {
     void chat.sid;
-    if (!canQuote) quote = null;
+    void canQuote;
+    quote = null;
   });
 
   function quotableOf(node: Node | null): HTMLElement | null {

@@ -269,6 +269,7 @@ public sealed class LimitsMonitor : IPanelLimits
             {
                 _pluginLimits.Remove(d.PluginId);
                 _pluginAskedAt.Remove(d.PluginId);
+                _pluginKeyGen[d.PluginId] = _pluginKeyGen.GetValueOrDefault(d.PluginId) + 1;
             }
         }
 
@@ -284,6 +285,7 @@ public sealed class LimitsMonitor : IPanelLimits
 
     private readonly Dictionary<string, Dictionary<string, ProviderData>> _pluginLimits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset> _pluginAskedAt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _pluginKeyGen = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pluginReading = new(StringComparer.Ordinal);
 
     private void AskPlugins(bool force, bool inline)
@@ -348,6 +350,12 @@ public sealed class LimitsMonitor : IPanelLimits
     private void PluginLimitsFinish(ICliPluginBridge bridge, CliDescriptor d)
     {
         var lim = d.Limits!;
+        int keyGen;
+        lock (_lock)
+        {
+            keyGen = _pluginKeyGen.GetValueOrDefault(d.PluginId);
+        }
+
         JsonObject? res = null;
         string? rpcError = null;
         try
@@ -366,18 +374,29 @@ public sealed class LimitsMonitor : IPanelLimits
         }
 
         var dropHolds = new List<string>();
+        var retryForKeyChange = false;
         lock (_lock)
         {
             _pluginReading.Remove(d.PluginId);
-            _pluginLimits.TryGetValue(d.PluginId, out var prevMap);
-            prevMap ??= new Dictionary<string, ProviderData>(StringComparer.Ordinal);
-
-            if (res is null)
+            if (_pluginKeyGen.GetValueOrDefault(d.PluginId) != keyGen)
             {
-                if (rpcError is not null && prevMap.Count > 0)
+                _pluginAskedAt.Remove(d.PluginId);
+                retryForKeyChange = true;
+            }
+            else if (res is null)
+            {
+                // Plugin runner not started yet (no RPC error): do not throttle for FetchEvery so the next tick polls once it is ready.
+                if (rpcError is null)
+                {
+                    _pluginAskedAt.Remove(d.PluginId);
+                    return;
+                }
+
+                _pluginLimits.TryGetValue(d.PluginId, out var errPrevMap);
+                if (errPrevMap is { Count: > 0 })
                 {
                     var updated = new Dictionary<string, ProviderData>(StringComparer.Ordinal);
-                    foreach (var (pid, prev) in prevMap)
+                    foreach (var (pid, prev) in errPrevMap)
                     {
                         updated[pid] = prev with { Status = "error", Reason = LimitReasons.Network };
                     }
@@ -387,68 +406,79 @@ public sealed class LimitsMonitor : IPanelLimits
 
                 return;
             }
-
-            var nextMap = new Dictionary<string, ProviderData>(StringComparer.Ordinal);
-            var primaryState = JsonRead.AsString(res["state"]) ?? LimitReasons.Unavailable;
-            prevMap.TryGetValue(lim.Provider, out var prevPrimary);
-            var primary = ParsePluginProvider(d, lim.Provider, lim.Name, lim.SourceLabel ?? d.Name, res, prevPrimary);
-            nextMap[lim.Provider] = primary;
-
-            var seenExtra = new HashSet<string>(StringComparer.Ordinal);
-            if (res["additional_providers"] is JsonArray extras)
+            else
             {
-                foreach (var item in extras.OfType<JsonObject>())
-                {
-                    var extraId = JsonRead.AsString(item["provider"]);
-                    if (extraId is not { Length: > 0 } || extraId == lim.Provider)
-                    {
-                        continue;
-                    }
+                _pluginLimits.TryGetValue(d.PluginId, out var prevMap);
+                prevMap ??= new Dictionary<string, ProviderData>(StringComparer.Ordinal);
 
-                    var extraDesc = lim.ExtraProviders?.FirstOrDefault(e => e.Provider == extraId);
-                    var extraName = extraDesc?.Name ?? extraId;
-                    prevMap.TryGetValue(extraId, out var prevExtra);
-                    var extraData = ParsePluginProvider(d, extraId, extraName, lim.SourceLabel ?? d.Name, item, prevExtra);
-                    nextMap[extraId] = extraData;
-                    seenExtra.Add(extraId);
-                    if (extraData.Reason == LimitReasons.NoLimits)
+                var nextMap = new Dictionary<string, ProviderData>(StringComparer.Ordinal);
+                var primaryState = JsonRead.AsString(res["state"]) ?? LimitReasons.Unavailable;
+                prevMap.TryGetValue(lim.Provider, out var prevPrimary);
+                var primary = ParsePluginProvider(d, lim.Provider, lim.Name, lim.SourceLabel ?? d.Name, res, prevPrimary);
+                nextMap[lim.Provider] = primary;
+
+                var seenExtra = new HashSet<string>(StringComparer.Ordinal);
+                if (res["additional_providers"] is JsonArray extras)
+                {
+                    foreach (var item in extras.OfType<JsonObject>())
                     {
-                        dropHolds.Add(extraId);
+                        var extraId = JsonRead.AsString(item["provider"]);
+                        if (extraId is not { Length: > 0 } || extraId == lim.Provider)
+                        {
+                            continue;
+                        }
+
+                        var extraDesc = lim.ExtraProviders?.FirstOrDefault(e => e.Provider == extraId);
+                        var extraName = extraDesc?.Name ?? extraId;
+                        prevMap.TryGetValue(extraId, out var prevExtra);
+                        var extraData = ParsePluginProvider(d, extraId, extraName, lim.SourceLabel ?? d.Name, item, prevExtra);
+                        nextMap[extraId] = extraData;
+                        seenExtra.Add(extraId);
+                        if (extraData.Reason == LimitReasons.NoLimits)
+                        {
+                            dropHolds.Add(extraId);
+                        }
                     }
                 }
-            }
 
-            if (primaryState == LimitReasons.NoLimits)
-            {
-                dropHolds.Add(lim.Provider);
-                foreach (var extra in lim.ExtraProviders ?? [])
+                if (primaryState == LimitReasons.NoLimits)
                 {
-                    dropHolds.Add(extra.Provider);
-                }
-            }
-            else if (primaryState == "ok")
-            {
-                foreach (var extra in lim.ExtraProviders ?? [])
-                {
-                    if (!seenExtra.Contains(extra.Provider))
+                    dropHolds.Add(lim.Provider);
+                    foreach (var extra in lim.ExtraProviders ?? [])
                     {
                         dropHolds.Add(extra.Provider);
                     }
                 }
-            }
-            else if (primary.Status == "error")
-            {
-                // Transient error on primary: preserve prior extra provider windows too
-                foreach (var (pid, prev) in prevMap)
+                else if (primaryState == "ok")
                 {
-                    if (pid != lim.Provider && !nextMap.ContainsKey(pid))
+                    foreach (var extra in lim.ExtraProviders ?? [])
                     {
-                        nextMap[pid] = prev with { Status = "error", Reason = primary.Reason };
+                        if (!seenExtra.Contains(extra.Provider))
+                        {
+                            dropHolds.Add(extra.Provider);
+                        }
                     }
                 }
-            }
+                else if (primary.Status == "error")
+                {
+                    // Transient error on primary: preserve prior extra provider windows too
+                    foreach (var (pid, prev) in prevMap)
+                    {
+                        if (pid != lim.Provider && !nextMap.ContainsKey(pid))
+                        {
+                            nextMap[pid] = prev with { Status = "error", Reason = primary.Reason };
+                        }
+                    }
+                }
 
-            _pluginLimits[d.PluginId] = nextMap;
+                _pluginLimits[d.PluginId] = nextMap;
+            }
+        }
+
+        if (retryForKeyChange)
+        {
+            AskPlugins(force: true, inline: false);
+            return;
         }
 
         foreach (var pid in dropHolds.Distinct(StringComparer.Ordinal))
@@ -467,7 +497,8 @@ public sealed class LimitsMonitor : IPanelLimits
     {
         var state = JsonRead.AsString(res["state"]) ?? LimitReasons.Unavailable;
         var ok = state == "ok";
-        var isError = state is LimitReasons.Unavailable or LimitReasons.Network or LimitReasons.BadResponse;
+        var isError = state is LimitReasons.Unavailable or LimitReasons.Network or LimitReasons.BadResponse
+            or LimitReasons.Unauthorized or LimitReasons.NotCovered or LimitReasons.RateLimited;
         var status = ok ? "ok" : isError ? "error" : "no_data";
         var reason = ok ? null : state;
         var complete = JsonRead.Truthy(res["complete"]);

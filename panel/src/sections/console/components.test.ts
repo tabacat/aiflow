@@ -1813,6 +1813,22 @@ describe("the chat", () => {
       await tick();
       expect(quoteButton()).toBeNull();
 
+      // Selection inside own-message Edit button
+      const editBtn = screen.getByRole("button", { name: "Edit" });
+      selectNodeText(editBtn.firstChild!, "Edit");
+      await tick();
+      expect(quoteButton()).toBeNull();
+
+      // Selection inside inline OwnMessage edit textarea
+      await fireEvent.click(editBtn);
+      await tick();
+      const inlineEditor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Text of the message" });
+      selectNodeText(inlineEditor, "editable");
+      await tick();
+      expect(quoteButton()).toBeNull();
+      await fireEvent.keyDown(inlineEditor, { key: "Escape" });
+      await tick();
+
       // Valid selection hides on scroll
       selectNodeText(agentText, "Agent");
       await tick();
@@ -1821,10 +1837,21 @@ describe("the chat", () => {
       await tick();
       expect(quoteButton()).toBeNull();
 
+      // Valid selection hides when switching session (chat.sid changes)
+      selectNodeText(agentText, "Agent");
+      await tick();
+      expect(quoteButton()).not.toBeNull();
+      service.histories.s2 = history([event({ kind: "text", text: "Other session" })], { status: "idle" });
+      chat.bind("s2");
+      await tick();
+      expect(quoteButton()).toBeNull();
+      await settle();
+
       // Read-only chat suppresses Quote
+      const otherText = screen.getByText("Other session").firstChild!;
       chat.readOnly = true;
       await tick();
-      selectNodeText(agentText, "Agent");
+      selectNodeText(otherText, "Other");
       await tick();
       expect(quoteButton()).toBeNull();
     });

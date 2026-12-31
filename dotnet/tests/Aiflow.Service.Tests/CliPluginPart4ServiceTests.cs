@@ -102,6 +102,95 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public void LimitsMonitor_RetriesImmediatelyWhenPluginNotReadyAtStartupAndPreservesWindowsOnUnauthorized()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "takt-lim-oc-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var calls = 0;
+            var bridge = new StubBridge((_, method, _) =>
+            {
+                if (method != "cli.limits")
+                {
+                    return null;
+                }
+
+                calls++;
+                if (calls == 1)
+                {
+                    return null; // plugin runner still starting
+                }
+
+                if (calls == 2)
+                {
+                    return new JsonObject
+                    {
+                        ["provider"] = "opencode",
+                        ["state"] = "ok",
+                        ["plan"] = "Go",
+                        ["account_id"] = "go-key",
+                        ["source"] = "opencode_api",
+                        ["windows"] = new JsonArray(new JsonObject
+                        {
+                            ["key"] = "five_hour",
+                            ["used_percent"] = 30,
+                            ["resets_at"] = DateTimeOffset.UtcNow.AddHours(3).ToString("O"),
+                        }),
+                        ["complete"] = true,
+                    };
+                }
+
+                return new JsonObject
+                {
+                    ["provider"] = "opencode",
+                    ["state"] = "unauthorized",
+                    ["plan"] = "Go",
+                    ["account_id"] = "go-key",
+                    ["source"] = "opencode_api",
+                    ["windows"] = new JsonArray(),
+                };
+            });
+
+            var opencodeDesc = new CliDescriptor("cli-opencode", "1.0.3", "/p", "CliOpencode.dll", true, "opencode",
+                new CliText("opencode", "opencode"), "oc", true, null, null,
+                new CliCapabilities(true, true, "holder", true, true, true, false, 200_000, ["read", "write"], [], [], "provider/model"),
+                null, null, null, null, [],
+                new CliLimitsDescriptor("opencode", new CliText("opencode", "opencode"), null, ["five_hour", "week", "month"], ["opencode-go/"], RequiresKeyFile: "opencode-go.key"));
+
+            CliRegistry.Current = new CliRegistry([opencodeDesc]);
+            CliBridge.Current = bridge;
+
+            var monitor = new LimitsMonitor(new ServiceSeams(), dir, () => [], _ => { }, () => null, run: a => a());
+
+            // First tick: plugin not ready yet -> must not throttle for 5 minutes
+            monitor.Tick();
+            Assert.Equal(1, calls);
+            Assert.Empty((monitor.Limits()?["providers"] as JsonArray)!);
+
+            // Second tick immediately afterward: retries and populates opencode limits
+            monitor.Tick();
+            Assert.Equal(2, calls);
+            var okProviders = monitor.Limits()?["providers"] as JsonArray;
+            var oc = okProviders?.OfType<JsonObject>().FirstOrDefault(p => p["id"]?.GetValue<string>() == "opencode");
+            Assert.NotNull(oc);
+            Assert.Equal("ok", oc["status"]?.GetValue<string>());
+
+            // Unauthorized error preserves prior windows and reports status "error"
+            var refreshed = monitor.Refresh();
+            var errOc = (refreshed["providers"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(p => p["id"]?.GetValue<string>() == "opencode");
+            Assert.NotNull(errOc);
+            Assert.Equal("error", errOc["status"]?.GetValue<string>());
+            Assert.Equal("unauthorized", errOc["reason"]?.GetValue<string>());
+            Assert.NotEmpty((errOc["windows"] as JsonArray)!);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class StubBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge
     {
         public Task<JsonObject?> CallAsync(string pluginId, string method, JsonObject? payload = null, CancellationToken ct = default) =>

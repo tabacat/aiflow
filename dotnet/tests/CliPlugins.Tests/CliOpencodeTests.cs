@@ -688,6 +688,10 @@ public sealed class CliOpencodeTests
             Assert.Equal("ok", ok?.State);
             Assert.Equal("go-secret-key", ok?.AccountId);
             Assert.Equal(2, ok?.Windows.Count);
+
+            File.WriteAllText(Path.Combine(dir, "opencode-go.key"), "bad key\nwith newline");
+            var invalidKey = await plugin.LimitsAsync(new CliLimitsRequest { Home = dir }, CancellationToken.None);
+            Assert.Equal("unauthorized", invalidKey?.State);
         }
         finally
         {

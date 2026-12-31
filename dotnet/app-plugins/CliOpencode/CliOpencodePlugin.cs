@@ -373,6 +373,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 return ErrorLimits("not_covered", key);
             }
 
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                return ErrorLimits("rate_limited", key);
+            }
+
             if (!res.IsSuccessStatusCode)
             {
                 return ErrorLimits("bad_response", key);
@@ -385,11 +390,11 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             }
 
             var windows = new List<CliLimitWindow>();
-            foreach (var (rawKey, winKey, span) in new[]
+            foreach (var (rawKey, winKey) in new[]
             {
-                ("rolling", "five_hour", TimeSpan.FromHours(5)),
-                ("weekly", "week", TimeSpan.FromDays(7)),
-                ("monthly", "month", TimeSpan.FromDays(30)),
+                ("rolling", "five_hour"),
+                ("weekly", "week"),
+                ("monthly", "month"),
             })
             {
                 if (usage[rawKey] is not JsonObject wObj)
@@ -397,17 +402,19 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                     continue;
                 }
 
-                if (wObj["percent"] is not JsonValue pv || pv.GetValueKind() != JsonValueKind.Number || !pv.TryGetValue(out double pct) || !double.IsFinite(pct) || pct < 0 || pct > 100)
+                if (!TryReadPercent(wObj["percent"], out var pct))
                 {
                     return ErrorLimits("bad_response", key);
                 }
 
+                pct = Math.Clamp(pct, 0, 100);
                 var resetsStr = wObj["resetsAt"]?.GetValueKind() == JsonValueKind.String ? wObj["resetsAt"]!.GetValue<string>() : null;
                 DateTimeOffset? resets = !string.IsNullOrWhiteSpace(resetsStr)
                     && DateTimeOffset.TryParse(resetsStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dt)
                     ? dt
                     : null;
                 var limited = wObj["status"]?.GetValueKind() == JsonValueKind.String && wObj["status"]!.GetValue<string>() == "rate-limited";
+                var span = WindowLength(winKey, resets);
                 var notStarted = pct <= 0 && !limited && resets is { } r && (r - (now + span)).Duration() <= NotStartedSlack;
                 windows.Add(new CliLimitWindow
                 {
@@ -435,6 +442,10 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
                 Complete = true,
             };
         }
+        catch (FormatException)
+        {
+            return ErrorLimits("unauthorized", key);
+        }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or OperationCanceledException)
         {
             return ErrorLimits("network", key);
@@ -444,6 +455,38 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
             return ErrorLimits("bad_response", key);
         }
     }
+
+    private static bool TryReadPercent(JsonNode? node, out double pct)
+    {
+        pct = 0;
+        if (node is not JsonValue pv)
+        {
+            return false;
+        }
+
+        if (pv.GetValueKind() == JsonValueKind.Number && pv.TryGetValue(out double d) && double.IsFinite(d))
+        {
+            pct = d;
+            return true;
+        }
+
+        if (pv.GetValueKind() == JsonValueKind.String
+            && double.TryParse(pv.GetValue<string>(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            && double.IsFinite(parsed))
+        {
+            pct = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static TimeSpan WindowLength(string winKey, DateTimeOffset? resetsAt) => winKey switch
+    {
+        "five_hour" => TimeSpan.FromHours(5),
+        "week" => TimeSpan.FromDays(7),
+        _ => resetsAt is { } r ? r - r.AddMonths(-1) : TimeSpan.FromDays(30),
+    };
 
     private static CliLimitsResult ErrorLimits(string state, string key) => new()
     {
@@ -1121,7 +1164,8 @@ public sealed partial class CliOpencodePlugin : IAppPlugin, ICliIntegration
 
     private static string? ReadGoKey(string? home)
     {
-        var path = Path.Combine(home ?? DefaultAiflowHome(), "opencode-go.key");
+        var baseDir = !string.IsNullOrWhiteSpace(home) ? home.Trim() : DefaultAiflowHome();
+        var path = Path.Combine(baseDir, "opencode-go.key");
         if (!File.Exists(path))
         {
             return null;
