@@ -8615,12 +8615,29 @@ export const toolsStates = {
 export const projectConfig = {
  "file": ".takt/config.json",
  "mode": "project",
+ "project_name": "webshop",
  "sections": [
   {
    "id": "gen",
    "title": "Общее",
    "intro": "Как проект представлен службе и GitHub и сколько задач идёт сразу.",
    "fields": [
+    {
+     "label": "Название",
+     "hint": "Отображается в панели, уведомлениях и списке проектов. Пусто — имя папки репозитория. Зависимости задач между проектами по-прежнему используют имя папки.",
+     "kind": "controls",
+     "project_only": true,
+     "controls": [
+      {
+       "key": "name",
+       "kind": "text",
+       "mono": false,
+       "width": 320,
+       "placeholder": "имя папки репозитория",
+       "max": 60
+      }
+     ]
+    },
     {
      "label": "О проекте",
      "hint": "Одна строка. Её видят планировщики соседних проектов службы, когда решают, куда поставить задачу. Пусто — они видят только имя проекта.",
@@ -10100,6 +10117,12 @@ export const projectConfig = {
   "max"
  ],
  "options": [
+  {
+   "key": "name",
+   "value": "",
+   "default": "",
+   "is_set": false
+  },
   {
    "key": "description",
    "value": "Интернет-магазин — каталог, корзина, оплата",
@@ -10934,12 +10957,29 @@ export const projectConfig = {
 export const projectConfigTools = {
  "file": ".takt/config.json",
  "mode": "project",
+ "project_name": "webshop",
  "sections": [
   {
    "id": "gen",
    "title": "Общее",
    "intro": "Как проект представлен службе и GitHub и сколько задач идёт сразу.",
    "fields": [
+    {
+     "label": "Название",
+     "hint": "Отображается в панели, уведомлениях и списке проектов. Пусто — имя папки репозитория. Зависимости задач между проектами по-прежнему используют имя папки.",
+     "kind": "controls",
+     "project_only": true,
+     "controls": [
+      {
+       "key": "name",
+       "kind": "text",
+       "mono": false,
+       "width": 320,
+       "placeholder": "имя папки репозитория",
+       "max": 60
+      }
+     ]
+    },
     {
      "label": "О проекте",
      "hint": "Одна строка. Её видят планировщики соседних проектов службы, когда решают, куда поставить задачу. Пусто — они видят только имя проекта.",
@@ -12419,6 +12459,12 @@ export const projectConfigTools = {
   "max"
  ],
  "options": [
+  {
+   "key": "name",
+   "value": "",
+   "default": "",
+   "is_set": false
+  },
   {
    "key": "description",
    "value": "Интернет-магазин — каталог, корзина, оплата",

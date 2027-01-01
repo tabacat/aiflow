@@ -647,6 +647,11 @@ public static partial class ProjectOptions
             "Как проект представлен службе и GitHub и сколько задач идёт сразу.",
             "How the project is shown to the service and GitHub, and how many tasks run at once.",
         [
+            F("Название", "Name",
+                "Отображается в панели, уведомлениях и списке проектов. Пусто — имя папки репозитория. Зависимости задач между проектами по-прежнему используют имя папки.",
+                "Shown in the panel, notifications and project list. Empty: the repository folder name. Cross-project task dependencies still use the folder name.",
+                Txt("name", 320, false, "имя папки репозитория", "repository folder name") with { MaxLength = 60 })
+                with { ProjectOnly = true },
             F("О проекте", "About the project",
                 "Одна строка. Её видят планировщики соседних проектов службы, когда решают, куда поставить задачу. Пусто — они видят только имя проекта.",
                 "One line. The planners of the other projects of the service see it when they decide where a task goes. Empty: they see only the project name.",

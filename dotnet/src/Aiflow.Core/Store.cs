@@ -42,6 +42,30 @@ public sealed class Store
 
     public bool Initialized => File.Exists(ConfigPath);
 
+    /// <summary>The folder basename of a repository path.</summary>
+    public static string FolderName(string root)
+    {
+        var pure = RealPath.Pure(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var name = Path.GetFileName(pure);
+        return string.IsNullOrEmpty(name) ? pure : name;
+    }
+
+    /// <summary>The display name of the repository at <paramref name="root"/>.</summary>
+    public static string ProjectName(string root) => new Store(root).ProjectName();
+
+    /// <summary>
+    /// The display name of the project: trimmed <c>name</c> from <c>.takt/config.json</c> when non-empty, otherwise
+    /// <see cref="FolderName"/>.
+    /// </summary>
+    public string ProjectName() => ProjectName(UserConfig());
+
+    /// <summary>The display name of the project for the given user or merged config.</summary>
+    public string ProjectName(JsonObject? config)
+    {
+        var custom = JsonRead.AsString(config?["name"])?.Trim();
+        return string.IsNullOrEmpty(custom) ? FolderName(Root) : custom;
+    }
+
     private string ConfigPath => Path.Combine(Runs, "config.json");
 
     private string CommandsPath => Path.Combine(Runs, "commands.jsonl");

@@ -365,4 +365,31 @@ public sealed class ProjectConfigActionsTests : PanelCase
         (_, body) = Run("get_project_config", new JsonObject { ["cached"] = true }, "remote:bob", actions);
         Assert.Empty(body["models"]!["tools"]!.AsArray());
     }
+
+    [Fact]
+    public void Project_config_returns_effective_project_name_on_set_and_reset()
+    {
+        var folder = Store.FolderName(Project.Root);
+        var actions = Actions();
+
+        var (getStatus, getBody) = Run("get_project_config", actions: actions);
+        Assert.Equal(200, getStatus);
+        Assert.Equal(folder, JsonRead.AsString(getBody["project_name"]));
+
+        var (setStatus, setBody) = Run("set_project_config", new JsonObject
+        {
+            ["set"] = new JsonObject { ["name"] = "  Web Shop  " },
+        }, actions: actions);
+        Assert.Equal(200, setStatus);
+        Assert.Equal("Web Shop", JsonRead.AsString(setBody["project_name"]));
+        Assert.Equal("Web Shop", Project.Store.ProjectName());
+
+        var (resetStatus, resetBody) = Run("set_project_config", new JsonObject
+        {
+            ["reset"] = new JsonArray("name"),
+        }, actions: actions);
+        Assert.Equal(200, resetStatus);
+        Assert.Equal(folder, JsonRead.AsString(resetBody["project_name"]));
+        Assert.Equal(folder, Project.Store.ProjectName());
+    }
 }

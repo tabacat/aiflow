@@ -114,6 +114,10 @@ public sealed class SearchIndexer : IDisposable
             {
                 _projects[key] = project = new Project(key, root, store.Indexed(key));
             }
+            else
+            {
+                project.Name = project.Store.ProjectName();
+            }
 
             changed |= Heads(store, project);
         }
@@ -160,7 +164,7 @@ public sealed class SearchIndexer : IDisposable
                 continue;
             }
 
-            var (source, rows, key) = SearchSources.Head(project.Name, t, project.Store.Report(folder));
+            var (source, rows, key) = SearchSources.Head(project.Folder, t, project.Store.Report(folder));
             project.Tasks[folder] = new Task(stamp, JsonRead.AsString(t["created_at"]) ?? string.Empty, SearchSources.OfTask(t));
             if (!project.Indexed.TryGetValue(source.Id, out var had) || had.Key != key)
             {
@@ -331,7 +335,9 @@ public sealed class SearchIndexer : IDisposable
 
         public Store Store { get; } = new(root);
 
-        public string Name { get; } = Path.GetFileName(root.TrimEnd('/', '\\'));
+        public string Folder { get; } = Store.FolderName(root);
+
+        public string Name { get; set; } = Store.ProjectName(root);
 
         public Dictionary<string, (string Key, DateTimeOffset At)> Indexed { get; } = indexed;
 

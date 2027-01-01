@@ -353,6 +353,35 @@ export class BoardState {
     return this.accessOf(project).groups && Array.isArray(store.state?.project_groups) && !store.trouble;
   }
 
+  /** The user can rename this project inline: no error, connected, desktop (not phone), and remote node is online. */
+  canRename(project?: Project): boolean {
+    if (!project || project.error) return false;
+    const { store, ui } = this.#panel;
+    if (ui.phone || store.trouble) return false;
+    if (project.node && project.node.online === false) return false;
+    return true;
+  }
+
+  async renameProject(project: Project, value: string): Promise<void> {
+    if (!this.canRename(project)) return;
+    const next = value.trim();
+    if (next === project.name) return;
+    const { api, store } = this.#panel;
+    try {
+      const payload = next ? { set: { name: next } } : { reset: ["name"] };
+      const { project_name } = await api.action({ action: "set_project_config", project: project.key, value: payload });
+      if (!store.state) return;
+      const resolved = typeof project_name === "string" && project_name ? project_name : next;
+      if (!resolved) return;
+      store.state = {
+        ...store.state,
+        projects: store.state.projects.map((one) => (one.key === project.key ? { ...one, name: resolved } : one)),
+      };
+    } catch (error) {
+      if (!isSilent(error)) toastError(T("Не удалось переименовать проект: ", "Could not rename the project: ") + (error as Error).message);
+    }
+  }
+
   /** `project`: one that the change is about. On the server it names the computer. */
   async changeGroups(request: Pick<ActionRequest, "op" | "id" | "key" | "target" | "value">, project?: Project): Promise<void> {
     if (!this.canGroup(project)) return; // also a name that was typed when the connection went away

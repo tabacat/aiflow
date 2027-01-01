@@ -23,7 +23,7 @@ public static class ChatCommand
         var clis = c.Seams.ClisOf(root);
         var (sid, started) = Coordinator.Open(store, clis);
         c.Print(started ? L("Запустил координатора.", "Started the coordinator.") : L("Подключаюсь к координатору.", "Connecting to the coordinator."));
-        c.Stdout.Write($"\u001b]0;{CliContext.Name(root)}\u0007"); // OSC 0: the title of the terminal tab
+        c.Stdout.Write($"\u001b]0;{store.ProjectName()}\u0007"); // OSC 0: the title of the terminal tab
         c.Stdout.Flush();
         var env = ClaudeEnv.Env();
         env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1";

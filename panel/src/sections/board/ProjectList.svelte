@@ -25,6 +25,7 @@
   let dragged = $state("");
   let over = $state.raw<DropTarget | null>(null);
   let renaming = $state("");
+  let renamingProject = $state("");
   /** The rows while a drag or a rename goes on: a row that moves in the document would end it. */
   let held = $state.raw<Row[] | null>(null);
   const rows = $derived(held ?? live);
@@ -45,7 +46,7 @@
   }
 
   function start(event: DragEvent, project: Project): void {
-    if (!board.canGroup(project) || renaming) return event.preventDefault();
+    if (!board.canGroup(project) || renaming || renamingProject) return event.preventDefault();
     event.dataTransfer!.effectAllowed = "move";
     event.dataTransfer!.setData("text/plain", project.name);
     held = live;
@@ -77,7 +78,7 @@
   }
 
   function rename(id: string, project: Project | undefined): void {
-    if (!board.canGroup(project) || dragged) return;
+    if (!board.canGroup(project) || dragged || renamingProject) return;
     held = live;
     renaming = id;
   }
@@ -89,6 +90,19 @@
     held = null;
     const value = name?.trim();
     if (value && value !== before) void board.changeGroups({ op: "rename", id, value }, project);
+  }
+
+  function renameProject(project: Project): void {
+    if (!board.canRename(project) || dragged || renaming) return;
+    held = live;
+    renamingProject = project.key;
+  }
+
+  function renamedProject(project: Project, value: string | null): void {
+    if (renamingProject !== project.key) return;
+    renamingProject = "";
+    held = null;
+    if (value !== null) void board.renameProject(project, value);
   }
 </script>
 
@@ -102,7 +116,17 @@
     <GroupRow {group} {onpick} projects={row.projects} drop={dropOn("group", group.id)} renaming={renaming === group.id} onrename={() => rename(group.id, row.projects[0])} onrenamed={(name) => renamed(group, row.projects[0], name)} />
   {:else}
     {const { key } = $derived(row.project)}
-    <ProjectRow project={row.project} {onpick} place={row.place} dragged={dragged === key} drop={dropOn("project", key)} ondrag={board.canGroup(row.project) ? (event) => start(event, row.project) : null} />
+    <ProjectRow
+      project={row.project}
+      {onpick}
+      place={row.place}
+      dragged={dragged === key}
+      drop={dropOn("project", key)}
+      ondrag={board.canGroup(row.project) ? (event) => start(event, row.project) : null}
+      renaming={renamingProject === key}
+      onrename={() => renameProject(row.project)}
+      onrenamed={(value) => renamedProject(row.project, value)}
+    />
   {/if}
 {/each}
 {#if source && inGroup}

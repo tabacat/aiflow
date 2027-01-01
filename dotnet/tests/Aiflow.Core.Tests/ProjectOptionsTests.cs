@@ -79,6 +79,10 @@ public sealed class ProjectOptionsTests : IDisposable
         Assert.Null(Check("require_ci", "auto"));
         Assert.NotNull(Check("require_ci", "maybe"));
         Assert.NotNull(Check("base_branch", "  "));
+        Assert.Null(Check("name", string.Empty));
+        Assert.Null(Check("name", "  My Project  "));
+        Assert.NotNull(Check("name", "a\nb"));
+        Assert.NotNull(Check("name", new string('x', 61)));
         Assert.NotNull(Check("description", "a\nb"));
         Assert.NotNull(Check("description", new string('x', 161)));
         Assert.NotNull(Check("after_merge", "make"));
@@ -150,7 +154,7 @@ public sealed class ProjectOptionsTests : IDisposable
         // a new option needs a decision: a command of the machine or a rule of approval and merge is LocalOnly
         string[] expected =
         [
-            "description", "concurrency", "session_idle_minutes", "remote",
+            "name", "description", "concurrency", "session_idle_minutes", "remote",
             "planner_tool.complex", "planner_model.complex", "planner_effort.complex",
             "planner_tool.simple", "planner_model.simple", "planner_effort.simple", "planner_context",
             "designer_tool", "designer_model", "designer_effort", "designer_context",
@@ -331,7 +335,7 @@ public sealed class ProjectOptionsTests : IDisposable
         Assert.Equal(ProjectOptions.DefaultsFile, (string)snap["file"]!);
         Assert.DoesNotContain(keys, ProjectOptions.IsProjectOnly);
         Assert.Contains("concurrency", keys);
-        foreach (var key in new[] { "description", "base_branch", "gh_account", "test_command", "dev_server" })
+        foreach (var key in new[] { "name", "description", "base_branch", "gh_account", "test_command", "dev_server" })
         {
             Assert.True(ProjectOptions.IsProjectOnly(key), key);
             Assert.DoesNotContain($"\"{key}\"", snap["sections"]!.ToJsonString(), StringComparison.Ordinal);

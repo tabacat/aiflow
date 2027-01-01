@@ -94,7 +94,7 @@ public sealed partial class ServiceHost
 
         var cfg = Settings.DefaultConfig();
         var ran = true;
-        var project = many ? CliName(root) : null;
+        var project = many ? store.ProjectName() : null;
         try
         {
             cfg = store.Config();
@@ -132,7 +132,7 @@ public sealed partial class ServiceHost
     /// </summary>
     public void MigrateConfig(string root)
     {
-        var name = CliName(root);
+        var name = Store.ProjectName(root);
         try
         {
             if (Store.MigrateStateDir(root, Seams.Clock) is { Length: > 0 } moved)
@@ -287,7 +287,7 @@ public sealed partial class ServiceHost
                 err["notified"] = true;
                 AiflowJson.Write(Path.Combine(store.Runs, TickError), err);
                 // the failure toast names the project always, even when the service runs one project
-                Toasts.Add(ToastTexts.Items(cfg, [new JsonObject { ["kind"] = "error", ["text"] = text }], CliName(store.Root),
+                Toasts.Add(ToastTexts.Items(cfg, [new JsonObject { ["kind"] = "error", ["text"] = text }], store.ProjectName(cfg),
                     ToastPanelOf(store)));
             }
         }
@@ -300,6 +300,4 @@ public sealed partial class ServiceHost
 
     private ToastPanel? ToastPanelOf(Store store) =>
         ToastTexts.PanelOf(store, ServiceState.PanelUrl(ServiceState.Info()), Seams.AppLinks());
-
-    private static string CliName(string root) => Path.GetFileName(RealPath.Pure(root).TrimEnd('/', '\\'));
 }

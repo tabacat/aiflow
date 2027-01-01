@@ -3,12 +3,14 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/sve
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakePanel, fixture, json, type Routes } from "../../fixtures/index.ts";
+import { resizeTo } from "../../fixtures/phone.ts";
 import Frame from "../../frame/Frame.svelte";
 import { setLang } from "../../lib/lang.svelte.ts";
 import type { Panel } from "../../lib/panel.svelte.ts";
 import type { ActionRequest, GoalInfo, ManualWorkflow, Mode, PanelState, Project, Task, WorkflowInput } from "../../lib/types.ts";
 import { openProjectChat, openSession } from "../console/index.ts";
 import { openProjectSettings } from "../project-settings/index.ts";
+import { depsOf } from "./model/live.ts";
 import type { RunAnswer } from "./model/result.ts";
 import { boardOf } from "./state.svelte.ts";
 import { makeProject, makeState, makeTask } from "./testing.ts";
@@ -1163,4 +1165,167 @@ test("a refusal of the backend is shown and the row works again", async () => {
   await choose("a", "Pause");
   await settle();
   expect(screen.getAllByText(/the queue is locked/).length).toBeGreaterThan(0);
+});
+
+describe("inline project rename", () => {
+  const nameText = (key: string) => document.querySelector<HTMLElement>(`.project-row[data-drop-project="${key}"] .name-text`)
+    ?? [...document.querySelectorAll<HTMLElement>(".project-row .name-text")].find((el) => el.textContent === key)!;
+
+  test("unselected click selects only; clicking .name-text of selected project opens rename; clicking outside .name-text does not", async () => {
+    const { panel } = await open([webshop([], { repo: "webshop" }), makeProject({ key: "api", name: "api", repo: "api" })]);
+    const el = nameText("webshop");
+    await click(el);
+    expect(panel.ui.project).toBe("shop");
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+
+    // clicking <b> outside .name-text does not open rename
+    await click(el.parentElement!);
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+
+    // clicking .name-text when already selected opens rename
+    await click(el);
+    const input = screen.getByLabelText("Project name") as HTMLInputElement;
+    expect(input.value).toBe("webshop");
+    expect(document.activeElement).toBe(input);
+  });
+
+  test("Enter and blur commit; empty resets; unchanged and Escape+blur send nothing", async () => {
+    const { panel, sent } = await open([webshop([], { repo: "webshop" })], {
+      reply: (req) => {
+        const value = req.value as { set?: { name?: string }; reset?: string[] };
+        if (value.reset?.includes("name")) return { project_name: "webshop" };
+        return { project_name: value.set?.name };
+      },
+    });
+    panel.ui.select({ project: "shop" });
+    await tick();
+
+    // Enter commits
+    await click(nameText("webshop"));
+    let input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "  Storefront  " } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+    expect(panel.store.state!.projects[0]!.name).toBe("Storefront");
+
+    // Unchanged sends nothing
+    await click(nameText("Storefront"));
+    input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+
+    // Escape cancels and subsequent blur is ignored
+    await click(nameText("Storefront"));
+    input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "Cancelled" } });
+    await fireEvent.keyDown(input, { key: "Escape" });
+    input.blur();
+    await settle();
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+    expect(panel.store.state!.projects[0]!.name).toBe("Storefront");
+
+    // Blur commits
+    await click(nameText("Storefront"));
+    input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "Market" } });
+    input.blur();
+    await settle();
+    expect(panel.store.state!.projects[0]!.name).toBe("Market");
+
+    // Empty resets back to folder name
+    await click(nameText("Market"));
+    input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "   " } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+    expect(panel.store.state!.projects[0]!.name).toBe("webshop");
+
+    expect(sent.map(({ action, project, value }) => ({ action, project, value }))).toEqual([
+      { action: "set_project_config", project: "shop", value: { set: { name: "Storefront" } } },
+      { action: "set_project_config", project: "shop", value: { set: { name: "Market" } } },
+      { action: "set_project_config", project: "shop", value: { reset: ["name"] } },
+    ]);
+  });
+
+  test("row order stays frozen during rename and API error keeps old name", async () => {
+    const { panel, update } = await open([webshop([], { repo: "webshop" })], {
+      reply: () => json({ error: "disk full" }, 500),
+    });
+    panel.ui.select({ project: "shop" });
+    await tick();
+
+    await click(nameText("webshop"));
+    const input = screen.getByLabelText("Project name") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "Broken" } });
+    await update(({ projects }) => void projects.unshift(makeProject({ key: "aaa", name: "aaa" })));
+    expect(screen.getByLabelText("Project name")).toBe(input);
+    expect(input.value).toBe("Broken");
+    expect(document.activeElement).toBe(input);
+
+    await fireEvent.keyDown(input, { key: "Enter" });
+    await settle();
+    expect(panel.store.state!.projects.find((p) => p.key === "shop")!.name).toBe("webshop");
+    expect(screen.getAllByText(/disk full/).length).toBeGreaterThan(0);
+  });
+
+  test("Hub node prefix stays visible in overlay and is not part of the editable input", async () => {
+    const hubProject = makeProject({ key: "n1:shop", name: "webshop", repo: "webshop", node: { id: "n1", name: "mac", online: true } });
+    const { panel } = await open([hubProject], { mode: "server" });
+    panel.ui.select({ project: "n1:shop" });
+    await tick();
+
+    // clicking prefix does not start rename
+    await click(document.querySelector<HTMLElement>(".project-row .prefix")!);
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+
+    // clicking .name-text starts rename with prefix rendered in overlay
+    await click(document.querySelector<HTMLElement>(".project-row .name-text")!);
+    const overlay = document.querySelector<HTMLElement>(".rename-overlay")!;
+    expect(overlay.querySelector(".prefix")!.textContent).toBe("mac / ");
+    expect((overlay.querySelector("input") as HTMLInputElement).value).toBe("webshop");
+  });
+
+  test("rename is disabled on error, offline node, phone, and connection trouble", async () => {
+    const offline = makeProject({ key: "off", name: "off", node: { id: "n2", name: "box", online: false } });
+    const broken = makeProject({ key: "bad", name: "bad", error: "no config" });
+    const ok = webshop([], { repo: "webshop" });
+    const { panel } = await open([ok, offline, broken], { mode: "server" });
+
+    for (const key of ["off", "bad"]) {
+      panel.ui.select({ project: key });
+      await tick();
+      await click(nameText(key));
+      expect(screen.queryByLabelText("Project name")).toBeNull();
+    }
+
+    panel.ui.select({ project: "shop" });
+    resizeTo(390);
+    await tick();
+    expect(boardOf(panel).canRename(ok)).toBe(false);
+
+    resizeTo(1200);
+    panel.store.trouble = { message: "offline" };
+    await tick();
+    await click(nameText("webshop"));
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+  });
+
+  test("cross-project dependencies resolve via repo even when a project is renamed to another project's folder", async () => {
+    const projA = makeProject({
+      key: "a",
+      name: "core",
+      repo: "app",
+      tasks: [makeTask("feat", { state: "new", stage: 0, depends_on: ["core/t1"], waits_for: ["core/t1"] })],
+    });
+    const projB = makeProject({
+      key: "b",
+      name: "Core Library",
+      repo: "core",
+      tasks: [makeTask("t1", { state: "in_progress", title: "Base API" })],
+    });
+    const { panel } = await open([projA, projB]);
+    const blocker = depsOf(panel.store.state).blockers(projA, projA.tasks![0]!)[0]!;
+    expect(blocker.ref).toBe("b|t1");
+    expect(blocker.task?.title).toBe("Base API");
+  });
 });

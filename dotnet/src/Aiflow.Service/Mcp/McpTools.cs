@@ -19,7 +19,7 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
     private static readonly string[] Families = ["opus", "sonnet", "haiku", "fable"];
     private static readonly string[] TokenKinds = ["input", "output", "cache_read", "cache_write"];
 
-    /// <summary>The projects by the exact name (any case) or the key, else by a part of the name; empty: all.</summary>
+    /// <summary>The projects by the exact name, folder name (any case) or key, else by a part of the name or folder name; empty: all.</summary>
     public static List<JsonObject> Pick(List<JsonObject> all, JsonNode? want)
     {
         var w = (JsonRead.Truthy(want) ? JsonRead.Str(want) : string.Empty).Trim().ToLowerInvariant();
@@ -28,8 +28,14 @@ public sealed class McpTools(IMcpProjects projects, TimeProvider? clock)
             return all;
         }
 
-        var exact = all.Where(p => JsonRead.Str(p["name"] ?? string.Empty).ToLowerInvariant() == w || JsonRead.Str(p["key"]) == w).ToList();
-        return exact.Count > 0 ? exact : [.. all.Where(p => JsonRead.Str(p["name"] ?? string.Empty).ToLowerInvariant().Contains(w, StringComparison.Ordinal))];
+        var exact = all.Where(p => Match(p["name"], w) || Match(p["repo"], w) || JsonRead.Str(p["key"]) == w).ToList();
+        return exact.Count > 0 ? exact : [.. all.Where(p => Part(p["name"], w) || Part(p["repo"], w))];
+
+        static bool Match(JsonNode? node, string want) =>
+            JsonRead.AsString(node) is { Length: > 0 } s && s.ToLowerInvariant() == want;
+
+        static bool Part(JsonNode? node, string want) =>
+            JsonRead.AsString(node) is { Length: > 0 } s && s.ToLowerInvariant().Contains(want, StringComparison.Ordinal);
     }
 
     /// <summary>

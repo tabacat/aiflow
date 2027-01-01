@@ -5,6 +5,8 @@ export interface ConfigAnswer {
   /** The file that holds the values. */
   file: string;
   mode?: string;
+  /** Effective display name of the project (project mode only). */
+  project_name?: string;
   sections: ConfigSection[];
   /** Id and label. */
   claude_models: [string, string][];

@@ -162,7 +162,7 @@ public static class LocalRoutes
         var names = new JsonArray();
         foreach (var (key, store) in every)
         {
-            names.Add(new JsonObject { ["key"] = key, ["name"] = Path.GetFileName(RealPath.Pure(store.Root).TrimEnd('/')) });
+            names.Add(new JsonObject { ["key"] = key, ["name"] = store.ProjectName() });
         }
 
         return new JsonObject
@@ -184,7 +184,7 @@ public static class LocalRoutes
     {
         var p = UsageReport.Period(period);
         var every = projects.Stores().Where(s => s.Value.Initialized).ToList();
-        var names = every.Select(s => (s.Key, Name: Path.GetFileName(RealPath.Pure(s.Value.Root).TrimEnd('/')))).ToList();
+        var names = every.Select(s => (s.Key, Name: s.Value.ProjectName())).ToList();
         var built = new List<(string Key, string Name, JsonObject Built)>();
         foreach (var ((key, store), (_, name)) in every.Zip(names))
         {
