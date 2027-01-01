@@ -37,6 +37,8 @@ internal sealed class AcpAdapterOptions
 
     public bool Resumes { get; init; }
 
+    public string? CompactCommand { get; init; }
+
     public Func<JsonObject?, AcpSettings>? GetSettings { get; init; }
 
     public Func<string, string?>? Advice { get; init; }
