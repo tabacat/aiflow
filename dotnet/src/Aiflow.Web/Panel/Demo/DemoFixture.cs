@@ -492,6 +492,109 @@ public static class DemoFixture
             projects.Select(x => (JsonRead.Str(x["key"]), JsonRead.Str(x["name"]))), built);
     }
 
+    /// <summary>The answer of <c>/api/limit_efficiency</c>: machine-wide demo subscription efficiency metrics.</summary>
+    public static JsonObject LimitEfficiency(string scenario, int days, DateTimeOffset now)
+    {
+        _ = Math.Clamp(days, 1, Aiflow.View.LimitEfficiency.MaxDays);
+        if (scenario is "empty" or "noprojects" or LimitsEdge)
+        {
+            return Aiflow.View.LimitEfficiency.Empty();
+        }
+
+        static JsonArray Models(params (string Model, double Share)[] items) =>
+            new([.. items.Select(i => (JsonNode?)new JsonObject { ["model"] = i.Model, ["share"] = i.Share })]);
+
+        return new JsonObject
+        {
+            ["min_percent"] = Aiflow.View.LimitEfficiency.MinPercent,
+            ["summary"] = new JsonArray(
+                new JsonObject
+                {
+                    ["provider"] = "claude",
+                    ["provider_name"] = "Claude",
+                    ["plan"] = "Max",
+                    ["window"] = "five_hour",
+                    ["windows_count"] = 6,
+                    ["median_cost_per_percent"] = 1.84,
+                    ["median_tokens_no_cache_per_percent"] = 112_000,
+                    ["median_tokens_all_per_percent"] = 1_950_000,
+                    ["current_used_percent"] = 34,
+                    ["current_cost_per_percent"] = 1.91,
+                    ["current_tokens_no_cache_per_percent"] = 118_000,
+                    ["models"] = Models(("claude-opus-5-5", 0.72), ("claude-sonnet-5-5", 0.28)),
+                },
+                new JsonObject
+                {
+                    ["provider"] = "claude",
+                    ["provider_name"] = "Claude",
+                    ["plan"] = "Max",
+                    ["window"] = "week",
+                    ["windows_count"] = 3,
+                    ["median_cost_per_percent"] = 14.2,
+                    ["median_tokens_no_cache_per_percent"] = 890_000,
+                    ["median_tokens_all_per_percent"] = 16_400_000,
+                    ["current_used_percent"] = 62,
+                    ["current_cost_per_percent"] = 13.8,
+                    ["current_tokens_no_cache_per_percent"] = 860_000,
+                    ["models"] = Models(("claude-opus-5-5", 0.65), ("claude-sonnet-5-5", 0.35)),
+                },
+                new JsonObject
+                {
+                    ["provider"] = "codex",
+                    ["provider_name"] = "Codex",
+                    ["plan"] = "Plus",
+                    ["window"] = "week",
+                    ["windows_count"] = 2,
+                    ["median_cost_per_percent"] = null,
+                    ["median_tokens_no_cache_per_percent"] = 145_000,
+                    ["median_tokens_all_per_percent"] = 1_120_000,
+                    ["current_used_percent"] = 28,
+                    ["current_cost_per_percent"] = null,
+                    ["current_tokens_no_cache_per_percent"] = 150_000,
+                    ["models"] = Models(("gpt-5.2-codex", 1.0)),
+                }),
+            ["windows"] = new JsonArray(
+                new JsonObject
+                {
+                    ["provider"] = "claude",
+                    ["provider_name"] = "Claude",
+                    ["plan"] = "Max",
+                    ["window"] = "five_hour",
+                    ["started_at"] = Time.Iso(now.AddHours(-3)),
+                    ["resets_at"] = Time.Iso(now.AddHours(2)),
+                    ["current"] = true,
+                    ["used_percent"] = 34,
+                    ["tokens_no_cache"] = 4_012_000,
+                    ["tokens_all"] = 68_000_000,
+                    ["cost"] = 64.94,
+                    ["cost_per_percent"] = 1.91,
+                    ["tokens_no_cache_per_percent"] = 118_000,
+                    ["tokens_all_per_percent"] = 2_000_000,
+                    ["unexplained_percent"] = 0,
+                    ["models"] = Models(("claude-opus-5-5", 0.78), ("claude-sonnet-5-5", 0.22)),
+                },
+                new JsonObject
+                {
+                    ["provider"] = "claude",
+                    ["provider_name"] = "Claude",
+                    ["plan"] = "Max",
+                    ["window"] = "five_hour",
+                    ["started_at"] = Time.Iso(now.AddHours(-10)),
+                    ["resets_at"] = Time.Iso(now.AddHours(-5)),
+                    ["current"] = false,
+                    ["used_percent"] = 64,
+                    ["tokens_no_cache"] = 6_912_000,
+                    ["tokens_all"] = 121_600_000,
+                    ["cost"] = 113.92,
+                    ["cost_per_percent"] = 1.78,
+                    ["tokens_no_cache_per_percent"] = 108_000,
+                    ["tokens_all_per_percent"] = 1_900_000,
+                    ["unexplained_percent"] = 6.5,
+                    ["models"] = Models(("claude-opus-5-5", 0.68), ("claude-sonnet-5-5", 0.32)),
+                }),
+        };
+    }
+
     /// <summary>The answer of <c>/api/settings</c>: the settings form of any project.</summary>
     public static JsonObject Settings() => new()
     {

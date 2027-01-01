@@ -112,9 +112,11 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
         Assert.Equal(JsonValueKind.Null, reply.Json.GetProperty("node").ValueKind);
     }
 
-    private sealed class FakeLimits(Func<System.Text.Json.Nodes.JsonNode?> limits) : Aiflow.Server.Panel.IPanelLimits
+    private sealed class FakeLimits(Func<System.Text.Json.Nodes.JsonNode?> limits, Func<DateTimeOffset, IReadOnlyList<LimitSample>>? samples = null) : Aiflow.Server.Panel.IPanelLimits
     {
         public System.Text.Json.Nodes.JsonNode? Limits() => limits();
+
+        public IReadOnlyList<LimitSample> Samples(DateTimeOffset since) => samples?.Invoke(since) ?? [];
     }
 
     [Fact]
@@ -146,6 +148,39 @@ public sealed partial class LocalModeTests() : LocalCase("ru")
 
         Assert.Equal(HttpStatusCode.OK, reply.Status);
         Assert.Equal(JsonValueKind.Null, reply.Json.GetProperty("limits").ValueKind);
+    }
+
+    [Fact]
+    public async Task Limit_efficiency_returns_empty_without_limits_and_serves_samples_when_registered()
+    {
+        await using var standalone = await LocalHost.StartAsync(s =>
+        {
+            s.AddSingleton<IProjectSource>(new FakeSource("a"));
+            s.AddSingleton<IActionTarget>(new FakeTarget());
+        }, service: false);
+
+        var emptyReply = await standalone.GetAsync("/api/limit_efficiency?days=7");
+        Assert.Equal(HttpStatusCode.OK, emptyReply.Status);
+        Assert.Equal(5, emptyReply.Json.GetProperty("min_percent").GetDouble());
+        Assert.Equal(0, emptyReply.Json.GetProperty("summary").GetArrayLength());
+        Assert.Equal(0, emptyReply.Json.GetProperty("windows").GetArrayLength());
+
+        var now = DateTimeOffset.UtcNow;
+        var sample = new LimitSample("claude", "acc1", "Max", "five_hour", now.AddHours(2), null, 25, now.AddMinutes(-5));
+        await using var withLimits = await LocalHost.StartAsync(s =>
+        {
+            s.AddSingleton<IProjectSource>(new FakeSource("a"));
+            s.AddSingleton<IActionTarget>(new FakeTarget());
+            s.AddSingleton<Aiflow.Server.Panel.IPanelLimits>(new FakeLimits(() => null, _ => [sample]));
+        });
+
+        var reply = await withLimits.GetAsync("/api/limit_efficiency?days=7");
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var summary = Assert.Single(reply.Json.GetProperty("summary").EnumerateArray());
+        Assert.Equal("claude", summary.GetProperty("provider").GetString());
+        Assert.Equal("five_hour", summary.GetProperty("window").GetString());
+        Assert.Equal(1, summary.GetProperty("windows_count").GetInt32());
+        Assert.Equal(25, summary.GetProperty("current_used_percent").GetDouble());
     }
 
     [Fact]

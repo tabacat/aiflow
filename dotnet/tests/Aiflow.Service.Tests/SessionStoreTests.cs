@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core;
 using Aiflow.Tools;
 using Microsoft.Data.Sqlite;
 
@@ -108,13 +109,79 @@ public sealed class SessionStoreTests : IDisposable
         {
             db.Open();
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "PRAGMA user_version=2;";
+            cmd.CommandText = "PRAGMA user_version=3;";
             cmd.ExecuteNonQuery();
         }
 
         Assert.Null(SessionStore.Open(_home, _log.Add));
-        Assert.Single(_log, line => line.Contains("schema 2", StringComparison.Ordinal));
+        Assert.Single(_log, line => line.Contains("schema 3", StringComparison.Ordinal));
         Assert.False(File.Exists(SessionStore.PathIn(_home) + ".bad"));
+    }
+
+    [Fact]
+    public void Migrates_v1_database_to_v2_preserving_session_meter_and_supporting_SeedFrom()
+    {
+        var path = SessionStore.PathIn(_home);
+        using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE session_meter (
+                    session_id TEXT PRIMARY KEY,
+                    file_key TEXT NOT NULL,
+                    models TEXT NOT NULL,
+                    last_model TEXT NULL,
+                    last_input INTEGER NOT NULL,
+                    tokens INTEGER NOT NULL,
+                    measured_at TEXT NOT NULL
+                );
+                INSERT INTO session_meter (session_id, file_key, models, last_model, last_input, tokens, measured_at)
+                VALUES ('v1-sess', 'k-v1', '{"claude-sonnet-5-5":{"input":42}}', 'claude-sonnet-5-5', 42, 42, '2027-01-01T00:00:00+00:00');
+                PRAGMA user_version=1;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // SeedFrom reads v1 before migration
+        Assert.Equal(1, SessionStore.SeedFrom(_home));
+
+        // Open migrates v1 -> v2, keeps session_meter and creates limit_samples
+        using (var store = Open())
+        {
+            var row = Assert.Single(store.All());
+            Assert.Equal("v1-sess", row.SessionId);
+            Assert.Equal(42, row.Totals!.Tokens);
+
+            var now = new DateTimeOffset(2027, 1, 15, 12, 0, 0, TimeSpan.Zero);
+            store.RecordLimitSamples([new LimitSample("claude", "acc1", "Max", "five_hour", now.AddHours(3), null, 22.5, now)], now);
+            Assert.Single(store.ReadLimitSamples(now.AddDays(-1)));
+        }
+
+        // SeedFrom also works on migrated v2 DB
+        Assert.Equal(1, SessionStore.SeedFrom(_home));
+    }
+
+    [Fact]
+    public void Limit_samples_deduplicate_unchanged_consecutive_rows_and_prune_older_than_90_days()
+    {
+        var now = new DateTimeOffset(2027, 4, 15, 12, 0, 0, TimeSpan.Zero);
+        using var store = Open();
+
+        var old = new LimitSample("claude", "acc1", "Max", "five_hour", now.AddDays(-95), null, 15, now.AddDays(-95));
+        var first = new LimitSample("claude", "acc1", "Max", "five_hour", now.AddHours(3), null, 20.0, now.AddMinutes(-10));
+        // Same window within 60s jitter and < 0.05% change -> deduplicated
+        var dup = new LimitSample("claude", "acc1", "Max", "five_hour", now.AddHours(3).AddSeconds(25), null, 20.03, now.AddMinutes(-5));
+        // Meaningful change -> recorded
+        var changed = new LimitSample("claude", "acc1", "Max", "five_hour", now.AddHours(3).AddSeconds(30), null, 21.5, now);
+
+        store.RecordLimitSamples([old], now.AddDays(-95));
+        store.RecordLimitSamples([first, dup, changed], now);
+
+        var rows = store.ReadLimitSamples(now.AddDays(-100));
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(20.0, rows[0].UsedPercent);
+        Assert.Equal(21.5, rows[1].UsedPercent);
     }
 
     [Fact]

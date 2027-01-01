@@ -16,7 +16,12 @@ namespace Aiflow.Service;
 public sealed class SessionStore : IDisposable
 {
     /// <summary>The schema version in <c>PRAGMA user_version</c>.</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
+
+    /// <summary>How long recorded <c>limit_samples</c> rows are kept before pruning.</summary>
+    public static readonly TimeSpan LimitSampleRetention = TimeSpan.FromDays(90);
+
+    private const double SampleDedupeThreshold = 0.05;
 
     /// <summary>The file name in the Takt home.</summary>
     public const string FileName = "takt.db";
@@ -26,6 +31,7 @@ public sealed class SessionStore : IDisposable
 
     private readonly SqliteConnection _db;
     private readonly object _gate = new();
+    private DateTimeOffset _lastPrunedAt = DateTimeOffset.MinValue;
 
     private SessionStore(SqliteConnection db) => _db = db;
 
@@ -97,6 +103,21 @@ public sealed class SessionStore : IDisposable
                         measured_at TEXT NOT NULL
                     );
                     """);
+                Exec(db, """
+                    CREATE TABLE IF NOT EXISTS limit_samples (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        provider TEXT NOT NULL,
+                        account TEXT NULL,
+                        plan TEXT NULL,
+                        window TEXT NOT NULL,
+                        resets_at TEXT NOT NULL,
+                        duration_minutes INTEGER NULL,
+                        used_percent REAL NOT NULL,
+                        fetched_at TEXT NOT NULL
+                    );
+                    """);
+                Exec(db, "CREATE INDEX IF NOT EXISTS idx_limit_samples_fetched_at ON limit_samples (fetched_at);");
+                Exec(db, "CREATE INDEX IF NOT EXISTS idx_limit_samples_window ON limit_samples (provider, window, resets_at);");
                 Exec(db, $"PRAGMA user_version={SchemaVersion};");
                 // most damage of the pages comes back as rows of the check, not as an error
                 if (Scalar(db, "PRAGMA quick_check;") is not "ok" and var check)
@@ -176,6 +197,147 @@ public sealed class SessionStore : IDisposable
     }
 
     /// <summary>
+    /// Appends fresh limit window snapshots to <c>limit_samples</c>, skipping consecutive snapshots for the same
+    /// <c>(provider, window)</c> whose <c>resets_at</c> is within 60 s and <c>used_percent</c> changed by less than 0.05.
+    /// Periodically prunes samples older than <see cref="LimitSampleRetention"/>.
+    /// </summary>
+    public void RecordLimitSamples(IEnumerable<LimitSample> samples, DateTimeOffset now)
+    {
+        var list = samples as IReadOnlyList<LimitSample> ?? samples.ToList();
+        if (list.Count == 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_lastPrunedAt == DateTimeOffset.MinValue || now - _lastPrunedAt >= TimeSpan.FromDays(1))
+            {
+                PruneLimitSamplesLocked(now);
+                _lastPrunedAt = now;
+            }
+
+            using var tx = _db.BeginTransaction();
+            foreach (var sample in list)
+            {
+                if (IsDuplicateSampleLocked(sample))
+                {
+                    continue;
+                }
+
+                using var cmd = _db.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO limit_samples (provider, account, plan, window, resets_at, duration_minutes, used_percent, fetched_at)
+                    VALUES ($provider, $account, $plan, $window, $resetsAt, $durationMinutes, $usedPercent, $fetchedAt);
+                    """;
+                cmd.Parameters.AddWithValue("$provider", sample.Provider);
+                cmd.Parameters.AddWithValue("$account", (object?)sample.Account ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$plan", (object?)sample.Plan ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$window", sample.Window);
+                cmd.Parameters.AddWithValue("$resetsAt", Time.Iso(sample.ResetsAt.ToUniversalTime()));
+                cmd.Parameters.AddWithValue("$durationMinutes", (object?)sample.DurationMinutes ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$usedPercent", sample.UsedPercent);
+                cmd.Parameters.AddWithValue("$fetchedAt", Time.Iso(sample.FetchedAt.ToUniversalTime()));
+                cmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Reads recorded limit snapshots with <c>fetched_at &gt;= since</c>, oldest first.</summary>
+    public IReadOnlyList<LimitSample> ReadLimitSamples(DateTimeOffset since)
+    {
+        var rows = new List<LimitSample>();
+        var cutoff = Time.Iso(since.ToUniversalTime());
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT provider, account, plan, window, resets_at, duration_minutes, used_percent, fetched_at
+                FROM limit_samples
+                WHERE fetched_at >= $since
+                ORDER BY fetched_at ASC, id ASC;
+                """;
+            cmd.Parameters.AddWithValue("$since", cutoff);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var resetsAt = Time.ParseIso(reader.GetString(4));
+                var fetchedAt = Time.ParseIso(reader.GetString(7));
+                if (resetsAt is not { } r || fetchedAt is not { } f)
+                {
+                    continue;
+                }
+
+                rows.Add(new LimitSample(
+                    reader.GetString(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.GetString(3),
+                    r,
+                    reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                    reader.GetDouble(6),
+                    f));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>Deletes recorded limit snapshots older than <see cref="LimitSampleRetention"/> relative to <paramref name="now"/>.</summary>
+    public int PruneLimitSamples(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var deleted = PruneLimitSamplesLocked(now);
+            _lastPrunedAt = now;
+            return deleted;
+        }
+    }
+
+    private bool IsDuplicateSampleLocked(LimitSample sample)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = """
+            SELECT account, resets_at, used_percent
+            FROM limit_samples
+            WHERE provider = $provider AND window = $window
+            ORDER BY id DESC
+            LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$provider", sample.Provider);
+        cmd.Parameters.AddWithValue("$window", sample.Window);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+        {
+            return false;
+        }
+
+        var prevAccount = reader.IsDBNull(0) ? null : reader.GetString(0);
+        if (!string.Equals(prevAccount, sample.Account, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var prevResets = Time.ParseIso(reader.GetString(1));
+        var prevUsed = reader.GetDouble(2);
+        return prevResets is { } pr
+            && (sample.ResetsAt - pr).Duration() <= LimitWindowLength.SameWindow
+            && Math.Abs(sample.UsedPercent - prevUsed) < SampleDedupeThreshold;
+    }
+
+    private int PruneLimitSamplesLocked(DateTimeOffset now)
+    {
+        var cutoff = Time.Iso((now - LimitSampleRetention).ToUniversalTime());
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "DELETE FROM limit_samples WHERE fetched_at < $cutoff;";
+        cmd.Parameters.AddWithValue("$cutoff", cutoff);
+        return cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>
     /// <see cref="SeedMeter"/> for a command beside the running service: the database of <paramref name="home"/> is opened
     /// read only and never created or repaired. Without it (no file, a newer schema, an error) nothing is seeded, and the
     /// command parses the transcripts itself.
@@ -198,7 +360,8 @@ public sealed class SessionStore : IDisposable
             }.ToString());
             using var store = new SessionStore(db);
             db.Open();
-            return Convert.ToInt64(Scalar(db, "PRAGMA user_version;"), CultureInfo.InvariantCulture) == SchemaVersion ? store.SeedMeter() : 0;
+            var version = Convert.ToInt64(Scalar(db, "PRAGMA user_version;"), CultureInfo.InvariantCulture);
+            return version is >= 1 and <= SchemaVersion ? store.SeedMeter() : 0;
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {

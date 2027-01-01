@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aiflow.Core;
 
 namespace Aiflow.Server.Panel;
 
@@ -10,4 +11,7 @@ public interface IPanelLimits
 {
     /// <summary><c>{warn_percent, providers: [...]}</c>, computed against the current clock.</summary>
     JsonNode? Limits();
+
+    /// <summary>Recorded limit snapshots fetched at or after <paramref name="since"/>.</summary>
+    IReadOnlyList<LimitSample> Samples(DateTimeOffset since);
 }

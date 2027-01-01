@@ -70,13 +70,7 @@ public static class LimitStates
 
     /// <summary>The length of a window: explicit <paramref name="durationMinutes"/>, 5 h, 24 h, 7 days, or the billing month that ends at <paramref name="resetsAt"/>.</summary>
     public static TimeSpan Length(string id, DateTimeOffset? resetsAt, int? durationMinutes = null) =>
-        durationMinutes is > 0 ? TimeSpan.FromMinutes(durationMinutes.Value) : id switch
-        {
-            "five_hour" => TimeSpan.FromHours(5),
-            "day" => TimeSpan.FromDays(1),
-            "week" => TimeSpan.FromDays(7),
-            _ => resetsAt is { } r ? r - r.AddMonths(-1) : TimeSpan.FromDays(30),
-        };
+        LimitWindowLength.Length(id, resetsAt, durationMinutes);
 
     /// <summary>One window against the clock; <paramref name="w"/> null: the source has no such window.</summary>
     public static JsonObject Window(string id, LimitWindowData? w, DateTimeOffset now, int warnPercent)

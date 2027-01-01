@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Server.Panel;
 using Aiflow.View;
 
 namespace Aiflow.Server.Modes;
@@ -55,6 +56,8 @@ public static class LocalRoutes
         api.MapGet("/tray", (HttpContext c) => Json(200, Tray(Projects(c))));
         api.MapGet("/daily", (HttpContext c) => Json(200, DailyOf(Projects(c), Q(c, "days"), Q(c, "project"))));
         api.MapGet("/usage", (HttpContext c) => Json(200, UsageOf(Projects(c), Q(c, "period"), Q(c, "project"))));
+        api.MapGet("/limit_efficiency", (HttpContext c) => Json(200, LimitEfficiencyOf(
+            Projects(c), c.RequestServices.GetService<IPanelLimits>(), Q(c, "days"), c.RequestServices.GetService<TimeProvider>())));
         api.MapGet("/script_log", (HttpContext c) => Guarded(c, tokenOk, () => ScriptLog(Projects(c), Q(c, "project"),
             Q(c, "id"), Q(c, "hook"), Q(c, "index"))));
         api.MapGet("/agent_result", (HttpContext c) => Guarded(c, tokenOk, () => AgentResult(Projects(c), Q(c, "project"), Q(c, "id"))));
@@ -205,6 +208,25 @@ public static class LocalRoutes
         }
 
         return UsageReport.Report(p, UsageReport.Since(p), names, built);
+    }
+
+    /// <summary>
+    /// <c>/api/limit_efficiency</c>: machine-wide subscription limit efficiency across all initialized projects.
+    /// Returns empty lists when <paramref name="limits"/> is absent (e.g. standalone <c>takt ui</c>).
+    /// </summary>
+    public static JsonObject LimitEfficiencyOf(LocalProjects projects, IPanelLimits? limits, string days, TimeProvider? clock = null)
+    {
+        if (limits is null)
+        {
+            return LimitEfficiency.Empty();
+        }
+
+        clock ??= TimeProvider.System;
+        var n = LimitEfficiency.ClampDays(days);
+        var since = Time.Now(clock).AddDays(-n);
+        var samples = limits.Samples(LimitEfficiency.SampleLookbackSince(since));
+        var stores = projects.Stores().Where(s => s.Value.Initialized).Select(s => s.Value).ToList();
+        return LimitEfficiency.Build(stores, samples, n, clock);
     }
 
     /// <summary>
