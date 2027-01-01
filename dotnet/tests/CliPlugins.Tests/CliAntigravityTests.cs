@@ -501,6 +501,134 @@ public sealed class CliAntigravityTests : IDisposable
 
         await adapter.CloseAsync(CancellationToken.None);
     }
+
+    [Fact]
+    public async Task PrepareReview_UsesPlanModeWithoutStagingWorkspaceAndMarksReviewer()
+    {
+        var goodExe = Path.Combine(_tempDir, "agy-review.exe");
+        File.WriteAllText(goodExe, "good");
+        var pluginDir = Path.Combine(_tempDir, "review-plugin");
+        var workDir = Path.Combine(_tempDir, "review-work");
+        Directory.CreateDirectory(workDir);
+        var extraDir = Path.Combine(_tempDir, "extra-dir");
+        Directory.CreateDirectory(extraDir);
+        var jobDir = Path.Combine(_tempDir, "review-job");
+
+        var plugin = new CliAntigravityPlugin(
+            (argv, _, _, _) =>
+            {
+                var arg = argv.Count > 1 ? argv[1] : string.Empty;
+                return arg switch
+                {
+                    "--version" => Task.FromResult(new AgyCommandResult(0, "agy 1.6.0\n", string.Empty)),
+                    "--help" => Task.FromResult(new AgyCommandResult(0, "Commands:\n  acp  Run ACP server\n", string.Empty)),
+                    _ => Task.FromResult(new AgyCommandResult(0, string.Empty, string.Empty)),
+                };
+            },
+            _ => goodExe,
+            isTracked: (_, _) => false,
+            pluginDirOverride: pluginDir);
+
+        var launch = await plugin.PrepareReviewAsync(new CliReviewRequest
+        {
+            SessionId = "rev-1",
+            WorkFolder = workDir,
+            Model = "gemini-4-neon",
+            Effort = "high",
+            SystemPrompt = "REVIEW RULES",
+            JobDir = jobDir,
+            AdditionalDirs = [extraDir],
+            AiflowArgv = ["dotnet", "/app/Aiflow.dll"],
+        }, CancellationToken.None);
+
+        Assert.Null(launch.Error);
+        Assert.Equal("adapter", launch.Harness);
+        Assert.Equal("plan", launch.Mode);
+        Assert.Equal("gemini-4-neon", launch.Model);
+        Assert.Equal("high", launch.Effort);
+        Assert.Equal(jobDir, launch.PromptDir);
+        Assert.Equal(["dotnet", "/app/Aiflow.dll", "cli-adapter", "--folder", pluginDir, "--entry", "CliAntigravity.dll"], launch.AdapterArgv);
+        Assert.True(launch.AdapterConfig!["reviewer"]!.GetValue<bool>());
+        Assert.False(launch.AdapterConfig["auto_approve_aiflow"]!.GetValue<bool>());
+
+        var serveArgv = launch.AdapterConfig["serve_argv"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        Assert.Equal([goodExe, "acp", "--add-dir", jobDir, "--add-dir", extraDir], serveArgv);
+        Assert.DoesNotContain("--dangerously-skip-permissions", serveArgv);
+
+        Assert.Contains("<takt-instructions>", launch.Preface);
+        Assert.Contains("REVIEW RULES", launch.Preface);
+        Assert.Equal("REVIEW RULES", File.ReadAllText(Path.Combine(jobDir, "takt-rules.md")));
+        // Reviewer must not modify the PR worktree by staging .agents/ files
+        Assert.False(Directory.Exists(Path.Combine(workDir, ".agents")));
+    }
+
+    [Fact]
+    public async Task PrepareReview_ReturnsErrorWhenMissingOrTooOld()
+    {
+        var missingPlugin = new CliAntigravityPlugin(
+            (_, _, _, _) => Task.FromResult(new AgyCommandResult(0, string.Empty, string.Empty)),
+            _ => null);
+        var missingRes = await missingPlugin.PrepareReviewAsync(new CliReviewRequest(), CancellationToken.None);
+        Assert.Equal("agy is not found", missingRes.Error);
+
+        var oldExe = Path.Combine(_tempDir, "agy-review-old.exe");
+        File.WriteAllText(oldExe, "old");
+        var oldPlugin = new CliAntigravityPlugin(
+            (_, _, _, _) => Task.FromResult(new AgyCommandResult(0, "agy 1.5.30\n", string.Empty)),
+            _ => oldExe);
+        var oldRes = await oldPlugin.PrepareReviewAsync(new CliReviewRequest(), CancellationToken.None);
+        Assert.Contains("1.5.31", oldRes.Error);
+    }
+
+    [Theory]
+    [InlineData("git diff origin/master...HEAD", true)]
+    [InlineData("git --no-pager -C /repo diff --stat", true)]
+    [InlineData("git log -n 5 --oneline", true)]
+    [InlineData("git show HEAD:README.md", true)]
+    [InlineData("git status -sb", true)]
+    [InlineData("git grep -n PrepareReviewAsync dotnet/", true)]
+    [InlineData("gh pr view 42", true)]
+    [InlineData("gh pr diff 42 --name-only", true)]
+    [InlineData("cd /repo; git diff HEAD~1", true)]
+    [InlineData("git diff --output=/tmp/out.txt", false)]
+    [InlineData("git diff --output /tmp/out.txt", false)]
+    [InlineData("git diff --ext-diff", false)]
+    [InlineData("git commit -m nope", false)]
+    [InlineData("git checkout master", false)]
+    [InlineData("gh pr merge 42", false)]
+    [InlineData("gh pr view 42 --web", false)]
+    [InlineData("gh api repos/owner/repo", false)]
+    [InlineData("takt status", false)]
+    [InlineData("git diff > out.txt", false)]
+    [InlineData("git diff | cat", false)]
+    [InlineData("git diff && rm -rf .", false)]
+    [InlineData("git diff $(whoami)", false)]
+    public void ReviewerCommandAllowlist_OnlyAllowsReadOnlyGitAndGhPrCommands(string command, bool expected)
+    {
+        var reviewerLaunch = new JsonObject
+        {
+            ["adapter_config"] = new JsonObject { ["reviewer"] = true },
+        };
+        var input = new JsonObject { ["CommandLine"] = command };
+
+        Assert.Equal(expected, ReviewerCommandAllowlist.IsAllowed("execute", input, reviewerLaunch));
+        // Non-reviewer sessions never match ReviewerCommandAllowlist
+        Assert.False(ReviewerCommandAllowlist.IsAllowed("execute", input, new JsonObject()));
+    }
+
+    [Fact]
+    public void ReviewerCommandAllowlist_AllowsReadAndSearchToolsButRejectsEditAndDelete()
+    {
+        var reviewerLaunch = new JsonObject
+        {
+            ["adapter_config"] = new JsonObject { ["reviewer"] = true },
+        };
+
+        Assert.True(ReviewerCommandAllowlist.IsAllowed("read", null, reviewerLaunch));
+        Assert.True(ReviewerCommandAllowlist.IsAllowed("search", null, reviewerLaunch));
+        Assert.False(ReviewerCommandAllowlist.IsAllowed("edit", null, reviewerLaunch));
+        Assert.False(ReviewerCommandAllowlist.IsAllowed("delete", null, reviewerLaunch));
+    }
 }
 
 internal sealed class RecordingAdapterSink : IAdapterSink

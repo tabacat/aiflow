@@ -267,7 +267,7 @@ public static class DemoFixture
                 harnesses: Harness("qwen", "Qwen Code", true, true, false)),
             Row("antigravity", "Antigravity CLI", "Ag", setup ? "off" : "login", "1.2.0", @"C:\Users\…\AppData\Local\Programs\agy\agy.exe",
                 Lang.L("нужен вход", "sign-in needed"), "irm https://antigravity.google/cli/install.ps1 | iex", null, ["gemini-3-pro", "gemini-3-flash"], [],
-                efforts: ["low", "medium", "high", "xhigh", "max"], reviews: false,
+                efforts: ["low", "medium", "high", "xhigh", "max"],
                 harnesses: Harness("antigravity", "Antigravity CLI", true, true, false)),
             Row("cursor", "Cursor CLI", "Cu", setup ? "missing" : "error", null, setup ? null : @"C:\Users\…\AppData\Local\cursor-agent\cursor-agent.exe",
                 setup ? null : Lang.L("выполнен", "signed in"), "irm 'https://cursor.com/install?win32=true' | iex",

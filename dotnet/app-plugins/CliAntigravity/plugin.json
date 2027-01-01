@@ -8,7 +8,7 @@
     "en": "Antigravity CLI integration: pure-C# ACP adapter, workspace staging, hooks, plugin harness, and dual-group usage limits.",
     "ru": "Интеграция Antigravity CLI: чистый C# ACP-адаптер, подготовка рабочей копии, хуки, плагин-харнесс и лимиты двух групп квот."
   },
-  "version": "1.0.4",
+  "version": "1.0.5",
   "api": "1.7",
   "entry": "CliAntigravity.dll",
   "rights": ["cli"],
@@ -28,8 +28,8 @@
     },
     "capabilities": {
       "session": true,
-      "reviews": false,
-      "review_mode": "none",
+      "reviews": true,
+      "review_mode": "holder",
       "steers_mid_turn": true,
       "compact": false,
       "rewind": false,

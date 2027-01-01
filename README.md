@@ -2,7 +2,7 @@
 
 A task queue for coding agents: you write tasks in one message, and they go through the pipeline
 by themselves in agent sessions. Each role runs in the agent CLI you choose: Claude Code, opencode,
-Codex, Qwen Code or a CLI of your own; Antigravity CLI and Cursor CLI work for the session roles but
+Codex, Qwen Code, Antigravity CLI or a CLI of your own; Cursor CLI works for the session roles but
 cannot review. takt ships as a Claude Code plugin plus a standalone app.
 
 ```
@@ -24,8 +24,8 @@ You do two things: approve plans and answer when a task is stuck.
    the worker; for a complex one it writes a short plan in a draft PR.
 3. **The reviewer checks the plan** before you see it: files and functions that do not exist,
    missed callers, acceptance criteria. The planner answers once. The reviewer is any agent CLI
-   you choose (`opencode` by default; Claude Code, Codex, Qwen Code or a CLI of your own work too;
-   Antigravity CLI and Cursor CLI cannot review).
+   you choose (`opencode` by default; Claude Code, Codex, Qwen Code, Antigravity CLI or a CLI of your own work too;
+   Cursor CLI cannot review).
 4. **You approve the plan**: a button in the panel or in the notification, or the `plan-approved`
    label on the PR. Discuss the plan in a PR comment or right in the planner's chat.
 5. **The worker** writes the code and the tests. Its model follows the planner's estimate:

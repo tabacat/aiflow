@@ -35,7 +35,9 @@ public sealed class AntigravitySessionAdapter : ISessionAdapter
             Advice = error => error.Contains("trust", StringComparison.OrdinalIgnoreCase)
                 ? "open this folder once in `agy` in a terminal and confirm that you trust it"
                 : null,
-            AllowPermission = (tool, launch) => AiflowCommandAllowlist.IsAllowed(tool.Input, launch),
+            AllowPermission = (tool, launch) =>
+                AiflowCommandAllowlist.IsAllowed(tool.Input, launch)
+                || ReviewerCommandAllowlist.IsAllowed(tool.Kind, tool.Input, launch),
             ExtractUpdateUsage = update =>
             {
                 var meta = update["_meta"] as JsonObject;
@@ -107,7 +109,7 @@ internal static partial class AiflowCommandAllowlist
     private static readonly string[] UiForbiddenFlags = ["--demo", "--scenario", "--port"];
     private static readonly string[] UpForbiddenFlags = ["--hub", "--foreground"];
 
-    private sealed record Token(string Raw, string Value, bool Quoted);
+    internal sealed record Token(string Raw, string Value, bool Quoted);
 
     public static bool IsAllowed(JsonNode? input, JsonObject? launch)
     {
@@ -151,7 +153,7 @@ internal static partial class AiflowCommandAllowlist
         return true;
     }
 
-    private static string? CommandOf(JsonNode? input)
+    internal static string? CommandOf(JsonNode? input)
     {
         if (input is not JsonObject data)
         {
@@ -169,7 +171,7 @@ internal static partial class AiflowCommandAllowlist
         return null;
     }
 
-    private static List<List<Token>>? ParseSegments(string command)
+    internal static List<List<Token>>? ParseSegments(string command)
     {
         if (string.IsNullOrEmpty(command) || ForbiddenCharsRegex().IsMatch(command))
         {
@@ -294,7 +296,7 @@ internal static partial class AiflowCommandAllowlist
         return segments;
     }
 
-    private static bool IsLeadingCd(List<Token> tokens)
+    internal static bool IsLeadingCd(List<Token> tokens)
     {
         if (tokens.Count != 2)
         {
@@ -445,4 +447,174 @@ internal static partial class AiflowCommandAllowlist
 
     [GeneratedRegex(@"[\0\r\n]")]
     private static partial Regex ForbiddenCharsRegex();
+}
+
+internal static class ReviewerCommandAllowlist
+{
+    private static readonly HashSet<string> AllowedGitSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "diff",
+        "log",
+        "show",
+        "status",
+        "grep",
+    };
+
+    private static readonly HashSet<string> AllowedGhPrSubcommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "view",
+        "diff",
+    };
+
+    public static bool IsAllowed(string? toolKind, JsonNode? input, JsonObject? launch)
+    {
+        var cfg = launch?["adapter_config"] as JsonObject;
+        var isReviewer = launch?["reviewer"]?.GetValueKind() == JsonValueKind.True
+            || cfg?["reviewer"]?.GetValueKind() == JsonValueKind.True;
+        if (!isReviewer)
+        {
+            return false;
+        }
+
+        if (string.Equals(toolKind, "read", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(toolKind, "search", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IsAllowedCommand(AiflowCommandAllowlist.CommandOf(input));
+    }
+
+    internal static bool IsAllowedCommand(string? command)
+    {
+        if (string.IsNullOrEmpty(command))
+        {
+            return false;
+        }
+
+        var segments = AiflowCommandAllowlist.ParseSegments(command);
+        if (segments is null)
+        {
+            return false;
+        }
+
+        var start = segments.Count > 1 && AiflowCommandAllowlist.IsLeadingCd(segments[0]) ? 1 : 0;
+        for (var i = start; i < segments.Count; i++)
+        {
+            if (!IsAllowedReviewerSegment(segments[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsAllowedReviewerSegment(List<AiflowCommandAllowlist.Token> tokens)
+    {
+        if (tokens.Count < 2)
+        {
+            return false;
+        }
+
+        var exe = tokens[0];
+        if (exe.Quoted)
+        {
+            return false;
+        }
+
+        var exeLower = exe.Value.ToLowerInvariant();
+        if (exeLower is "git" or "git.exe")
+        {
+            return IsAllowedGit(tokens);
+        }
+
+        if (exeLower is "gh" or "gh.exe")
+        {
+            return IsAllowedGh(tokens);
+        }
+
+        return false;
+    }
+
+    private static bool IsAllowedGit(List<AiflowCommandAllowlist.Token> tokens)
+    {
+        var idx = 1;
+        // Allow read-only global `-C <path>` and `--no-pager` before the subcommand.
+        while (idx < tokens.Count)
+        {
+            var tok = tokens[idx];
+            if (tok.Quoted)
+            {
+                return false;
+            }
+
+            if (tok.Value == "--no-pager")
+            {
+                idx++;
+                continue;
+            }
+
+            if (tok.Value == "-C")
+            {
+                if (idx + 1 >= tokens.Count || tokens[idx + 1].Value.Length == 0 || tokens[idx + 1].Value.StartsWith('-'))
+                {
+                    return false;
+                }
+
+                idx += 2;
+                continue;
+            }
+
+            break;
+        }
+
+        if (idx >= tokens.Count || tokens[idx].Quoted || !AllowedGitSubcommands.Contains(tokens[idx].Value))
+        {
+            return false;
+        }
+
+        for (var i = idx + 1; i < tokens.Count; i++)
+        {
+            var val = tokens[i].Value;
+            if (val.Equals("--output", StringComparison.OrdinalIgnoreCase)
+                || val.StartsWith("--output=", StringComparison.OrdinalIgnoreCase)
+                || val.Equals("--ext-diff", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsAllowedGh(List<AiflowCommandAllowlist.Token> tokens)
+    {
+        if (tokens.Count < 3 || tokens[1].Quoted || tokens[2].Quoted)
+        {
+            return false;
+        }
+
+        if (!tokens[1].Value.Equals("pr", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!AllowedGhPrSubcommands.Contains(tokens[2].Value))
+        {
+            return false;
+        }
+
+        for (var i = 3; i < tokens.Count; i++)
+        {
+            var val = tokens[i].Value;
+            if (val.Equals("--web", StringComparison.OrdinalIgnoreCase)
+                || val.Equals("-w", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
