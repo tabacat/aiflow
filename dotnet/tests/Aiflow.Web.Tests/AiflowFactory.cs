@@ -109,9 +109,12 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
                 Directory.Delete(DataDir, recursive: true);
                 return;
             }
-            catch (IOException) when (attempt < 9)
+            catch (IOException)
             {
-                Thread.Sleep(50);
+                if (attempt < 9)
+                {
+                    Thread.Sleep(50);
+                }
             }
         }
 

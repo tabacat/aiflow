@@ -408,6 +408,10 @@ describe("what the user sends", () => {
     expect(chat.text).toBe("unsent draft");
     expect(chat.files).toEqual([file]);
     expect([chat.sending, chat.sendingMessage]).toEqual([false, null]);
+
+    chat.modelSaving = true;
+    expect(await chat.sendText("while switching model")).toContain("The message was not sent:");
+    chat.modelSaving = false;
   });
 
   test("stop and continue", async () => {

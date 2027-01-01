@@ -88,7 +88,7 @@
     <PlanQuestionsCard
       questions={planQuestions}
       pr={planPr}
-      sending={chat.sending}
+      sending={chat.sending || chat.modelSaving}
       updating={chat.running || (!!chat.sendingMessage && !chat.sending)}
       readOnly={chat.readOnly || chat.cutOff || chat.phase !== "ready"}
       onsend={(text) => chat.sendText(text)}

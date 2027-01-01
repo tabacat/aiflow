@@ -440,7 +440,11 @@ export class Chat {
   /** Sends `text` directly via `session_send` without touching `chat.text` or `chat.files`. Returns null on success or a localized error message. */
   async sendText(text: string): Promise<string | null> {
     const { sid } = this;
-    if (this.sending || this.cutOff || this.modelSaving || this.readOnly || !sid || !text.trim()) return null;
+    const failure = T("Сообщение не ушло: ", "The message was not sent: ");
+    if (!text.trim()) return failure + T("пустое сообщение", "empty message");
+    if (this.sending || this.cutOff || this.modelSaving || this.readOnly || !sid) {
+      return failure + T("сессия сейчас не принимает сообщения", "the session cannot accept messages right now");
+    }
     this.#clearOptimistic();
     this.sending = true;
     this.sendingMessage = text;
@@ -449,7 +453,6 @@ export class Chat {
       knownIds: new Set([...(this.status?.arriving ?? []), ...(this.status?.queued ?? [])].map((m) => m.id)),
     };
     const value = { sid, text, ...(this.#task ? { task: this.#task } : {}) };
-    const failure = T("Сообщение не ушло: ", "The message was not sent: ");
     let errorText: string | null = null;
     try {
       await this.#panel.api.action(this.#addressed({ action: "session_send", value }));

@@ -342,6 +342,11 @@
   :global([data-phone]) .card {
     margin-left: 0;
   }
+  :global([data-phone]) .pr {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
   :global([data-phone]) .answer-box {
     padding: 8px 4px;
   }
