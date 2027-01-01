@@ -151,6 +151,35 @@ public sealed class LimitEfficiencyTests : ViewCase
     }
 
     [Fact]
+    public void Includes_current_window_below_5_percent_in_summary_when_no_qualifying_windows_exist()
+    {
+        var currResets = BaseTime.AddHours(4);
+        var samples = new List<LimitSample>
+        {
+            new("claude", "acc1", "Max", "five_hour", currResets, null, 3.2, BaseTime.AddMinutes(-5)),
+        };
+        var events = new List<LimitEfficiency.UsageEvent>
+        {
+            new("claude", "claude-opus-4-6", BaseTime.AddMinutes(-10), 100_000, 1_000_000, 2.0),
+        };
+
+        var result = LimitEfficiency.Aggregate(samples, events, BaseTime.AddDays(-7), BaseTime);
+
+        Assert.Empty(result["windows"]!.AsArray());
+        var summary = Assert.Single(result["summary"]!.AsArray().OfType<JsonObject>());
+        Assert.Equal("claude", (string?)summary["provider"]);
+        Assert.Equal("five_hour", (string?)summary["window"]);
+        Assert.Equal(0, (int)summary["windows_count"]!);
+        Assert.Null(summary["median_cost_per_percent"]);
+        Assert.Null(summary["median_tokens_no_cache_per_percent"]);
+        Assert.Null(summary["median_tokens_all_per_percent"]);
+        Assert.Equal(3.2, (double)summary["current_used_percent"]!);
+        Assert.Null(summary["current_cost_per_percent"]);
+        Assert.Null(summary["current_tokens_no_cache_per_percent"]);
+        Assert.Empty(summary["models"]!.AsArray());
+    }
+
+    [Fact]
     public void Tracks_unexplained_percent_and_handles_unpriced_models()
     {
         var resets = BaseTime.AddHours(2);
@@ -196,6 +225,19 @@ public sealed class LimitEfficiencyTests : ViewCase
         Env.Transcript("c-1.jsonl", string.Join("\n",
             Message("m1", "claude-opus-4-6", now.AddHours(-2), input: 100_000, output: 20_000, cacheRead: 500_000, cacheWrite: 10_000),
             Message("m3", "claude-sonnet-4-6", now.AddMinutes(-40), input: 40_000, output: 5_000, cacheRead: 100_000, cacheWrite: 0)) + "\n");
+        // Task session with explicit tool field ("antigravity")
+        Env.Transcript("s-ag.jsonl", string.Join("\n",
+            Message("m-ag", "gemini-4-neon", now.AddMinutes(-35), input: 30_000, output: 10_000, cacheRead: 50_000, cacheWrite: 0)) + "\n");
+
+        // Hosted Codex session (resolved via HostedSessions.ToolOf)
+        const string hostedCodexSid = "codex-0000abcd";
+        var hostedDir = Path.GetDirectoryName(HostedSessions.RecordPath(hostedCodexSid))!;
+        Directory.CreateDirectory(hostedDir);
+        AiflowJson.Write(HostedSessions.RecordPath(hostedCodexSid), new JsonObject { ["format"] = "takt-events/1" });
+        File.WriteAllText(HostedSessions.EventLog(hostedCodexSid), string.Join("\n",
+            new JsonObject { ["kind"] = "turn_start", ["turn"] = 1, ["at"] = Time.Iso(now.AddMinutes(-25)), ["model"] = "gpt-5.4" }.ToJsonString(),
+            new JsonObject { ["kind"] = "usage", ["input"] = 120_000, ["output"] = 30_000, ["cache_read"] = 20_000, ["cache_write"] = 0 }.ToJsonString(),
+            new JsonObject { ["kind"] = "turn_end" }.ToJsonString()) + "\n");
 
         Add("t1", new JsonObject
         {
@@ -203,7 +245,9 @@ public sealed class LimitEfficiencyTests : ViewCase
             {
                 ["worker"] = new JsonArray(
                     new JsonObject { ["id"] = "s-1", ["session_id"] = "s-1" },
-                    new JsonObject { ["id"] = "s-2", ["session_id"] = "s-2" }),
+                    new JsonObject { ["id"] = "s-2", ["session_id"] = "s-2" },
+                    new JsonObject { ["id"] = hostedCodexSid, ["session_id"] = hostedCodexSid },
+                    new JsonObject { ["id"] = "s-ag", ["session_id"] = "s-ag", ["tool"] = "antigravity" }),
             },
         });
         AiflowJson.Write(Path.Combine(Store.Runs, "coordinator.json"), new JsonObject
@@ -211,7 +255,7 @@ public sealed class LimitEfficiencyTests : ViewCase
             ["sessions"] = new JsonObject { ["c-1"] = new JsonObject() },
         });
 
-        // Reviewer runs: one with positive reported cost, one one-shot with 0 tokens (ignored)
+        // Reviewer runs: default opencode with reported cost, hosted codex, explicit tool antigravity, and 0-token one-shot (ignored)
         var runsDir = Path.Combine(Store.Runs, "t1");
         Directory.CreateDirectory(runsDir);
         AiflowJson.Write(Path.Combine(runsDir, "reviewer.json"), new JsonObject
@@ -229,6 +273,26 @@ public sealed class LimitEfficiencyTests : ViewCase
                 },
                 new JsonObject
                 {
+                    ["at"] = Time.Iso(now.AddMinutes(-22)),
+                    ["hosted_sid"] = "codex-0000beef",
+                    ["model"] = "gpt-5.4",
+                    ["input"] = 40_000,
+                    ["output"] = 10_000,
+                    ["cache_read"] = 50_000,
+                    ["cache_write"] = 0,
+                },
+                new JsonObject
+                {
+                    ["at"] = Time.Iso(now.AddMinutes(-21)),
+                    ["tool"] = "antigravity",
+                    ["model"] = "gemini-4-neon",
+                    ["input"] = 15_000,
+                    ["output"] = 5_000,
+                    ["cache_read"] = 10_000,
+                    ["cache_write"] = 0,
+                },
+                new JsonObject
+                {
                     ["at"] = Time.Iso(now.AddMinutes(-20)),
                     ["model"] = "opencode-go/deepseek-v4.1-flash",
                     ["input"] = 0,
@@ -243,6 +307,8 @@ public sealed class LimitEfficiencyTests : ViewCase
         {
             new("claude", "acc1", "Max", "five_hour", resets, null, 10, now.AddMinutes(-10)),
             new("opencode", "acc2", "Go", "five_hour", resets, null, 25, now.AddMinutes(-10)),
+            new("codex", "acc3", "Pro", "five_hour", resets, null, 20, now.AddMinutes(-10)),
+            new("antigravity", "acc4", null, "five_hour", resets, null, 10, now.AddMinutes(-10)),
         };
 
         var prices = new Dictionary<string, Price>(StringComparer.Ordinal)
@@ -257,10 +323,10 @@ public sealed class LimitEfficiencyTests : ViewCase
             days: 7,
             clock: clock,
             prices: prices,
-            resolveSubscription: (tool, _) => tool is "claude" or "opencode" ? tool : null);
+            resolveSubscription: (tool, _) => tool is "claude" or "opencode" or "codex" or "antigravity" ? tool : null);
 
         var windows = resolved["windows"]!.AsArray().OfType<JsonObject>().ToList();
-        Assert.Equal(2, windows.Count);
+        Assert.Equal(4, windows.Count);
 
         var claudeWin = Assert.Single(windows, w => (string?)w["provider"] == "claude");
         // m1 (130k) + m2 (60k) + m3 (45k) = 235k (m1 counted once across s-1, s-2, c-1)
@@ -273,6 +339,17 @@ public sealed class LimitEfficiencyTests : ViewCase
         // Reported cost 1.25 is preserved by Prices.RunCost even though model is not in prices table
         Assert.Equal(1.25, (double)opencodeWin["cost"]!);
         Assert.Equal(0.05, (double)opencodeWin["cost_per_percent"]!);
+
+        var codexWin = Assert.Single(windows, w => (string?)w["provider"] == "codex");
+        // Hosted task turn: input 120k - cache_read 20k = 100k + output 30k = 130k no-cache (150k all);
+        // Hosted reviewer run: input 40k + output 10k = 50k no-cache (100k all) -> 180k no-cache, 250k all
+        Assert.Equal(180_000, (long)codexWin["tokens_no_cache"]!);
+        Assert.Equal(250_000, (long)codexWin["tokens_all"]!);
+
+        var agWin = Assert.Single(windows, w => (string?)w["provider"] == "antigravity");
+        // Explicit-tool task session: 40k no-cache (90k all) + explicit-tool reviewer run: 20k no-cache (30k all)
+        Assert.Equal(60_000, (long)agWin["tokens_no_cache"]!);
+        Assert.Equal(120_000, (long)agWin["tokens_all"]!);
     }
 
     private static string Message(string id, string model, DateTimeOffset at, long input, long output, long cacheRead, long cacheWrite) =>

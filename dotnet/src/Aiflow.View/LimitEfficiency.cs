@@ -360,16 +360,15 @@ public static class LimitEfficiency
         foreach (var group in grouped)
         {
             var qualifying = group.Where(w => w.Qualifying).ToList();
-            if (qualifying.Count == 0)
-            {
-                continue;
-            }
-
             var current = group
                 .Where(w => w.Current)
                 .OrderByDescending(w => w.ResetsAt)
                 .ThenByDescending(w => w.StartedAt)
                 .FirstOrDefault();
+            if (qualifying.Count == 0 && current is null)
+            {
+                continue;
+            }
 
             var plan = current?.Plan
                 ?? group.OrderByDescending(w => w.ResetsAt).Select(w => w.Plan).FirstOrDefault(p => p is { Length: > 0 });
@@ -396,8 +395,8 @@ public static class LimitEfficiency
                 ["window"] = group.Key.Window,
                 ["windows_count"] = qualifying.Count,
                 ["median_cost_per_percent"] = costs.Count > 0 ? ExactNumbers.Round(Median(costs), 4) : null,
-                ["median_tokens_no_cache_per_percent"] = ExactNumbers.Round(Median(noCache), 2),
-                ["median_tokens_all_per_percent"] = ExactNumbers.Round(Median(all), 2),
+                ["median_tokens_no_cache_per_percent"] = noCache.Count > 0 ? ExactNumbers.Round(Median(noCache), 2) : null,
+                ["median_tokens_all_per_percent"] = all.Count > 0 ? ExactNumbers.Round(Median(all), 2) : null,
                 ["current_used_percent"] = current is not null ? ExactNumbers.Round(current.UsedPercent, 1) : null,
                 ["current_cost_per_percent"] = current is { Qualifying: true } ? current.CostPerPercent : null,
                 ["current_tokens_no_cache_per_percent"] = current is { Qualifying: true } ? current.TokensNoCachePerPercent : null,
