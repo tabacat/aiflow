@@ -60,6 +60,12 @@
           "api": "1.6",
           "file": "packages/cli-pi-1.0.1.zip",
           "sha256": "d795c0861e31cf457e183ff8e96958e49ed5c199880382a5b9db786488593e8c"
+        },
+        {
+          "version": "1.0.2",
+          "api": "1.6",
+          "file": "packages/cli-pi-1.0.2.zip",
+          "sha256": "71790b2e961f316c535bd7d6027e069b12b453262d90326442af821a3fda3f1e"
         }
       ]
     },
