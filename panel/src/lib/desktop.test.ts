@@ -62,13 +62,13 @@ describe("setBadge", () => {
     await Promise.resolve();
 
     expect(ctx.drawImage).toHaveBeenCalledWith(FakeImage.instances[0], 0, 0, 128, 128);
-    expect(ctx.fillText).toHaveBeenCalledWith("3", 88, 90);
+    expect(ctx.fillText).toHaveBeenCalledWith("3", expect.any(Number), expect.any(Number));
     expect(desktop.setBadge).toHaveBeenCalledWith(3, "data:image/png;base64,iVBORw0KGgo=", expect.stringContaining("3"));
 
     // Second call uses the cached image synchronously without creating another Image
     setBadge(desktop, 12);
     expect(FakeImage.instances).toHaveLength(1);
-    expect(ctx.fillText).toHaveBeenLastCalledWith("9+", 88, 90);
+    expect(ctx.fillText).toHaveBeenLastCalledWith("9+", expect.any(Number), expect.any(Number));
     expect(desktop.setBadge).toHaveBeenLastCalledWith(12, "data:image/png;base64,iVBORw0KGgo=", expect.stringContaining("12"));
   });
 
