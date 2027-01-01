@@ -476,6 +476,9 @@ public sealed class TrayTests : ServiceCase
         Assert.Contains("tray-light.png", Tray.TrayPs, StringComparison.Ordinal);
         Assert.Contains("IsDark", Tray.TrayPs, StringComparison.Ordinal);
         Assert.Contains("UserPreferenceChanged", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("DisplaySettingsChanged", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("GetSystemMetricsForDpi", Tray.TrayPs, StringComparison.Ordinal);
+        Assert.Contains("GenericTypographic", Tray.TrayPs, StringComparison.Ordinal);
         Assert.Contains("DestroyIcon", Tray.TrayPs, StringComparison.Ordinal);
         Assert.Contains("217, 89, 38", Tray.TrayPs, StringComparison.Ordinal);
         Assert.Contains("'9+'", Tray.TrayPs, StringComparison.Ordinal);

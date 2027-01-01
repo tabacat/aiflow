@@ -42,26 +42,94 @@ export function paintTitleBar(desktop: DesktopBridge | undefined, header: HTMLEl
   desktop.setTitleBar({ color: toHex(style.backgroundColor, scrims), symbolColor: toHex(style.color, scrims) });
 }
 
-/** An orange circle with the number: the system's own badge is black in the Windows window. */
-function badgeImage(count: number): string {
+const ICON_SIZE = 128;
+const ICON_SRC = "/icon-192.png";
+
+let baseIcon: HTMLImageElement | null | undefined;
+let baseIconPromise: Promise<HTMLImageElement | null> | null = null;
+let badgeSeq = 0;
+
+function loadBaseIcon(): Promise<HTMLImageElement | null> {
+  if (baseIcon !== undefined) return Promise.resolve(baseIcon);
+  if (!baseIconPromise) {
+    baseIconPromise = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        baseIcon = img;
+        resolve(img);
+      };
+      img.onerror = () => {
+        baseIcon = null;
+        resolve(null);
+      };
+      img.src = ICON_SRC;
+    });
+  }
+  return baseIconPromise;
+}
+
+function drawFallbackTile(context: CanvasRenderingContext2D): void {
+  const r = 26;
+  const s = ICON_SIZE;
+  context.fillStyle = "#1A202A";
+  context.beginPath();
+  context.moveTo(r, 0);
+  context.arcTo(s, 0, s, s, r);
+  context.arcTo(s, s, 0, s, r);
+  context.arcTo(0, s, 0, 0, r);
+  context.arcTo(0, 0, s, 0, r);
+  context.closePath();
+  context.fill();
+}
+
+/** High-res 128x128 Takt app icon composited with an orange notification badge in the bottom-right corner. */
+function badgeImage(count: number, icon: HTMLImageElement | null): string | null {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 32;
-  const context = canvas.getContext("2d")!;
+  canvas.width = canvas.height = ICON_SIZE;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  if (icon) context.drawImage(icon, 0, 0, ICON_SIZE, ICON_SIZE);
+  else drawFallbackTile(context);
+
+  const cx = 88;
+  const cy = 88;
+  context.fillStyle = "#10141C";
+  context.beginPath();
+  context.arc(cx, cy, 39, 0, Math.PI * 2);
+  context.fill();
+
   context.fillStyle = "rgb(217, 89, 38)";
   context.beginPath();
-  context.arc(16, 16, 15, 0, Math.PI * 2);
+  context.arc(cx, cy, 35, 0, Math.PI * 2);
   context.fill();
+
   const text = count > 9 ? "9+" : String(count);
   context.fillStyle = "#fff";
-  context.font = `bold ${text.length > 1 ? 16 : 22}px "Segoe UI", sans-serif`;
+  context.font = `bold ${text.length > 1 ? 34 : 46}px "Segoe UI", sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(text, 16, 17);
+  context.fillText(text, cx, cy + 2);
   return canvas.toDataURL("image/png");
 }
 
 export function setBadge(desktop: DesktopBridge | undefined, count: number): void {
-  if (desktop?.setBadge)
-    desktop.setBadge(count, count ? badgeImage(count) : "", count ? T(`Takt: ждут вас — ${count}`, `Takt: waiting for you: ${count}`) : "");
-  else if (navigator.setAppBadge) (count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined);
+  const seq = ++badgeSeq;
+  if (desktop?.setBadge) {
+    if (count <= 0) {
+      desktop.setBadge(0, "", "");
+      return;
+    }
+    const description = T(`Takt: ждут вас — ${count}`, `Takt: waiting for you: ${count}`);
+    const emit = (icon: HTMLImageElement | null): void => {
+      if (seq !== badgeSeq) return;
+      const image = badgeImage(count, icon);
+      if (image) desktop.setBadge!(count, image, description);
+    };
+    if (baseIcon !== undefined) emit(baseIcon);
+    else void loadBaseIcon().then(emit);
+  } else if (navigator.setAppBadge) {
+    (count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined);
+  }
 }

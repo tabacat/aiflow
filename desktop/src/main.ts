@@ -232,6 +232,13 @@ function startUp(): void {
   }
 }
 
+const ICON_PATH = join(__dirname, "..", "assets", "icon.ico");
+let defaultIcon: Electron.NativeImage | null = null;
+
+function getDefaultIcon(): Electron.NativeImage {
+  return (defaultIcon ??= nativeImage.createFromPath(ICON_PATH));
+}
+
 /** What every window of the panel shares: frameless, the title-bar overlay of the theme, the sandboxed preload. */
 function panelWindowOptions(): Electron.BrowserWindowConstructorOptions {
   const t = theme();
@@ -240,7 +247,7 @@ function panelWindowOptions(): Electron.BrowserWindowConstructorOptions {
     minHeight: 360,
     title: "Takt",
     backgroundColor: t.bg,
-    icon: join(__dirname, "..", "assets", "icon.ico"),
+    icon: ICON_PATH,
     // transparent and not hidden: the page of a hidden window stops drawing, and a check would see another panel
     ...(args.background ? { show: false, opacity: 0, focusable: false, skipTaskbar: true } : {}),
     titleBarStyle: "hidden",
@@ -455,7 +462,7 @@ if (!app.requestSingleInstanceLock()) {
     sender.setTitleBarOverlay({ color: v.color, symbolColor: v.symbolColor, height: OVERLAY_HEIGHT });
   });
 
-  // the coloured badge on the taskbar button of the window that sent it (the black one of navigator.setAppBadge is not wanted)
+  // the composited taskbar icon with the waiting count (setOverlayIcon hardcodes 16x16 in Electron and blurs on HiDPI)
   ipcMain.on("takt:badge", (event, value: unknown) => {
     const sender = BrowserWindow.fromWebContents(event.sender);
     if (!sender || sender.isDestroyed() || !isPanel(event.senderFrame?.url ?? "", origin())) return;
@@ -464,10 +471,14 @@ if (!app.requestSingleInstanceLock()) {
     if (!badge) return;
     if (badge.count === 0 || !("dataUrl" in badge)) {
       sender.setOverlayIcon(null, "");
+      sender.setIcon(getDefaultIcon());
       return;
     }
     const image = nativeImage.createFromDataURL(badge.dataUrl);
-    if (!image.isEmpty()) sender.setOverlayIcon(image, badge.description);
+    if (!image.isEmpty()) {
+      sender.setOverlayIcon(null, "");
+      sender.setIcon(image);
+    }
   });
 
   // the folder of a new project ("Add project" of the panel): the system picker over the panel window

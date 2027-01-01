@@ -54,6 +54,8 @@ namespace Aiflow
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(NativePoint point, int flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+        [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, uint dpi);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr handle);
 
@@ -116,6 +118,44 @@ namespace Aiflow
             id.Id = Convert.ToInt32(typeof(NotifyIcon).GetField("id", Hidden).GetValue(icon));
             NativeRect r;
             return Shell_NotifyIconGetRect(ref id, out r) == 0 ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
+        }
+
+        // native small-icon size for the monitor that hosts the tray icon (SM_CXSMICON = 49)
+        public static int IconSize(NotifyIcon icon)
+        {
+            int size = 0;
+            try
+            {
+                IntPtr monitor = IntPtr.Zero;
+                if (icon != null)
+                {
+                    try
+                    {
+                        Rectangle box = IconBox(icon);
+                        if (!box.IsEmpty)
+                        {
+                            NativePoint center = new NativePoint { X = box.Left + box.Width / 2, Y = box.Top + box.Height / 2 };
+                            monitor = MonitorFromPoint(center, 2); // MONITOR_DEFAULTTONEAREST
+                        }
+                    }
+                    catch { }
+                }
+                if (monitor == IntPtr.Zero)
+                    monitor = MonitorFromPoint(new NativePoint { X = 0, Y = 0 }, 1); // MONITOR_DEFAULTTOPRIMARY
+                uint x, y;
+                if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out x, out y) == 0 && x > 0)
+                {
+                    try { size = GetSystemMetricsForDpi(49, x); }
+                    catch (EntryPointNotFoundException) { size = (int)Math.Round(16 * (x / 96f)); }
+                }
+            }
+            catch (DllNotFoundException) { }
+            if (size <= 0)
+            {
+                try { size = GetSystemMetrics(49); } catch { }
+            }
+            if (size <= 0) size = 16;
+            return Math.Max(16, Math.Min(64, size));
         }
 
         // the menu with its items, at each opening: the theme and the monitor can be other ones
@@ -241,32 +281,49 @@ function Get-IsDark {
   } catch { return $true }
 }
 
-function New-TaktIcon([int]$count, [bool]$dark) {
-  $bmp = New-Object System.Drawing.Bitmap 32, 32
+function Get-IconSize {
+  if ($script:look) {
+    try { return [Aiflow.MenuLook]::IconSize($script:ni) } catch { }
+  }
+  try {
+    $w = [System.Windows.Forms.SystemInformation]::SmallIconSize.Width
+    if ($w -gt 0) { return [Math]::Max(16, [Math]::Min(64, $w)) }
+  } catch { }
+  return 32
+}
+
+function New-TaktIcon([int]$count, [bool]$dark, [int]$px = 32) {
+  $bmp = New-Object System.Drawing.Bitmap $px, $px
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
   $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
   $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
   $g.Clear([System.Drawing.Color]::Transparent)
   $file = Join-Path $HomeDir ($(if ($dark) { 'tray-dark.png' } else { 'tray-light.png' }))
   if (Test-Path $file) {
     $img = [System.Drawing.Image]::FromFile($file)
-    try { $g.DrawImage($img, 0, 0, 32, 32) } finally { $img.Dispose() }
+    try { $g.DrawImage($img, 0, 0, $px, $px) } finally { $img.Dispose() }
   } else {
+    $pad = [Math]::Max(1, [int][Math]::Round($px / 16.0))
     $fallbackBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(217, 119, 6))
-    try { $g.FillEllipse($fallbackBrush, 2, 2, 28, 28) } finally { $fallbackBrush.Dispose() }
+    try { $g.FillEllipse($fallbackBrush, $pad, $pad, ($px - 2 * $pad), ($px - 2 * $pad)) } finally { $fallbackBrush.Dispose() }
   }
   if ($count -gt 0) {
+    $d = [float][Math]::Round($px * 0.75)
+    $x = [float]($px - $d)
+    $y = [float]($px - $d)
     $badgeBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(217, 89, 38))
     $text = if ($count -gt 9) { '9+' } else { "$count" }
-    $size = if ($text.Length -gt 1) { 10 } else { 12 }
+    $size = if ($text.Length -gt 1) { [float]($d * 0.56) } else { [float]($d * 0.76) }
     $font = New-Object System.Drawing.Font('Segoe UI', $size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-    $fmt = New-Object System.Drawing.StringFormat
+    $fmt = New-Object System.Drawing.StringFormat ([System.Drawing.StringFormat]::GenericTypographic)
     $fmt.Alignment = [System.Drawing.StringAlignment]::Center
     $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
+    $fmt.FormatFlags = [System.Drawing.StringFormatFlags]::NoWrap
     try {
-      $g.FillEllipse($badgeBrush, 13, 13, 18, 18)
-      $g.DrawString($text, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF 13, 13, 18, 18), $fmt)
+      $g.FillEllipse($badgeBrush, $x, $y, $d, $d)
+      $g.DrawString($text, $font, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF $x, $y, $d, $d), $fmt)
     } finally {
       $fmt.Dispose(); $font.Dispose(); $badgeBrush.Dispose()
     }
@@ -278,8 +335,8 @@ function New-TaktIcon([int]$count, [bool]$dark) {
 }
 
 $script:iconHandle = [IntPtr]::Zero
-function Set-TrayIcon([int]$count, [bool]$dark) {
-  $next = New-TaktIcon $count $dark
+function Set-TrayIcon([int]$count, [bool]$dark, [int]$px = 32) {
+  $next = New-TaktIcon $count $dark $px
   $oldIcon = $script:ni.Icon
   $oldHandle = $script:iconHandle
   $script:ni.Icon = $next.Icon
@@ -375,6 +432,7 @@ function Open-Panel {
 
 function Stop-Tray {
   try { if ($script:themeHandler) { [Microsoft.Win32.SystemEvents]::remove_UserPreferenceChanged($script:themeHandler) } } catch { }
+  try { if ($script:displayHandler) { [Microsoft.Win32.SystemEvents]::remove_DisplaySettingsChanged($script:displayHandler) } } catch { }
   try { $script:timer.Stop(); $script:ni.Visible = $false; $script:ni.Dispose() } catch { }
   if ($script:iconHandle -ne [IntPtr]::Zero -and $script:look) { try { [void][Aiflow.MenuLook]::DestroyIcon($script:iconHandle) } catch { } }
   try { $mutex.ReleaseMutex() } catch { }
@@ -499,12 +557,15 @@ function New-MenuOpener {
 
 $script:count = -1
 $script:dark = $null
+$script:iconSize = 0
 function Sync-IconTheme([int]$n) {
   $isDark = Get-IsDark
-  if ($n -ne $script:count -or $isDark -ne $script:dark) {
+  $px = Get-IconSize
+  if ($n -ne $script:count -or $isDark -ne $script:dark -or $px -ne $script:iconSize) {
     $script:count = $n
     $script:dark = $isDark
-    Set-TrayIcon $n $isDark
+    $script:iconSize = $px
+    Set-TrayIcon $n $isDark $px
   }
 }
 
@@ -538,6 +599,8 @@ Sync-IconTheme 0
 $script:ni.Text = 'Takt'
 $script:themeHandler = [Microsoft.Win32.UserPreferenceChangedEventHandler]{ Sync-IconTheme $(if ($script:count -ge 0) { $script:count } else { 0 }) }
 try { [Microsoft.Win32.SystemEvents]::add_UserPreferenceChanged($script:themeHandler) } catch { }
+$script:displayHandler = [System.EventHandler]{ Sync-IconTheme $(if ($script:count -ge 0) { $script:count } else { 0 }) }
+try { [Microsoft.Win32.SystemEvents]::add_DisplaySettingsChanged($script:displayHandler) } catch { }
 $script:menu = New-Object System.Windows.Forms.ContextMenuStrip
 Build-Menu # the first build is the slowest one: not at the first click
 $script:ni.ContextMenuStrip = New-MenuOpener
