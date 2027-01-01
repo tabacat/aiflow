@@ -33,6 +33,73 @@ export function daily(url: string) {
   return { ...rest, days: count, rows: Array.from({ length: count }, (_, index) => ({ ...rows[(first + index) % rows.length]!,date: new Date(now - (count - 1 - index) * 864e5).toLocaleDateString("sv") })) };
 }
 
+function limitEfficiency() {
+  const now = Date.now();
+  const hoursAgo = (hours: number) => new Date(now - hours * 3600_000).toISOString();
+  return {
+    min_percent: 5,
+    summary: [
+      {
+        provider: "claude",
+        provider_name: "Claude",
+        plan: "Max",
+        window: "five_hour",
+        windows_count: 6,
+        median_cost_per_percent: 1.84,
+        median_tokens_no_cache_per_percent: 112_000,
+        median_tokens_all_per_percent: 1_950_000,
+        current_used_percent: 34,
+        current_cost_per_percent: 1.91,
+        current_tokens_no_cache_per_percent: 118_000,
+        models: [
+          { model: "claude-opus-5-5", share: 0.72 },
+          { model: "claude-sonnet-5-5", share: 0.28 },
+        ],
+      },
+      {
+        provider: "claude",
+        provider_name: "Claude",
+        plan: "Max",
+        window: "week",
+        windows_count: 3,
+        median_cost_per_percent: 14.2,
+        median_tokens_no_cache_per_percent: 890_000,
+        median_tokens_all_per_percent: 16_400_000,
+        current_used_percent: 62,
+        current_cost_per_percent: 13.8,
+        current_tokens_no_cache_per_percent: 860_000,
+        models: [
+          { model: "claude-opus-5-5", share: 0.65 },
+          { model: "claude-sonnet-5-5", share: 0.35 },
+        ],
+      },
+    ],
+    windows: [
+      {
+        provider: "claude",
+        provider_name: "Claude",
+        plan: "Max",
+        window: "five_hour",
+        started_at: hoursAgo(3),
+        resets_at: hoursAgo(-2),
+        current: true,
+        used_percent: 34,
+        tokens_no_cache: 4_012_000,
+        tokens_all: 68_000_000,
+        cost: 64.94,
+        cost_per_percent: 1.91,
+        tokens_no_cache_per_percent: 118_000,
+        tokens_all_per_percent: 2_000_000,
+        unexplained_percent: 0,
+        models: [
+          { model: "claude-opus-5-5", share: 0.78 },
+          { model: "claude-sonnet-5-5", share: 0.22 },
+        ],
+      },
+    ],
+  };
+}
+
 export const terminalId = (task: string | null, project = HOME): string => `t-${task ?? (project === HOME ? "home" : project)}`;
 
 export const terminal = (project: string, task: string | null, more: Partial<TerminalInfo> = {}): TerminalInfo => ({
@@ -97,6 +164,7 @@ export class StoryService {
       "GET /api/state": () => this.#state(),
       "GET /api/usage": () => (this.#state().projects.length ? answer("usage") : { ...answer("usage"), rows: [], unpriced: [], totals: {} }),
       "GET /api/daily": ({ url }) => (this.#state().projects.length ? daily(url) : { ...daily(url), rows: [] }),
+      "GET /api/limit_efficiency": () => (this.#state().projects.length ? limitEfficiency() : { min_percent: 5, summary: [], windows: [] }),
       "GET /api/script_log": () => ({ text: "> build\n> vite build\n\nbuilt in 1.2 s\n", truncated: false }),
       "GET /api/agent_result": () => ({ state: "done", format: "markdown", result: "# The order of ideas\n\n1. Fast search\n2. Export to CSV\n", attempt: 1, attempts: 3, refusal: null }),
       "GET /api/nodes": nodes,

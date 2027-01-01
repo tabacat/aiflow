@@ -89,7 +89,7 @@
 <section aria-labelledby="limit-efficiency">
   <h2 id="limit-efficiency">
     {T("Расход на 1% лимита", "Cost of 1% limit")}
-    <span>{T("· по окнам подписок", "· by subscription windows")}</span>
+    <span>{T("· по окнам подписок · все проекты", "· by subscription windows · all projects")}</span>
   </h2>
 
   {#if loading && !data}
@@ -137,7 +137,7 @@
       <details>
         <summary>{T(`История окон (${data.windows.length})`, `Window history (${data.windows.length})`)}</summary>
         <DataTable columns={historyColumns} left={2} card cell="7px 12px" dim={loading}>
-          {#each data.windows as w (`${w.provider}:${w.window}:${w.resets_at}`)}
+          {#each data.windows as w (`${w.provider}:${w.window}:${w.resets_at}:${w.started_at}`)}
             <tr>
               <td>
                 <span class="period">{time(w.started_at)} – {time(w.resets_at)}</span>

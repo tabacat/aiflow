@@ -32,6 +32,7 @@ public sealed partial class ServiceHost : IEventSink
     private readonly ReleaseCheck _release;
     private readonly Plugins.AgentChecks _agentChecks;
     private Node.INodeClient? _node;
+    private SessionStore? _sessionStore;
 
     public ServiceHost(ServiceSeams? seams = null)
     {
@@ -41,7 +42,7 @@ public sealed partial class ServiceHost : IEventSink
         Sessions = new SessionCache(Seams);
         _limits = new Lazy<Limits.LimitsMonitor>(() => new Limits.LimitsMonitor(Seams, AiflowPaths.Home(), () => Client.Projects(),
             Hurry, () => ToastTexts.Link(new ToastPanel(ServiceState.PanelUrl(ServiceState.Info()), AppLinks: Seams.AppLinks())),
-            log: LogLine, holdsChanged: NodeStateChanged));
+            log: LogLine, holdsChanged: NodeStateChanged, sessionStore: () => _sessionStore));
         _release = new ReleaseCheck(Seams, LogLine);
         _agentChecks = new Plugins.AgentChecks(Seams.AgentChecks ?? new Plugins.LaterChecks(() => Plugins.Checks), Hurry, LogLine, Seams.Clock);
         _plugins = new Lazy<Plugins.AppPlugins>(() => new Plugins.AppPlugins(Seams, AiflowPaths.Home(), Feed.Changed, LogLine,

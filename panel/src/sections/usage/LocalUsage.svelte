@@ -11,6 +11,8 @@
   import { findProject, projectName } from "../../lib/tasks.ts";
   import type { Usage } from "../../lib/types.ts";
   import { ProviderCards, subscriptionsOf } from "../limits/index.ts";
+  import type { WindowEfficiency } from "../limits/ProviderCards.svelte";
+  import type { LimitEfficiencyData } from "../stats/LimitEfficiency.svelte";
   import { usageColumns } from "./columns.ts";
   import { cents, longTokens, projectModels, sum, unpricedText, type Period, type UsageReport } from "./usage.ts";
 
@@ -20,8 +22,20 @@
   const { api, store, ui } = getPanel();
   let period = $state<Period>(PERIODS.find((value) => value === readText(STORED)) ?? "week");
   const report = new Polled<UsageReport>(api, () => (ui.tab === "usage" && store.state ? `/api/usage?period=${period}&project=${encodeURIComponent(ui.project)}` : null));
-
   const subscriptions = $derived(subscriptionsOf(store.state));
+  const efficiencyReport = new Polled<LimitEfficiencyData>(api, () => (ui.tab === "usage" && store.state && subscriptions ? "/api/limit_efficiency?days=7" : null));
+  const windowEfficiency = $derived.by(() => {
+    const map: Record<string, WindowEfficiency> = {};
+    for (const row of efficiencyReport.data?.summary ?? []) {
+      if (row.current_cost_per_percent != null || row.current_tokens_no_cache_per_percent != null) {
+        map[`${row.provider}:${row.window}`] = {
+          costPerPercent: row.current_cost_per_percent,
+          tokensNoCachePerPercent: row.current_tokens_no_cache_per_percent,
+        };
+      }
+    }
+    return map;
+  });
   const project = $derived(ui.project ? findProject(store.state, ui.project) : undefined);
   const rows = $derived(report.data?.rows ?? []);
   const totals = $derived(report.data?.totals);
@@ -79,7 +93,7 @@
   {#if subscriptions}
     <section>
       <h2>{T("Лимиты", "Limits")}</h2>
-      <ProviderCards {subscriptions} />
+      <ProviderCards {subscriptions} efficiency={windowEfficiency} />
     </section>
   {/if}
 

@@ -1,13 +1,28 @@
+<script lang="ts" module>
+  export interface WindowEfficiency {
+    costPerPercent: number | null;
+    tokensNoCachePerPercent: number | null;
+  }
+</script>
+
 <script lang="ts">
-  import { fullTime } from "../../lib/format.ts";
+  import { fullTime, money, tokens } from "../../lib/format.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import { forecast, hasData, isLive, percent, resetText, scale, status, statusWord, verdict, windowLabel, windowTip } from "./limits.ts";
   import type { Subscription } from "./subscriptions.ts";
 
   /** The usage page: a card for each subscription with the verdict and the scale of each window. */
-  let { subscriptions }: { subscriptions: Subscription[] } = $props();
+  let { subscriptions, efficiency }: { subscriptions: Subscription[]; efficiency?: Record<string, WindowEfficiency> } = $props();
   /** The caption of the mark does not go over the ends of the scale. */
   const shift = (target: number) => (target < 12 ? "0" : target > 88 ? "-100%" : "-50%");
+
+  function perPercentText(entry: WindowEfficiency | undefined): string {
+    if (!entry) return "";
+    const parts: string[] = [];
+    if (entry.costPerPercent != null) parts.push(`~${money(entry.costPerPercent)}`);
+    if (entry.tokensNoCachePerPercent != null) parts.push(tokens(Math.round(entry.tokensNoCachePerPercent)));
+    return parts.length ? `${parts.join(" · ")} / 1%` : "";
+  }
 </script>
 
 <div class="cards">
@@ -24,11 +39,13 @@
       {#each data ? provider.windows : [] as window (window.id)}
         {const { used, target, caption } = $derived(scale(window))}
         {const ahead = $derived(forecast(window))}
+        {const rate = $derived(isLive(window) ? perPercentText(efficiency?.[`${provider.id}:${window.id}`]) : "")}
         <div class="window" title={windowTip(window)}>
           <div class="text">
             <span class="label">{windowLabel(window.id)}</span>
             <span class="reset">{resetText(window)}</span>
             {#if ahead}<span class={["forecast", window.state]}>{ahead}</span>{/if}
+            {#if rate}<span class="rate">{rate}</span>{/if}
           </div>
           <div class="bar">
             <div class="track">
@@ -63,6 +80,7 @@
   .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12.5px; }
   .label { font-size: 14px; }
   .reset { color: var(--faint); }
+  .rate { color: var(--muted); font-variant-numeric: tabular-nums; }
   .bar { padding-top: 7px; }
   .track { position: relative; height: 8px; border-radius: 4px; background: var(--lim-track); }
   .fill { position: absolute; inset: 0 auto 0 0; min-width: 4px; border-radius: 3px; background: var(--lim-ok); }

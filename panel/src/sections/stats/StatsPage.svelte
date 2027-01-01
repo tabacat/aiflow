@@ -11,6 +11,7 @@
   import { findProject, projectName } from "../../lib/tasks.ts";
   import AgentsRow from "./AgentsRow.svelte";
   import Chart from "./Chart.svelte";
+  import LimitEfficiency, { type LimitEfficiencyData } from "./LimitEfficiency.svelte";
   import ModelsRow from "./ModelsRow.svelte";
   import PluginAgentsRow from "./PluginAgentsRow.svelte";
   import ProjectsTable from "./ProjectsTable.svelte";
@@ -26,6 +27,7 @@
   /** A project that is gone counts as all projects. */
   const project = $derived(ui.project ? findProject(store.state, ui.project) : undefined);
   const report = new Polled<DailyReport>(api, () => (ui.tab === "stats" && store.state ? `/api/daily?days=${period}&project=${encodeURIComponent(project?.key ?? "")}` : null));
+  const efficiency = new Polled<LimitEfficiencyData>(api, () => (ui.tab === "stats" && store.state ? `/api/limit_efficiency?days=${period}` : null));
 
   const rows = $derived(report.data?.rows ?? []);
   const dates = $derived(rows.map((row) => row.date));
@@ -184,6 +186,8 @@
   </div>
 
   <ProjectsTable {projects} />
+
+  <LimitEfficiency data={efficiency.data} loading={efficiency.busy} error={efficiency.error} />
 
   <details>
     <summary><i><Icon name="chevron" size={10} /></i>{T("Таблица по дням", "Table by day")}<span>{T(`· ${days} дн.`, `· ${days} days`)}</span></summary>

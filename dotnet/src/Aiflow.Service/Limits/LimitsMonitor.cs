@@ -51,6 +51,7 @@ public sealed class LimitsMonitor : IPanelLimits
     private readonly Action<Action> _run;
     private readonly Action<string> _log;
     private readonly Action _holdsChanged;
+    private readonly Func<SessionStore?>? _sessionStore;
     private string? _pausedUntil;
     private (DateTimeOffset At, Dictionary<string, int> Tasks)? _waiting;
 
@@ -65,8 +66,10 @@ public sealed class LimitsMonitor : IPanelLimits
     /// <param name="run">Runs the fetch beside the loop; null: the thread pool.</param>
     /// <param name="log">A line of the service log.</param>
     /// <param name="holdsChanged">A subscription started or stopped to wait for the user.</param>
+    /// <param name="sessionStore">Optional accessor for the SQLite session store used to record and read limit samples.</param>
     public LimitsMonitor(ServiceSeams seams, string home, Func<IReadOnlyList<string>> roots, Action<string> hurry,
-        Func<string?> link, Action<Action>? run = null, Action<string>? log = null, Action? holdsChanged = null)
+        Func<string?> link, Action<Action>? run = null, Action<string>? log = null, Action? holdsChanged = null,
+        Func<SessionStore?>? sessionStore = null)
     {
         _seams = seams;
         _home = home;
@@ -76,12 +79,27 @@ public sealed class LimitsMonitor : IPanelLimits
         _run = run ?? (work => ThreadPool.QueueUserWorkItem(_ => work()));
         _log = log ?? (_ => { });
         _holdsChanged = holdsChanged ?? (() => { });
+        _sessionStore = sessionStore;
     }
 
     private DateTimeOffset Now => _seams.Clock.GetUtcNow();
 
     /// <inheritdoc/>
     public JsonNode? Limits() => WithHolds(Compute(GlobalSettings.Read(_home)));
+
+    /// <inheritdoc/>
+    public IReadOnlyList<LimitSample> Samples(DateTimeOffset since)
+    {
+        try
+        {
+            return _sessionStore?.Invoke()?.ReadLimitSamples(since) ?? [];
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or ObjectDisposedException)
+        {
+            _log($"{SessionStore.FileName}: {e.Message}");
+            return [];
+        }
+    }
 
     /// <summary>One round: due plugin fetches, holds, notifications and pause.</summary>
     public void Tick()
@@ -374,6 +392,7 @@ public sealed class LimitsMonitor : IPanelLimits
         }
 
         var dropHolds = new List<string>();
+        var samplesToRecord = new List<LimitSample>();
         var retryForKeyChange = false;
         lock (_lock)
         {
@@ -472,7 +491,13 @@ public sealed class LimitsMonitor : IPanelLimits
                 }
 
                 _pluginLimits[d.PluginId] = nextMap;
+                CollectActiveSamples(nextMap.Values, Now, samplesToRecord);
             }
+        }
+
+        if (samplesToRecord.Count > 0)
+        {
+            RecordSamples(samplesToRecord, Now);
         }
 
         if (retryForKeyChange)
@@ -484,6 +509,47 @@ public sealed class LimitsMonitor : IPanelLimits
         foreach (var pid in dropHolds.Distinct(StringComparer.Ordinal))
         {
             EndPluginHold(pid);
+        }
+    }
+
+    private static void CollectActiveSamples(IEnumerable<ProviderData> providers, DateTimeOffset now, List<LimitSample> dest)
+    {
+        foreach (var p in providers)
+        {
+            if (p.Status != "ok" || p.FetchedAt is not { } fetchedAt)
+            {
+                continue;
+            }
+
+            foreach (var w in p.Windows)
+            {
+                if (w.NotStarted || w.ResetsAt is not { } resetsAt || resetsAt <= fetchedAt || resetsAt <= now)
+                {
+                    continue;
+                }
+
+                dest.Add(new LimitSample(
+                    p.Id,
+                    p.Account,
+                    p.Plan,
+                    w.Id,
+                    resetsAt,
+                    w.DurationMinutes,
+                    Math.Clamp(w.UsedPercent, 0, 100),
+                    fetchedAt));
+            }
+        }
+    }
+
+    private void RecordSamples(IReadOnlyList<LimitSample> samples, DateTimeOffset now)
+    {
+        try
+        {
+            _sessionStore?.Invoke()?.RecordLimitSamples(samples, now);
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or ObjectDisposedException)
+        {
+            _log($"{SessionStore.FileName}: {e.Message}");
         }
     }
 
