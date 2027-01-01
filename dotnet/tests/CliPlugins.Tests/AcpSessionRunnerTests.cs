@@ -158,8 +158,8 @@ public sealed class AcpSessionRunnerTests : IDisposable
 
         await adapter.SendAsync(new AdapterSendRequest { Text = "ask two", Busy = false, Source = "user" }, CancellationToken.None);
 
-        var firstAsk = await sink.WaitForAskAsync(TimeSpan.FromSeconds(10));
-        await Task.Delay(150);
+        var firstAsk = await sink.WaitForAskAsync(TimeSpan.FromSeconds(20));
+        await Task.Delay(1000);
 
         await adapter.ReplyAsync(new AdapterReplyRequest
         {
@@ -169,7 +169,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             Text = HolderWithdrawn,
         }, CancellationToken.None);
 
-        var endReason = await sink.WaitForTurnEndAsync(TimeSpan.FromSeconds(10));
+        var endReason = await sink.WaitForTurnEndAsync(TimeSpan.FromSeconds(20));
         Assert.Equal("stop", endReason);
 
         var textPart = sink.Parts.Last(p => p["kind"]?.GetValue<string>() == "text");

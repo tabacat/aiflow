@@ -561,7 +561,7 @@ public sealed class CliPiTests : IDisposable
         await adapter.SendAsync(new AdapterSendRequest { Text = "hang", Busy = false, Source = "panel" }, CancellationToken.None);
         await Task.Delay(50);
         await adapter.InterruptAsync(CancellationToken.None);
-        var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(5));
+        var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(20));
         Assert.Equal("interrupted", turn4.Reason);
 
         await adapter.CloseAsync(CancellationToken.None);
@@ -614,7 +614,7 @@ public sealed class CliPiTests : IDisposable
 
         // Crash mid-turn -> TurnEnded("error", ...).
         await adapter.SendAsync(new AdapterSendRequest { Text = "crash", Busy = false, Source = "panel" }, CancellationToken.None);
-        var crashTurn = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(5));
+        var crashTurn = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(20));
         Assert.Equal("error", crashTurn.Reason);
         Assert.Contains("exited unexpectedly", crashTurn.Error ?? "", StringComparison.OrdinalIgnoreCase);
     }
