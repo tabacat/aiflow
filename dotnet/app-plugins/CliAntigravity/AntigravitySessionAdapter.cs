@@ -19,6 +19,7 @@ public sealed class AntigravitySessionAdapter : ISessionAdapter
             AuthMethod = _ => null,
             Steers = true,
             Resumes = true,
+            CompactCommand = "/compact",
             GetSettings = launch => new AcpSettings(
                 Mode: AsString(launch?["mode"]),
                 ModeFallbacks: new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -58,6 +59,9 @@ public sealed class AntigravitySessionAdapter : ISessionAdapter
 
     public Task ReplyAsync(AdapterReplyRequest request, CancellationToken cancellationToken) =>
         _runner.ReplyAsync(request, cancellationToken);
+
+    public Task<AdapterCompacted?> CompactAsync(CancellationToken cancellationToken) =>
+        _runner.CompactAsync(cancellationToken);
 
     public Task CloseAsync(CancellationToken cancellationToken) =>
         _runner.CloseAsync(cancellationToken);

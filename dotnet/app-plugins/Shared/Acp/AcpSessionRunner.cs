@@ -18,6 +18,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
     private static readonly TimeSpan InitializeTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SessionTimeout = TimeSpan.FromSeconds(180);
     private static readonly TimeSpan AuthenticateTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan CompactTimeout = TimeSpan.FromMinutes(3);
 
     private readonly AcpAdapterOptions _options = options;
     private readonly string _runId = Guid.NewGuid().ToString("N")[..8];
@@ -42,6 +43,9 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
     private string _session = string.Empty;
     private bool _live;
     private bool _prompting;
+    private bool _compacting;
+    private long? _compactAfter;
+    private HashSet<string>? _availableCommands;
     private int _openPrompts;
     private Exception? _failure;
     private bool _cancelling;
@@ -272,6 +276,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
                     {
                         ThreadId = request.ThreadId,
                         MidTurn = _options.Steers ? null : "never",
+                        SupportsCompact = !string.IsNullOrEmpty(_options.CompactCommand),
                     };
                 }
                 catch (RpcErrorException e) when (e.Code == NotFound)
@@ -318,6 +323,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         {
             ThreadId = sessionId,
             MidTurn = _options.Steers ? null : "never",
+            SupportsCompact = !string.IsNullOrEmpty(_options.CompactCommand),
         };
     }
 
@@ -342,12 +348,75 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         }
     }
 
+    public async Task<AdapterCompacted?> CompactAsync(CancellationToken cancellationToken)
+    {
+        var command = _options.CompactCommand;
+        if (string.IsNullOrEmpty(command))
+        {
+            return null;
+        }
+
+        string session;
+        lock (_gate)
+        {
+            if (!_live || _closed || _gone)
+            {
+                throw new InvalidOperationException($"{_options.Name}: session is not active");
+            }
+
+            if (_prompting || _compacting)
+            {
+                throw new InvalidOperationException($"{_options.Name}: a turn or compaction is already in progress");
+            }
+
+            var cmdName = command.TrimStart('/');
+            if (_availableCommands is not null && !_availableCommands.Contains(cmdName))
+            {
+                return new AdapterCompacted { Unsupported = true };
+            }
+
+            _compacting = true;
+            _compactAfter = null;
+            session = _session;
+        }
+
+        try
+        {
+            var response = await CallAsync("session/prompt", new JsonObject
+            {
+                ["sessionId"] = session,
+                ["prompt"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = command }),
+            }, CompactTimeout, cancellationToken).ConfigureAwait(false);
+
+            if (AsString(response["stopReason"]) == "cancelled")
+            {
+                throw new InvalidOperationException("compaction cancelled");
+            }
+
+            await Task.Delay(20, CancellationToken.None).ConfigureAwait(false);
+            int? after;
+            lock (_gate)
+            {
+                after = _compactAfter is long a and > 0 ? (int)Math.Min(a, int.MaxValue) : null;
+            }
+
+            return new AdapterCompacted { After = after };
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _compacting = false;
+            }
+        }
+    }
+
     public Task InterruptAsync(CancellationToken cancellationToken)
     {
         string session;
         lock (_gate)
         {
-            if (!_prompting)
+            if (!_prompting && !_compacting)
             {
                 return Task.CompletedTask;
             }
@@ -924,6 +993,38 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
 
     private void OnUpdate(JsonObject paramsObj)
     {
+        if (paramsObj["update"] is not JsonObject update)
+        {
+            return;
+        }
+
+        var kind = AsString(update["sessionUpdate"]);
+        if (kind == "available_commands_update")
+        {
+            var updateSession = AsString(paramsObj["sessionId"]);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (update["availableCommands"] is JsonArray cmds)
+            {
+                foreach (var c in cmds.OfType<JsonObject>())
+                {
+                    if (AsString(c["name"]) is { Length: > 0 } name)
+                    {
+                        names.Add(name.TrimStart('/'));
+                    }
+                }
+            }
+
+            lock (_gate)
+            {
+                if (string.IsNullOrEmpty(_session) || updateSession == _session)
+                {
+                    _availableCommands = names;
+                }
+            }
+
+            return;
+        }
+
         lock (_gate)
         {
             if (!_live || AsString(paramsObj["sessionId"]) != _session)
@@ -932,12 +1033,6 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
             }
         }
 
-        if (paramsObj["update"] is not JsonObject update)
-        {
-            return;
-        }
-
-        var kind = AsString(update["sessionUpdate"]);
         if (kind == "usage_update")
         {
             var used = NumLong(update["used"]);
@@ -1181,6 +1276,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
     private void RecordUsage(long used, long window, double? amount, AcpUsage? tokens)
     {
         bool costChanged = false;
+        bool compacting;
         AcpUsage? toEmit;
         lock (_gate)
         {
@@ -1195,10 +1291,17 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
                 costChanged = true;
             }
 
-            _turnContext = Math.Max(0, used);
+            var clamped = Math.Max(0, used);
+            _turnContext = clamped;
             if (window > 0)
             {
                 _turnWindow = window;
+            }
+
+            compacting = _compacting;
+            if (compacting)
+            {
+                _compactAfter = clamped;
             }
 
             if (tokens is not null)
@@ -1214,7 +1317,10 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
             _sink?.State(new JsonObject { ["cost"] = _cost });
         }
 
-        EmitUsage(toEmit);
+        if (!compacting)
+        {
+            EmitUsage(toEmit);
+        }
     }
 
     private void EmitUsage(AcpUsage? tokens)

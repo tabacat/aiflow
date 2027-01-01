@@ -337,6 +337,132 @@ public sealed class AcpSessionRunnerTests : IDisposable
         Assert.Empty(first.AskIds.Intersect(second.AskIds));
     }
 
+    [Fact]
+    public async Task CompactAsync_SendsSlashCompactAndReturnsPostTokens()
+    {
+        var script = Path.Combine(_tempDir, "fake-acp-compact.mjs");
+        File.WriteAllText(script, """
+            import readline from "node:readline";
+            const rl = readline.createInterface({ input: process.stdin });
+            const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+            rl.on("line", (line) => {
+              if (!line.trim()) return;
+              const msg = JSON.parse(line);
+              if (msg.method === "initialize") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+              } else if (msg.method === "session/new") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_cmp" } });
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: {
+                    sessionId: "s_cmp",
+                    update: {
+                      sessionUpdate: "available_commands_update",
+                      availableCommands: [{ name: "plan" }, { name: "compact" }]
+                    }
+                  }
+                });
+              } else if (msg.method === "session/prompt") {
+                const text = msg.params.prompt[0].text;
+                if (text === "/compact") {
+                  send({
+                    jsonrpc: "2.0",
+                    method: "session/update",
+                    params: {
+                      sessionId: "s_cmp",
+                      update: {
+                        sessionUpdate: "agent_message_chunk",
+                        messageId: "m_cmp",
+                        content: { type: "text", text: "Compacted." }
+                      }
+                    }
+                  });
+                  send({
+                    jsonrpc: "2.0",
+                    method: "session/update",
+                    params: {
+                      sessionId: "s_cmp",
+                      update: { sessionUpdate: "usage_update", used: 18500, size: 1048576 }
+                    }
+                  });
+                  send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+                } else {
+                  send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+                }
+              }
+            });
+            """);
+
+        await using var adapter = new AntigravitySessionAdapter();
+        var sink = new AcpTestSink();
+        var opened = await adapter.OpenAsync(new AdapterOpenRequest
+        {
+            Cwd = _tempDir,
+            Config = new JsonObject { ["serve_argv"] = new JsonArray("node", script) },
+            Launch = new JsonObject { ["cwd"] = _tempDir },
+        }, sink, CancellationToken.None);
+
+        Assert.True(opened.SupportsCompact);
+        await Task.Delay(50);
+
+        var res = await adapter.CompactAsync(CancellationToken.None);
+        Assert.NotNull(res);
+        Assert.False(res.Unsupported);
+        Assert.Equal(18500, res.After);
+        Assert.Empty(sink.Parts);
+        await adapter.CloseAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task CompactAsync_ReturnsUnsupportedWhenCommandNotAdvertised()
+    {
+        var script = Path.Combine(_tempDir, "fake-acp-nocompact.mjs");
+        File.WriteAllText(script, """
+            import readline from "node:readline";
+            const rl = readline.createInterface({ input: process.stdin });
+            const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+            rl.on("line", (line) => {
+              if (!line.trim()) return;
+              const msg = JSON.parse(line);
+              if (msg.method === "initialize") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+              } else if (msg.method === "session/new") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_nocmp" } });
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: {
+                    sessionId: "s_nocmp",
+                    update: {
+                      sessionUpdate: "available_commands_update",
+                      availableCommands: [{ name: "plan" }]
+                    }
+                  }
+                });
+              } else if (msg.method === "session/prompt") {
+                send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "unexpected prompt" } });
+              }
+            });
+            """);
+
+        await using var adapter = new AntigravitySessionAdapter();
+        var sink = new AcpTestSink();
+        await adapter.OpenAsync(new AdapterOpenRequest
+        {
+            Cwd = _tempDir,
+            Config = new JsonObject { ["serve_argv"] = new JsonArray("node", script) },
+            Launch = new JsonObject { ["cwd"] = _tempDir },
+        }, sink, CancellationToken.None);
+
+        await Task.Delay(50);
+
+        var res = await adapter.CompactAsync(CancellationToken.None);
+        Assert.NotNull(res);
+        Assert.True(res.Unsupported);
+        await adapter.CloseAsync(CancellationToken.None);
+    }
+
     private sealed class AcpTestSink : IAdapterSink
     {
         private readonly Lock _gate = new();
