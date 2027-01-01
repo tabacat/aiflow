@@ -2,7 +2,7 @@
   import { onMount, tick, untrack, type Component } from "svelte";
   import { addLayer } from "../kit/back.ts";
   import Dock, { type DockPanel } from "../kit/Dock.svelte";
-  import type { DockNode } from "../kit/dock.ts";
+  import { HEAD, HEAD_PHONE, type DockNode } from "../kit/dock.ts";
   import { scrims } from "../kit/scrims.svelte.ts";
   import Sheet from "../kit/Sheet.svelte";
   import Toast from "../kit/Toast.svelte";
@@ -274,7 +274,7 @@
     <main>
       <Dock bind:this={dock} bind:layout={() => (ui.docked ? ui.layout : narrow), setLayout} {panels} {centre} initial={ui.defaultLayout} expanded={(ui.docked && ui.expanded) || undefined}
         bind:side={() => (ui.docked ? undefined : ui.column), (side) => side && (ui.column = side)} over={!ui.beside} open={ui.drawer} onclose={closeDrawer} bind:busy={ui.resizing}
-        onhome={consoles?.putInside} onselect={select} />
+        onhome={consoles?.putInside} onselect={select} head={ui.phone ? HEAD_PHONE : HEAD} />
     </main>
     {#if ui.phone}<PhoneNav {place} waiting={counts.waiting} onpick={go} bind:stepsButton />{/if}
     <!-- By the key: another tab is another screen, and one that goes keeps its tab to the end. -->
@@ -299,7 +299,7 @@
   .page { display: flex; flex-direction: column; height: 100vh; overflow: clip; color: var(--ink); background: var(--surface); }
   /* The centre of the dock scrolls by itself: nothing in it stands under the header of the page. */
   main { --head-h: 0px; flex: 1; min-height: 0; background: var(--bg); }
-  .board { min-width: 0; padding: 16px 24px 40px; }
+  .board { min-width: 0; padding: 12px 16px 28px; }
   .place { height: 100%; }
   /* The page of a plugin takes the whole place and scrolls by itself. */
   .plugin { height: 100%; display: flex; flex-direction: column; }

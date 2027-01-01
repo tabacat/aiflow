@@ -50,19 +50,19 @@
 
 <style>
   /* The look of the titles in kit/Dock.svelte. Tabs get narrower first; then the wheel scrolls the row. */
-  .strip { display: flex; align-items: stretch; height: 36px; overflow: auto hidden; scrollbar-width: none; background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); user-select: none; }
-  .tab { display: flex; align-items: center; flex: 0 1 auto; min-width: 96px; max-width: 220px; color: var(--ink-2); }
+  .strip { display: flex; align-items: stretch; height: 28px; overflow: auto hidden; scrollbar-width: none; background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); user-select: none; }
+  .tab { display: flex; align-items: center; flex: 0 1 auto; min-width: 80px; max-width: 200px; color: var(--ink-2); }
   .tab:hover { color: var(--ink); background: var(--ghost-hover); }
   .tab.on { background: var(--surface); color: var(--ink); box-shadow: var(--tab-right), var(--tab-top); }
   .tab + .tab.on { box-shadow: var(--tab-left), var(--tab-right), var(--tab-top); }
   button { font: inherit; line-height: 1; border: 0; background: transparent; color: inherit; cursor: pointer; display: inline-flex; align-items: center; }
-  .name { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 4px 0 14px; gap: 7px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .name { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 4px 0 10px; gap: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; }
   .name:focus-visible { outline-offset: -3px; }
   .name[aria-selected="true"] { font-weight: 600; }
   .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
   .after { color: var(--faint); font-weight: 400; }
   .pin { flex: none; display: inline-flex; margin-left: 6px; color: var(--faint); }
-  .cross { flex: none; justify-content: center; width: 22px; height: 22px; margin-right: 4px; padding: 0; border-radius: 4px; color: var(--faint); }
+  .cross { flex: none; justify-content: center; width: 20px; height: 20px; margin-right: 3px; padding: 0; border-radius: 4px; color: var(--faint); }
   .cross:hover { background: var(--surface-2); color: var(--ink); }
   :global([data-phone]) .strip { height: 44px; }
   :global([data-phone]) .tab { min-width: 128px; }

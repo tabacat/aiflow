@@ -15,12 +15,12 @@
 
 <style>
   .btn {
-    font: inherit; font-size: 13px; font-weight: 500; line-height: 1; color: var(--ink); background: var(--surface);
-    border: 1px solid var(--line-strong); border-radius: 8px; min-height: 34px; padding: 0 14px; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+    font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line-strong); border-radius: 4px; min-height: 28px; padding: 0 10px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
   }
   .btn:hover { background: var(--surface-2); border-color: var(--ctl-hover); }
-  .s { min-height: 28px; padding: 0 12px; font-size: 12.5px; border-radius: 6px; }
+  .s { min-height: 24px; padding: 0 8px; font-size: 12px; border-radius: 4px; }
   .primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
   .primary:hover { background: var(--btn-hover); border-color: var(--btn-hover); }
   .danger { color: var(--w-fail); border-color: var(--fail-line); }
@@ -29,9 +29,9 @@
   .ghost:hover { background: var(--ghost-hover); border-color: currentColor; }
   .quiet { background: transparent; color: var(--ink-2); border-color: transparent; }
   .quiet:hover { background: var(--step); border-color: transparent; }
-  .link { background: none; border: 0; padding: 0; min-height: 0; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+  .link { background: none; border: 0; padding: 0; min-height: 0; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
   .link:hover { background: none; }
-  .icon { border: 0; background: transparent; padding: 6px; min-height: 0; color: var(--muted); border-radius: 6px; }
+  .icon { border: 0; background: transparent; padding: 4px; min-height: 0; color: var(--muted); border-radius: 4px; }
   .icon:hover { background: var(--surface-2); color: var(--ink); }
   .btn:focus-visible { outline: none; outline-offset: 0; box-shadow: var(--ring); }
   .btn:disabled, .btn:disabled:hover { opacity: .45; cursor: not-allowed; }

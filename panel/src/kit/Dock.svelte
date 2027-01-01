@@ -81,8 +81,10 @@
     onhome?: (ids: string[], before: string | undefined) => void;
     /** The user pressed the title of this panel, which is on top now. */
     onselect?: (id: string) => void;
+    /** Height of stack headers in pixels (e.g. `HEAD_PHONE` on touch screens). */
+    head?: number;
   }
-  let { layout = $bindable(), panels, centre, initial, expanded, side = $bindable(), over = false, open = false, onclose, busy = $bindable(false), onhome, onselect }: Props = $props();
+  let { layout = $bindable(), panels, centre, initial, expanded, side = $bindable(), over = false, open = false, onclose, busy = $bindable(false), onhome, onselect, head = HEAD }: Props = $props();
 
   let place = $state<HTMLElement>();
   let width = $state(0);
@@ -115,7 +117,7 @@
   const css = ({ x, y, w, h }: Box): string => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   const drawerCss = (size: number | undefined, top = 0): string => `inset:${top}px 0 var(--bar-h, 0px) auto;width:${size === undefined ? "100vw" : `min(${size}px, 100vw)`}`;
   const bodyCss = ({ stack, box, drawer }: Shown, bar: number): string =>
-    (drawer ? drawerCss(stack.size, HEAD + bar) : css({ ...box, y: box.y + HEAD + bar, h: Math.max(0, box.h - HEAD - bar) }));
+    (drawer ? drawerCss(stack.size, head + bar) : css({ ...box, y: box.y + head + bar, h: Math.max(0, box.h - head - bar) }));
   const inside = ({ x, y, w, h }: Box, at: { x: number; y: number }): boolean => at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
 
   const focusTitle = (id: string): void => [...(place?.querySelectorAll<HTMLElement>("[data-dock-panel], [data-dock-inner]") ?? [])]
@@ -212,7 +214,7 @@
     // Over the bar of the panel that they belong to they come back into it.
     const home = homeOf(own);
     const host = home === undefined ? undefined : bodies.find(({ id }) => id === home);
-    if (home && host?.shown && host.at && !host.at.expanded && inside({ ...host.at.box, y: host.at.box.y + HEAD, h: panels[home]!.inner?.bar ?? 0 }, point)) {
+    if (home && host?.shown && host.at && !host.at.expanded && inside({ ...host.at.box, y: host.at.box.y + head, h: panels[home]!.inner?.bar ?? 0 }, point)) {
       const tab = under("dockInner");
       const id = tab?.dataset.dockInner;
       if (!tab || !id) return { to: "home", panel: home };
@@ -221,7 +223,7 @@
       return { to: "home", panel: home, before: beforeOf(tab, id, all) };
     }
     // Over a header the panel joins its tabs, before or after the title under the pointer.
-    const over = now.stacks.find(({ box, strip, expanded }) => !strip && !expanded && inside({ ...box, h: HEAD }, point));
+    const over = now.stacks.find(({ box, strip, expanded }) => !strip && !expanded && inside({ ...box, h: head }, point));
     if (!over || over.stack.panels.every((id) => own.includes(id))) return null;
     const { panels: ids } = over.stack;
     const title = under("dockPanel");
@@ -398,7 +400,7 @@
   {/if}
 {/snippet}
 
-<div class={["dock", { moving: moved, held, fixed }]} bind:this={place} bind:clientWidth={width} bind:clientHeight={height} role="presentation"
+<div class={["dock", { moving: moved, held, fixed }]} style:--dock-head="{head}px" bind:this={place} bind:clientWidth={width} bind:clientHeight={height} role="presentation"
   onpointermove={drag} onpointerup={drop} onpointercancel={stop}>
   <div class="centre" style={now.centre ? css(now.centre) : undefined} hidden={!now.centre}>{@render centre()}</div>
 
@@ -476,11 +478,11 @@
   .drawer { position: fixed; z-index: 31; }
   .stack.drawer { box-shadow: var(--sh-dialog); }
 
-  .head { display: flex; align-items: stretch; height: 36px; background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); cursor: grab; touch-action: none; user-select: none; }
+  .head { display: flex; align-items: stretch; height: var(--dock-head, 28px); background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); cursor: grab; touch-action: none; user-select: none; }
   /* Titles get narrower first; then the row scrolls with the wheel. The padding shows the close button after the title too. */
-  .titles { display: flex; min-width: 0; outline: none; overflow: auto hidden; scrollbar-width: none; scroll-padding-right: 24px; }
+  .titles { display: flex; min-width: 0; outline: none; overflow: auto hidden; scrollbar-width: none; scroll-padding-right: 20px; }
   button { font: inherit; line-height: 1; border: 0; background: transparent; color: var(--ink-2); }
-  .title { position: relative; display: flex; align-items: center; gap: 7px; min-width: 72px; padding: 0 14px; font-size: 13px; font-weight: 500; cursor: grab; touch-action: none; }
+  .title { position: relative; display: flex; align-items: center; gap: 5px; min-width: 60px; padding: 0 10px; font-size: 12px; font-weight: 500; cursor: grab; touch-action: none; }
   .fixed .head, .expanded .head { cursor: default; }
   .fixed .title, .expanded .title { cursor: pointer; }
   .title:hover { color: var(--ink); background: var(--ghost-hover); }
@@ -490,21 +492,21 @@
   .title.moved { opacity: .45; }
   .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
   .note { color: var(--faint); font-weight: 400; }
-  .cross { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; padding: 0 8px 0 0; color: var(--faint); cursor: pointer; }
+  .cross { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; padding: 0 6px 0 0; color: var(--faint); cursor: pointer; }
   .cross:hover { color: var(--ink); }
   .cross.on { background: var(--surface); box-shadow: var(--tab-right), var(--tab-top); }
   .title.on:has(+ .cross) { box-shadow: var(--tab-left), var(--tab-top); }
   .number { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .toggle { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 4px 4px 4px auto; padding: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
+  .toggle { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 3px 3px 3px auto; padding: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
   .toggle:hover { background: var(--ghost-hover); color: var(--ink); }
   :global([data-phone]) .toggle { width: 48px; height: 36px; margin: 0 0 0 auto; }
 
   .arrow.column { transform: rotate(90deg); }
 
-  .strip .head { flex-direction: column; align-items: center; height: 100%; gap: 6px; overflow: hidden; box-shadow: none; background: var(--surface); }
-  .strip .toggle { margin: 4px 0 0; }
-  .strip .titles { flex: none; flex-direction: column; gap: 4px; min-height: 0; overflow: visible; }
-  .strip .title { flex-direction: column; width: 32px; min-width: 0; padding: 10px 0; border-radius: 6px; }
+  .strip .head { flex-direction: column; align-items: center; height: 100%; gap: 4px; overflow: hidden; box-shadow: none; background: var(--surface); }
+  .strip .toggle { margin: 3px 0 0; }
+  .strip .titles { flex: none; flex-direction: column; gap: 3px; min-height: 0; overflow: visible; }
+  .strip .title { flex-direction: column; width: 24px; min-width: 0; padding: 8px 0; border-radius: 4px; }
   .strip .name { writing-mode: vertical-rl; transform: rotate(180deg); }
 
   .divider { z-index: 3; touch-action: none; user-select: none; }
@@ -528,5 +530,5 @@
   .guide.on { background: var(--link); }
   .guide.on i { box-shadow: inset 0 0 0 1.5px var(--surface); }
   .guide.on i::before { background: var(--surface); }
-  .ghost { z-index: 8; padding: 7px 12px; border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: var(--sh-pop); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+  .ghost { z-index: 8; padding: 5px 10px; border-radius: 4px; background: var(--surface); color: var(--ink); box-shadow: var(--sh-pop); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 </style>

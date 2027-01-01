@@ -21,7 +21,7 @@ import { JumpList, texts } from "./jumplist";
 import { prepareUserData, readHomeLang, runMigrateHome } from "./migration";
 import { isHexColor, isPanel, isPreviewWindow, isTerminalWindow, isWaitingPage, outside } from "./nav";
 
-const OVERLAY_HEIGHT = 40;
+const OVERLAY_HEIGHT = 36;
 const RETRY_MS = 3000;
 // a hidden window asks the service this often whether it still runs: the shell quits when it does not
 const HIDDEN_PING_MS = 15000;
