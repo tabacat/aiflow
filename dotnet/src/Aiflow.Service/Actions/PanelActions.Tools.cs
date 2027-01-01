@@ -45,7 +45,7 @@ public sealed partial class PanelActions
         var configs = new List<(string?, System.Text.Json.Nodes.JsonObject)>();
         foreach (var (_, store) in _c.Projects.Stores())
         {
-            configs.Add((Path.GetFileName(store.Root.TrimEnd('/', '\\')), store.Config()));
+            configs.Add((store.ProjectName(), store.Config()));
         }
 
         configs.Add((null, Store.Defaults(AiflowPaths.Home())));

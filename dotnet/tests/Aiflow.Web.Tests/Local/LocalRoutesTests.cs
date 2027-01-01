@@ -514,4 +514,19 @@ public sealed class LocalRoutesTests() : LocalCase("en"), IDisposable
         Assert.Equal([("takt_usage", """{"scope":"all","days":"30"}"""), ("takt_tasks", "{}")], tools.Calls);
         Assert.Equal("takt_tasks", tasks.Json.GetProperty("structuredContent").GetProperty("tool").GetString());
     }
+
+    [Fact]
+    public async Task Tray_daily_and_usage_use_custom_project_name()
+    {
+        _one.Store.SetConfig("name", "Renamed One");
+        await using var host = await StartAsync();
+
+        var tray = await host.GetAsync("/api/tray");
+        var daily = await host.GetAsync("/api/daily");
+        var usage = await host.GetAsync("/api/usage");
+
+        Assert.Equal("Renamed One", tray.Json.GetProperty("projects")[0].GetProperty("name").GetString());
+        Assert.Equal("Renamed One", daily.Json.GetProperty("projects")[0].GetProperty("name").GetString());
+        Assert.Equal("Renamed One", usage.Json.GetProperty("projects")[0].GetProperty("name").GetString());
+    }
 }

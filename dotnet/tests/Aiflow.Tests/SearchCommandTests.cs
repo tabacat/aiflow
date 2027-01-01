@@ -276,6 +276,28 @@ public sealed class SearchCommandTests : CliCase
         Log(Worker, Row("2026-01-02T10:00:00Z", "user", "The separator must be a tab"), Row("2026-01-02T10:01:00Z", "text", "Done, a tab"));
     }
 
+    [Fact]
+    public void Search_matches_both_custom_name_and_folder_name_and_displays_custom_name()
+    {
+        var libStore = new Store(_lib);
+        libStore.SetConfig("name", "Shared Core");
+        libStore.SaveTask(TaskIntake.NormalizeTask(new JsonObject
+        {
+            ["id"] = "rename-hit",
+            ["title"] = "Token refresh",
+            ["text"] = "UniqueTokenRefreshPhrase",
+        }));
+        Index();
+
+        Assert.Equal(["rename-hit"], Ids("search", "UniqueTokenRefreshPhrase", "--project", "Shared Core"));
+        Assert.Equal(["rename-hit"], Ids("search", "UniqueTokenRefreshPhrase", "--project", Store.FolderName(_lib)));
+
+        var (code, stdout, stderr) = Run(["search", "UniqueTokenRefreshPhrase", "--all", "--json"]);
+        Assert.Equal((0, string.Empty), (code, stderr));
+        var task = JsonNode.Parse(stdout)!["tasks"]!.AsArray().Single()!;
+        Assert.Equal("Shared Core", JsonRead.AsString(task["project"]));
+    }
+
     // what the service does in the background
     private void Index()
     {

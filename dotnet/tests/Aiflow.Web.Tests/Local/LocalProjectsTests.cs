@@ -230,4 +230,16 @@ public sealed class LocalProjectsTests() : LocalCase("en"), IDisposable
         Assert.True(new LocalProjects(() => [_project.Root], TimeProvider.System).TryGetStore(Key(_project.Root), out var store));
         Assert.Equal(_project.Root, store.Root);
     }
+
+    [Fact]
+    public async Task Custom_name_sets_name_while_repo_stays_folder_basename()
+    {
+        var folder = Store.FolderName(_project.Root);
+        _project.Store.SetConfig("name", "My Storefront");
+
+        var project = Assert.Single(await ProjectsAsync(NoPanel.Instance, _project.Root));
+
+        Assert.Equal("My Storefront", (string?)project["name"]);
+        Assert.Equal(folder, (string?)project["repo"]);
+    }
 }

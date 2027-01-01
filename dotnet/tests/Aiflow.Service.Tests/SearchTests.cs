@@ -400,6 +400,26 @@ public sealed class SearchIndexTests : ServiceCase
         Store.SaveTask(t);
     }
 
+    [Fact]
+    public void Renaming_a_project_updates_its_name_without_duplicating_sources()
+    {
+        Task("t1", new JsonObject { ["title"] = "Invoice export", ["text"] = "Export invoices to CSV" });
+        using var store = Open();
+        using var indexer = Indexer();
+        var key = PanelLinks.ProjectKey(Project.Root);
+
+        Assert.True(indexer.Pass(store));
+        var beforeSources = store.Indexed(key).Keys.Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(Store.FolderName(Project.Root), Assert.Single(store.Projects()).Name);
+
+        Project.Store.SetConfig("name", "Billing Portal");
+        Assert.True(indexer.Pass(store));
+
+        var afterSources = store.Indexed(key).Keys.Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(beforeSources, afterSources);
+        Assert.Equal("Billing Portal", Assert.Single(store.Projects()).Name);
+    }
+
     private SearchStore Open() => SearchStore.Open(Home, LogText.WriteLine) ?? throw new InvalidOperationException(LogText.ToString());
 
     private SearchIndexer Indexer(IChatLogs? logs = null) => new(() => SearchStore.Open(Home, LogText.WriteLine), () => _roots, LogText.WriteLine, _now, logs);

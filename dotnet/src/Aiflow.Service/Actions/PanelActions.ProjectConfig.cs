@@ -26,6 +26,7 @@ public sealed partial class PanelActions
     {
         var output = ProjectOptions.Snapshot(store.Config(), store.UserConfig() ?? [], origin == LocalActions.Panel, store.DefaultsConfig(),
             globalConfig: GlobalSettings.ReadConfig());
+        output["project_name"] = store.ProjectName();
         output["models"] = ModelList(_c.Models(store), body, origin == LocalActions.Panel);
         return (200, output);
     }
@@ -55,6 +56,12 @@ public sealed partial class PanelActions
         catch (AiflowError e)
         {
             return Error(400, e.Message);
+        }
+
+        if (!change.Empty)
+        {
+            _c.Host?.Feed.Changed();
+            _c.Host?.NodeStateChanged();
         }
 
         return GetProjectConfig(store, new JsonObject { ["cached"] = true }, origin);

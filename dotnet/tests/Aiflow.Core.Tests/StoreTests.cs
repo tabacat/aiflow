@@ -75,6 +75,25 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void ProjectName_uses_custom_name_and_falls_back_to_folder_name()
+    {
+        var folder = Store.FolderName(_p.Root);
+        Assert.False(string.IsNullOrEmpty(folder));
+        Assert.Equal(folder, _p.Store.ProjectName());
+        Assert.Equal(folder, Store.ProjectName(_p.Root));
+
+        _p.Store.SetConfig("name", "  Custom Name  ");
+        Assert.Equal("Custom Name", _p.Store.ProjectName());
+        Assert.Equal("Custom Name", Store.ProjectName(_p.Root));
+
+        _p.Store.SetConfig("name", "   ");
+        Assert.Equal(folder, _p.Store.ProjectName());
+
+        _p.Store.UpdateConfig(new Dictionary<string, JsonNode?>(), ["name"]);
+        Assert.Equal(folder, _p.Store.ProjectName());
+    }
+
+    [Fact]
     public void SetConfigRefusesAMissingConfig()
     {
         File.Delete(Path.Combine(_p.Root, ".aiflow", "config.json"));

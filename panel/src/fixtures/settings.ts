@@ -113,7 +113,13 @@ export function settingsActions(): Handlers {
     finish_tools_setup: () => (tools = { ...tools, setup_done: true }),
     get_project_config: () => answer("projectConfig"),
     get_default_config: () => answer("defaultConfig"),
-    set_project_config: () => answer("projectConfig"),
+    set_project_config: (request) => {
+      const base = answer("projectConfig");
+      const value = (request.value ?? request) as { set?: Record<string, unknown>; reset?: string[] };
+      const next = typeof value.set?.name === "string" ? value.set.name.trim() : "";
+      const reset = Array.isArray(value.reset) && value.reset.includes("name");
+      return { ...base, project_name: reset || !next ? base.project_name : next };
+    },
     set_default_config: () => answer("defaultConfig"),
     open_attached_folder: () => ({ ok: true }),
   };

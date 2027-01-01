@@ -84,7 +84,7 @@ export class Deps {
     if (at < 0) return { ref: refOf(from.key, name), id: name };
     const owner = name.slice(0, at);
     const id = name.slice(at + 1);
-    const project = this.#projects.find((one) => one.name === owner || one.repo === owner);
+    const project = this.#projects.find((one) => (one.repo ? one.repo === owner : one.name === owner));
     return { ref: project ? refOf(project.key, id) : null, id };
   }
 

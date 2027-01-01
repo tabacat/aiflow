@@ -20,14 +20,19 @@
     ondrag: ((event: DragEvent) => void) | null;
     dragged: boolean;
     drop: { text: string; tip: string } | null;
+    /** Inline rename is active for this project row. */
+    renaming?: boolean | undefined;
+    onrename?: (() => void) | undefined;
+    onrenamed?: ((value: string | null) => void) | undefined;
     /** After the board shows the project, and before a window of it opens. */
     onpick?: (() => void) | undefined;
   }
-  let { project, place, ondrag, dragged, drop, onpick }: Props = $props();
+  let { project, place, ondrag, dragged, drop, renaming = false, onrename, onrenamed, onpick }: Props = $props();
   const panel = getPanel();
   const { store, ui } = panel;
   const board = boardOf(panel);
 
+  const prefix = $derived(project.node ? `${project.node.name || project.node.id} / ` : undefined);
   const name = $derived(projectName(project));
   const counts = $derived(countTasks(liveTasks(depsOf(store.state), project)));
   const repo = $derived(repoLink(project));
@@ -56,8 +61,9 @@
   <Button variant="icon" title={T("Настройки проекта", "Project settings")} aria-label={T(`Настройки проекта ${name}`, `Project settings ${name}`)} onclick={() => open(() => openProjectSettings(panel, project.key))}><Icon name="gear" size={15} /></Button>
 {/snippet}
 
-<ListRow {name} selected={ui.project === project.key} summary={projectSummary(project, counts)} {counts} {place} {drop} chips={[{ view: rowChip(project), target: { kind: "base", project: project.key } }, { view: cdChip(project) }]}
+<ListRow {prefix} name={project.name} selected={ui.project === project.key} summary={projectSummary(project, counts)} {counts} {place} {drop} chips={[{ view: rowChip(project), target: { kind: "base", project: project.key } }, { view: cdChip(project) }]}
   class={["project-row", dragged && "dragged"]} data-drop-project={ondrag ? project.key : undefined} onpick={pick}
+  canRename={board.canRename(project)} {renaming} {onrename} {onrenamed}
   grip={ondrag ? handle : undefined} lead={repo ? owner : undefined} buttons={project.error ? undefined : buttons} />
 
 <style>

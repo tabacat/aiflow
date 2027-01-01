@@ -39,7 +39,8 @@ public sealed class McpProjects(ServiceClient service, IPanelLinks? links = null
         {
             var store = new Store(root, clock);
             var key = PanelLinks.ProjectKey(store.Root);
-            var name = Path.GetFileName(RealPath.Pure(store.Root));
+            var name = store.ProjectName();
+            var repo = Store.FolderName(store.Root);
             if (!store.Initialized)
             {
                 continue;
@@ -54,7 +55,7 @@ public sealed class McpProjects(ServiceClient service, IPanelLinks? links = null
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                output.Add(new JsonObject { ["key"] = key, ["name"] = name, ["error"] = e.Message, ["tasks"] = new JsonArray() });
+                output.Add(new JsonObject { ["key"] = key, ["name"] = name, ["repo"] = repo, ["error"] = e.Message, ["tasks"] = new JsonArray() });
             }
         }
 

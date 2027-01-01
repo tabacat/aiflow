@@ -18,7 +18,8 @@ public static class Status
         void Print(string line) => output.Append(line).Append('\n');
 
         var p = state["paused"] as JsonObject;
-        var head = $"takt · {JsonRead.Str(state["repo"])} · " + Lang.L("база ", "base ") + JsonRead.Str(state["base"]);
+        var name = JsonRead.AsString(state["name"]) is { Length: > 0 } custom ? custom : JsonRead.Str(state["repo"]);
+        var head = $"takt · {name} · " + Lang.L("база ", "base ") + JsonRead.Str(state["base"]);
         if (JsonRead.Truthy(p))
         {
             var reasons = JsonRead.Truthy(p!["reasons"]) ? (p["reasons"] as JsonArray ?? []).Select(JsonRead.Str) : [JsonRead.Str(p["reason"])];

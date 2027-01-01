@@ -14,7 +14,7 @@ namespace Aiflow.Service.Plugins;
 /// <summary>A project of the registry. <paramref name="AddedAt"/>: when the user added it; null in a file of an old version.</summary>
 public sealed record PluginProject(string Id, string Root, DateTimeOffset? AddedAt)
 {
-    public string Name => Path.GetFileName(Root.TrimEnd('/', '\\'));
+    public string Name => Store.ProjectName(Root);
 
     public static PluginProject Of(string root, DateTimeOffset? addedAt = null) => new(PanelLinks.ProjectKey(root), root, addedAt);
 }
