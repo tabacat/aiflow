@@ -1117,7 +1117,7 @@ public sealed class PiSessionAdapter : ISessionAdapter
 
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var entries = await FetchForkMessagesAsync(cts.Token).ConfigureAwait(false);
             if (entries.Count > 0)
             {

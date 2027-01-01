@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Aiflow.Server.Auth;
+using Aiflow.Testing;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
@@ -99,15 +100,22 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
             || _overrides.TryGetValue("ConnectionStrings:Aiflow", out configured)
             ? configured
             : $"Data Source={Path.Combine(Path.GetFullPath(DataDir), "takt.db")}";
-        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(connectionString);
+        for (var attempt = 0; attempt < 10 && Directory.Exists(DataDir); attempt++)
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
+            try
+            {
+                Directory.Delete(DataDir, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 9)
+            {
+                Thread.Sleep(50);
+            }
         }
 
-        if (Directory.Exists(DataDir))
-        {
-            Directory.Delete(DataDir, recursive: true);
-        }
+        TempDirs.Delete(DataDir);
     }
 
     private sealed class TestEndpoints : IStartupFilter
