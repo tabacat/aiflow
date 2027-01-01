@@ -28,8 +28,8 @@
     },
     "capabilities": {
       "session": true,
-      "reviews": false,
-      "review_mode": "none",
+      "reviews": true,
+      "review_mode": "holder",
       "steers_mid_turn": true,
       "compact": false,
       "rewind": false,

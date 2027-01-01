@@ -2,8 +2,8 @@
 
 A Claude Code plugin that takes a batch of tasks through the pipeline "plan → implementation →
 AI review → merge into `master`" in agent sessions. Each role (designer, planner, worker, reviewer
-and the others) runs in the agent CLI you pick for it: Claude Code, opencode, Codex, Qwen Code or a CLI you add;
-Antigravity CLI and Cursor CLI work for the session roles but cannot review. You write the tasks in one
+and the others) runs in the agent CLI you pick for it: Claude Code, opencode, Codex, Qwen Code, Antigravity CLI or a CLI you add;
+Cursor CLI works for the session roles but cannot review. You write the tasks in one
 message to the orchestrator, discuss the plans in the PR or in the planner's session, approve them,
 and the rest goes by itself. The queue, the limits, the review order and the restarts are run by the
 `takt` program, not by a model: it works as a separate service and tells you what needs your
@@ -1067,8 +1067,9 @@ CLI itself: when it is missing, the session fails with the command that logs you
   `.agents/hooks.json` (your groups stay), and the managed MCP servers (`takt` and `takt-lsp`) are staged as a
   workspace plugin in `.agents/plugins/takt-session/` (`plugin.json` and `mcp_config.json`); untracked staged files
   are added to `.git/info/exclude`, and the hooks have no opinion outside an takt session.
-  Antigravity CLI (it has no read-only one-shot run) and Cursor CLI (its read-only run is not verified) cannot be
-  the reviewer; the panel and the settings refuse them.
+  For review, Antigravity CLI runs through the holder in `plan` mode, auto-approving only read/search tools and
+  read-only `git`/`gh pr` commands while rejecting everything else. Cursor CLI (its read-only run is not verified)
+  cannot be the reviewer; the panel and the settings refuse it.
 - On Qwen Code the search guard is off; the write boundary, the test command and the amendments inbox run through
   `takt hook … --cli qwen`. On Antigravity CLI, `takt hook … --cli antigravity` enforces the search guard and a soft
   direct-read guard in the main session (subagents such as `explorer` are exempt) in addition to the write boundary,

@@ -1,6 +1,6 @@
 # The takt workflow: task → plan → implementation → review → merge into master
 
-This is the design overview. The Claude Code plugin `takt` runs the tasks. You write tasks in one message, discuss and approve plans, and the rest runs by itself in agent sessions. Each session role runs in the agent CLI chosen for it (Claude Code, opencode, Codex, Qwen Code, Cursor CLI, Antigravity CLI or a custom CLI). A reviewer CLI (`opencode` by default; set with `reviewer_tool`; Claude Code, Codex, Qwen Code and custom CLIs also work, Antigravity CLI and Cursor CLI cannot review) reviews the plan and the code. An approved PR with green CI merges into `master` automatically.
+This is the design overview. The Claude Code plugin `takt` runs the tasks. You write tasks in one message, discuss and approve plans, and the rest runs by itself in agent sessions. Each session role runs in the agent CLI chosen for it (Claude Code, opencode, Codex, Qwen Code, Cursor CLI, Antigravity CLI or a custom CLI). A reviewer CLI (`opencode` by default; set with `reviewer_tool`; Claude Code, Codex, Qwen Code, Antigravity CLI and custom CLIs also work, Cursor CLI cannot review) reviews the plan and the code. An approved PR with green CI merges into `master` automatically.
 
 ## 1. Principles
 

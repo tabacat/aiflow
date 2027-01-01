@@ -55,9 +55,9 @@ public sealed class CliPluginsTests
     }
 
     [Theory]
-    [InlineData("CliQwen", "cli-qwen", "qwen", true, true, true, false)]
-    [InlineData("CliAntigravity", "cli-antigravity", "antigravity", true, true, true, false)]
-    [InlineData("CliCursor", "cli-cursor", "cursor", false, false, false, false)]
+    [InlineData("CliQwen", "cli-qwen", "qwen", true, true, true, false, true, "holder")]
+    [InlineData("CliAntigravity", "cli-antigravity", "antigravity", true, true, true, false, true, "holder")]
+    [InlineData("CliCursor", "cli-cursor", "cursor", false, false, false, false, false, "none")]
     public void Part3PluginManifests_DeclareApi17AndOptInFlags(
         string pluginFolder,
         string expectedPluginId,
@@ -65,7 +65,9 @@ public sealed class CliPluginsTests
         bool hasHooksPluginFlag,
         bool hasHarness,
         bool expectedInstallUpdate,
-        bool expectedMcpInstall)
+        bool expectedMcpInstall,
+        bool expectedReviews,
+        string expectedReviewMode)
     {
         var outputDir = ResolveBuiltPluginDir(pluginFolder);
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(outputDir, "plugin.json"))) as JsonObject;
@@ -76,6 +78,11 @@ public sealed class CliPluginsTests
         var cli = root["cli"] as JsonObject;
         Assert.NotNull(cli);
         Assert.Equal(expectedCliId, cli["id"]?.GetValue<string>());
+
+        var caps = cli["capabilities"] as JsonObject;
+        Assert.NotNull(caps);
+        Assert.Equal(expectedReviews, caps["reviews"]?.GetValue<bool>());
+        Assert.Equal(expectedReviewMode, caps["review_mode"]?.GetValue<string>());
 
         if (hasHooksPluginFlag)
         {

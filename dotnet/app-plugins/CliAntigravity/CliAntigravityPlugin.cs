@@ -251,6 +251,78 @@ public sealed partial class CliAntigravityPlugin : IAppPlugin, ICliIntegration
         };
     }
 
+    public async Task<CliLaunchResult> PrepareReviewAsync(CliReviewRequest request, CancellationToken cancellationToken)
+    {
+        var exe = ResolveExe(request.ExecutableOverride);
+        if (exe is null)
+        {
+            return new CliLaunchResult { Error = "agy is not found" };
+        }
+
+        var probeError = await ProbeAsync(exe, cancellationToken).ConfigureAwait(false);
+        if (probeError is not null)
+        {
+            return new CliLaunchResult { Error = probeError };
+        }
+
+        var jobDir = !string.IsNullOrEmpty(request.JobDir)
+            ? request.JobDir
+            : Path.Combine(
+                Path.GetTempPath(),
+                "takt-antigravity-review",
+                !string.IsNullOrEmpty(request.SessionId) ? request.SessionId : Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(jobDir);
+
+        var rulesPath = Path.Combine(jobDir, "takt-rules.md");
+        var instructions = request.SystemPrompt ?? string.Empty;
+        File.WriteAllText(rulesPath, instructions, new UTF8Encoding(false));
+
+        var preface = BuildPreface(instructions, rulesPath);
+        var aiflowArgv = ResolveAiflowArgv(request.AiflowArgv, request.AiflowExe);
+
+        var serveArgv = new List<string> { exe, "acp" };
+        foreach (var dir in (request.AdditionalDirs ?? []).Prepend(jobDir))
+        {
+            serveArgv.Add("--add-dir");
+            serveArgv.Add(dir);
+        }
+
+        var adapterArgv = new List<string>(aiflowArgv ?? ["takt"])
+        {
+            "cli-adapter",
+            "--folder",
+            _pluginDir,
+            "--entry",
+            "CliAntigravity.dll",
+        };
+
+        var adapterConfig = new JsonObject
+        {
+            ["name"] = "Antigravity CLI",
+            ["serve_argv"] = new JsonArray([.. serveArgv.Select(a => (JsonNode?)a)]),
+            ["auto_approve_aiflow"] = false,
+            ["reviewer"] = true,
+        };
+
+        var effort = string.IsNullOrWhiteSpace(request.Effort)
+            ? null
+            : ValidEfforts.Contains(request.Effort, StringComparer.Ordinal)
+                ? request.Effort
+                : string.Empty;
+
+        return new CliLaunchResult
+        {
+            Harness = "adapter",
+            AdapterArgv = adapterArgv,
+            AdapterConfig = adapterConfig,
+            Mode = "plan",
+            Model = request.Model,
+            Effort = effort,
+            Preface = preface,
+            PromptDir = jobDir,
+        };
+    }
+
     public Task<CliHookInResult> HookInAsync(CliHookInRequest request, CancellationToken cancellationToken)
     {
         JsonObject? data;
