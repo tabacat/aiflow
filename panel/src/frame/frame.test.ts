@@ -485,10 +485,13 @@ test("the title bar is dark while a window is open", async () => {
   expect(colors()).toBe("#FFFFFF");
 });
 
-test("the header renders the brand mark SVG and Takt title", async () => {
+test("the header renders only the brand mark SVG with Takt label", async () => {
   await open();
-  const mark = document.querySelector("header .brand svg.brand-mark");
+  const brand = document.querySelector("header .brand");
+  const mark = brand?.querySelector("svg.brand-mark");
   expect(mark).not.toBeNull();
   expect(mark?.getAttribute("viewBox")).toBe("0 0 32 32");
-  expect(document.querySelector("header .brand h1")?.textContent).toBe("Takt");
+  expect(brand?.querySelector("h1")).toBeNull();
+  expect(brand?.getAttribute("title")).toBe("Takt");
+  expect(brand?.getAttribute("aria-label")).toBe("Takt");
 });

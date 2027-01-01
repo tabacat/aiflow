@@ -299,7 +299,7 @@
   .page { display: flex; flex-direction: column; height: 100vh; overflow: clip; color: var(--ink); background: var(--surface); }
   /* The centre of the dock scrolls by itself: nothing in it stands under the header of the page. */
   main { --head-h: 0px; flex: 1; min-height: 0; background: var(--bg); }
-  .board { min-width: 0; padding: 16px 24px 40px; }
+  .board { min-width: 0; padding: 12px 16px 28px; }
   .place { height: 100%; }
   /* The page of a plugin takes the whole place and scrolls by itself. */
   .plugin { height: 100%; display: flex; flex-direction: column; }

@@ -53,18 +53,18 @@
 
 <style>
   .offline { opacity: .6; }
-  .top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
-  .top :global(.coordinator) { flex: 1; max-width: 360px; gap: 7px; padding: 0 12px; }
+  .top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .top :global(.coordinator) { flex: 1; max-width: 360px; gap: 6px; padding: 0 10px; }
   .top :global(.on), .top :global(.on:hover) { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-  .top :global(.help) { flex: none; width: 34px; margin-left: auto; padding: 0; border-radius: 50%; font-size: 15px; font-weight: 650; }
-  .scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: 12px 10px 20px; line-height: normal; display: flex; flex-direction: column; gap: 4px; }
-  .head { display: flex; align-items: center; gap: 8px; padding: 0 6px 8px; }
-  .head :global(.add) { flex: none; width: 26px; min-height: 26px; margin-left: auto; padding: 0; border-radius: 6px; }
-  select { width: 150px; padding: 3px 6px; border-radius: 6px; font-size: 12px; color: var(--ink-2); }
+  .top :global(.help) { flex: none; width: 28px; height: 28px; margin-left: auto; padding: 0; border-radius: 50%; font-size: 13px; font-weight: 650; }
+  .scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: 8px 8px 16px; line-height: normal; display: flex; flex-direction: column; gap: 4px; }
+  .head { display: flex; align-items: center; gap: 6px; padding: 0 4px 6px; }
+  .head :global(.add) { flex: none; width: 24px; min-height: 24px; margin-left: auto; padding: 0; border-radius: 4px; }
+  select { width: 150px; padding: 3px 6px; border-radius: 4px; font-size: 12px; color: var(--ink-2); }
   .limits { flex: none; line-height: normal; }
   /* A low panel scrolls as a whole: its top and the limits would leave no place for the list. */
   @container dock (max-height: 400px) { .scroll { flex: none; overflow: visible; } }
-  :global([data-phone]) .top :global(.help) { width: var(--tap); }
+  :global([data-phone]) .top :global(.help) { width: var(--tap); height: var(--tap); }
   :global([data-phone]) .head :global(.add) { width: var(--tap); }
   :global([data-phone]) select { width: 200px; }
 </style>

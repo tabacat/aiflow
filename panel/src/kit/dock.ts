@@ -65,9 +65,9 @@ export interface Arranged {
 }
 
 /** The height of a stack header, and of a stack that is collapsed in a column. */
-export const HEAD = 36;
+export const HEAD = 28;
 /** The width of a stack that is collapsed in a row. */
-export const STRIP = 44;
+export const STRIP = 32;
 const CENTRE_MIN = 360;
 const PANEL_MIN: Record<Direction, number> = { row: 240, column: 120 };
 const PANEL_HEIGHT = 300;

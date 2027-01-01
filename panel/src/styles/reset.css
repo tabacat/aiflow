@@ -4,11 +4,11 @@
 [hidden] { display: none !important; }
 /* A list in the top layer looks as its component says, not as the browser's own popover. It can lie over the title bar of the desktop app. */
 [popover] { inset: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; -webkit-app-region: no-drag; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.45; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 13px; line-height: 1.4; }
 a { color: inherit; text-underline-offset: 3px; }
 /* An outline: a box-shadow of the element itself would hide the ring. */
 :focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
-input, select, textarea { font: inherit; font-size: 13.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; }
+input, select, textarea { font: inherit; font-size: 12.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--run); }
 code { font-family: var(--mono); font-size: .92em; }
 
