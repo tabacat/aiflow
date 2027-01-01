@@ -322,7 +322,7 @@ public sealed class LspMcpServer : IDisposable
         _rootsTask = Task.Run(async () =>
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
             try
             {
                 var reply = await tcs.Task.WaitAsync(timeout.Token).ConfigureAwait(false);

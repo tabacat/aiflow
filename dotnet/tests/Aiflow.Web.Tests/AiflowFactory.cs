@@ -109,7 +109,7 @@ public sealed class AiflowFactory : WebApplicationFactory<HubEntry>
                 Directory.Delete(DataDir, recursive: true);
                 return;
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 if (attempt < 9)
                 {

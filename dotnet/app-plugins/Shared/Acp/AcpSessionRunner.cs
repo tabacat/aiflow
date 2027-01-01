@@ -657,7 +657,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
                 {
                     var reqId = msg["id"]!.DeepClone();
                     var reqParams = msg["params"] as JsonObject ?? new JsonObject();
-                    _ = Task.Run(() => HandleIncomingRequestAsync(reqId, method, reqParams));
+                    _ = HandleIncomingRequestAsync(reqId, method, reqParams);
                 }
                 else if (method is not null)
                 {

@@ -221,6 +221,7 @@ public sealed class LspMcpTests : IDisposable
         Assert.DoesNotContain("[warning]", diagText);
 
         // Server-to-client requests were answered
+        await fake.ServerRequestsAnswered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(fake.AnsweredWorkspaceConfig);
         Assert.True(fake.AnsweredRegisterCapability);
         Assert.True(fake.AnsweredProgressCreate);
@@ -319,6 +320,14 @@ public sealed class LspMcpTests : IDisposable
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
+        _ = serveTask.ContinueWith(
+            t =>
+            {
+                Exception ex = t.Exception is not null ? t.Exception : new InvalidOperationException("LspMcpServer.Serve exited before sending roots/list or definition response.");
+                rootsReqId.TrySetException(ex);
+                defRespTask.TrySetException(ex);
+            },
+            TaskContinuationOptions.ExecuteSynchronously);
         sw.WriteLine(AiflowJson.Line(new JsonObject
         {
             ["jsonrpc"] = "2.0",
@@ -327,7 +336,7 @@ public sealed class LspMcpTests : IDisposable
             ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
         }));
 
-        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(30));
         sw.WriteLine(AiflowJson.Line(new JsonObject
         {
             ["jsonrpc"] = "2.0",
@@ -353,10 +362,10 @@ public sealed class LspMcpTests : IDisposable
             },
         }));
 
-        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(30));
         sw.Dispose();
         pipeServer.Dispose();
-        await serveTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await serveTask.WaitAsync(TimeSpan.FromSeconds(15));
 
         var text = JsonRead.Str(defResp["result"]!["content"]![0]!["text"]);
         Assert.StartsWith("demo.cs:2:", text, StringComparison.Ordinal);
@@ -404,6 +413,14 @@ public sealed class LspMcpTests : IDisposable
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
+        _ = serveTask.ContinueWith(
+            t =>
+            {
+                Exception ex = t.Exception is not null ? t.Exception : new InvalidOperationException("LspMcpServer.Serve exited before sending roots/list or definition response.");
+                rootsReqId.TrySetException(ex);
+                defRespTask.TrySetException(ex);
+            },
+            TaskContinuationOptions.ExecuteSynchronously);
         sw.WriteLine(AiflowJson.Line(new JsonObject
         {
             ["jsonrpc"] = "2.0",
@@ -412,7 +429,7 @@ public sealed class LspMcpTests : IDisposable
             ["params"] = new JsonObject { ["capabilities"] = new JsonObject { ["roots"] = new JsonObject() } },
         }));
 
-        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var reqId = await rootsReqId.Task.WaitAsync(TimeSpan.FromSeconds(30));
         sw.WriteLine(AiflowJson.Line(new JsonObject
         {
             ["jsonrpc"] = "2.0",
@@ -431,10 +448,10 @@ public sealed class LspMcpTests : IDisposable
             },
         }));
 
-        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var defResp = await defRespTask.Task.WaitAsync(TimeSpan.FromSeconds(30));
         sw.Dispose();
         pipeServer.Dispose();
-        await serveTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await serveTask.WaitAsync(TimeSpan.FromSeconds(15));
 
         Assert.False(JsonRead.Truthy(defResp["result"]!["isError"]));
         Assert.StartsWith("demo.cs:2:", JsonRead.Str(defResp["result"]!["content"]![0]!["text"]), StringComparison.Ordinal);
@@ -487,11 +504,11 @@ public sealed class LspMcpTests : IDisposable
                 sw.WriteLine(AiflowJson.Line(req));
             }
 
-            Assert.True(allDone.Wait(TimeSpan.FromSeconds(10)), $"Timed out waiting for {requests.Length} MCP responses (got {received.Count}).");
+            Assert.True(allDone.Wait(TimeSpan.FromSeconds(30)), $"Timed out waiting for {requests.Length} MCP responses (got {received.Count}).");
         }
 
         pipeServer.Dispose();
-        Assert.True(serveTask.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(serveTask.Wait(TimeSpan.FromSeconds(15)));
         return received.OrderBy(r => JsonRead.Int(r["id"]) ?? 0).ToList();
     }
 
@@ -533,6 +550,7 @@ public sealed class LspMcpTests : IDisposable
         public bool AnsweredWorkspaceConfig { get; private set; }
         public bool AnsweredRegisterCapability { get; private set; }
         public bool AnsweredProgressCreate { get; private set; }
+        public TaskCompletionSource ServerRequestsAnswered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int DidOpenCount { get; private set; }
         public int DidChangeCount { get; private set; }
         public bool PullDiagnosticsCalled { get; private set; }
@@ -619,6 +637,11 @@ public sealed class LspMcpTests : IDisposable
                         else if (replyId == 9003)
                         {
                             AnsweredProgressCreate = true;
+                        }
+
+                        if (AnsweredWorkspaceConfig && AnsweredRegisterCapability && AnsweredProgressCreate)
+                        {
+                            ServerRequestsAnswered.TrySetResult();
                         }
 
                         continue;

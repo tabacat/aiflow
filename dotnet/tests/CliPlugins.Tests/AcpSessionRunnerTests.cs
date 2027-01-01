@@ -136,6 +136,11 @@ public sealed class AcpSessionRunnerTests : IDisposable
                   message: "Second queued question?",
                   requestedSchema: { type: "object", properties: { b: { type: "string", title: "B" } } }
                 });
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: { sessionId: "s_w", update: { sessionUpdate: "plan", entries: [{ content: "both_queued", status: "in_progress" }] } }
+                });
                 const [r1, r2] = await Promise.all([p1, p2]);
                 send({
                   jsonrpc: "2.0",
@@ -159,7 +164,9 @@ public sealed class AcpSessionRunnerTests : IDisposable
         await adapter.SendAsync(new AdapterSendRequest { Text = "ask two", Busy = false, Source = "user" }, CancellationToken.None);
 
         var firstAsk = await sink.WaitForAskAsync(TimeSpan.FromSeconds(20));
-        await Task.Delay(1000);
+        await sink.WaitForPartAsync(
+            p => p["kind"]?.GetValue<string>() == "plan",
+            TimeSpan.FromSeconds(20));
 
         await adapter.ReplyAsync(new AdapterReplyRequest
         {
@@ -351,7 +358,6 @@ public sealed class AcpSessionRunnerTests : IDisposable
               if (msg.method === "initialize") {
                 send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
               } else if (msg.method === "session/new") {
-                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_cmp" } });
                 send({
                   jsonrpc: "2.0",
                   method: "session/update",
@@ -363,6 +369,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
                     }
                   }
                 });
+                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_cmp" } });
               } else if (msg.method === "session/prompt") {
                 const text = msg.params.prompt[0].text;
                 if (text === "/compact") {
@@ -404,7 +411,6 @@ public sealed class AcpSessionRunnerTests : IDisposable
         }, sink, CancellationToken.None);
 
         Assert.True(opened.SupportsCompact);
-        await Task.Delay(50);
 
         var res = await adapter.CompactAsync(CancellationToken.None);
         Assert.NotNull(res);
@@ -428,7 +434,6 @@ public sealed class AcpSessionRunnerTests : IDisposable
               if (msg.method === "initialize") {
                 send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
               } else if (msg.method === "session/new") {
-                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_nocmp" } });
                 send({
                   jsonrpc: "2.0",
                   method: "session/update",
@@ -440,6 +445,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
                     }
                   }
                 });
+                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_nocmp" } });
               } else if (msg.method === "session/prompt") {
                 send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "unexpected prompt" } });
               }
@@ -455,8 +461,6 @@ public sealed class AcpSessionRunnerTests : IDisposable
             Launch = new JsonObject { ["cwd"] = _tempDir },
         }, sink, CancellationToken.None);
 
-        await Task.Delay(50);
-
         var res = await adapter.CompactAsync(CancellationToken.None);
         Assert.NotNull(res);
         Assert.True(res.Unsupported);
@@ -466,6 +470,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
     private sealed class AcpTestSink : IAdapterSink
     {
         private readonly Lock _gate = new();
+        private readonly List<(Func<JsonObject, bool> Match, TaskCompletionSource<JsonObject> Tcs)> _partWaiters = [];
         private TaskCompletionSource<JsonObject> _askTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private TaskCompletionSource<string> _endTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -474,9 +479,33 @@ public sealed class AcpSessionRunnerTests : IDisposable
 
         public void Part(JsonObject partEvent)
         {
+            var copy = (JsonObject)partEvent.DeepClone();
             lock (_gate)
             {
-                Parts.Add((JsonObject)partEvent.DeepClone());
+                Parts.Add(copy);
+                for (var i = _partWaiters.Count - 1; i >= 0; i--)
+                {
+                    if (_partWaiters[i].Match(copy))
+                    {
+                        _partWaiters[i].Tcs.TrySetResult(copy);
+                        _partWaiters.RemoveAt(i);
+                    }
+                }
+            }
+        }
+
+        public Task<JsonObject> WaitForPartAsync(Func<JsonObject, bool> match, TimeSpan timeout)
+        {
+            lock (_gate)
+            {
+                if (Parts.FirstOrDefault(match) is { } existing)
+                {
+                    return Task.FromResult(existing);
+                }
+
+                var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _partWaiters.Add((match, tcs));
+                return tcs.Task.WaitAsync(timeout);
             }
         }
 
