@@ -26,14 +26,15 @@ export function chatStrip(task: Task, access: Access, { current, holds, node }: 
   if (isClosed(task) || isEnded(task)) return null;
   const goal = isGoal(task) && goalNeedsYou(task) ? task : null;
   const waits = !!task.needs || task.state === "needs_human";
+  const questions = questionsOf(task);
   const actions = waits && !goal ? waitActions(task, access).filter((one) => !current || (one !== "open" && one !== "answer")) : [];
   const strip: ChatStrip = {
     goal,
     actions,
-    questions: questionsOf(task),
-    pr: !!task.pr_url && (actions.includes("approve") || (!!task.needs && (task.state === "ready" || task.state === "in_review"))),
+    questions,
+    pr: !!task.pr_url && (actions.includes("approve") || (!current && questions.length > 0) || (!!task.needs && (task.state === "ready" || task.state === "in_review"))),
     resume: !!task.hold,
     limit: (task.limit_hold && holds.find((hold) => hold.provider === task.limit_hold!.provider && hold.node === node)) || null,
   };
-  return strip.goal || strip.actions.length || strip.questions.length || strip.pr || strip.resume || strip.limit ? strip : null;
+  return strip.goal || strip.actions.length || strip.pr || strip.resume || strip.limit ? strip : null;
 }

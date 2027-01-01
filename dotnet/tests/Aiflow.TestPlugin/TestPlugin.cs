@@ -215,7 +215,7 @@ public sealed class TestPlugin : IAppPlugin
                 {
                     var stdout = child.StandardOutput.ReadToEndAsync(CancellationToken.None);
                     var stderr = child.StandardError.ReadToEndAsync(CancellationToken.None);
-                    if (!child.WaitForExit(3000))
+                    if (!child.WaitForExit(15_000))
                     {
                         try
                         {

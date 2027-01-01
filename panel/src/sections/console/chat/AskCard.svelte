@@ -19,6 +19,8 @@
   const ready = $derived(isReady(draft, step));
   const options = $derived(ask.ask_kind === "permission" ? PERMISSIONS.map(({ reply, label }) => ({ value: reply, label: label(), about: "" }))
     : (question.options ?? []).map((option, i) => ({ value: option, label: option, about: question.descriptions?.[i] ?? "" })));
+  const showOwn = $derived(ask.ask_kind !== "permission" && (question.custom || options.length === 0));
+  const ownLabel = $derived(options.length === 0 ? T("Ваш ответ", "Your answer") : T("Свой вариант", "Your own answer"));
 
   /** The next part, and after the last one the answer goes. */
   function goOn() {
@@ -66,9 +68,9 @@
           <span>{label}{#if about}<span class="about">{about}</span>{/if}</span>
         </label>
       {/each}
-      {#if question.custom}
+      {#if showOwn}
         <div class="own">
-          <Field placeholder={T("Свой вариант", "Your own answer")} aria-label={T("Свой вариант", "Your own answer")}
+          <Field placeholder={ownLabel} aria-label={ownLabel}
             bind:value={() => draft.own[step] ?? "", (text) => chat.writeOwn(ask, text)} onkeydown={keydown} />
         </div>
       {/if}

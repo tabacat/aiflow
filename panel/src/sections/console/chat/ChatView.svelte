@@ -20,10 +20,12 @@
     note?: string;
     shown?: boolean;
     fresh?: { busy: boolean; start: () => void } | undefined;
+    /** Stands at the end of the chat feed, before the working line. */
+    feedEnd?: Snippet | undefined;
     /** Stands above the message field. */
     actions?: Snippet | undefined;
   }
-  let { chat, role, note = "", shown = true, fresh, actions }: Props = $props();
+  let { chat, role, note = "", shown = true, fresh, feedEnd, actions }: Props = $props();
   let input = $state<Input>();
   let modelButton = $state<HTMLButtonElement>();
   let contextButton = $state<HTMLButtonElement>();
@@ -39,7 +41,10 @@
 </script>
 
 <div class="chat" hidden={!shown}>
-  <Feed {chat} {role} {note} {shown} onquote={(text) => input?.quote(text)}>{#if shown && chat.running}<WorkLine {chat} />{/if}</Feed>
+  <Feed {chat} {role} {note} {shown} onquote={(text) => input?.quote(text)}>
+    {@render feedEnd?.()}
+    {#if shown && chat.running}<WorkLine {chat} />{/if}
+  </Feed>
   {#if shown && fresh && stale}
     <StaleNotice idleMs={stale.idleMs} tokens={stale.tokens} busy={fresh.busy} onfresh={fresh.start} onclose={() => (chat.staleClosed = stale.turn)} />
   {/if}

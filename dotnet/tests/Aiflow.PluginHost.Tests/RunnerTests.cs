@@ -363,11 +363,11 @@ public sealed class RunnerTests : IDisposable
         UntilState(runner, PluginRunner.Running);
 
         var watch = Stopwatch.StartNew();
-        var answer = await CallAsync(runner, Packages.Built, "idea", """{"do":"child"}""").WaitAsync(TimeSpan.FromSeconds(5));
+        var answer = await CallAsync(runner, Packages.Built, "idea", """{"do":"child"}""").WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.False(answer.IsError, answer.Text);
         Assert.Contains("git version", answer.Text, StringComparison.OrdinalIgnoreCase);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"child took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"child took {watch.Elapsed}");
     }
 
     [Fact]

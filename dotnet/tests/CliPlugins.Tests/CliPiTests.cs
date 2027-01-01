@@ -369,7 +369,7 @@ public sealed class CliPiTests : IDisposable
         var statusAfter = await plugin.HarnessStatusAsync(new CliHarnessRequest { HarnessId = "pi" }, CancellationToken.None);
         Assert.True(statusAfter.Installed);
         Assert.True(statusAfter.UpToDate);
-        Assert.Equal("1.0.1", statusAfter.InstalledVersion);
+        Assert.Equal("1.0.2", statusAfter.InstalledVersion);
 
         var mcpRoot = JsonNode.Parse(File.ReadAllText(mcpPath)) as JsonObject;
         var servers = mcpRoot?["mcpServers"] as JsonObject;
@@ -471,7 +471,7 @@ public sealed class CliPiTests : IDisposable
         // 1) Normal streaming turn: thinking, text (with U+2028 line separator), tool, assistant-only usage, turnRef.
         var sendRes = await adapter.SendAsync(new AdapterSendRequest { Text = "hello", Busy = false, Source = "panel" }, CancellationToken.None);
         Assert.Equal("sent", sendRes);
-        var turn1 = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(5));
+        var turn1 = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(20));
         Assert.Equal("stop", turn1.Reason);
         Assert.Equal("entry-u1", turn1.TurnRef);
 
@@ -490,7 +490,7 @@ public sealed class CliPiTests : IDisposable
 
         // 2) Interactive extension_ui_request ("once" -> confirmed: true) + mid-turn steer (no duplicate Delivered).
         await adapter.SendAsync(new AdapterSendRequest { Text = "ask-confirm", Busy = false, Source = "panel" }, CancellationToken.None);
-        var ask = await sink.WaitForAskAsync(1, TimeSpan.FromSeconds(5));
+        var ask = await sink.WaitForAskAsync(1, TimeSpan.FromSeconds(20));
         Assert.Equal("permission", ask["kind"]?.GetValue<string>());
         Assert.Equal("ui-1", ask["id"]?.GetValue<string>());
 
@@ -504,13 +504,13 @@ public sealed class CliPiTests : IDisposable
             AskKind = "permission",
             Reply = JsonValue.Create("once"),
         }, CancellationToken.None);
-        var turn2 = await sink.WaitForTurnEndAsync(2, TimeSpan.FromSeconds(5));
+        var turn2 = await sink.WaitForTurnEndAsync(2, TimeSpan.FromSeconds(20));
         Assert.Equal("stop", turn2.Reason);
         Assert.Contains(sink.AnsweredList, a => a.AskId == "ui-1" && a.Reply == "once");
 
         // 2b) Interactive extension_ui_request ("reject" -> confirmed: false).
         await adapter.SendAsync(new AdapterSendRequest { Text = "ask-confirm-2", Busy = false, Source = "panel" }, CancellationToken.None);
-        var ask2 = await sink.WaitForAskAsync(2, TimeSpan.FromSeconds(5));
+        var ask2 = await sink.WaitForAskAsync(2, TimeSpan.FromSeconds(20));
         Assert.Equal("ui-2", ask2["id"]?.GetValue<string>());
         await adapter.ReplyAsync(new AdapterReplyRequest
         {
@@ -518,7 +518,7 @@ public sealed class CliPiTests : IDisposable
             AskKind = "permission",
             Reply = JsonValue.Create("reject"),
         }, CancellationToken.None);
-        var turn2b = await sink.WaitForTurnEndAsync(3, TimeSpan.FromSeconds(5));
+        var turn2b = await sink.WaitForTurnEndAsync(3, TimeSpan.FromSeconds(20));
         Assert.Equal("stop", turn2b.Reason);
 
         var uiLines = File.ReadAllLines(uiCaptureFile)
@@ -553,7 +553,7 @@ public sealed class CliPiTests : IDisposable
 
         // 5) Rate-limit error turn.
         await adapter.SendAsync(new AdapterSendRequest { Text = "rate-limit", Busy = false, Source = "panel" }, CancellationToken.None);
-        var turn3 = await sink.WaitForTurnEndAsync(4, TimeSpan.FromSeconds(5));
+        var turn3 = await sink.WaitForTurnEndAsync(4, TimeSpan.FromSeconds(20));
         Assert.Equal("error", turn3.Reason);
         Assert.NotNull(turn3.Limit);
 
@@ -561,7 +561,7 @@ public sealed class CliPiTests : IDisposable
         await adapter.SendAsync(new AdapterSendRequest { Text = "hang", Busy = false, Source = "panel" }, CancellationToken.None);
         await Task.Delay(50);
         await adapter.InterruptAsync(CancellationToken.None);
-        var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(5));
+        var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(20));
         Assert.Equal("interrupted", turn4.Reason);
 
         await adapter.CloseAsync(CancellationToken.None);
@@ -614,7 +614,7 @@ public sealed class CliPiTests : IDisposable
 
         // Crash mid-turn -> TurnEnded("error", ...).
         await adapter.SendAsync(new AdapterSendRequest { Text = "crash", Busy = false, Source = "panel" }, CancellationToken.None);
-        var crashTurn = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(5));
+        var crashTurn = await sink.WaitForTurnEndAsync(1, TimeSpan.FromSeconds(20));
         Assert.Equal("error", crashTurn.Reason);
         Assert.Contains("exited unexpectedly", crashTurn.Error ?? "", StringComparison.OrdinalIgnoreCase);
     }

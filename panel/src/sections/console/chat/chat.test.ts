@@ -389,6 +389,31 @@ describe("what the user sends", () => {
     expect([chat.text, chat.files]).toEqual(["", []]);
   });
 
+  test("sendText submits via session_send without modifying chat.text or files and returns error on failure", async () => {
+    await start();
+    const file = new File(["abc"], "a.txt");
+    chat.text = "unsent draft";
+    chat.files = [file];
+
+    const ok = await chat.sendText("1. Option A");
+    expect(ok).toBeNull();
+    expect(service.actions).toEqual([{ action: "session_send", project: "shop-api", value: { sid: "s1", text: "1. Option A", task: "search-suggest" } }]);
+    expect(chat.text).toBe("unsent draft");
+    expect(chat.files).toEqual([file]);
+    expect(chat.sendingMessage).toBe("1. Option A");
+
+    service.action = () => json({ error: "the session is busy" }, 409);
+    const failed = await chat.sendText("retry answer");
+    expect(failed).toBe("The message was not sent: the session is busy");
+    expect(chat.text).toBe("unsent draft");
+    expect(chat.files).toEqual([file]);
+    expect([chat.sending, chat.sendingMessage]).toEqual([false, null]);
+
+    chat.modelSaving = true;
+    expect(await chat.sendText("while switching model")).toContain("The message was not sent:");
+    chat.modelSaving = false;
+  });
+
   test("stop and continue", async () => {
     await start([], { status: "running" });
     expect(chat.running).toBe(true);
