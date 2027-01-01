@@ -19,7 +19,7 @@ export function waitActions(task: Task, access: Access): WaitAction[] {
   if (task.state === "plan_review" && !questions && !task.plan_approved) actions.push("approve");
   if (questions && session) actions.push("answer");
   if (task.state === "needs_human") actions.push("retry");
-  if (access.paths && task.asks_paths) actions.push("paths");
+  if (access.paths && task.asks_paths && task.state !== "plan_review") actions.push("paths");
   if (session && !questions) actions.push("open");
   return actions;
 }

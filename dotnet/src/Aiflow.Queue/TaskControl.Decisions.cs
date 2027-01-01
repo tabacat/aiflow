@@ -166,7 +166,9 @@ public static partial class TaskControl
             added = ProtectedPaths.ApplyPluginPaths(store, t, clean, cfg, plugin, clock);
             next = added.Count == 0 ? null
                 : JsonRead.AsString(t["state"]) != "needs_human"
-                    ? new JsonObject { ["cmd"] = "paths_allowed", ["id"] = tid, ["paths"] = Strings(added) }
+                    ? ProtectedPaths.WaitsForWorker(t)
+                        ? null
+                        : new JsonObject { ["cmd"] = "paths_allowed", ["id"] = tid, ["paths"] = Strings(added) }
                 : HasItsPaths(store, t, cfg)
                     ? plugin.Sign(new JsonObject
                     {

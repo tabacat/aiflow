@@ -13,6 +13,13 @@ public static partial class ProtectedPaths
     public const int MaxPaths = 20;
 
     /// <summary>
+    /// The task is past planning and waiting for the worker to start: allowing protected paths must not wake the
+    /// planner session (the worker receives <c>allowed_protected_paths</c> when it starts).
+    /// </summary>
+    public static bool WaitsForWorker(JsonObject t) =>
+        JsonRead.AsString(t[TaskKeys.State]) is "plan_review" or "plan_check" or "approved";
+
+    /// <summary>
     /// Protected paths the task needs and does not have yet: the protected files of the last review's findings and the
     /// session's own request. A finished task needs none.
     /// </summary>

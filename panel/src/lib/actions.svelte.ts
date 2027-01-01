@@ -17,6 +17,8 @@ const RELOAD_MS = 600;
 const QUEUE_ACTIONS = new Set(["pause", "resume", "accept_red", "fix_base"]);
 /** Actions that the queue does on its next pass. */
 const QUEUED_ACTIONS = new Set([...QUEUE_ACTIONS, "approve", "retry", "allow_paths", "cancel", "hold", "unhold", "auto_approve"]);
+/** Plan stages before the worker starts: allowing paths does not change state or wake a session. */
+const PLAN_WAIT_STATES = new Set(["plan_review", "plan_check", "approved"]);
 
 interface Busy {
   /** What the task or the queue was like at the press. */
@@ -106,16 +108,18 @@ export class Actions {
   }
 
   /** Does the action and tells the user the result. Never throws. */
-  async act(request: ActionRequest): Promise<void> {
+  async act(request: ActionRequest, done?: string): Promise<void> {
     const { action, project = "", id } = request;
     const key = busyKey(project, QUEUE_ACTIONS.has(action) ? null : id);
-    const held = QUEUED_ACTIONS.has(action) ? [key, ...cancelledAlong(request).map((task) => busyKey(project, task))] : [];
+    const task = id ? findTask(this.#store.state, project, id) : undefined;
+    const waitsForWorker = action === "allow_paths" && !!task && PLAN_WAIT_STATES.has(task.state);
+    const held = QUEUED_ACTIONS.has(action) && !waitsForWorker ? [key, ...cancelledAlong(request).map((task) => busyKey(project, task))] : [];
     this.#hold(held);
     try {
       const waits = !!id || QUEUE_ACTIONS.has(action);
       const result = await this.#api.action(request, () => { if (waits) this.#running.add(key); });
       const undo = request.later && result.undo;
-      toast(this.#done(request, result), undo ? { label: T("Отменить", "Cancel"), run: () => void this.#undo(project, id, undo, key) } : null);
+      toast(done ?? this.#done(request, result, waitsForWorker), undo ? { label: T("Отменить", "Cancel"), run: () => void this.#undo(project, id, undo, key) } : null);
       setTimeout(this.#store.load, RELOAD_MS);
     } catch (error) {
       this.#release(held);
@@ -142,7 +146,7 @@ export class Actions {
     }
   }
 
-  #done({ action, project = "", later, value }: ActionRequest, result: ActionResult): string {
+  #done({ action, project = "", later, value }: ActionRequest, result: ActionResult, waitsForWorker = false): string {
     // The tab was already open: its window came to the front.
     const focused = /уже открыт|already open/.test(result.where ?? "");
     if (action === "open_orchestrator") {
@@ -181,7 +185,10 @@ export class Actions {
       case "add_files": return T("Файлы приложены — их пути получит сессия задачи", "Files attached — the task session will get their paths");
       case "after": return T("Порядок задач изменён", "Task order changed");
       case "amend": return T("Дополнение принято — его получит сессия задачи", "Amendment accepted — the task session will get it");
-      case "allow_paths": return T("Пути разрешены, задача продолжит работу", "Paths allowed, the task continues");
+      case "allow_paths":
+        return waitsForWorker
+          ? T("Пути разрешены — воркер получит их при запуске", "Paths allowed — the worker will get them on start")
+          : T("Пути разрешены, задача продолжит работу", "Paths allowed, the task continues");
       case "hold": return T("Задача на паузе", "Task paused");
       case "unhold": return T("Задача продолжает", "Task resumed");
       case "auto_approve":

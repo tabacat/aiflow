@@ -260,6 +260,22 @@ public sealed class PluginDecisionsTests : PluginQueueCase
         Assert.Equal("paths_allowed", (string?)Assert.Single(TakeCommands())["cmd"]);
     }
 
+    [Theory]
+    [InlineData("plan_review")]
+    [InlineData("plan_check")]
+    [InlineData("approved")]
+    public void Paths_allowed_before_worker_do_not_wake_the_planner(string state)
+    {
+        Add("a", new JsonObject { ["state"] = state, ["path_request"] = new JsonArray("infra/a.yml") });
+
+        Call("paths.allow.allow", Paths("infra/a.yml"));
+
+        var t = Store.Task("a")!;
+        Assert.Equal("""["infra/a.yml"]""", t["allowed_protected_paths"]!.ToJsonString());
+        Assert.False(t.ContainsKey("path_request"));
+        Assert.Empty(TakeCommands());
+    }
+
     // -- the way to the merge
 
     private static JsonObject Commit(string commit) => new() { ["task"] = "a", ["commit"] = commit };

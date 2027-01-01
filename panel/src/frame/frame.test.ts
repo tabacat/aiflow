@@ -496,3 +496,12 @@ test("the header renders only the brand mark SVG with Takt label", async () => {
   expect(brand?.getAttribute("title")).toBe("Takt");
   expect(brand?.getAttribute("aria-label")).toBe("Takt");
 });
+
+test("header renders tabs, narrow steps toggle, and server log out inside the top bar", async () => {
+  resize(1200);
+  await open({}, { mode: "server" });
+  const header = within(document.querySelector("header")!);
+  expect(header.getAllByRole("tab").length).toBeGreaterThan(0);
+  expect(header.getByRole("button", { name: /Current steps/ })).toBeTruthy();
+  expect(header.getByRole("button", { name: "Log out" })).toBeTruthy();
+});

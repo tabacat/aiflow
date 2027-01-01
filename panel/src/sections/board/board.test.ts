@@ -584,6 +584,73 @@ describe("the windows of a task", () => {
     expect(sent).toEqual([{ action: "allow_paths", project: "shop", id: "a", value: "deploy/**, infra/**, docs/*" }]);
   });
 
+  test("approve plan with requested paths opens dialog, runs allow_paths then approve, and stops on error", async () => {
+    const plan = makeTask("a", { state: "plan_review", needs: "approve the plan", asks_paths: true, wants_paths: [".github/**", "deploy/**"], allowed_paths: ["docs/**"] });
+    const { sent } = await open([webshop([plan])]);
+    expect(inRow("a").queryByRole("button", { name: "Allow paths…" })).toBeNull();
+    await click(inRow("a").getByRole("button", { name: "Approve plan" }));
+    expect(dialog().getByText(/Already allowed:/)).toBeTruthy();
+    await click(dialog().getByRole("checkbox", { name: ".github/**" }));
+    await fireEvent.input(dialog().getByLabelText("Other paths"), { target: { value: "infra/**" } });
+    await click(dialog().getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(sent).toEqual([
+      { action: "allow_paths", project: "shop", id: "a", value: "deploy/**, infra/**" },
+      { action: "approve", project: "shop", id: "a" },
+    ]);
+
+    // Unchecking every path approves directly without calling allow_paths.
+    cleanup();
+    const unchecked = await open([webshop([plan])]);
+    await click(inRow("a").getByRole("button", { name: "Approve plan" }));
+    for (const box of dialog().getAllByRole("checkbox")) await click(box);
+    await click(dialog().getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(unchecked.sent).toEqual([{ action: "approve", project: "shop", id: "a" }]);
+
+    // Error on allow_paths stays inline in the dialog and never sends approve.
+    cleanup();
+    const failed = await open([webshop([plan])], {
+      reply: (req) => (req.action === "allow_paths" ? json({ error: "bad path" }, 400) : {}),
+    });
+    await click(inRow("a").getByRole("button", { name: "Approve plan" }));
+    await click(dialog().getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(dialog().getByRole("alert").textContent).toBe("bad path");
+    expect(failed.sent).toEqual([{ action: "allow_paths", project: "shop", id: "a", value: ".github/**, deploy/**" }]);
+  });
+
+  test("approve plan stays 1-click without requested paths or in server mode", async () => {
+    const plain = makeTask("a", { state: "plan_review", needs: "approve the plan" });
+    const local = await open([webshop([plain])]);
+    await click(inRow("a").getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(local.sent).toEqual([{ action: "approve", project: "shop", id: "a" }]);
+
+    cleanup();
+    const withPaths = makeTask("a", { state: "plan_review", needs: "approve the plan", asks_paths: true, wants_paths: [".github/**"] });
+    const remote = await open([webshop([withPaths], { node: { id: "n1", name: "office", online: true } })], { mode: "server" });
+    await click(inRow("a").getByRole("button", { name: "Approve plan" }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(remote.sent).toEqual([{ action: "approve", project: "shop", id: "a" }]);
+  });
+
+  test("allow_paths from task menu in plan_review does not hold busy state", async () => {
+    const plan = makeTask("a", { state: "plan_review", needs: "approve the plan", asks_paths: true, wants_paths: [".github/**"] });
+    const { panel, sent } = await open([webshop([plan])]);
+    await choose("a", "Allow paths…");
+    expect(dialog().getByText(/worker will get them on start/)).toBeTruthy();
+    await click(dialog().getByRole("button", { name: "Allow" }));
+    await settle();
+    expect(sent).toEqual([{ action: "allow_paths", project: "shop", id: "a", value: ".github/**" }]);
+    expect(panel.actions.isBusy("shop", "a")).toBe(false);
+    expect(inRow("a").getByRole<HTMLButtonElement>("button", { name: "Approve plan" }).disabled).toBe(false);
+  });
+
   test("files go with their content and the note", async () => {
     const { panel, sent } = await open([webshop([makeTask("a")])]);
     boardOf(panel).dialog = { kind: "files", project: "shop", task: "a", files: [new File(["total"], "totals.csv")] };

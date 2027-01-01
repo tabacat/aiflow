@@ -473,6 +473,8 @@ describe("what the user can do", () => {
     expect(waitActions(makeTask("a", { state: "needs_human", asks_paths: true }), server)).toEqual(["retry"]);
     const plan = makeTask("a", { state: "plan_review", needs: "the protected path `.github/**`", session: { role: "planner", id: "s", state: "", waiting: true } });
     expect(waitActions(plan, local)).toEqual(["approve", "open"]);
+    expect(waitActions({ ...plan, asks_paths: true }, local)).toEqual(["approve", "open"]);
+    expect(waitActions({ ...plan, asks_paths: true, questions: ["Which one?"] }, local)).toEqual(["answer"]);
   });
 
   test("the menu follows the state and the mode", () => {

@@ -435,6 +435,72 @@ public sealed class BlockedSessionSaysWhyTests : ProjectCase
         Tick();
         Assert.Contains("allowed these protected paths", LastResumed);
     }
+
+    [Theory]
+    [InlineData("plan_review")]
+    [InlineData("plan_check")]
+    [InlineData("approved")]
+    public void AllowedPathsDoNotWakePlannerWhileWaitingForWorker(string state)
+    {
+        var sid = Start();
+        Gh.AddPr(7, "a", draft: true);
+        Claude.FinishTurn(sid);
+        var t = Task("a");
+        t["state"] = state;
+        t["pr"] = 7;
+        t["path_request"] = new JsonArray(".github/**");
+        t["paths_to_tell"] = new JsonArray(".github/old.yml");
+        Store.SaveTask(t);
+        Store.Command(new JsonObject { ["cmd"] = "allow_paths", ["id"] = "a", ["paths"] = new JsonArray(".github/**") });
+        Store.Command(new JsonObject { ["cmd"] = "paths_allowed", ["id"] = "a", ["paths"] = new JsonArray(".github/**") });
+        Tick();
+        Assert.Empty(Claude.Resumed);
+        var after = Task("a");
+        Assert.Equal([".github/**"], ((JsonArray)after["allowed_protected_paths"]!).Select(JsonRead.Str));
+        Assert.False(after.ContainsKey("path_request"));
+        Assert.False(after.ContainsKey("paths_to_tell"));
+    }
+
+    [Fact]
+    public void AllowingPathsAndApprovingPlanMovesToApproved()
+    {
+        var sid = Start();
+        Gh.AddPr(7, "a", draft: true);
+        Report("a", "planner", "plan_ready", 7, paths: [".github/**"]);
+        Claude.FinishTurn(sid);
+        Tick();
+        Assert.Equal("plan_review", State("a"));
+
+        Gh.Prs[7]["labels"] = new JsonArray(new JsonObject { ["name"] = "plan-approved" });
+        Store.Command(new JsonObject { ["cmd"] = "allow_paths", ["id"] = "a", ["paths"] = new JsonArray(".github/**") });
+        Tick();
+
+        Assert.Empty(Claude.Resumed);
+        var t = Task("a");
+        Assert.True(JsonRead.Str(t["state"]) is "approved" or "in_progress", JsonRead.Str(t["state"]));
+        Assert.Equal([".github/**"], ((JsonArray)t["allowed_protected_paths"]!).Select(JsonRead.Str));
+        Assert.False(t.ContainsKey("path_request"));
+        Assert.False(t.ContainsKey("paths_to_tell"));
+    }
+
+    [Fact]
+    public void ApprovingPlanClearsRemainingPathRequest()
+    {
+        var sid = Start();
+        Gh.AddPr(7, "a", draft: true);
+        Report("a", "planner", "plan_ready", 7, paths: [".github/**"]);
+        Claude.FinishTurn(sid);
+        Tick();
+        Assert.Equal("True [.github/**]", Text(Asks(LiveRow())));
+
+        Gh.Prs[7]["labels"] = new JsonArray(new JsonObject { ["name"] = "plan-approved" });
+        Tick();
+
+        var t = Task("a");
+        Assert.True(JsonRead.Str(t["state"]) is "approved" or "in_progress", JsonRead.Str(t["state"]));
+        Assert.False(t.ContainsKey("path_request"));
+        Assert.Equal("False []", Text(Asks(LiveRow())));
+    }
 }
 
 /// <summary>The reason code of the move to a human.</summary>
