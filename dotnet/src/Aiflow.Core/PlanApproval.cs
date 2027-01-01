@@ -80,17 +80,29 @@ public static partial class PlanApproval
         var next = NextHeadingRegex().Match(rest);
         var items = new List<string>();
         string? cur = null;
+        var itemIndent = 0;
         foreach (var line in TextTools.SplitLines(next.Success ? rest[..next.Index] : rest))
         {
             var item = ItemRegex().Match(line);
             if (item.Success)
             {
-                if (cur is not null)
+                var indent = IndentWidth(item.Groups[1].Value);
+                var marker = item.Groups[2].Value;
+                var text = item.Groups[3].Value.Trim();
+                if (cur is not null && indent > itemIndent)
                 {
-                    items.Add(cur);
+                    cur += $"\n{marker} {text}";
                 }
+                else if (indent <= 3)
+                {
+                    if (cur is not null)
+                    {
+                        items.Add(cur);
+                    }
 
-                cur = item.Groups[1].Value.Trim();
+                    cur = text;
+                    itemIndent = indent;
+                }
             }
             else if (line.Trim().Length == 0)
             {
@@ -138,7 +150,18 @@ public static partial class PlanApproval
     [GeneratedRegex(@"^#{1,3}[ \t]", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex NextHeadingRegex();
 
-    [GeneratedRegex(@"^\s{0,3}(?:[-*+]|\d+[.)])\s+(.*)$", RegexOptions.CultureInvariant)]
+    private static int IndentWidth(string leading)
+    {
+        var width = 0;
+        foreach (var ch in leading)
+        {
+            width += ch == '\t' ? 4 : 1;
+        }
+
+        return width;
+    }
+
+    [GeneratedRegex(@"^([ \t]*)([-*+]|\d+[.)])\s+(.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex ItemRegex();
 
     [GeneratedRegex(@"^\[[xX]\]", RegexOptions.CultureInvariant)]

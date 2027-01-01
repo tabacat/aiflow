@@ -9,6 +9,7 @@ import { setLang } from "../../lib/lang.svelte.ts";
 import Frame from "../../frame/Frame.svelte";
 import { Chat } from "./chat/chat.svelte.ts";
 import ChatView from "./chat/ChatView.svelte";
+import PlanQuestionsCard from "./chat/PlanQuestionsCard.svelte";
 import { openCoordinator, openedSession, openProjectChat, openSession } from "./index.ts";
 import { event, history, resetPage, Service, settle, terminal } from "./testing/service.ts";
 import { page, terminals } from "./testing/xterm.ts";
@@ -119,6 +120,62 @@ describe("the console on the page", () => {
     await fireEvent.click(strip.getByRole("button", { name: "Approve plan" }));
     await settle();
     expect(service.actions).toContainEqual({ action: "approve", project: "shop-api", id: "search-suggest" });
+  });
+
+  test("plan questions render inline in the current planner chat and compactly in another session tab", async () => {
+    await open();
+    const task = service.task("search-suggest");
+    Object.assign(task, {
+      state: "plan_review",
+      needs: "the plan has questions",
+      questions: ["Which index?\n- Option A\n- Option B", "How many rows?"],
+      pr: 61,
+      pr_url: "https://example.com/pull/61",
+      session: { id: "s1", role: "planner", state: "idle" },
+      session_steps: {
+        items: [
+          { key: "k0", sid: "s0", role: "worker", kind: "session", chat: true, state: "ended" },
+          { key: "k1", sid: "s1", role: "planner", kind: "session", chat: true, state: "idle" },
+        ],
+        rounds: [],
+      },
+    });
+    await service.tick();
+    service.histories.s1 = history([]);
+    service.histories.s0 = history([]);
+    service.action = (req) => ({ kind: "chat", sid: (req as { sid?: string }).sid ?? "s1" });
+
+    // Current planner tab shows PlanQuestionsCard and hides yellow ChatActions.
+    openSession(service.panel, "shop-api", "search-suggest");
+    await settle(100);
+    const card = within(screen.getByRole("region", { name: "Planner's questions" }));
+    expect(card.getByText(/Which index\?/)).toBeTruthy();
+    expect(card.getByText("Option A")).toBeTruthy();
+    expect(card.getByText(/How many rows\?/)).toBeTruthy();
+    expect(card.getByRole("link", { name: /PR #61/ })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "What is needed from you" })).toBeNull();
+
+    // Typing in the bottom chat box is preserved when submitting via PlanQuestionsCard.
+    const chatBox = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message to the session" });
+    await fireEvent.input(chatBox, { target: { value: "keep this note" } });
+    await fireEvent.input(card.getByRole("textbox", { name: "Answer to question 1" }), { target: { value: "Option A" } });
+    await fireEvent.click(card.getByRole("button", { name: "Answer" }));
+    await settle();
+    expect(service.actions).toContainEqual({
+      action: "session_send",
+      project: "shop-api",
+      value: { sid: "s1", text: "1. Option A", task: "search-suggest" },
+    });
+    expect(chatBox.value).toBe("keep this note");
+
+    // Non-current session tab hides PlanQuestionsCard and shows compact ChatActions without <ol>.
+    openSession(service.panel, "shop-api", "search-suggest", "k0");
+    await settle(100);
+    expect(screen.queryByRole("region", { name: "Planner's questions" })).toBeNull();
+    const stripRegion = screen.getByRole("region", { name: "What is needed from you" });
+    expect(stripRegion.querySelector("ol")).toBeNull();
+    expect(within(stripRegion).getByRole("button", { name: "Answer" })).toBeTruthy();
+    expect(within(stripRegion).getByRole("link", { name: "PR #61" })).toBeTruthy();
   });
 
   test("the menu of a tab, by mouse and by keyboard", async () => {
@@ -660,6 +717,17 @@ describe("the chat", () => {
     await fireEvent.keyDown(field(), { key: "Enter" });
     await settle();
     expect(service.actions).toMatchObject([{ action: "session_answer", value: { ask_id: "que_3", reply: ["one", "two"] } }]);
+  });
+
+  test.each([true, false])("an optionless question (custom=%s) always renders the text field labeled Your answer", async (custom) => {
+    const question = { key: "q", text: "Which table name?", options: [], multiple: false, custom };
+    await open(history([event({ kind: "ask", id: "que_optless", ask_kind: "question", text: question.text, options: [], questions: [question] })], { status: "waiting" }));
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+    expect(field.placeholder).toBe("Your answer");
+    await fireEvent.input(field, { target: { value: "audit_log" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await settle();
+    expect(service.actions).toMatchObject([{ action: "session_answer", value: { ask_id: "que_optless", reply: [], text: "audit_log" } }]);
   });
 
   test("Enter sends, Shift+Enter does not", async () => {
@@ -1873,4 +1941,77 @@ test.each(["Escape", "backdrop", "button"])("a pasted picture closes by the %s a
   expect(onclose).toHaveBeenCalledOnce();
   unmount();
   expect(document.activeElement).toBe(before);
+});
+
+describe("PlanQuestionsCard", () => {
+  test("single question submits trimmed text and clears draft on success", async () => {
+    const onsend = vi.fn(async () => null);
+    render(PlanQuestionsCard, {
+      questions: ["Which cleanup mode?"],
+      pr: { number: 61, url: "https://example.com/pull/61" },
+      onsend,
+    });
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Answer to the planner's question" });
+    await fireEvent.input(field, { target: { value: "  Keep files  " } });
+    await fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await settle();
+    expect(onsend).toHaveBeenCalledWith("Keep files");
+    expect(field.value).toBe("");
+  });
+
+  test("multiple questions: per-question Decide yourself fills field, Answer formats numbered lines, global Decide yourself sends immediately", async () => {
+    const onsend = vi.fn(async () => null);
+    render(PlanQuestionsCard, {
+      questions: ["Sync endpoint?", "Retention window?"],
+      onsend,
+    });
+    const first = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Answer to question 1" });
+    const second = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Answer to question 2" });
+    await fireEvent.input(first, { target: { value: "Move to /sync/queue" } });
+    // Only question 2 still has a per-question "Decide yourself" button, plus the footer global button.
+    const decideButtons = screen.getAllByRole("button", { name: "Decide yourself" });
+    await fireEvent.click(decideButtons[0]!);
+    expect(second.value).toBe("Decide yourself");
+    expect(onsend).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await settle();
+    expect(onsend).toHaveBeenCalledWith("1. Move to /sync/queue\n2. Decide yourself");
+
+    // Global "Decide yourself" sends immediately.
+    await fireEvent.click(screen.getAllByRole("button", { name: "Decide yourself" }).at(-1)!);
+    await settle();
+    expect(onsend).toHaveBeenLastCalledWith("Decide yourself");
+  });
+
+  test("preserves typed drafts across same-content prop refreshes and on send error", async () => {
+    const onsend = vi.fn<(_: string) => Promise<string | null>>(async () => "The message was not sent: offline");
+    const { rerender } = render(PlanQuestionsCard, {
+      questions: ["Which index?"],
+      onsend,
+    });
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Answer to the planner's question" });
+    await fireEvent.input(field, { target: { value: "New index" } });
+
+    // Simulate store.state replacement with a fresh array instance containing the same question.
+    await rerender({ questions: ["Which index?"], onsend });
+    expect(field.value).toBe("New index");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await settle();
+    expect(screen.getByRole("alert").textContent).toBe("The message was not sent: offline");
+    expect(field.value).toBe("New index");
+  });
+
+  test("updating and readOnly states hide inputs and buttons", () => {
+    const { unmount } = render(PlanQuestionsCard, { questions: ["Which index?"], updating: true });
+    expect(screen.getByRole("status").textContent).toContain("updating the plan");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+    unmount();
+
+    render(PlanQuestionsCard, { questions: ["Which index?"], readOnly: true });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  });
 });

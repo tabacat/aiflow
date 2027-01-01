@@ -48,12 +48,8 @@
         {#if task.needs && task.session_error}<div>{sessionErrorLine(task)}</div>{/if}
         {#if text}<Markdown {text} />{/if}
         {#if task.hold}<div>{T("Задача на паузе.", "The task is paused.")}</div>{/if}
-        {#if strip.questions.length}
-          <ol>{#each strip.questions as question, index (index)}<li><Markdown text={question} /></li>{/each}</ol>
-          <div>
-            {current ? T("Ответьте в этом чате или напишите «реши сам».", "Answer in this chat, or write “decide yourself”.")
-              : T("Ответьте в чате планировщика или напишите там «реши сам».", "Answer in the planner chat, or write “decide yourself” there.")}
-          </div>
+        {#if !current && strip.questions.length}
+          <div>{T("Ответьте в чате планировщика или напишите там «реши сам».", "Answer in the planner chat, or write “decide yourself” there.")}</div>
         {/if}
         {#if task.action}<div><b>{T("Что сделать:", "What to do:")}</b><Markdown text={task.action} /></div>{/if}
         {#if strip.limit}
@@ -101,8 +97,6 @@
   .error { color: var(--w-fail); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   b { font-weight: 600; }
-  ol { margin: 4px 0 2px; padding-left: 20px; }
-  li { margin: 2px 0; }
   :global([data-phone]) section { margin-inline: 8px; }
   :global([data-phone]) section :global(.more) { min-height: var(--tap); }
 </style>

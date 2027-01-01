@@ -31,10 +31,11 @@ describe.each([["local", local], ["server", server]])("the strip in the chat of 
     expect(of({ state: "plan_review", needs: "approve", ...PR }, { access })).toMatchObject({ actions: ["approve"], pr: true });
   });
 
-  test("the questions of a plan leave no approval, and the way to them only from another session", () => {
+  test("the questions of a plan leave no strip in the current chat, and show Answer + PR from another session", () => {
     const fields: Partial<Task> = { state: "plan_review", needs: "answer", questions: ["Which way?"], ...PR };
-    expect(of(fields, { access })).toMatchObject({ questions: ["Which way?"], actions: [], pr: false });
-    expect(of(fields, { access, current: false })).toMatchObject({ actions: ["answer"] });
+    expect(of(fields, { access })).toBeNull();
+    expect(of(fields, { access, current: false })).toMatchObject({ actions: ["answer"], pr: true });
+    expect(of({ ...fields, hold: { at: "", reason: "" } }, { access })).toMatchObject({ resume: true, actions: [], pr: false });
   });
 
   test("another session of the task leads to the current one", () => {

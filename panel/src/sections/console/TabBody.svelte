@@ -1,8 +1,9 @@
 <script lang="ts">
   import { T } from "../../lib/lang.svelte.ts";
   import { getPanel } from "../../lib/panel.svelte.ts";
-  import { ChatActions } from "../board/index.ts";
+  import { ChatActions, questionsOf } from "../board/index.ts";
   import ChatView from "./chat/ChatView.svelte";
+  import PlanQuestionsCard from "./chat/PlanQuestionsCard.svelte";
   import { getConsoles } from "./consoles.svelte.ts";
   import { tabNote } from "./info.ts";
   import type { Tab } from "./tab.svelte.ts";
@@ -15,6 +16,12 @@
   const fresh = $derived(tab.task ? undefined : { busy: tab.busy, start: () => consoles.startFresh(tab) });
   const note = $derived(tabNote(tab));
   const isChat = $derived(tab.kind === "chat");
+  const planQuestions = $derived(
+    !panel.terminal && !!tab.taskData && !!tab.projectData && !!tab.sid && tab.sid === tab.taskData.session?.id
+      ? questionsOf(tab.taskData)
+      : [],
+  );
+  const planPr = $derived(tab.taskData?.pr && tab.taskData.pr_url ? { number: tab.taskData.pr, url: tab.taskData.pr_url } : null);
 
   /** xterm.js makes the element itself. The size of the terminal follows the size of its place. */
   const host = (screen: Screen) => (place: HTMLElement) => {
@@ -26,11 +33,24 @@
 </script>
 
 <!-- Not in the window of one console: it has no windows of the board. -->
+{#snippet feedEnd()}
+  {#if tab.chat && planQuestions.length > 0 && !tab.chat.pending}
+    <PlanQuestionsCard
+      questions={planQuestions}
+      pr={planPr}
+      sending={tab.chat.sending}
+      updating={tab.chat.running || (!!tab.chat.sendingMessage && !tab.chat.sending) || (tab.chat.status?.arriving?.length ?? 0) > 0}
+      readOnly={tab.chat.readOnly || tab.chat.cutOff || tab.chat.phase !== "ready"}
+      onsend={(text) => tab.chat?.sendText(text)}
+      onlink={(href, outside) => tab.chat?.openLink(href, outside)}
+    />
+  {/if}
+{/snippet}
 {#snippet actions()}
   {#if tab.taskData && tab.projectData && !panel.terminal}<ChatActions project={tab.projectData} task={tab.taskData} sid={tab.sid} />{/if}
 {/snippet}
 {#if tab.chat}
-  <ChatView chat={tab.chat} role={tab.role ?? "worker"} note={tab.state === "none" ? (note?.text ?? "") : ""} shown={shown && isChat} {fresh} {actions} />
+  <ChatView chat={tab.chat} role={tab.role ?? "worker"} note={tab.state === "none" ? (note?.text ?? "") : ""} shown={shown && isChat} {fresh} {feedEnd} {actions} />
 {/if}
 <!-- Under the terminal: it shows while the terminal has not opened. -->
 {#if note && shown && !isChat}

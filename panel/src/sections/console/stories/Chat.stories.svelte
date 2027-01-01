@@ -54,6 +54,12 @@
 <Story name="Question with explained options, narrow" args={{
   width: 340, history: after([{ kind: "text", text: "I know how the index works. One decision is yours." }, EXPLAINED], { status: "waiting" }),
 }} />
+<Story name="Question without options" args={{
+  history: after([
+    { kind: "text", text: "I need one detail before I write the migration." },
+    { kind: "ask", id: "q5", ask_kind: "question", text: "Which table name should store the audit trail?", options: [] },
+  ], { status: "waiting" }),
+}} />
 <Story name="Messages" args={{ history: after([{ kind: "user", text: "Show me the result" }, { kind: "text", text: MARKDOWN }, { kind: "turn_end", reason: "stop" }]) }} />
 <Story name="Tables and a message of the coordinator" args={{ history: after([
   { kind: "user", text: `${MARKDOWN}\n\n${TABLE}`, source: "queue" }, { kind: "text", text: `The numbers:\n${TABLE}\n\nAll is measured.` }, { kind: "turn_end", reason: "stop" },
@@ -178,7 +184,8 @@
 <Story name="No session yet" args={{ session: false }} />
 <Story name="Waits: approval of the plan" args={{ task: { state: "plan_review", needs: "The plan waits for your approval", pr: 61, pr_url: "https://example.com/pull/61", pr_state: "draft" } }} />
 <Story name="Waits: questions of the plan" args={{
-  task: { state: "plan_review", needs: "The plan has questions", questions: ["Which index do I take?", "How many rows does the list show?"] },
+  history: after([]),
+  task: { state: "plan_review", needs: "The plan has questions", pr: 61, pr_url: "https://example.com/pull/61", questions: ["Which index do I take?\n- **Option A:** Rebuild the new index\n- **Option B:** Keep the old index", "How many rows does the list show?"] },
 }} />
 <Story name="Waits: stuck on protected paths" args={{
   task: {

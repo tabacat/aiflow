@@ -437,6 +437,42 @@ export class Chat {
     return this.#act({ action: "session_continue", value: { sid: this.sid!, now: true } }, T("Не отправлено: ", "Not sent: "));
   }
 
+  /** Sends `text` directly via `session_send` without touching `chat.text` or `chat.files`. Returns null on success or a localized error message. */
+  async sendText(text: string): Promise<string | null> {
+    const { sid } = this;
+    if (this.sending || this.cutOff || this.modelSaving || this.readOnly || !sid || !text.trim()) return null;
+    this.#clearOptimistic();
+    this.sending = true;
+    this.sendingMessage = text;
+    this.#optimistic = {
+      seqAtSend: this.#seq,
+      knownIds: new Set([...(this.status?.arriving ?? []), ...(this.status?.queued ?? [])].map((m) => m.id)),
+    };
+    const value = { sid, text, ...(this.#task ? { task: this.#task } : {}) };
+    const failure = T("Сообщение не ушло: ", "The message was not sent: ");
+    let errorText: string | null = null;
+    try {
+      await this.#panel.api.action(this.#addressed({ action: "session_send", value }));
+    } catch (error) {
+      errorText = failure + (error as Error).message;
+    }
+    if (this.sid === sid) {
+      this.sending = false;
+      this.#keepDrafts();
+    }
+    if (!errorText) {
+      if (this.sid === sid && this.#optimistic) {
+        const current = this.#optimistic;
+        current.timer = setTimeout(() => {
+          if (this.#optimistic === current) this.#clearOptimistic();
+        }, OPTIMISTIC_FALLBACK_MS);
+      }
+      return null;
+    }
+    if (this.sid === sid) this.#clearOptimistic();
+    return errorText;
+  }
+
   /**
    * The text of the input field. It goes in place of the answers to an open question: what was picked in the card is dropped. While
    * the chat moves to another CLI it stays in the field: the old session takes nothing any more.

@@ -8,6 +8,7 @@ export { default as BoardWindows } from "./BoardWindows.svelte";
 /** The strip of the chat of a task: what it needs from the user, with the buttons. */
 export { default as ChatActions } from "./task/ChatActions.svelte";
 export { default as CurrentSteps } from "./CurrentSteps.svelte";
+export { questionsOf } from "./model/tasks.ts";
 /** The rows of the left column when there is a state. */
 export { default as ProjectList } from "./ProjectList.svelte";
 

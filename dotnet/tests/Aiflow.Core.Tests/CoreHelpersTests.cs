@@ -33,6 +33,26 @@ public sealed class CoreHelpersTests : IDisposable
         Assert.Empty(PlanApproval.PlanQuestions("## Open questions\n- none\n"));
         Assert.Empty(PlanApproval.PlanQuestions("## Open questions\n## Files\n- a.py\n"));
         Assert.Equal(["Один?", "Два?"], PlanApproval.PlanQuestions("### open questions for the user\n1. Один?\n2) Два?\n"));
+
+        const string nested = "## Open questions\n"
+            + "1. Default cleanup behavior?\n"
+            + "   - Option A: keep files\n"
+            + "   * Option B: delete files\n"
+            + "2. Sync endpoint?\n"
+            + "    1. Move to `/sync/queue`\n"
+            + "    2. Keep `/sync/trigger`\n"
+            + "- [ ] Cache retention?\n"
+            + "  - 7 days\n"
+            + "    - with lazy eviction\n"
+            + "- [x] Closed question?\n"
+            + "  - Already decided\n";
+        Assert.Equal(
+            [
+                "Default cleanup behavior?\n- Option A: keep files\n* Option B: delete files",
+                "Sync endpoint?\n1. Move to `/sync/queue`\n2. Keep `/sync/trigger`",
+                "Cache retention?\n- 7 days\n- with lazy eviction",
+            ],
+            PlanApproval.PlanQuestions(nested));
     }
 
     [Fact]

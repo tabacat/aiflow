@@ -23,7 +23,7 @@
     readOnly?: boolean;
     /** Optional prefilled drafts (used for restoring drafts or Storybook states). */
     initialAnswers?: string[];
-    onsend?: ((text: string) => void | Promise<void>) | undefined;
+    onsend?: ((text: string) => void | string | null | Promise<void | string | null>) | undefined;
     onlink?: ((href: string, outside: boolean) => void) | undefined;
   }
 
@@ -41,8 +41,22 @@
 
   let card = $state<HTMLElement>();
   let edits = $state<Record<number, string>>({});
+  let localSending = $state(false);
+  let localError = $state("");
+
+  const signature = $derived(questions.join("\0"));
+  let lastSignature = "";
+  $effect(() => {
+    if (signature !== lastSignature) {
+      lastSignature = signature;
+      edits = {};
+      localError = "";
+    }
+  });
 
   const interactive = $derived(!readOnly && !updating);
+  const busy = $derived(sending || localSending);
+  const shownError = $derived(error || localError);
   const single = $derived(questions.length === 1);
   const answerOf = (index: number): string => edits[index] ?? initialAnswers[index] ?? "";
   const hasAnswer = $derived(questions.some((_, index) => answerOf(index).trim().length > 0));
@@ -54,6 +68,7 @@
 
   function setAnswer(index: number, value: string) {
     edits = { ...edits, [index]: value };
+    if (localError) localError = "";
   }
 
   function formatAnswers(): string {
@@ -66,20 +81,38 @@
     return parts.join("\n");
   }
 
+  async function send(message: string) {
+    if (!interactive || busy || !onsend) return;
+    localSending = true;
+    localError = "";
+    try {
+      const failed = await onsend(message);
+      if (failed) {
+        localError = failed;
+      } else {
+        edits = {};
+      }
+    } catch (err) {
+      localError = (err as Error).message || T("Сообщение не ушло", "The message was not sent");
+    } finally {
+      localSending = false;
+    }
+  }
+
   function submit() {
-    if (!interactive || sending || !hasAnswer) return;
+    if (!interactive || busy || !hasAnswer) return;
     const message = formatAnswers();
     if (!message) return;
-    void onsend?.(message);
+    void send(message);
   }
 
   function decideAll() {
-    if (!interactive || sending) return;
-    void onsend?.(T("Реши сам", "Decide yourself"));
+    if (!interactive || busy) return;
+    void send(T("Реши сам", "Decide yourself"));
   }
 
   function decideOne(index: number) {
-    if (!interactive || sending) return;
+    if (!interactive || busy) return;
     setAnswer(index, T("Реши сам", "Decide yourself"));
   }
 
@@ -143,7 +176,7 @@
               <div class="answer-box">
                 <Field
                   lines={single ? 2 : 1}
-                  disabled={sending}
+                  disabled={busy}
                   placeholder={T("Ваш ответ…", "Your answer…")}
                   aria-label={single ? T("Ответ на вопрос планировщика", "Answer to the planner's question") : T(`Ответ на вопрос ${index + 1}`, `Answer to question ${index + 1}`)}
                   bind:value={() => answerOf(index), (text) => setAnswer(index, text)}
@@ -151,7 +184,7 @@
                 />
               </div>
               {#if !single && !answerOf(index).trim()}
-                <Button size="s" variant="quiet" class="decide-one" disabled={sending} onclick={() => decideOne(index)}>
+                <Button size="s" variant="quiet" class="decide-one" disabled={busy} onclick={() => decideOne(index)}>
                   {T("Реши сам", "Decide yourself")}
                 </Button>
               {/if}
@@ -163,20 +196,20 @@
 
     {#if updating}
       <div class="status" role="status">{T("Планировщик обновляет план…", "The planner is updating the plan…")}</div>
-    {:else if sending}
+    {:else if busy}
       <div class="status" role="status">{T("Отправляю ответ…", "Sending answer…")}</div>
     {/if}
 
-    {#if error}
-      <div class="error" role="alert">{error}</div>
+    {#if shownError}
+      <div class="error" role="alert">{shownError}</div>
     {/if}
 
     {#if interactive}
       <div class="foot">
         <span class="hint">{T("Можно ответить здесь или в поле чата ниже", "Answer here or in the chat box below")}</span>
         <div class="buttons">
-          <Button size="s" disabled={sending} onclick={decideAll}>{T("Реши сам", "Decide yourself")}</Button>
-          <Button size="s" variant="primary" disabled={!hasAnswer || sending} onclick={submit}>{T("Ответить", "Answer")}</Button>
+          <Button size="s" disabled={busy} onclick={decideAll}>{T("Реши сам", "Decide yourself")}</Button>
+          <Button size="s" variant="primary" disabled={!hasAnswer || busy} onclick={submit}>{T("Ответить", "Answer")}</Button>
         </div>
       </div>
     {/if}

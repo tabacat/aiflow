@@ -5,9 +5,10 @@
   import { setPanel } from "../../../lib/panel.svelte.ts";
   import { findProject, findTask } from "../../../lib/tasks.ts";
   import type { Task } from "../../../lib/types.ts";
-  import { BoardWindows, ChatActions } from "../../board/index.ts";
+  import { BoardWindows, ChatActions, questionsOf } from "../../board/index.ts";
   import { Chat } from "../chat/chat.svelte.ts";
   import ChatView from "../chat/ChatView.svelte";
+  import PlanQuestionsCard from "../chat/PlanQuestionsCard.svelte";
   import type { History } from "../chat/types.ts";
 
   /** One chat with a ready history. `answers`: the service has the session, does not answer, or has no such session. */
@@ -72,6 +73,8 @@
   const { panel, chat } = make();
   const project = $derived(findProject(panel.store.state, projectKey()));
   const found = $derived(findTask(panel.store.state, projectKey(), "search-suggest"));
+  const planQuestions = $derived(task && found ? questionsOf(found) : []);
+  const planPr = $derived(found?.pr && found.pr_url ? { number: found.pr, url: found.pr_url } : null);
   onMount(() => {
     chat.readOnly = readOnly;
     chat.bind(session ? SID : null);
@@ -80,11 +83,24 @@
   });
 </script>
 
+{#snippet feedEnd()}
+  {#if planQuestions.length > 0 && !chat.pending}
+    <PlanQuestionsCard
+      questions={planQuestions}
+      pr={planPr}
+      sending={chat.sending}
+      updating={chat.running || (!!chat.sendingMessage && !chat.sending)}
+      readOnly={chat.readOnly || chat.cutOff || chat.phase !== "ready"}
+      onsend={(text) => chat.sendText(text)}
+      onlink={(href, outside) => chat.openLink(href, outside)}
+    />
+  {/if}
+{/snippet}
 {#snippet actions()}
   {#if task && project && found}<ChatActions {project} task={found} sid={SID} />{/if}
 {/snippet}
 <div class="column" style:width="{width}px">
-  <ChatView {chat} {actions} role={readOnly ? "reviewer" : "worker"} note={session ? "" : "The task has no session yet — the tab comes alive by itself when the session starts."} />
+  <ChatView {chat} {feedEnd} {actions} role={readOnly ? "reviewer" : "worker"} note={session ? "" : "The task has no session yet — the tab comes alive by itself when the session starts."} />
 </div>
 {#if task}<BoardWindows />{/if}
 
