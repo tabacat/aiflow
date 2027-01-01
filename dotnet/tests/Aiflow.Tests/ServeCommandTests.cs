@@ -141,4 +141,63 @@ public sealed class ServeCommandTests : CliCase
 
         Assert.Equal((1, "takt: имя процесса 'web server': латиница, цифры, - и _\n"), (code, err));
     }
+
+    [Fact]
+    public void Falls_back_to_ui_preview_when_dev_server_is_unset()
+    {
+        var webDir = Path.Combine(Store.Root, ".claude", "worktrees", "live", "web");
+        Directory.CreateDirectory(webDir);
+        SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = Server(), ["dir"] = "web" } });
+
+        var (code, stdout, err) = Run("serve", "live", "--wait", "20");
+
+        Assert.Equal((0, string.Empty), (code, err));
+        Assert.StartsWith("preview: http://localhost:", stdout);
+        var entry = Entry("preview");
+        Assert.Equal(Path.GetFullPath(webDir), JsonRead.Str(entry["cwd"]));
+    }
+
+    [Fact]
+    public void Dev_server_takes_precedence_over_ui_preview()
+    {
+        SetConfig(new JsonObject
+        {
+            ["dev_server"] = Server(),
+            ["ui_preview"] = new JsonObject { ["command"] = "echo wrong", ["dir"] = "missing-dir" },
+        });
+
+        var (code, stdout, err) = Run("serve", "live", "--wait", "20");
+
+        Assert.Equal((0, string.Empty), (code, err));
+        Assert.StartsWith("dev: http://localhost:", stdout);
+        Assert.NotNull(Entry("dev"));
+    }
+
+    [Fact]
+    public void Explicit_name_and_dir_override_ui_preview_defaults()
+    {
+        var customDir = Path.Combine(Store.Root, "custom");
+        Directory.CreateDirectory(customDir);
+        SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = Server(), ["dir"] = "missing-dir" } });
+
+        var (code, stdout, err) = Run("serve", "live", "--name", "web", "--dir", customDir, "--wait", "20");
+
+        Assert.Equal((0, string.Empty), (code, err));
+        Assert.StartsWith("web: http://localhost:", stdout);
+        var entry = Entry("web");
+        Assert.Equal(Path.GetFullPath(customDir), JsonRead.Str(entry["cwd"]));
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("does-not-exist")]
+    public void Invalid_or_missing_ui_preview_dir_fails_with_error(string dir)
+    {
+        SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = Server(), ["dir"] = dir } });
+
+        var (code, _, err) = Run("serve", "live");
+
+        Assert.Equal(1, code);
+        Assert.Contains("ui_preview.dir", err);
+    }
 }

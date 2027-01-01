@@ -1,5 +1,5 @@
 // The preview in the place of the board, next to the chat: when it opens and closes, what it shows, and which tasks have it in a window
-// of their own. It never opens without the user: a press, the chat of the designer or a link in the chat.
+// of their own. It opens on a press, a link in the chat, or for a designer / interactive session when its server runs.
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { toast } from "../../kit/toast.svelte.ts";
 import type { Channel } from "../../lib/connections.ts";
@@ -21,7 +21,7 @@ const ANSWER_MS = 500;
 interface Choice {
   project: string;
   task: string;
-  /** False: the user collapsed the preview, and the chat of the designer does not open it again. Without a value it is only not open. */
+  /** False: the user collapsed the preview, and the chat does not open it again by itself. Without a value it is only not open. */
   open?: boolean;
   /** The process. */
   name?: string;
@@ -62,6 +62,8 @@ export class Previews {
   readonly #waiting = new Map<string, Question>();
   #channel: Channel | null = null;
   #known = false;
+  /** Tasks that had a running serve process in the previous state, to detect a live 0 -> running transition. */
+  #running = new Set<string>();
 
   /** The task whose tab is the active one: of several on screen the preview follows this one. */
   readonly #tab = $derived.by((): Tab | null => {
@@ -134,23 +136,46 @@ export class Previews {
       return project && (!!project.error || project.tasks?.some((one) => one.id === task));
     });
     if (kept.length < this.#choices.length) this.#setChoices(kept);
-    if (this.#known) return;
-    this.#known = true;
-    // A preview that was open comes back only while its process runs: a "stopped" page is no news after a load.
-    for (const { project, task, open, name } of kept) {
-      if (!open) continue;
-      const process = pick(this.view.processesOf(project, task), name);
-      if (process?.alive && (!name || process.name === name)) this.#current.set(keyOf(project, task), process.name);
-      else this.#choose(project, task, { open: undefined });
-    }
+    const running = new Set<string>();
     for (const project of state.projects) {
-      for (const task of project.tasks ?? []) if (!isClosed(task)) this.#channel?.post({ type: "ping", project: project.key, task: task.id });
+      for (const task of project.tasks ?? []) {
+        if (this.#runs(project.key, task.id)) running.add(keyOf(project.key, task.id));
+      }
+    }
+    const prev = this.#running;
+    this.#running = running;
+    if (!this.#known) {
+      this.#known = true;
+      // A preview that was open comes back only while its process runs: a "stopped" page is no news after a load.
+      for (const { project, task, open, name } of kept) {
+        if (!open) continue;
+        const process = pick(this.view.processesOf(project, task), name);
+        if (process?.alive && (!name || process.name === name)) this.#current.set(keyOf(project, task), process.name);
+        else this.#choose(project, task, { open: undefined });
+      }
+      for (const project of state.projects) {
+        for (const task of project.tasks ?? []) if (!isClosed(task)) this.#channel?.post({ type: "ping", project: project.key, task: task.id });
+      }
+      return;
+    }
+    const tab = this.#tab;
+    if (!tab?.task || this.panel.server || this.panel.ui.tab !== "tasks" || this.panel.ui.expanded || !this.#consoles.isShown(tab)) return;
+    const key = keyOf(tab.project, tab.task);
+    const open = this.#choiceOf(tab.project, tab.task)?.open;
+    if (running.has(key) && !prev.has(key) && open === undefined && !this.#out.has(key) && this.#autoOpens(tab)) {
+      this.#open(tab.project, tab.task, {});
     }
   }
 
   // ---------- what the user does ----------
 
   #runs = (project: string, task: string): boolean => this.view.processesOf(project, task).some((one) => one.alive);
+
+  #autoOpens(tab: Tab): boolean {
+    if ((tab.item?.role ?? tab.role) === "designer") return true;
+    const task = tab.taskData;
+    return task?.kind === "session" || task?.interactive === true;
+  }
 
   /** The header of the tab has the button. */
   has(tab: Tab): boolean {
@@ -166,11 +191,11 @@ export class Previews {
     else void this.show(tab.project, tab.task!);
   }
 
-  /** The user opened or picked the tab of a task: the preview that was open comes back, and the designer shows the running one. */
+  /** The user opened or picked the tab of a task: the preview that was open comes back, and a designer or interactive session shows the running one. */
   picked(tab: Tab): void {
     if (!tab.task || this.panel.server) return;
     const open = this.#choiceOf(tab.project, tab.task)?.open;
-    const offers = (tab.item?.role ?? tab.role) === "designer" && open === undefined && !this.#out.has(keyOf(tab.project, tab.task)) && this.#runs(tab.project, tab.task);
+    const offers = this.#autoOpens(tab) && open === undefined && !this.#out.has(keyOf(tab.project, tab.task)) && this.#runs(tab.project, tab.task);
     if (open && this.#current.has(keyOf(tab.project, tab.task))) this.panel.ui.expanded = null; // with the process that it had
     else if (open || offers) this.#open(tab.project, tab.task, {});
   }
@@ -203,7 +228,7 @@ export class Previews {
     this.#choose(project, task, { name });
   }
 
-  /** The user does not want it: the chat of the designer does not open it again. */
+  /** The user does not want it: the chat does not open it again by itself. */
   collapse(): void {
     if (this.shown) this.#choose(this.shown.project, this.shown.task, { open: false });
   }

@@ -48,7 +48,12 @@ Bash, also not with `run_in_background`: takt treats a background command that i
 a long time as hung and stops the session together with it, and the session stops when it is
 idle too. takt serve runs the process apart from the session and the takt service keeps it.
 
-- `takt serve <id>`: the project command from `dev_server` in `.takt/config.json`.
+For UI/GUI tasks, start the preview server with `takt serve <id>` in the first turn and include
+the printed URL in your reply: on the local takt panel, the running server opens in the built-in
+preview pane beside the chat.
+
+- `takt serve <id>`: the project command from `dev_server` in `.takt/config.json`, or `ui_preview`
+  (`command` and `dir`) when `dev_server` is not set.
 - `takt serve <id> -- <command>`: your command. `{port}` in it is replaced with a free port;
   the port is also in the variable `PORT`. For vite: `takt serve <id> -- npm run dev -- --port {port} --strictPort`.
   The command runs in the current folder (`--dir` for another one).
