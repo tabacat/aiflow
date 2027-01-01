@@ -109,6 +109,12 @@
           "api": "1.7",
           "file": "packages/cli-antigravity-1.0.4.zip",
           "sha256": "6275d810c59f382639a7a6c60f732d5b51a826c7c182410da6129d4f9730f650"
+        },
+        {
+          "version": "1.0.5",
+          "api": "1.7",
+          "file": "packages/cli-antigravity-1.0.5.zip",
+          "sha256": "8c663b91db3f877a903af2a8c9a80d89ade5beaf7a399557d2f7871eb6bc34ff"
         }
       ]
     },
