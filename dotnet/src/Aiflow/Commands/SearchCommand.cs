@@ -118,8 +118,10 @@ public static class SearchCommand
 
         if (name is not null)
         {
-            // two folders of one name: both
-            var keys = projects.Where(p => string.Equals(p.Value.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToList();
+            // match both display name and folder name; two projects of one name: both
+            var keys = projects.Where(p => string.Equals(p.Value.Name, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Store.FolderName(p.Value.Root), name, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.Key).ToList();
             return keys.Count > 0 ? new SearchScope(keys, task, since) : throw new AiflowError(Lang.L(
                 $"в службе нет проекта {name}; есть: {string.Join(", ", projects.Values.Select(p => p.Name).Order(StringComparer.Ordinal))}",
                 $"the service has no project {name}; it has: {string.Join(", ", projects.Values.Select(p => p.Name).Order(StringComparer.Ordinal))}"));
@@ -136,7 +138,7 @@ public static class SearchCommand
         var output = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         foreach (var root in c.Seams.Service.Projects().Concat(c.Root is { } own ? [own] : []))
         {
-            output.TryAdd(PanelLinks.ProjectKey(root), (root, CliContext.Name(root)));
+            output.TryAdd(PanelLinks.ProjectKey(root), (root, Store.ProjectName(root)));
         }
 
         return output;

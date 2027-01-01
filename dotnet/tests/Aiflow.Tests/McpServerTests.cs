@@ -459,6 +459,19 @@ public sealed class McpServerTests : CliCase
         return task;
     }
 
+    [Fact]
+    public void Pick_matches_custom_name_and_folder_repo_name()
+    {
+        var shop = new JsonObject { ["key"] = "k1", ["name"] = "Online Store", ["repo"] = "webshop" };
+        var billing = new JsonObject { ["key"] = "k2", ["name"] = "Billing", ["repo"] = "payments" };
+        var all = new List<JsonObject> { shop, billing };
+
+        Assert.Equal(["k1"], McpTools.Pick(all, "Online Store").Select(p => JsonRead.Str(p["key"])));
+        Assert.Equal(["k1"], McpTools.Pick(all, "webshop").Select(p => JsonRead.Str(p["key"])));
+        Assert.Equal(["k1"], McpTools.Pick(all, "shop").Select(p => JsonRead.Str(p["key"])));
+        Assert.Equal(["k2"], McpTools.Pick(all, "pay").Select(p => JsonRead.Str(p["key"])));
+    }
+
     private static JsonObject Usage(string model, long input, long output, long cacheRead, long cacheWrite, double cost) => new()
     {
         [model] = new JsonObject

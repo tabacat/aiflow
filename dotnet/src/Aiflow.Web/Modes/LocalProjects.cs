@@ -80,7 +80,7 @@ public sealed class LocalProjects(Func<IEnumerable<string>> roots, TimeProvider 
     public JsonObject ProjectState(string key, Store store)
     {
         var root = RealPath.Pure(store.Root);
-        var baseKeys = new JsonObject { ["key"] = key, ["name"] = Path.GetFileName(root), ["root"] = root };
+        var baseKeys = new JsonObject { ["key"] = key, ["name"] = store.ProjectName(), ["root"] = root };
         if (!store.Initialized)
         {
             return ErrorEntry(baseKeys, Lang.L(

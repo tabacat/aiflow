@@ -611,6 +611,8 @@ export interface ActionResult {
   cancelled?: string[];
   /** `project_groups`: all the groups after the change. */
   project_groups?: ProjectGroup[];
+  /** `set_project_config`: effective display name of the project after the change. */
+  project_name?: string;
   /** `allow_limit`: the limits after the permission. */
   limits?: Limits | null;
 }

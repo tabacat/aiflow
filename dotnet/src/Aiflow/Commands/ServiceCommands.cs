@@ -137,13 +137,13 @@ public static class ServiceCommands
         {
             if (c.Seams.Service.Register(root))
             {
-                c.Print(Lang.L($"Проект {CliContext.Name(root)} добавлен в службу.", $"The project {CliContext.Name(root)} is added to the service."));
+                c.Print(Lang.L($"Проект {CliContext.DisplayName(root)} добавлен в службу.", $"The project {CliContext.DisplayName(root)} is added to the service."));
             }
         }
         else if (root is not null)
         {
-            c.Print(Lang.L($"{CliContext.Name(root)} не инициализирован (takt init) — в службу не добавлен.",
-                $"{CliContext.Name(root)} is not set up (takt init): not added to the service."));
+            c.Print(Lang.L($"{CliContext.DisplayName(root)} не инициализирован (takt init) — в службу не добавлен.",
+                $"{CliContext.DisplayName(root)} is not set up (takt init): not added to the service."));
         }
 
         if (c.Args["autostart"] is not null)
@@ -208,7 +208,7 @@ public static class ServiceCommands
 
         if (root is not null && c.Store(root).Initialized && c.Seams.Service.Register(root))
         {
-            c.Print(Lang.L($"Проект {CliContext.Name(root)} добавлен в службу.", $"The project {CliContext.Name(root)} is added to the service."));
+            c.Print(Lang.L($"Проект {CliContext.DisplayName(root)} добавлен в службу.", $"The project {CliContext.DisplayName(root)} is added to the service."));
         }
 
         c.Print(Lang.L("Автозапуск при входе в систему включён: ", "Start at sign-in is on: ") + SetAutostart(c, true));
@@ -353,7 +353,7 @@ public static class ServiceCommands
                     + (JsonRead.Truthy(st.Queue()["paused"]) ? Lang.L(", пауза", ", paused") : string.Empty);
             }
 
-            c.Print($"  {CliContext.Name(project),-24} {note,-28} {project}");
+            c.Print($"  {st.ProjectName(),-24} {note,-28} {project}");
         }
 
         return 0;
@@ -371,7 +371,7 @@ public static class ServiceCommands
         }
 
         c.Print(c.Seams.Service.Forget(target)
-            ? Lang.L($"{CliContext.Name(target)} убран из службы.", $"{CliContext.Name(target)} is removed from the service.")
+            ? Lang.L($"{CliContext.DisplayName(target)} убран из службы.", $"{CliContext.DisplayName(target)} is removed from the service.")
             : Lang.L($"{target} не был в службе.", $"{target} was not in the service."));
         return 0;
     }

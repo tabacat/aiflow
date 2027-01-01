@@ -52,6 +52,7 @@ public static class Settings
           "worker_cache_ttl": "",
           "explorer": "takt",
           "search_guard": "deny",
+          "name": "",
           "description": "",
           "wait_workflows": true,
           "reviewer_tool": null,

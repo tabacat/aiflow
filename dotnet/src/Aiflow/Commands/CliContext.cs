@@ -53,6 +53,9 @@ public sealed class CliContext(ParsedArgs args, string? root, Stream stdin, Text
     /// <summary>The folder name of a root.</summary>
     public static string Name(string root) => Path.GetFileName(root.TrimEnd('/', '\\'));
 
+    /// <summary>The display name of a project: custom name when set, otherwise the folder name.</summary>
+    public static string DisplayName(string root) => Core.Store.ProjectName(root);
+
     /// <summary>The owner of <c>monitor.lock</c> of a project is alive: the service runs its passes.</summary>
     public static bool MonitorRuns(Store store) => new FileLock(Path.Combine(store.Runs, "monitor.lock")).Owner() != 0;
 

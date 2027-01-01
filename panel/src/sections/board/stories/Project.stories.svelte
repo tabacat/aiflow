@@ -16,6 +16,9 @@
 <Story name="List with groups (local)" asChild>
   <BoardStage data="board">{#snippet children()}<div class="column"><ProjectList /></div>{/snippet}</BoardStage>
 </Story>
+<Story name="List (Hub & error states)" asChild>
+  <BoardStage data={headerProjects}>{#snippet children()}<div class="column"><ProjectList /></div>{/snippet}</BoardStage>
+</Story>
 
 <style>
   .column { width: 300px; }

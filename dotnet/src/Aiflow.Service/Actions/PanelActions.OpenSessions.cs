@@ -432,5 +432,5 @@ public sealed partial class PanelActions
         return Ok(new JsonObject { ["where"] = place, ["command"] = $"opencode -s {session}" });
     }
 
-    private static string ProjectName(string root) => Path.GetFileName(Path.TrimEndingDirectorySeparator(root));
+    private static string ProjectName(string root) => Store.ProjectName(root);
 }

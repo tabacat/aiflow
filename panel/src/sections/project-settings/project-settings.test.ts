@@ -550,4 +550,55 @@ describe("the window", () => {
     const rows = [...document.querySelectorAll(".body .field")].map((one) => one.getAttribute("aria-label"));
     expect(rows.sort()).toEqual(labels.sort());
   });
+
+  test("project name option edits and resets via set_project_config", async () => {
+    const sections: ConfigSection[] = [
+      {
+        id: "gen",
+        title: "General",
+        intro: "",
+        fields: [
+          {
+            label: "Name",
+            hint: "Empty: the repository folder name.",
+            kind: "controls",
+            project_only: true,
+            controls: [{ key: "name", kind: "text", placeholder: "repository folder name", max: 60 }],
+          },
+          ...SECTIONS[0]!.fields,
+        ],
+      },
+      ...SECTIONS.slice(1),
+    ];
+    let current = "My Shop";
+    let isSet = true;
+    const make = () => ({
+      ...config({ name: [current, "", isSet] }),
+      sections,
+    });
+    await open({
+      get_project_config: () => make(),
+      set_project_config: ({ value }) => {
+        const v = value as { set?: { name?: string }; reset?: string[] };
+        if (v.reset?.includes("name")) {
+          current = "";
+          isSet = false;
+        } else if (typeof v.set?.name === "string") {
+          current = v.set.name;
+          isSet = true;
+        }
+        return make();
+      },
+    });
+
+    const input = field("Name");
+    expect(input.placeholder).toBe("repository folder name");
+    await type(input, "Renamed Shop");
+    await press("Apply");
+    expect(saved().at(-1)).toEqual({ set: { name: "Renamed Shop" }, reset: [] });
+
+    await press(/^Reset/, row("Name"));
+    await save();
+    expect(saved().at(-1)).toEqual({ set: {}, reset: ["name"] });
+  });
 });
