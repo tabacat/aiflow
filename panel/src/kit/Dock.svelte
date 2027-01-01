@@ -81,8 +81,10 @@
     onhome?: (ids: string[], before: string | undefined) => void;
     /** The user pressed the title of this panel, which is on top now. */
     onselect?: (id: string) => void;
+    /** Height of stack headers in pixels (e.g. `HEAD_PHONE` on touch screens). */
+    head?: number;
   }
-  let { layout = $bindable(), panels, centre, initial, expanded, side = $bindable(), over = false, open = false, onclose, busy = $bindable(false), onhome, onselect }: Props = $props();
+  let { layout = $bindable(), panels, centre, initial, expanded, side = $bindable(), over = false, open = false, onclose, busy = $bindable(false), onhome, onselect, head = HEAD }: Props = $props();
 
   let place = $state<HTMLElement>();
   let width = $state(0);
@@ -115,7 +117,7 @@
   const css = ({ x, y, w, h }: Box): string => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   const drawerCss = (size: number | undefined, top = 0): string => `inset:${top}px 0 var(--bar-h, 0px) auto;width:${size === undefined ? "100vw" : `min(${size}px, 100vw)`}`;
   const bodyCss = ({ stack, box, drawer }: Shown, bar: number): string =>
-    (drawer ? drawerCss(stack.size, HEAD + bar) : css({ ...box, y: box.y + HEAD + bar, h: Math.max(0, box.h - HEAD - bar) }));
+    (drawer ? drawerCss(stack.size, head + bar) : css({ ...box, y: box.y + head + bar, h: Math.max(0, box.h - head - bar) }));
   const inside = ({ x, y, w, h }: Box, at: { x: number; y: number }): boolean => at.x >= x && at.x < x + w && at.y >= y && at.y < y + h;
 
   const focusTitle = (id: string): void => [...(place?.querySelectorAll<HTMLElement>("[data-dock-panel], [data-dock-inner]") ?? [])]
@@ -212,7 +214,7 @@
     // Over the bar of the panel that they belong to they come back into it.
     const home = homeOf(own);
     const host = home === undefined ? undefined : bodies.find(({ id }) => id === home);
-    if (home && host?.shown && host.at && !host.at.expanded && inside({ ...host.at.box, y: host.at.box.y + HEAD, h: panels[home]!.inner?.bar ?? 0 }, point)) {
+    if (home && host?.shown && host.at && !host.at.expanded && inside({ ...host.at.box, y: host.at.box.y + head, h: panels[home]!.inner?.bar ?? 0 }, point)) {
       const tab = under("dockInner");
       const id = tab?.dataset.dockInner;
       if (!tab || !id) return { to: "home", panel: home };
@@ -221,7 +223,7 @@
       return { to: "home", panel: home, before: beforeOf(tab, id, all) };
     }
     // Over a header the panel joins its tabs, before or after the title under the pointer.
-    const over = now.stacks.find(({ box, strip, expanded }) => !strip && !expanded && inside({ ...box, h: HEAD }, point));
+    const over = now.stacks.find(({ box, strip, expanded }) => !strip && !expanded && inside({ ...box, h: head }, point));
     if (!over || over.stack.panels.every((id) => own.includes(id))) return null;
     const { panels: ids } = over.stack;
     const title = under("dockPanel");
@@ -398,7 +400,7 @@
   {/if}
 {/snippet}
 
-<div class={["dock", { moving: moved, held, fixed }]} bind:this={place} bind:clientWidth={width} bind:clientHeight={height} role="presentation"
+<div class={["dock", { moving: moved, held, fixed }]} style:--dock-head="{head}px" bind:this={place} bind:clientWidth={width} bind:clientHeight={height} role="presentation"
   onpointermove={drag} onpointerup={drop} onpointercancel={stop}>
   <div class="centre" style={now.centre ? css(now.centre) : undefined} hidden={!now.centre}>{@render centre()}</div>
 
@@ -476,7 +478,7 @@
   .drawer { position: fixed; z-index: 31; }
   .stack.drawer { box-shadow: var(--sh-dialog); }
 
-  .head { display: flex; align-items: stretch; height: 28px; background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); cursor: grab; touch-action: none; user-select: none; }
+  .head { display: flex; align-items: stretch; height: var(--dock-head, 28px); background: var(--tabs-bg); box-shadow: inset 0 -1px 0 var(--rule); cursor: grab; touch-action: none; user-select: none; }
   /* Titles get narrower first; then the row scrolls with the wheel. The padding shows the close button after the title too. */
   .titles { display: flex; min-width: 0; outline: none; overflow: auto hidden; scrollbar-width: none; scroll-padding-right: 20px; }
   button { font: inherit; line-height: 1; border: 0; background: transparent; color: var(--ink-2); }

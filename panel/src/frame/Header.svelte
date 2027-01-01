@@ -27,7 +27,7 @@
 
 <header class={{ desktop }}>
   <div class="in">
-    <div class="brand" {title} aria-label={title}>
+    <div class="brand" role="img" {title} aria-label={title}>
       <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="takt-hd-light" x1="4" y1="28" x2="28" y2="4" gradientUnits="userSpaceOnUse">
@@ -139,7 +139,7 @@
     -webkit-app-region: drag;
     padding-right: max(clamp(12px, 2vw, 32px), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))));
   }
-  .desktop .in { min-height: max(36px, env(titlebar-area-height, 32px)); }
+  .desktop .in { min-height: max(36px, env(titlebar-area-height, 36px)); }
   /* The status too: over a place for dragging there is no tooltip. */
   .desktop :global(button), .desktop .status > span { -webkit-app-region: no-drag; }
 </style>

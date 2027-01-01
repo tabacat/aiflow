@@ -66,6 +66,8 @@ export interface Arranged {
 
 /** The height of a stack header, and of a stack that is collapsed in a column. */
 export const HEAD = 28;
+/** The height of a stack header on a phone, matching `--tap`. */
+export const HEAD_PHONE = 36;
 /** The width of a stack that is collapsed in a row. */
 export const STRIP = 32;
 const CENTRE_MIN = 360;

@@ -492,6 +492,7 @@ test("the header renders only the brand mark SVG with Takt label", async () => {
   expect(mark).not.toBeNull();
   expect(mark?.getAttribute("viewBox")).toBe("0 0 32 32");
   expect(brand?.querySelector("h1")).toBeNull();
+  expect(brand?.getAttribute("role")).toBe("img");
   expect(brand?.getAttribute("title")).toBe("Takt");
   expect(brand?.getAttribute("aria-label")).toBe("Takt");
 });
