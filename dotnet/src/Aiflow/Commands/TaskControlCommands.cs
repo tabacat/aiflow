@@ -74,10 +74,12 @@ public static class TaskControlCommands
         TaskControl.AllowPaths(store, tid, c.Args.List("paths")!, cmd => TickCommand.QueueOrApply(c, store, cmd), c.Clock);
         var t = store.Task(tid) ?? [];
         var allowed = (JsonRead.Or(t["allowed_protected_paths"], null) as System.Text.Json.Nodes.JsonArray ?? []).Select(JsonRead.Str);
-        c.Print(L($"{id}: разрешены ", $"{id}: allowed: ") + string.Join(", ", allowed)
-            + (JsonRead.AsString(t["state"]) != "needs_human" || JsonRead.Truthy(t["retry_requested"])
+        var suffix = ProtectedPaths.WaitsForWorker(t)
+            ? L(" — воркер получит их при запуске.", ". The worker will get them on start.")
+            : JsonRead.AsString(t["state"]) != "needs_human" || JsonRead.Truthy(t["retry_requested"])
                 ? L(" — задача продолжит работу.", ". The task continues.")
-                : string.Empty));
+                : string.Empty;
+        c.Print(L($"{id}: разрешены ", $"{id}: allowed: ") + string.Join(", ", allowed) + suffix);
         return 0;
     }
 

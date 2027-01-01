@@ -13,6 +13,7 @@
   let { project, task: id, onclose }: { project: string; task: string; onclose: () => void } = $props();
   const { store, actions } = getPanel();
   const task = untrack(() => findTask(store.state, project, id));
+  const forWorker = task?.state === "plan_review" || task?.state === "plan_check" || task?.state === "approved";
   const suggested = task ? wantedPaths(task) : [];
   const chosen = new SvelteSet(suggested);
   let more = $state("");
@@ -25,7 +26,9 @@
 </script>
 
 <Dialog title={T(`Разрешить пути для ${id}`, `Allow paths for ${id}`)} submit={T("Разрешить", "Allow")} {onclose} onsubmit={submit}>
-  <p class="why">{T("Задаче нужны защищённые пути. Разрешение действует только для неё, и задача продолжит работу.", "The task needs protected paths. The permission applies to this task only, and the task then continues.")}</p>
+  <p class="why">{forWorker
+    ? T("План затрагивает защищённые пути. Разрешение действует только для этой задачи — воркер получит их при запуске.", "The plan touches protected paths. The permission applies to this task only — the worker will get them on start.")
+    : T("Задаче нужны защищённые пути. Разрешение действует только для неё, и задача продолжит работу.", "The task needs protected paths. The permission applies to this task only, and the task then continues.")}</p>
   {#if suggested.length}
     <div class="paths">
       {#each suggested as path (path)}

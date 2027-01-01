@@ -93,10 +93,11 @@
 
 <style>
   header {
+    --bar-h: 36px;
     position: relative; z-index: 30; flex: none; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--rule); box-shadow: var(--sh-head);
   }
-  .in { min-height: 36px; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 4px 0; }
-  .brand { display: inline-flex; align-items: center; }
+  .in { min-height: var(--bar-h); display: flex; align-items: stretch; gap: 0 12px; flex-wrap: wrap; padding: 0; }
+  .brand { display: inline-flex; align-items: center; min-height: var(--bar-h); }
   .brand-mark { width: 18px; height: 18px; flex: none; display: block; }
   .brand-mark .dark { display: none; }
   @media (prefers-color-scheme: dark) {
@@ -107,19 +108,20 @@
   :global(:root[data-theme="light"]) .brand-mark .dark { display: none; }
   :global(:root[data-theme="dark"]) .brand-mark .light { display: none; }
   :global(:root[data-theme="dark"]) .brand-mark .dark { display: inline; }
-  .tabs { display: flex; gap: 2px; flex-wrap: wrap; outline: none; }
+  .tabs { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; outline: none; }
   .tabs button {
-    display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 3px 9px; border: 0; border-radius: 4px; background: transparent;
+    display: inline-flex; align-items: center; gap: 5px; min-height: var(--bar-h); padding: 0 11px; border: 0; border-radius: 0; background: transparent;
     color: var(--ink-2); font: inherit; font-size: 12.5px; line-height: 1; cursor: pointer;
   }
+  .tabs button:focus-visible { outline-offset: -3px; }
   .tabs button:hover { background: var(--surface-2); }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
   /* The author chooses the name: a long one must not push the other tabs away. The line has room for the tails of the letters. */
   .plugin { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; margin: -.15em 0; }
   .tabs button :global(.count) { min-width: 18px; height: 16px; line-height: 16px; padding: 0 5px; font-size: 11px; }
-  .tools { flex: 1 1 auto; display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+  .tools { flex: 1 1 auto; display: flex; align-items: stretch; gap: 0 8px; flex-wrap: wrap; }
   /* It takes the room that the buttons leave and asks for none of its own but the dot: no text of it can wrap the header to one more line. */
-  .status { flex: 1 1 auto; width: 0; min-width: 8px; display: flex; justify-content: flex-end; font-size: 12px; color: var(--muted); }
+  .status { flex: 1 1 auto; width: 0; min-width: 8px; min-height: var(--bar-h); display: flex; align-items: center; justify-content: flex-end; font-size: 12px; color: var(--muted); }
   .status > span { min-width: 0; display: flex; align-items: center; gap: 5px; }
   .status > span::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--w-idle); }
   .status > .ok::before { background: var(--w-done); }
@@ -127,19 +129,24 @@
   .status > .bad::before { background: currentColor; }
   .status > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .steps {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--wait-fill);
-    color: var(--wait-text); box-shadow: inset 0 0 0 1px var(--wait-ring); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; min-height: var(--bar-h); padding: 0 10px; border: 0; border-radius: 0; background: var(--wait-fill);
+    color: var(--wait-text); box-shadow: inset 1px 0 0 var(--wait-ring), inset -1px 0 0 var(--wait-ring); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer;
   }
   .steps:hover { filter: brightness(.97); }
+  .steps:focus-visible { outline-offset: -3px; }
   .steps::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--wait-ring); }
+  .tools :global(.btn) {
+    align-self: stretch; min-height: var(--bar-h); padding: 0 10px; border-radius: 0; border-top: 0; border-bottom: 0;
+  }
+  .tools :global(.btn:focus-visible) { outline: 2px solid var(--run); outline-offset: -3px; box-shadow: none; }
   @media (max-width: 860px) { .status { order: 1; } }
 
   /* In the desktop app the header is the title bar: the user drags the window by it, and the window buttons lie over its right end. */
   .desktop {
+    --bar-h: max(36px, env(titlebar-area-height, 36px));
     -webkit-app-region: drag;
     padding-right: max(clamp(12px, 2vw, 32px), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))));
   }
-  .desktop .in { min-height: max(36px, env(titlebar-area-height, 36px)); }
   /* The status too: over a place for dragging there is no tooltip. */
   .desktop :global(button), .desktop .status > span { -webkit-app-region: no-drag; }
 </style>

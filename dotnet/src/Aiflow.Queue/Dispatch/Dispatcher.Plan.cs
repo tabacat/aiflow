@@ -336,6 +336,7 @@ public partial class Dispatcher
                 Settle(t, "planner"); // the planner ended its turn with "approve the plan": that is decided
             }
 
+            t.Remove(TaskKeys.PathRequest);
             SetState(t, "approved", Lang.L("план одобрен", "plan approved"));
             return;
         }

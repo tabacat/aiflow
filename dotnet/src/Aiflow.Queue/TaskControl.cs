@@ -489,9 +489,15 @@ public static partial class TaskControl
             tickLock.Release();
         }
 
-        queueOrApply(needsRetry
-            ? new JsonObject { ["cmd"] = "retry", ["id"] = tid }
-            : new JsonObject { ["cmd"] = "paths_allowed", ["id"] = tid, ["paths"] = Strings(clean) });
+        if (needsRetry)
+        {
+            queueOrApply(new JsonObject { ["cmd"] = "retry", ["id"] = tid });
+        }
+        else if (!ProtectedPaths.WaitsForWorker(t))
+        {
+            queueOrApply(new JsonObject { ["cmd"] = "paths_allowed", ["id"] = tid, ["paths"] = Strings(clean) });
+        }
+
         return added;
     }
 

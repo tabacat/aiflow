@@ -427,6 +427,23 @@ public sealed class AllowPathCommandTests : ControlCase
         Assert.Equal(["db/**", "docs/**"], ((JsonArray)cmd["paths"]!).Select(JsonRead.Str));
     }
 
+    [Theory]
+    [InlineData("plan_review")]
+    [InlineData("plan_check")]
+    [InlineData("approved")]
+    public void WaitingForWorkerDoesNotQueuePathsAllowed(string state)
+    {
+        Add("a", new JsonObject { ["state"] = state, ["path_request"] = new JsonArray("db/x.sql") });
+        using var _ = new Releaser(Service());
+        var (code, stdout, stderr) = Run("allow-path", "a", "db/**");
+        Assert.True(code == 0, stderr);
+        Assert.Equal("a: разрешены db/** — воркер получит их при запуске.\n", stdout);
+        var t = Task("a");
+        Assert.Equal(["db/**"], ((JsonArray)t["allowed_protected_paths"]!).Select(JsonRead.Str));
+        Assert.False(t.ContainsKey("path_request"));
+        Assert.Empty(Commands());
+    }
+
     [Fact]
     public void WithoutTheServiceThePassRunsAtOnce()
     {

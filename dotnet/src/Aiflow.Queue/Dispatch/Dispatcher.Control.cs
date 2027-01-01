@@ -842,7 +842,9 @@ public partial class Dispatcher
     /// </summary>
     internal void PathsAllowed(JsonObject t, IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0 || TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty))
+        if (paths.Count == 0
+            || TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty)
+            || ProtectedPaths.WaitsForWorker(t))
         {
             return;
         }
@@ -865,7 +867,9 @@ public partial class Dispatcher
 
         var role = JsonRead.AsString(t["state"]) == DesignStage.State ? DesignStage.Role
             : Cur(t, "worker") is not null ? "worker" : "planner";
-        if (TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty) || SState(Cur(t, role)) == "working")
+        if (TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty)
+            || ProtectedPaths.WaitsForWorker(t)
+            || SState(Cur(t, role)) == "working")
         {
             t.Remove(TaskKeys.PathsToTell);
             return false;
