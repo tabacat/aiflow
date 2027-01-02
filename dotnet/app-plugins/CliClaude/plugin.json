@@ -8,7 +8,7 @@
     "en": "Claude Code integration: Claude Agent SDK adapter via takt-holder, folder trust check, Claude Code & Desktop harnesses, and usage limits.",
     "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через takt-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": "1.9",
   "entry": "CliClaude.dll",
   "rights": ["cli"],
