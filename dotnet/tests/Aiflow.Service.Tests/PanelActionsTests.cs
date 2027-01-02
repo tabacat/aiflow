@@ -1062,11 +1062,12 @@ public sealed class PanelActionsTests : PanelCase
         Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = Root }).Status);
         Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = "relative.txt", ["project"] = string.Empty }).Status);
 
+        var winActions = Actions(Seams with { Platform = "windows" });
         foreach (var ext in new[] { ".exe", ".bat", ".cmd", ".ps1", ".lnk", ".EXE" })
         {
             var script = Path.Combine(Root, "run" + ext);
             File.WriteAllText(script, "echo hi");
-            var (status, body) = Run("open_file", new JsonObject { ["value"] = script });
+            var (status, body) = Run("open_file", new JsonObject { ["value"] = script }, actions: winActions);
             Assert.Equal(400, status);
             Assert.NotEmpty(JsonRead.Str(body["error"]));
         }

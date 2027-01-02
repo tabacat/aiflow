@@ -105,8 +105,8 @@
     background: transparent; text-align: left;
   }
   .file-link code { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
-  .file-link:hover code, .file-link:focus-visible code { color: var(--accent, var(--ink)); text-decoration-color: currentColor; }
-  .file-link:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 0; }
+  .file-link:hover code, .file-link:focus-visible code { color: var(--ink); text-decoration-color: currentColor; }
+  .file-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
   .chevron { display: inline-flex; color: var(--muted); transition: transform .12s; }
   .open .chevron { transform: rotate(90deg); }
   .name { flex: none; font-weight: 600; }
