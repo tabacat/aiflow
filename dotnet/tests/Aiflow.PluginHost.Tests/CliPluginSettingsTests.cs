@@ -84,6 +84,11 @@ public sealed class CliPluginSettingsTests
         var tag = cli.Settings[3];
         Assert.Equal(string.Empty, tag.Default!.GetValue<string>());
         Assert.Equal("v1", tag.Placeholder!.Main);
+
+        // omitted number default clamps to negative max when max < 0
+        var negSettings = JsonNode.Parse("""[{"key":"offset","kind":"number","roles":["worker"],"label":{"en":"Offset"},"min":-10,"max":-5}]""");
+        var negCli = PluginCli.Parse(BaseCli(negSettings), [PluginRights.Cli])!;
+        Assert.Equal(-5, negCli.Settings![0].Default!.GetValue<int>());
     }
 
     [Theory]

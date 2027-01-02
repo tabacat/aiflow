@@ -728,7 +728,7 @@ public sealed partial record PluginCli(
             return kind switch
             {
                 "bool" => JsonValue.Create(false),
-                "number" => JsonValue.Create(min is > 0 ? min.Value : 0),
+                "number" => JsonValue.Create(min is > 0 ? min.Value : max is < 0 ? max.Value : 0),
                 "choice" => JsonValue.Create(choices.Any(c => c.Value.Length == 0) ? string.Empty : choices[0].Value),
                 _ => JsonValue.Create(string.Empty),
             };

@@ -161,7 +161,7 @@ public sealed record CliSettingDescriptor(
     public JsonNode DefaultNode() => Default?.DeepClone() ?? Kind switch
     {
         "bool" => JsonValue.Create(false),
-        "number" => JsonValue.Create(Min is > 0 ? Min.Value : 0),
+        "number" => JsonValue.Create(Min is > 0 ? Min.Value : Max is < 0 ? Max.Value : 0),
         "choice" when Choices.Count > 0 => JsonValue.Create(Choices.Any(c => c.Value.Length == 0) ? string.Empty : Choices[0].Value),
         _ => JsonValue.Create(string.Empty),
     };
@@ -901,7 +901,7 @@ public sealed partial class CliRegistry
             return kind switch
             {
                 "bool" => JsonValue.Create(false),
-                "number" => JsonValue.Create(min is > 0 ? min.Value : 0),
+                "number" => JsonValue.Create(min is > 0 ? min.Value : max is < 0 ? max.Value : 0),
                 "choice" => JsonValue.Create(choices.Any(c => c.Value.Length == 0) ? string.Empty : choices[0].Value),
                 _ => JsonValue.Create(string.Empty),
             };
