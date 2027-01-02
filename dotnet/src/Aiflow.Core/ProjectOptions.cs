@@ -48,6 +48,8 @@ public sealed record ProjectOption(string Key, OptionKind Kind)
 
     public long Min { get; init; }
 
+    public long? Max { get; init; }
+
     public string UnitRu { get; init; } = string.Empty;
 
     public string UnitEn { get; init; } = string.Empty;
@@ -111,6 +113,12 @@ public sealed record OptionField(string LabelRu, string LabelEn, string HintRu, 
     /// <summary>The group of its section (<see cref="OptionSection.Groups"/>); empty in a section without groups.</summary>
     public string Group { get; init; } = string.Empty;
 
+    /// <summary>When set, the field is declared by this CLI plugin and shown only when a slot in its group uses this CLI.</summary>
+    public string? VisibleForTool { get; init; }
+
+    /// <summary>Tool option keys in the same role group whose active CLI controls visibility of this field.</summary>
+    public IReadOnlyList<string>? VisibleToolKeys { get; init; }
+
     /// <summary><c>role</c> (a tool, a model and an effort), <c>list</c>, <c>folders</c> or <c>controls</c>.</summary>
     public string Kind => Options.Any(o => o.Kind == OptionKind.Model) ? "role"
         : Options.Any(o => o.Kind == OptionKind.List) ? "list"
@@ -156,6 +164,224 @@ public static partial class ProjectOptions
     /// <summary>The option of <paramref name="key"/>; false for a key the window does not edit.</summary>
     public static bool TryGet(string key, out ProjectOption option) => ByKey.TryGetValue(key, out option!);
 
+    /// <summary>
+    /// Finds a core or dynamically declared CLI plugin option by <paramref name="key"/>, reading
+    /// <paramref name="registry"/> (or <see cref="CliTools.CliRegistry.Current"/>) at call time.
+    /// </summary>
+    public static bool FindOption(string key, out ProjectOption option, CliTools.CliRegistry? registry = null)
+    {
+        if (ByKey.TryGetValue(key, out option!))
+        {
+            return true;
+        }
+
+        var reg = registry ?? CliTools.CliRegistry.Current;
+        foreach (var desc in reg.Enabled)
+        {
+            if (desc.Settings is not { Count: > 0 } settings)
+            {
+                continue;
+            }
+
+            foreach (var setting in settings)
+            {
+                foreach (var role in setting.Roles)
+                {
+                    if (string.Equals(setting.ConfigKey(desc.CliId, role), key, StringComparison.Ordinal))
+                    {
+                        option = BuildPluginOption(desc.CliId, role, setting);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        option = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Default values for all settings declared by enabled CLI plugins in <paramref name="registry"/>
+    /// (or <see cref="CliTools.CliRegistry.Current"/>).
+    /// </summary>
+    public static JsonObject PluginDefaults(CliTools.CliRegistry? registry = null)
+    {
+        var defaults = new JsonObject();
+        var reg = registry ?? CliTools.CliRegistry.Current;
+        foreach (var desc in reg.Enabled)
+        {
+            if (desc.Settings is not { Count: > 0 } settings)
+            {
+                continue;
+            }
+
+            foreach (var setting in settings)
+            {
+                foreach (var role in setting.Roles)
+                {
+                    var key = setting.ConfigKey(desc.CliId, role);
+                    var dot = key.IndexOf('.', StringComparison.Ordinal);
+                    if (dot < 0)
+                    {
+                        if (!defaults.ContainsKey(key))
+                        {
+                            defaults[key] = setting.DefaultNode();
+                        }
+                    }
+                    else
+                    {
+                        var top = key[..dot];
+                        var sub = key[(dot + 1)..];
+                        if (defaults[top] is not JsonObject obj)
+                        {
+                            obj = new JsonObject();
+                            defaults[top] = obj;
+                        }
+
+                        if (!obj.ContainsKey(sub))
+                        {
+                            obj[sub] = setting.DefaultNode();
+                        }
+                    }
+                }
+            }
+        }
+
+        return defaults;
+    }
+
+    /// <summary>
+    /// Builds the settings sections including settings dynamically declared by enabled CLI plugins in
+    /// <paramref name="registry"/> (or <see cref="CliTools.CliRegistry.Current"/>).
+    /// </summary>
+    public static IReadOnlyList<OptionSection> BuildSections(CliTools.CliRegistry? registry = null)
+    {
+        var reg = registry ?? CliTools.CliRegistry.Current;
+        if (!reg.Enabled.Any(d => d.Settings is { Count: > 0 }))
+        {
+            return Sections;
+        }
+
+        var result = new List<OptionSection>(Sections.Count);
+        foreach (var section in Sections)
+        {
+            if (section.Id != "models")
+            {
+                result.Add(section);
+                continue;
+            }
+
+            var toolKeysByGroup = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var field in section.Fields)
+            {
+                if (field.Group.Length == 0)
+                {
+                    continue;
+                }
+
+                foreach (var opt in field.Options)
+                {
+                    if (opt.Kind == OptionKind.Tool)
+                    {
+                        if (!toolKeysByGroup.TryGetValue(field.Group, out var list))
+                        {
+                            list = [];
+                            toolKeysByGroup[field.Group] = list;
+                        }
+
+                        list.Add(opt.Key);
+                    }
+                }
+            }
+
+            var pluginFieldsByGroup = new Dictionary<string, List<OptionField>>(StringComparer.Ordinal);
+            foreach (var desc in reg.Enabled)
+            {
+                if (desc.Settings is not { Count: > 0 } settings)
+                {
+                    continue;
+                }
+
+                foreach (var setting in settings)
+                {
+                    foreach (var role in setting.Roles)
+                    {
+                        if (!toolKeysByGroup.TryGetValue(role, out var toolKeys))
+                        {
+                            continue;
+                        }
+
+                        var field = new OptionField(
+                            setting.LabelText.Ru,
+                            setting.LabelText.En,
+                            setting.HintText?.Ru ?? string.Empty,
+                            setting.HintText?.En ?? string.Empty,
+                            [BuildPluginOption(desc.CliId, role, setting)])
+                        {
+                            Group = role,
+                            VisibleForTool = desc.CliId,
+                            VisibleToolKeys = toolKeys,
+                        };
+                        if (!pluginFieldsByGroup.TryGetValue(role, out var groupFields))
+                        {
+                            groupFields = [];
+                            pluginFieldsByGroup[role] = groupFields;
+                        }
+
+                        groupFields.Add(field);
+                    }
+                }
+            }
+
+            if (pluginFieldsByGroup.Count == 0)
+            {
+                result.Add(section);
+                continue;
+            }
+
+            var fields = new List<OptionField>(section.Fields.Count + pluginFieldsByGroup.Values.Sum(v => v.Count));
+            for (var i = 0; i < section.Fields.Count; i++)
+            {
+                var current = section.Fields[i];
+                fields.Add(current);
+                var nextGroup = i + 1 < section.Fields.Count ? section.Fields[i + 1].Group : null;
+                if (current.Group.Length > 0 && current.Group != nextGroup && pluginFieldsByGroup.TryGetValue(current.Group, out var extras))
+                {
+                    fields.AddRange(extras);
+                }
+            }
+
+            result.Add(section with { Fields = fields });
+        }
+
+        return result;
+    }
+
+    private static ProjectOption BuildPluginOption(string cliId, string role, CliTools.CliSettingDescriptor setting)
+    {
+        var key = setting.ConfigKey(cliId, role);
+        return setting.Kind switch
+        {
+            "choice" => new ProjectOption(key, OptionKind.Choice)
+            {
+                Choices = [.. setting.Choices.Select(c => new OptionChoice(JsonValue.Create(c.Value), c.LabelText.Ru, c.LabelText.En))],
+            },
+            "bool" => new ProjectOption(key, OptionKind.Switch),
+            "number" => new ProjectOption(key, OptionKind.Number)
+            {
+                Min = setting.Min ?? 0,
+                Max = setting.Max,
+                UnitRu = setting.UnitText?.Ru ?? string.Empty,
+                UnitEn = setting.UnitText?.En ?? string.Empty,
+            },
+            _ => new ProjectOption(key, OptionKind.Text)
+            {
+                PlaceholderRu = setting.PlaceholderText?.Ru ?? string.Empty,
+                PlaceholderEn = setting.PlaceholderText?.En ?? string.Empty,
+            },
+        };
+    }
+
     /// <summary>The key is only a project's own (<see cref="ProjectOnlyKeys"/>); a dotted key by its top key.</summary>
     public static bool IsProjectOnly(string key) => ProjectOnlyKeys.Contains(Top(key));
 
@@ -197,13 +423,26 @@ public static partial class ProjectOptions
     /// does not set it (for a project: built-in ← service file; for the defaults: built-in). <paramref name="defaultsMode"/>:
     /// the window edits the defaults for all projects, without the <see cref="OptionField.ProjectOnly"/> fields.
     /// </summary>
-    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false, JsonObject? globalConfig = null)
+    public static JsonObject Snapshot(JsonObject cfg, JsonObject user, bool local, JsonObject defaults, bool defaultsMode = false, JsonObject? globalConfig = null, CliTools.CliRegistry? registry = null)
     {
+        var sections = BuildSections(registry);
+        var pluginDefaults = PluginDefaults(registry);
         var options = new JsonArray();
-        foreach (var o in All.Where(o => (local || !o.LocalOnly) && !(defaultsMode && IsProjectOnly(o.Key))))
+        foreach (var o in sections.SelectMany(s => s.Fields).SelectMany(f => f.Options)
+            .Where(o => (local || !o.LocalOnly) && !(defaultsMode && IsProjectOnly(o.Key))))
         {
             var rawVal = Get(cfg, o.Key);
             var rawDef = Get(defaults, o.Key);
+            if (rawDef is null && !o.NoDefault)
+            {
+                rawDef = Get(pluginDefaults, o.Key);
+            }
+
+            if (rawVal is null && !o.NoDefault && o.Kind != OptionKind.Tool)
+            {
+                rawVal = rawDef;
+            }
+
             if (o.Kind == OptionKind.Tool)
             {
                 var resolved = DefaultTool(o, globalConfig ?? []);
@@ -231,7 +470,7 @@ public static partial class ProjectOptions
         {
             ["file"] = defaultsMode ? DefaultsFile : ".takt/config.json",
             ["mode"] = defaultsMode ? "defaults" : "project",
-            ["sections"] = Describe(local, defaultsMode),
+            ["sections"] = Describe(local, defaultsMode, sections),
             ["claude_models"] = new JsonArray([.. ClaudeModels.Select(m => (JsonNode?)new JsonArray(m.Id, m.Label))]),
             ["efforts"] = new JsonArray([.. Models.Efforts.Select(e => (JsonNode?)e)]),
             ["options"] = options,
@@ -242,10 +481,13 @@ public static partial class ProjectOptions
     /// The sections and fields with the texts of the current language (<see cref="Lang.L"/>); <paramref name="defaultsMode"/>
     /// leaves out the <see cref="OptionField.ProjectOnly"/> fields.
     /// </summary>
-    public static JsonArray Describe(bool local, bool defaultsMode = false)
+    public static JsonArray Describe(bool local, bool defaultsMode = false, CliTools.CliRegistry? registry = null) =>
+        Describe(local, defaultsMode, BuildSections(registry));
+
+    private static JsonArray Describe(bool local, bool defaultsMode, IReadOnlyList<OptionSection> sourceSections)
     {
         var sections = new JsonArray();
-        foreach (var s in Sections)
+        foreach (var s in sourceSections)
         {
             var fields = new JsonArray();
             var groups = new HashSet<string>(StringComparer.Ordinal);
@@ -269,6 +511,16 @@ public static partial class ProjectOptions
                 {
                     field["group"] = f.Group;
                     groups.Add(f.Group);
+                }
+
+                if (f.VisibleForTool is { Length: > 0 })
+                {
+                    field["visible_for_tool"] = f.VisibleForTool;
+                }
+
+                if (f.VisibleToolKeys is { Count: > 0 })
+                {
+                    field["visible_tool_keys"] = new JsonArray([.. f.VisibleToolKeys.Select(k => (JsonNode?)k)]);
                 }
 
                 fields.Add(field);
@@ -326,6 +578,11 @@ public static partial class ProjectOptions
         if (o.Kind == OptionKind.Number)
         {
             c["min"] = o.Min;
+            if (o.Max is { } max)
+            {
+                c["max"] = max;
+            }
+
             c["unit"] = Lang.L(o.UnitRu, o.UnitEn);
         }
 
@@ -417,6 +674,11 @@ public static partial class ProjectOptions
                 if (d < option.Min)
                 {
                     return Lang.L($"не меньше {option.Min}", $"at least {option.Min}");
+                }
+
+                if (option.Max is { } max && d > max)
+                {
+                    return Lang.L($"не больше {max}", $"at most {max}");
                 }
 
                 normalized = (long)d;
@@ -626,14 +888,6 @@ public static partial class ProjectOptions
 
     private static IEnumerable<OptionField> In(string group, params OptionField[] fields) => fields.Select(f => f with { Group = group });
 
-    // the group of the row names the role: its options do not repeat it
-    private static OptionField CacheTtl(string role) =>
-        F("Срок кэша", "Cache lifetime",
-            "Только для Claude Code: сколько живёт кэш промпта. Запись на 5 минут дешевле, но после паузы дольше весь контекст пишется заново.",
-            "Claude Code only: how long the prompt cache lives. A five-minute write is cheaper, but after a longer pause the whole context is written again.",
-            Seg(role + "_cache_ttl", C("", "Как решит Claude Code", "As Claude Code decides"), C("5m", "5 минут", "5 minutes"),
-                C("1h", "1 час", "1 hour")));
-
     /// <summary>An id of the CLI registry: a catalogue id or <c>custom-&lt;slug&gt;</c>.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^[a-z0-9][a-z0-9._\-]{0,79}$")]
     private static partial System.Text.RegularExpressions.Regex ToolId();
@@ -709,8 +963,7 @@ public static partial class ProjectOptions
             F("Окно контекста", "Context window",
                 "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент (у Claude Code с Sonnet и Opus это ~1 млн). Это только потолок: ход оплачивается по фактическому контексту.",
                 "For any tool. On reaching it the session compacts its context. 0: as the tool decides (~1M for Claude Code with Sonnet and Opus). It is only a ceiling: a turn costs its actual context.",
-                Num("planner_context", "токенов", "tokens")),
-            CacheTtl("planner")),
+                Num("planner_context", "токенов", "tokens"))),
             .. In("designer",
             Role("Инструмент и модель", "Tool and model",
                 "Этап «дизайн интерфейса» перед планировщиком: только когда вы его попросили и у проекта задан предпросмотр интерфейса.",
@@ -732,14 +985,12 @@ public static partial class ProjectOptions
             F("Окно контекста", "Context window",
                 "Для любого инструмента. Дойдя до него, сессия сжимает контекст; 0 — как решит сам инструмент. 220 000: сжатий вдвое меньше, чем при 180 000, а цена почти та же. Выше 260 000 заметно дороже.",
                 "For any tool. On reaching it the session compacts its context; 0: as the tool decides. 220,000: half as many compactions as at 180,000 at nearly the same price. Above 260,000 it costs notably more.",
-                Num("worker_context", "токенов", "tokens")),
-            CacheTtl("worker")),
+                Num("worker_context", "токенов", "tokens"))),
             .. In("reviewer",
             Role("Инструмент и модель", "Tool and model",
                 "Ревьюит PR и, если включена проверка плана, план до вас. Лучше брать модель другого семейства, чем у исполнителя. Применяется со следующего раунда ревью.",
                 "Reviews PRs and, when the plan check is on, the plan before you. A model of another family than the worker's is better. Applies from the next review round.",
-                "reviewer", session: false),
-            CacheTtl("reviewer")),
+                "reviewer", session: false)),
             .. In("talk",
             Role("Обсуждение идеи", "Idea discussion", "Сессия задачи «Обсудить».", "The session of a \"Discuss\" task.", "discuss"),
             Role("Вопрос о коде", "Question about the code", "Сессия задачи «Спросить».", "The session of an \"Ask\" task.", "ask")),

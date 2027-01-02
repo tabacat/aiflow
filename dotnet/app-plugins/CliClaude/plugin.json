@@ -9,7 +9,7 @@
     "ru": "Интеграция Claude Code: адаптер Claude Agent SDK через takt-holder, проверка доверия папке, харнессы Claude Code и Desktop и лимиты использования."
   },
   "version": "1.0.1",
-  "api": "1.8",
+  "api": "1.9",
   "entry": "CliClaude.dll",
   "rights": ["cli"],
   "cli": {
@@ -77,6 +77,50 @@
       },
       "windows": ["five_hour", "week"],
       "pause_on_exhausted": true
-    }
+    },
+    "settings": [
+      {
+        "key": "cache_ttl",
+        "kind": "choice",
+        "roles": ["planner", "worker", "reviewer"],
+        "label": {
+          "ru": "Срок кэша",
+          "en": "Cache lifetime"
+        },
+        "hint": {
+          "ru": "Только для Claude Code: сколько живёт кэш промпта. Запись на 5 минут дешевле, но после паузы дольше весь контекст пишется заново.",
+          "en": "Claude Code only: how long the prompt cache lives. A five-minute write is cheaper, but after a longer pause the whole context is written again."
+        },
+        "default": "",
+        "choices": [
+          {
+            "value": "",
+            "label": {
+              "ru": "Как решит Claude Code",
+              "en": "As Claude Code decides"
+            }
+          },
+          {
+            "value": "5m",
+            "label": {
+              "ru": "5 минут",
+              "en": "5 minutes"
+            }
+          },
+          {
+            "value": "1h",
+            "label": {
+              "ru": "1 час",
+              "en": "1 hour"
+            }
+          }
+        ],
+        "legacy_keys": {
+          "planner": "planner_cache_ttl",
+          "worker": "worker_cache_ttl",
+          "reviewer": "reviewer_cache_ttl"
+        }
+      }
+    ]
   }
 }

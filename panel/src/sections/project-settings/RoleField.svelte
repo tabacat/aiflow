@@ -4,7 +4,7 @@
   import { clock } from "../../lib/format.ts";
   import { T } from "../../lib/lang.svelte.ts";
   import type { Config } from "./config.svelte.ts";
-  import { canTake, effortsOf, findTool, isGone, isKnown, modelLabel, modelsOf, refusal, roleParts, sessionHint, toolName } from "./roles.ts";
+  import { canTake, effortsOf, findTool, isGone, isKnown, isVisibleTool, modelLabel, modelsOf, refusal, roleParts, sessionHint, toolName } from "./roles.ts";
   import type { ConfigField } from "./types.ts";
 
   /** Who does the work of a role: the tool, one of its models and an effort. */
@@ -19,14 +19,21 @@
   const tool = $derived(findTool(answer, id));
   const value = $derived(String(config.value(model.key) ?? ""));
   const known = $derived(answer.models?.tools ?? []);
+  const visibleKnown = $derived(known.filter((candidate) => isVisibleTool(candidate, id)));
 
   const tools = $derived.by((): Choice<string>[] => {
     // The server has no list, and the service may not have it yet: the saved tool is a text.
     if (!parts.tool || !known.length) return [{ value: id, label: name }];
     const needs = { session: !!parts.tool.session, review: parts.tool.key === "reviewer_tool" };
-    const list: Choice<string>[] = known.map((tool) => {
+    const list: Choice<string>[] = visibleKnown.map((tool) => {
       const reason = refusal(tool, needs);
-      return { value: tool.id, label: tool.state === "ok" ? tool.name : `${tool.name} · ${tool.why}`, title: reason || tool.name, off: reason !== "" };
+      return {
+        value: tool.id,
+        label: tool.state === "ok" ? tool.name : `${tool.name} · ${tool.why}`,
+        title: reason || tool.name,
+        off: reason !== "",
+        warn: tool.id === id && (tool.state === "missing" || tool.state === "off"),
+      };
     });
     if (isGone(answer, id))
       list.push({ value: id, label: `${id} · ${T("нет такого CLI", "no such CLI")}`, off: true, warn: true,
@@ -53,8 +60,10 @@
 
   const efforts = $derived(effortsOf(answer, id));
   const hint = $derived(parts.tool?.session ? sessionHint(tool) : "");
-  const missing = $derived(known.filter(({ state }) => state !== "ok").map(({ name }) => name).join(", "));
+  const hasReady = $derived(known.some(({ state }) => state === "ok"));
+  const missing = $derived(visibleKnown.filter(({ state }) => state !== "ok").map(({ name }) => name).join(", "));
   const several = $derived(missing.includes(", "));
+  const noAvailable = $derived(known.length > 0 && !hasReady && !missing);
 </script>
 
 <div class="role">
@@ -79,10 +88,14 @@
     </div>
     {#if parts.effort && efforts}
       {const { key } = $derived(parts.effort)}
+      {const effortValue = $derived(String(config.value(key) ?? ""))}
+      {const effortOptions = $derived(["", ...efforts].map((effort) => ({ value: effort, label: effort || T("по умолчанию", "default") })))}
       <div class="line">
         <span class="cap">effort</span>
-        <Choices label="{field.label} — effort" options={["", ...efforts].map((effort) => ({ value: effort, label: effort || T("по умолчанию", "default") }))} value={String(config.value(key) ?? "")}
-          onchange={(next) => config.set(key, next)} />
+        {#key id}
+          <ListBox label="{field.label} — effort" options={effortOptions} value={effortValue}
+            placeholder={T("по умолчанию", "default")} onchange={(next) => config.set(key, next)} />
+        {/key}
       </div>
     {:else}
       <span class="none">{isGone(answer, id) ? T("нет такого CLI", "no such CLI") : T(`effort у ${name} не настраивается`, `${name} has no effort setting`)}</span>
@@ -93,6 +106,8 @@
   {#if missing}
     <p>{several ? T(`${missing} пока недоступны: подключите их в настройках Takt, раздел «Инструменты».`, `${missing} are not available yet: connect them in Takt settings, section “Tools”.`)
       : T(`${missing} пока недоступен: подключите его в настройках Takt, раздел «Инструменты».`, `${missing} is not available yet: connect it in Takt settings, section “Tools”.`)}</p>
+  {:else if noAvailable}
+    <p>{T("Нет доступных CLI: подключите инструмент в настройках Takt, раздел «Инструменты».", "No available CLIs: connect a tool in Takt settings, section “Tools”.")}</p>
   {/if}
 </div>
 

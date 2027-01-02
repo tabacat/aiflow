@@ -74,7 +74,7 @@ internal static class ProjectConfigSave
 
         bool Known(string key, out ProjectOption option)
         {
-            if (!ProjectOptions.TryGet(key, out option))
+            if (!ProjectOptions.FindOption(key, out option))
             {
                 fields[key] = L("неизвестная опция", "unknown option");
                 return false;
@@ -130,7 +130,7 @@ internal static class ProjectConfigSave
                 continue;
             }
 
-            ProjectOptions.TryGet(key, out var option);
+            ProjectOptions.FindOption(key, out var option);
             var value = After(key);
             string? error;
             JsonNode? normalized;

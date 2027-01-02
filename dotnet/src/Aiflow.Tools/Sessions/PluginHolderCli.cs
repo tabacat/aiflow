@@ -226,6 +226,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         var aiflowArgv = Seams.Aiflow();
         var holderExe = ResolveHolderExe();
         var cacheTtl = CacheTtl(JsonRead.AsString(record["cache_setting"]));
+        var extra = ResolvePluginSettings(ResolveSettingsRole(record, role));
         var payload = new JsonObject
         {
             ["session_id"] = sid,
@@ -251,6 +252,10 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             ["window_default"] = JsonRead.Int(record["window_default"]),
             ["cache_ttl"] = cacheTtl is { Length: > 0 } ? cacheTtl : null,
         };
+        if (extra is not null)
+        {
+            payload["extra"] = extra;
+        }
 
         if (ServerOf(record) is { } server)
         {
@@ -399,6 +404,7 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         var aiflowArgv = Seams.Aiflow();
         var holderExe = ResolveHolderExe();
         var cacheTtl = CacheTtl("reviewer_cache_ttl");
+        var extra = ResolvePluginSettings("reviewer");
         var payload = new JsonObject
         {
             ["session_id"] = spec.Sid,
@@ -416,6 +422,10 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
             ["holder_exe"] = holderExe,
             ["cache_ttl"] = cacheTtl is { Length: > 0 } ? cacheTtl : null,
         };
+        if (extra is not null)
+        {
+            payload["extra"] = extra;
+        }
         if (spec.UserEnv is { Count: > 0 })
         {
             var userEnv = new JsonObject();
@@ -458,6 +468,59 @@ public sealed class PluginHolderCli(string root, CliDescriptor descriptor, Hoste
         {
             return string.Empty;
         }
+    }
+
+    private static string ResolveSettingsRole(JsonObject record, string fallbackRole)
+    {
+        if (record.ContainsKey("settings_role"))
+        {
+            return JsonRead.AsString(record["settings_role"]) ?? string.Empty;
+        }
+
+        if (record.ContainsKey("cache_setting"))
+        {
+            return JsonRead.AsString(record["cache_setting"]) switch
+            {
+                "planner_cache_ttl" => "planner",
+                "worker_cache_ttl" => "worker",
+                _ => string.Empty,
+            };
+        }
+
+        return fallbackRole;
+    }
+
+    private JsonObject? ResolvePluginSettings(string? settingsRole)
+    {
+        if (string.IsNullOrEmpty(settingsRole) || Descriptor.Settings is not { Count: > 0 } settings)
+        {
+            return null;
+        }
+
+        JsonObject cfg;
+        try
+        {
+            cfg = new Store(Root, home: Seams.Home).Config();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or AiflowError)
+        {
+            return null;
+        }
+
+        var extra = new JsonObject();
+        foreach (var s in settings)
+        {
+            if (!s.Roles.Contains(settingsRole, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            var configKey = s.ConfigKey(Descriptor.CliId, settingsRole);
+            var raw = ProjectOptions.Get(cfg, configKey);
+            extra[s.Key] = raw?.DeepClone() ?? s.DefaultNode();
+        }
+
+        return extra.Count > 0 ? extra : null;
     }
 
     private JsonObject CallBridge(ICliPluginBridge activeBridge, string method, JsonObject payload)

@@ -42,6 +42,10 @@ export interface ConfigField {
   project_only?: boolean;
   /** The group of its section. */
   group?: string;
+  /** CLI id that owns this plugin-declared field; shown only when a role slot in the group selects it. */
+  visible_for_tool?: string;
+  /** Tool option keys in the same role group that control visibility of this field. */
+  visible_tool_keys?: string[];
 }
 
 export interface Control {
