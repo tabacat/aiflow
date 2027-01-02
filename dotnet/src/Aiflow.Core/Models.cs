@@ -73,8 +73,8 @@ public static partial class Models
         {
             var r = TextTools.Quoted(v);
             throw new AiflowError(Lang.L(
-                $"{field}: {r} не похоже на имя модели (fable, opus, sonnet, haiku или полный id)",
-                $"{field}: {r} does not look like a model name (fable, opus, sonnet, haiku or a full id)"));
+                $"{field}: {r} не похоже на имя модели (псевдоним или полный id)",
+                $"{field}: {r} does not look like a model name (an alias or a full id)"));
         }
 
         return v;
@@ -124,22 +124,14 @@ public static partial class Models
         (JsonRead.Or(t["designer_model"], JsonRead.Or(cfg["designer_model"], null)),
             JsonRead.Or(t["designer_effort"], JsonRead.Or(cfg["designer_effort"], null)));
 
-    /// <summary>The worker's model and effort: the task's, then the Opus effort, then by complexity.</summary>
+    /// <summary>The worker's model and effort: the task's, then by complexity.</summary>
     public static (JsonNode? Model, JsonNode? Effort) WorkerChoice(JsonObject cfg, JsonObject t, JsonObject? globalConfig = null)
     {
+        _ = globalConfig;
         var cx = JsonRead.Str(JsonRead.Or(t["complexity"], JsonValue.Create("simple")));
         var model = JsonRead.Or(t["worker_model"], ByComplexity(cfg["worker_model"], cx));
-        var effort = t["worker_effort"];
-        var global = globalConfig ?? GlobalSettings.ReadConfig();
-        var tool = JsonRead.AsString(ByComplexity(cfg["worker_tool"], cx))
-            ?? CliTools.CliRegistry.ResolveDefaultTool(global, global[GlobalSettings.ToolsKey] as JsonObject, forReviewer: false);
-        var isAliasTool = CliTools.CliRegistry.Current.Find(tool)?.Capabilities.ModelFormat == "alias";
-        if (!JsonRead.Truthy(effort) && isAliasTool && JsonRead.Str(JsonRead.Or(model, JsonValue.Create(string.Empty))).ToLowerInvariant().Contains("opus", StringComparison.Ordinal))
-        {
-            effort = JsonRead.Or(cfg["worker_opus_effort"], null);
-        }
-
-        return (model, JsonRead.Or(effort, ByComplexity(cfg["worker_effort"], cx)));
+        var effort = JsonRead.Or(t["worker_effort"], ByComplexity(cfg["worker_effort"], cx));
+        return (model, effort);
     }
 
     /// <summary>

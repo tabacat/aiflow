@@ -7569,7 +7569,12 @@ export const machine = {
      "id": "week",
      "label": "week"
     }
-   ]
+   ],
+   "poll_setting": {
+    "key": "claude_usage_poll",
+    "label": "Exact Claude data",
+    "text": "every 5 minutes ask Claude for the usage with the Claude Code login of this computer"
+   }
   },
   {
    "id": "opencode",
@@ -8688,7 +8693,7 @@ export const projectConfig = {
     },
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (режим CLI без запросов прав или встроенный классификатор, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -8826,7 +8831,7 @@ export const projectConfig = {
     },
     {
      "label": "Окно контекста",
-     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент (у Claude Code с Sonnet и Opus это ~1 млн). Это только потолок: ход оплачивается по фактическому контексту.",
+     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент. Это только потолок: ход оплачивается по фактическому контексту.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -8982,45 +8987,6 @@ export const projectConfig = {
        "key": "worker_effort.complex",
        "kind": "effort",
        "tool_key": "worker_tool.complex"
-      }
-     ],
-     "group": "worker"
-    },
-    {
-     "label": "Effort на Opus",
-     "hint": "На Claude Code с Opus этот effort перекрывает effort по сложности.",
-     "kind": "controls",
-     "project_only": false,
-     "controls": [
-      {
-       "key": "worker_opus_effort",
-       "kind": "seg",
-       "choices": [
-        {
-         "value": "",
-         "label": "по умолчанию"
-        },
-        {
-         "value": "low",
-         "label": "low"
-        },
-        {
-         "value": "medium",
-         "label": "medium"
-        },
-        {
-         "value": "high",
-         "label": "high"
-        },
-        {
-         "value": "xhigh",
-         "label": "xhigh"
-        },
-        {
-         "value": "max",
-         "label": "max"
-        }
-       ]
       }
      ],
      "group": "worker"
@@ -9765,7 +9731,7 @@ export const projectConfig = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты и инструкции самого проекта; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -10106,24 +10072,6 @@ export const projectConfig = {
    ]
   }
  ],
- "claude_models": [
-  [
-   "opus",
-   "Opus"
-  ],
-  [
-   "sonnet",
-   "Sonnet"
-  ],
-  [
-   "haiku",
-   "Haiku"
-  ],
-  [
-   "fable",
-   "Fable"
-  ]
- ],
  "efforts": [
   "low",
   "medium",
@@ -10341,12 +10289,6 @@ export const projectConfig = {
    "key": "worker_effort.complex",
    "value": "high",
    "default": "high",
-   "is_set": false
-  },
-  {
-   "key": "worker_opus_effort",
-   "value": "medium",
-   "default": "medium",
    "is_set": false
   },
   {
@@ -11045,7 +10987,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (режим CLI без запросов прав или встроенный классификатор, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11183,7 +11125,7 @@ export const projectConfigTools = {
     },
     {
      "label": "Окно контекста",
-     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент (у Claude Code с Sonnet и Opus это ~1 млн). Это только потолок: ход оплачивается по фактическому контексту.",
+     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент. Это только потолок: ход оплачивается по фактическому контексту.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -11339,45 +11281,6 @@ export const projectConfigTools = {
        "key": "worker_effort.complex",
        "kind": "effort",
        "tool_key": "worker_tool.complex"
-      }
-     ],
-     "group": "worker"
-    },
-    {
-     "label": "Effort на Opus",
-     "hint": "На Claude Code с Opus этот effort перекрывает effort по сложности.",
-     "kind": "controls",
-     "project_only": false,
-     "controls": [
-      {
-       "key": "worker_opus_effort",
-       "kind": "seg",
-       "choices": [
-        {
-         "value": "",
-         "label": "по умолчанию"
-        },
-        {
-         "value": "low",
-         "label": "low"
-        },
-        {
-         "value": "medium",
-         "label": "medium"
-        },
-        {
-         "value": "high",
-         "label": "high"
-        },
-        {
-         "value": "xhigh",
-         "label": "xhigh"
-        },
-        {
-         "value": "max",
-         "label": "max"
-        }
-       ]
       }
      ],
      "group": "worker"
@@ -12122,7 +12025,7 @@ export const projectConfigTools = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты и инструкции самого проекта; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -12463,24 +12366,6 @@ export const projectConfigTools = {
    ]
   }
  ],
- "claude_models": [
-  [
-   "opus",
-   "Opus"
-  ],
-  [
-   "sonnet",
-   "Sonnet"
-  ],
-  [
-   "haiku",
-   "Haiku"
-  ],
-  [
-   "fable",
-   "Fable"
-  ]
- ],
  "efforts": [
   "low",
   "medium",
@@ -12698,12 +12583,6 @@ export const projectConfigTools = {
    "key": "worker_effort.complex",
    "value": "high",
    "default": "high",
-   "is_set": false
-  },
-  {
-   "key": "worker_opus_effort",
-   "value": "medium",
-   "default": "medium",
    "is_set": false
   },
   {
@@ -13352,7 +13231,7 @@ export const defaultConfig = {
    "fields": [
     {
      "label": "Разрешения сессий",
-     "hint": "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+     "hint": "auto — безопасные действия одобряются автоматически (режим CLI без запросов прав или встроенный классификатор, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13471,7 +13350,7 @@ export const defaultConfig = {
     },
     {
      "label": "Окно контекста",
-     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент (у Claude Code с Sonnet и Opus это ~1 млн). Это только потолок: ход оплачивается по фактическому контексту.",
+     "hint": "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент. Это только потолок: ход оплачивается по фактическому контексту.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -13627,45 +13506,6 @@ export const defaultConfig = {
        "key": "worker_effort.complex",
        "kind": "effort",
        "tool_key": "worker_tool.complex"
-      }
-     ],
-     "group": "worker"
-    },
-    {
-     "label": "Effort на Opus",
-     "hint": "На Claude Code с Opus этот effort перекрывает effort по сложности.",
-     "kind": "controls",
-     "project_only": false,
-     "controls": [
-      {
-       "key": "worker_opus_effort",
-       "kind": "seg",
-       "choices": [
-        {
-         "value": "",
-         "label": "по умолчанию"
-        },
-        {
-         "value": "low",
-         "label": "low"
-        },
-        {
-         "value": "medium",
-         "label": "medium"
-        },
-        {
-         "value": "high",
-         "label": "high"
-        },
-        {
-         "value": "xhigh",
-         "label": "xhigh"
-        },
-        {
-         "value": "max",
-         "label": "max"
-        }
-       ]
       }
      ],
      "group": "worker"
@@ -14410,7 +14250,7 @@ export const defaultConfig = {
    "fields": [
     {
      "label": "Поиск по коду",
-     "hint": "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
+     "hint": "Как принято в проекте — агенты и инструкции самого проекта; Takt перестаёт подсказывать своего агента поиска.",
      "kind": "controls",
      "project_only": false,
      "controls": [
@@ -14671,24 +14511,6 @@ export const defaultConfig = {
    ]
   }
  ],
- "claude_models": [
-  [
-   "opus",
-   "Opus"
-  ],
-  [
-   "sonnet",
-   "Sonnet"
-  ],
-  [
-   "haiku",
-   "Haiku"
-  ],
-  [
-   "fable",
-   "Fable"
-  ]
- ],
  "efforts": [
   "low",
   "medium",
@@ -14845,12 +14667,6 @@ export const defaultConfig = {
    "key": "worker_effort.complex",
    "value": "high",
    "default": "high",
-   "is_set": false
-  },
-  {
-   "key": "worker_opus_effort",
-   "value": "medium",
-   "default": "medium",
    "is_set": false
   },
   {

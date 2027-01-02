@@ -40,7 +40,7 @@ const VALUES: Values = {
   reviewer_tool: ["opencode", "opencode"], reviewer_model: ["alpha/small", "alpha/small"], reviewer_effort: ["", ""],
 };
 const config = (more: Values = {}, models: ConfigAnswer["models"] = TOOLS): ConfigAnswer => ({
-  file: ".takt/config.json", sections: SECTIONS, claude_models: [["opus", "Opus"], ["sonnet", "Sonnet"]], efforts: ["low", "high"], ...(models && { models }),
+  file: ".takt/config.json", sections: SECTIONS, efforts: ["low", "high"], ...(models && { models }),
   options: Object.entries({ ...VALUES, ...more }).map(([key, [value, builtIn, is_set = false]]) => ({ key, value, default: builtIn, is_set })),
 });
 
@@ -96,6 +96,15 @@ describe("on a phone", () => {
 });
 
 describe("what is sent", () => {
+  test("RoleField puts effort on its own line below model", async () => {
+    await open();
+    const worker = row("Worker");
+    const lines = [...worker.querySelectorAll(".role > .line")];
+    expect(lines).toHaveLength(3);
+    expect(lines.map((line) => line.querySelector(".name")?.textContent?.trim())).toEqual(["tool", "model", "effort"]);
+    expect(within(lines[2] as HTMLElement).getByRole("button", { name: /^Worker — effort/ })).toBeTruthy();
+  });
+
   test("only what has changed, and nothing when the change is taken back", async () => {
     await open();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Project settings — shop-api");

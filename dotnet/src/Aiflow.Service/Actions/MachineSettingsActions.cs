@@ -116,22 +116,36 @@ internal sealed class MachineSettingsActions(PanelContext context)
         output[GlobalSettings.UpdateChannel] = global.UpdateChannel;
         output[GlobalSettings.RemoteChatsKey] = global.RemoteChats;
         output["opencode_key_set"] = GlobalSettings.KeySet();
-        output["limits_providers"] = new JsonArray([.. Subscriptions.AllProviders().Select(s => (JsonNode)new JsonObject
+        output["limits_providers"] = new JsonArray([.. Subscriptions.AllProviders().Select(s =>
         {
-            ["id"] = s.Id,
-            ["name"] = s.Name,
-            ["windows"] = new JsonArray([.. s.Windows.Select(w => (JsonNode)new JsonObject
+            var item = new JsonObject
             {
-                ["id"] = w,
-                ["label"] = w switch
+                ["id"] = s.Id,
+                ["name"] = s.Name,
+                ["windows"] = new JsonArray([.. s.Windows.Select(w => (JsonNode)new JsonObject
                 {
-                    "five_hour" => L("5 часов", "5 hours"),
-                    "week" => L("неделя", "week"),
-                    "month" => L("месяц", "month"),
-                    "day" => L("день", "day"),
-                    _ => w,
-                },
-            })]),
+                    ["id"] = w,
+                    ["label"] = w switch
+                    {
+                        "five_hour" => L("5 часов", "5 hours"),
+                        "week" => L("неделя", "week"),
+                        "month" => L("месяц", "month"),
+                        "day" => L("день", "day"),
+                        _ => w,
+                    },
+                })]),
+            };
+            if (s.PollSetting is { } poll)
+            {
+                item["poll_setting"] = new JsonObject
+                {
+                    ["key"] = poll.Key,
+                    ["label"] = poll.Label,
+                    ["text"] = poll.Text,
+                };
+            }
+
+            return (JsonNode)item;
         })]);
         return output;
     }

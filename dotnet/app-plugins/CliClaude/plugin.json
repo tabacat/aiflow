@@ -76,7 +76,18 @@
         "en": "from Claude Code sessions and usage API"
       },
       "windows": ["five_hour", "week"],
-      "pause_on_exhausted": true
+      "pause_on_exhausted": true,
+      "poll_setting": {
+        "key": "claude_usage_poll",
+        "label": {
+          "ru": "Точные данные Claude",
+          "en": "Exact Claude data"
+        },
+        "text": {
+          "ru": "раз в 5 минут спрашивать расход у Claude по входу Claude Code на этом компьютере",
+          "en": "every 5 minutes ask Claude for the usage with the Claude Code login of this computer"
+        }
+      }
     },
     "settings": [
       {

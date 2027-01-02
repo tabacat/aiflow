@@ -149,29 +149,45 @@ public static class DemoFixture
         ["update_channel"] = "stable",
         ["opencode_key_set"] = true,
         ["limits_providers"] = new JsonArray(
-            LimitsProvider("claude", "Claude", ["five_hour", "week"]),
+            LimitsProvider("claude", "Claude", ["five_hour", "week"], new JsonObject
+            {
+                ["key"] = "claude_usage_poll",
+                ["label"] = Lang.L("Точные данные Claude", "Exact Claude data"),
+                ["text"] = Lang.L(
+                    "раз в 5 минут спрашивать расход у Claude по входу Claude Code на этом компьютере",
+                    "every 5 minutes ask Claude for the usage with the Claude Code login of this computer"),
+            }),
             LimitsProvider("opencode", "opencode", ["five_hour", "week", "month"]),
             LimitsProvider("codex", "Codex", ["five_hour", "week"]),
             LimitsProvider("antigravity", "Antigravity (Gemini)", ["five_hour", "week"]),
             LimitsProvider("antigravity_3p", "Antigravity (Claude/GPT)", ["five_hour", "week"])),
     };
 
-    private static JsonObject LimitsProvider(string id, string name, string[] windows) => new()
+    private static JsonObject LimitsProvider(string id, string name, string[] windows, JsonObject? pollSetting = null)
     {
-        ["id"] = id,
-        ["name"] = name,
-        ["windows"] = new JsonArray([.. windows.Select(w => (JsonNode?)new JsonObject
+        var item = new JsonObject
         {
-            ["id"] = w,
-            ["label"] = w switch
+            ["id"] = id,
+            ["name"] = name,
+            ["windows"] = new JsonArray([.. windows.Select(w => (JsonNode?)new JsonObject
             {
-                "five_hour" => Lang.L("5 часов", "5 hours"),
-                "week" => Lang.L("неделя", "week"),
-                "month" => Lang.L("месяц", "month"),
-                _ => w,
-            },
-        })]),
-    };
+                ["id"] = w,
+                ["label"] = w switch
+                {
+                    "five_hour" => Lang.L("5 часов", "5 hours"),
+                    "week" => Lang.L("неделя", "week"),
+                    "month" => Lang.L("месяц", "month"),
+                    _ => w,
+                },
+            })]),
+        };
+        if (pollSetting is not null)
+        {
+            item["poll_setting"] = pollSetting;
+        }
+
+        return item;
+    }
 
     /// <summary>
     /// The answer of <c>get_tools</c> and of the other tool actions. The board: the rows of the design (three connected,
@@ -913,7 +929,8 @@ public static class DemoFixture
     public static JsonObject ChatModels(string? tool = null)
     {
         var claude = tool == "claude";
-        var models = claude ? ProjectOptions.ClaudeModels
+        IEnumerable<(string Id, string Label)> models = claude
+            ? [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")]
             : ((string[])[ChatModel, "deepseek/deepseek-v4-lite", "openai/gpt-5"]).Select(m => (Id: m, Label: m));
         return new JsonObject
         {

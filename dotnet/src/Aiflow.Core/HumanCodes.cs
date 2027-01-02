@@ -117,10 +117,10 @@ public static class HumanCodes
         },
         {
             "denied",
-            "Claude Code не дал сессии выполнить действие (классификатор автоматического режима или правило "
+            "Инструмент не дал сессии выполнить действие (классификатор автоматического режима или правило "
             + "разрешений), и разрешение пути в Takt тут не поможет. «Открыть сессию» и сделайте этот шаг сами "
             + "или разрешите его; либо уберите шаг из задачи («Дополнить»), затем «Повторить».",
-            "Claude Code did not let the session do an action (the auto mode classifier or a permission rule), "
+            "The CLI tool did not let the session do an action (the auto mode classifier or a permission rule), "
             + "and allowing a path in Takt does not help. Open session and do this step yourself or allow it; or "
             + "drop the step from the task (Amend), then press Retry."
         },
@@ -191,7 +191,7 @@ public static class HumanCodes
         { "ci", "CI не удалось починить", "CI could not be fixed" },
         { "noci", "проверки CI не появились", "CI checks did not appear" },
         { "paths", "защищённые пути", "protected paths" },
-        { "denied", "Claude Code запретил действие", "Claude Code denied an action" },
+        { "denied", "инструмент запретил действие", "CLI tool denied an action" },
         { "session", "сессия остановилась и не продолжила", "session stopped and did not continue" },
         { "silent", "сессия закончила ход без отчёта", "session ended its turn without a report" },
         { "asks", "сессия просит решения", "session asks for a decision" },

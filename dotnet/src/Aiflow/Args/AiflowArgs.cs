@@ -128,7 +128,7 @@ public static class AiflowArgs
         nt.Add("--no-fallback", "do not fall back to the only interactive task when no hint matches", ArgKind.StoreTrue);
         var md = ap.AddParser(sub, "model", "set the planner, designer and worker model, effort and context window for a task", Tasks);
         md.Add("id", "task id");
-        md.Add("--planner", "planner model: fable, opus, sonnet, haiku or a full id; default: as in the project");
+        md.Add("--planner", "planner model: an alias or a full id; default: as in the project");
         md.Add("--planner-effort", "planner effort: " + string.Join(", ", Models.Efforts));
         md.Add("--designer", "designer model (the stage \"interface design\")");
         md.Add("--designer-effort", "designer effort");
@@ -175,7 +175,7 @@ public static class AiflowArgs
         app.Add("--no-open", "do not open the panel window", ArgKind.StoreTrue);
         var dn = ap.AddParser(sub, "down", "stop the service", Service);
         dn.Add("--no-autostart", "and turn off start at sign-in", ArgKind.StoreTrue);
-        ap.AddParser(sub, "stop", "stop the service and the panel (Claude sessions keep working)", Service);
+        ap.AddParser(sub, "stop", "stop the service and the panel (background sessions keep working)", Service);
         var rn = ap.AddParser(sub, "run", "plugin monitor: start the service and relay the project events", Service);
         rn.Add("--events", "relay the project events", kind: ArgKind.StoreTrue);
         rn.Add("--detach", S, ArgKind.StoreTrue);
@@ -202,7 +202,7 @@ public static class AiflowArgs
         plu.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
         var pli = pl.AddParser(pls, "install", "install the Takt plugin in a harness");
         pli.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");
-        var mc = ap.AddParser(sub, "mcp", "the Takt MCP server for the Claude chat (mcp --config prints the config entry)", Setup);
+        var mc = ap.AddParser(sub, "mcp", "the Takt MCP server for AI CLI chats (mcp --config prints the config entry)", Setup);
         var mcs = mc.AddSubparsers("mcp_cmd", required: true);
         var mci = mc.AddParser(mcs, "install", "add the Takt MCP entry to a harness");
         mci.Add("--harness", "the harness (repeatable): " + HarnessNames, ArgKind.Append, metavar: "NAME");

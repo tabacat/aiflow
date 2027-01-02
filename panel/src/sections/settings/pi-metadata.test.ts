@@ -51,7 +51,6 @@ describe("metadata-driven panel with arbitrary CLI ID (pi)", () => {
     const cfg: ConfigAnswer = {
       file: ".takt/config.json",
       sections: [],
-      claude_models: [],
       efforts: [],
       options: [],
       models: { opencode: ["opencode-go/leak"], tools: [PI_ROLE_TOOL] },
@@ -233,7 +232,6 @@ describe("metadata-driven panel with arbitrary CLI ID (pi)", () => {
             ],
           }],
         }],
-        claude_models: [],
         efforts: [],
         models: { tools: [PI_ROLE_TOOL] },
         options: [

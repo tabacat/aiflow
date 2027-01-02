@@ -194,7 +194,28 @@ public sealed class CliPluginServiceTests : IDisposable
 
         var settings = MachineSettingsActions.MachineSettings(new JsonObject());
         var providers = (settings["limits_providers"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        Assert.Contains(providers, p => JsonRead.AsString(p["id"]) == "pi");
+        var piProvider = Assert.Single(providers, p => JsonRead.AsString(p["id"]) == "pi");
+        Assert.False(piProvider.ContainsKey("poll_setting"));
+
+        var withPoll = MakePi() with
+        {
+            Limits = MakePi().Limits! with
+            {
+                PollSetting = new CliLimitsPollSetting(
+                    "claude_usage_poll",
+                    new CliText("Точные данные", "Exact data"),
+                    new CliText("раз в 5 минут", "every 5 minutes")),
+            },
+        };
+        CliRegistry.Current = new CliRegistry([withPoll]);
+        var settingsWithPoll = MachineSettingsActions.MachineSettings(new JsonObject());
+        var pollProvider = Assert.Single(
+            (settingsWithPoll["limits_providers"] as JsonArray ?? []).OfType<JsonObject>(),
+            p => JsonRead.AsString(p["id"]) == "pi");
+        var pollObj = Assert.IsType<JsonObject>(pollProvider["poll_setting"]);
+        Assert.Equal("claude_usage_poll", JsonRead.AsString(pollObj["key"]));
+        Assert.Equal(Lang.L("Точные данные", "Exact data"), JsonRead.AsString(pollObj["label"]));
+        Assert.Equal(Lang.L("раз в 5 минут", "every 5 minutes"), JsonRead.AsString(pollObj["text"]));
     }
 
     [Fact]

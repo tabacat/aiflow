@@ -57,7 +57,7 @@ describe("in the window", () => {
   beforeEach(() => void (sent = []));
   const [UI, DOCS] = [folder("ui"), folder("docs")];
   const config = (value: Folder[] | null): ConfigAnswer => ({
-    file: ".takt/config.json", claude_models: [], efforts: [], models: { tools: undefined },
+    file: ".takt/config.json", efforts: [], models: { tools: undefined },
     sections: [{ id: "folders", title: "Folders", intro: "", fields: [{ label: "Attached folders", hint: "", kind: "folders", controls: [{ key: "folders", kind: "folders" }] }] }],
     options: [{ key: "folders", value, default: null, is_set: value !== null }],
   } as unknown as ConfigAnswer);

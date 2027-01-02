@@ -53,7 +53,7 @@
     const reviews = finite(totals?.opencode_tasks);
     return [
       {
-        label: T("Токены Claude", "Claude tokens"), value: longTokens(totals?.claude_tokens), text: T("вход + выход + запись в кэш", "input + output + cache write"),
+        label: T("Токены сессий", "Session tokens"), value: longTokens(totals?.claude_tokens), text: T("вход + выход + запись в кэш", "input + output + cache write"),
         title: T("Без чтения из кэша: оно почти не тратит лимит", "Without cache reads: they barely use the limit"),
       },
       {
