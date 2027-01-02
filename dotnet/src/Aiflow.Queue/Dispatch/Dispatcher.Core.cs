@@ -36,6 +36,8 @@ public partial class Dispatcher
 
     private readonly Func<string, JsonObject, MergeCheck> _mergeInspect;
 
+    private readonly INetworkProbe _network;
+
     /// <summary>
     /// <paramref name="clis"/> (the session CLIs), <paramref name="gh"/> and the background processes can be replaced
     /// (tests); by default they are the real ones. A machine without gh gets a <see cref="MissingTool"/>; a missing agent
@@ -49,13 +51,14 @@ public partial class Dispatcher
     /// </remarks>
     public Dispatcher(Store store, SessionClis? clis = null, IGh? gh = null, DispatchSpawners? spawners = null,
         TimeProvider? clock = null, Func<string, JsonObject, (string State, string Note)>? mergeWorkflows = null,
-        Func<string, JsonObject, MergeCheck>? mergeInspect = null)
+        Func<string, JsonObject, MergeCheck>? mergeInspect = null, INetworkProbe? network = null)
     {
         Store = store;
         Root = store.Root;
         _clock = clock ?? TimeProvider.System;
         _mergeWorkflows = mergeWorkflows ?? ((root, task) => MergeWorkflows.Check(root, task, clock: _clock));
         _mergeInspect = mergeInspect ?? ((root, task) => MergeWorkflows.Inspect(root, task, clock: _clock));
+        _network = network ?? NetworkProbe.Default;
         Spawners = spawners ?? new DispatchSpawners();
         Gh = gh ?? Tool(() => GH.Create(Root));
         Clis = clis ?? SessionClis.ForRoot(Root);

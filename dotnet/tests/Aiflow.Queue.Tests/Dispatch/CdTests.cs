@@ -14,7 +14,7 @@ public sealed class CdTests : ProjectCase
     {
         _reads++;
         return _answer;
-    });
+    }, network: NetProbe);
 
     private void Merged(string tid, int pr, double minutesAgo = 5)
     {

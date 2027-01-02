@@ -620,7 +620,7 @@ public partial class Dispatcher
         {
             Blocked(t, "worker", e!);
         }
-        else if (s == "working" && !Fresh(e) && !HungBackground(t, "worker"))
+        else if (s == "working" && !Fresh(e) && !StartupHung(t, "worker") && !HungBackground(t, "worker"))
         {
             // The session is "busy", but that does not mean the review runs: it could end its turn and wait for a
             // background command that hung. The longest honest idle is the wait for CI plus three reviewer attempts.

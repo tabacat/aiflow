@@ -129,9 +129,11 @@ public abstract class ProjectCase : PromptTests
         AiflowJson.Write(path, cfg);
     }
 
+    protected FakeNetworkProbe NetProbe { get; } = new();
+
     // the CD label reads gh of the machine by default: a test that does not look at it gets "could not read"
     protected virtual Dispatcher NewDispatcher() => new(Store, Clis, Gh, Spawners,
-        mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true));
+        mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true), network: NetProbe);
 
     protected List<JsonObject> Tick() => NewDispatcher().Tick();
 

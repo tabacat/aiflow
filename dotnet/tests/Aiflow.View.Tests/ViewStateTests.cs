@@ -265,6 +265,19 @@ public sealed class ViewStateTests : ViewCase
         Assert.Null(Row(sessions: J(Failed))["session_error"]);
     }
 
+    [Fact]
+    public void NetworkStoppedShowsActivityAndSuppressesSessionError()
+    {
+        Ready("a", 1);
+        const string Failed = """{"w-a": {"state": "blocked", "error": "fetch failed", "updatedAt": "2026-12-14T08:00:00Z"}}""";
+
+        Patch("a", new JsonObject { [TaskKeys.NetworkStopped] = J("""{"sid": "w-a", "role": "worker", "at": "2026-12-14T08:00:00Z", "error": "fetch failed"}""") });
+        var row = Row(sessions: J(Failed));
+        Assert.Null(row["session_error"]);
+        Assert.Equal(Lang.L("нет сети — перезапустится автоматически при появлении связи",
+            "no network — will restart automatically when online"), (string?)row["activity"]);
+    }
+
     // the dispatcher writes review_wait when a PR with the same files is in review
     [Fact]
     public void PanelSaysWhichReviewAPrWithSharedFilesWaitsFor()

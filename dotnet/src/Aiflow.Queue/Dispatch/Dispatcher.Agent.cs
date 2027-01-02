@@ -152,7 +152,11 @@ public partial class Dispatcher
 
         if (st == "working")
         {
-            TimeIsOver(t, run, e);
+            if (!StartupHung(t, Agent))
+            {
+                TimeIsOver(t, run, e);
+            }
+
             return;
         }
 
@@ -389,7 +393,8 @@ public partial class Dispatcher
         t["human_reason"] = null;
         foreach (var key in new[]
         {
-            "human_action", "human_watch", "retry_note", "auto_resumed", "nudged", "limit_hits", "limit_stopped", "api_retries", "waits",
+            "human_action", "human_watch", "retry_note", "auto_resumed", "nudged", "limit_hits", "limit_stopped", "api_retries",
+            TaskKeys.NetworkStopped, TaskKeys.NetworkRetries, "waits",
         })
         {
             t.Remove(key);

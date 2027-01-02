@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Tools;
+using Aiflow.Tools.Sessions;
 using P = Aiflow.Queue.Prompts.Prompts;
 
 namespace Aiflow.Queue.Dispatch;
@@ -19,6 +20,9 @@ public partial class Dispatcher
     /// Wakes after an API failure in a row for one session; a new report of the session resets the count.
     /// </summary>
     public const int ApiRetryMax = 5;
+
+    /// <summary>Post-online restart attempts after network loss before escalating to a human.</summary>
+    public const int NetworkRetryMax = 5;
 
     /// <summary>
     /// The CLI ended the turn with a usage-limit error, then the queue pauses. Only the error of the session counts: its
@@ -95,7 +99,7 @@ public partial class Dispatcher
         var hit = LimitOf(e);
         if (hit is null)
         {
-            return StoppedByApiError(t, role, e);
+            return StoppedByNetwork(t, role, e) || StoppedByApiError(t, role, e);
         }
 
         t.Remove("waits"); // an earlier pass can have taken this stop for a question to the user
@@ -125,13 +129,100 @@ public partial class Dispatcher
         : ApiErrors.LimitError(SessionUuid(e), _clock);
 
     /// <summary>
-    /// The turn ended with an API connection failure (no response, 5xx, overload). It is not a question to a human:
-    /// after <see cref="ApiRetryWait"/> minutes the queue wakes the session itself. At most <see cref="ApiRetryMax"/>
-    /// times in a row; then to a human as usual.
+    /// Whether <paramref name="error"/> is a network/transient error or an offline ACP startup error
+    /// (<c>offers no choice of the model</c>). Sets <paramref name="offline"/> when the network probe reports offline.
+    /// </summary>
+    internal bool IsNetworkFailureText(string? error, out bool offline)
+    {
+        offline = false;
+        if (string.IsNullOrEmpty(error))
+        {
+            return false;
+        }
+
+        if (ApiErrors.IsOfflineStartupErrorText(error))
+        {
+            if (_network.IsOnline())
+            {
+                return false; // genuine misconfiguration while online
+            }
+
+            offline = true;
+            return true;
+        }
+
+        if (ApiErrors.IsTransientErrorText(error))
+        {
+            offline = !_network.IsOnline();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Parks a task in <c>network_stopped</c> while offline without pausing the queue or consuming retry budget.
+    /// </summary>
+    internal void ParkForNetwork(JsonObject t, string role, string? sid, string error)
+    {
+        t.Remove("waits");
+        var existing = JsonRead.Or(t[TaskKeys.NetworkStopped], null) as JsonObject;
+        var sidStr = sid ?? string.Empty;
+        if (existing is null || JsonRead.AsString(existing["sid"]) != sidStr || JsonRead.AsString(existing["role"]) != role)
+        {
+            t[TaskKeys.NetworkStopped] = new JsonObject
+            {
+                ["sid"] = sidStr,
+                ["role"] = role,
+                ["at"] = Iso(),
+                ["error"] = HumanCodes.ShortReason(error, 200),
+            };
+            Store.Log(JsonRead.Str(t["id"]), new JsonObject { ["network_stopped"] = Head(error, 200), ["role"] = role });
+        }
+    }
+
+    /// <summary>
+    /// The session failed with a network/transient error or offline ACP startup error while offline: park it in
+    /// <c>network_stopped</c> until connectivity returns, without pausing the queue or burning retry attempts.
+    /// </summary>
+    internal bool StoppedByNetwork(JsonObject t, string role, JsonObject? e)
+    {
+        if (JsonRead.Or(t[TaskKeys.NetworkStopped], null) is JsonObject parked && parked.Count > 0)
+        {
+            return true; // already parked in this pass (ResumeAfterNetwork left it because still offline)
+        }
+
+        var sid = JsonRead.Str(e?["id"]);
+        var err = JsonRead.AsString(Sess(e)?["error"]);
+        if (IsNetworkFailureText(err, out var offline) && offline)
+        {
+            ParkForNetwork(t, role, sid, err!);
+            return true;
+        }
+
+        if (e is not null && ApiErrors.TransientApiError(SessionUuid(e), _clock) is { } hit && !_network.IsOnline())
+        {
+            ParkForNetwork(t, role, sid, JsonRead.Str(hit["text"]));
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The turn ended with an API connection failure (no response, 5xx, overload) — either in a Claude transcript or in
+    /// a hosted session's <c>error</c> field. It is not a question to a human: after <see cref="ApiRetryWait"/> minutes
+    /// the queue wakes the session itself. At most <see cref="ApiRetryMax"/> times in a row; then to a human as usual.
     /// </summary>
     internal bool StoppedByApiError(JsonObject t, string role, JsonObject e)
     {
         var hit = ApiErrors.TransientApiError(SessionUuid(e), _clock);
+        if (hit is null && JsonRead.AsString(Sess(e)?["error"]) is { Length: > 0 } err && ApiErrors.IsTransientErrorText(err))
+        {
+            var at = JsonRead.Or(Sess(e)?["updatedAt"], JsonRead.Or(Sess(e)?["turnAt"], JsonValue.Create(Iso())));
+            hit = new JsonObject { ["text"] = err, ["at"] = at?.DeepClone() };
+        }
+
         if (hit is null)
         {
             return false;
@@ -168,11 +259,192 @@ public partial class Dispatcher
         if (TryResume(t, role, state, Lang.L("сбой связи с API: " + HumanCodes.ShortReason(text, 120),
                 "API connection failure: " + HumanCodes.ShortReason(text, 120)), auto: false))
         {
+            t.Remove("waits");
             Touch(t, role);
+            SeenAwake(Cur(t, role));
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Connectivity returned: wake or re-launch every task parked in <c>network_stopped</c> (skipping held/terminal
+    /// tasks). Does not probe the network when no task is parked.
+    /// </summary>
+    internal void ResumeAfterNetwork(List<JsonObject> tasks)
+    {
+        if (!tasks.Any(t => JsonRead.Or(t[TaskKeys.NetworkStopped], null) is JsonObject { Count: > 0 } && !JsonRead.Truthy(t["hold"])))
+        {
+            return;
+        }
+
+        if (!_network.IsOnline())
+        {
+            return;
+        }
+
+        foreach (var t in tasks)
+        {
+            if (JsonRead.Or(t[TaskKeys.NetworkStopped], null) is not JsonObject ns || ns.Count == 0 || JsonRead.Truthy(t["hold"]))
+            {
+                continue;
+            }
+
+            var role = JsonRead.AsString(JsonRead.Or(ns["role"], null)) ?? "worker";
+            var sid = JsonRead.AsString(ns["sid"]) ?? string.Empty;
+            var state = JsonRead.AsString(t["state"]) ?? "in_progress";
+            var e = Cur(t, role);
+            if (TaskStates.Terminal.Contains(state)
+                || (e is not null && sid.Length > 0 && !JsonNode.DeepEquals(e["id"], ns["sid"]))
+                || (e is not null && SState(e) == "working")
+                || (role == "worker" && TaskApproval.Of(t).Reviewed)
+                || (role == Agent && state != TaskStates.AgentWorking))
+            {
+                t.Remove(TaskKeys.NetworkStopped);
+                Store.SaveTask(t);
+                continue;
+            }
+
+            if (HeldWake(t, role) || (role == "worker" && !Withdraw(t, keepRecord: true)))
+            {
+                Store.SaveTask(t);
+                continue;
+            }
+
+            t.Remove(TaskKeys.NetworkStopped);
+            var retries = SetDefaultObject(t, TaskKeys.NetworkRetries);
+            var key = sid.Length > 0 ? sid : role;
+            var mine = JsonRead.Or(retries[key], null) as JsonObject ?? [];
+            var n = Count(mine, "n");
+            if (n >= NetworkRetryMax)
+            {
+                ToHuman(t, Lang.L("сеть восстановилась, но сессия продолжает падать после нескольких перезапусков",
+                    "the network returned, but the session keeps failing after repeated restarts"), "session");
+                Store.SaveTask(t);
+                continue;
+            }
+
+            retries[key] = new JsonObject { ["n"] = n + 1, ["at"] = Iso() };
+            if (sid.Length > 0 && e is not null
+                && TryResume(t, role, state, Lang.L("сеть восстановилась", "network connection restored"), auto: false))
+            {
+                t.Remove("waits");
+                Touch(t, role);
+                SeenAwake(Cur(t, role));
+            }
+            else if (sid.Length == 0 && state is "new" or "approved")
+            {
+                // Schedule() in this same pass will launch the session now that network_stopped is cleared
+            }
+            else
+            {
+                ToHuman(t, Lang.L("сеть восстановилась, но сессию не удалось возобновить",
+                    "the network returned, but the session could not be resumed"), "session");
+            }
+
+            Store.SaveTask(t);
+        }
+    }
+
+    /// <summary>
+    /// Detects a hosted session stuck in <c>working</c> past <c>session_startup_timeout_minutes</c> with zero output
+    /// events in the current turn (either <c>turnAt</c> is still null, or both <c>turnAt</c> and event-log mtime exceed
+    /// the timeout and <see cref="HostedSessions.TurnHasOutput"/> is false). Stops the session and parks it in
+    /// <c>network_stopped</c> (if offline) or retries up to <see cref="ApiRetryMax"/> / escalates to <c>stall</c> (if
+    /// online).
+    /// </summary>
+    internal bool StartupHung(JsonObject t, string role)
+    {
+        var limit = Cfg.ContainsKey("session_startup_timeout_minutes") ? Number(Cfg["session_startup_timeout_minutes"]) : 5;
+        var e = Cur(t, role);
+        if (limit <= 0 || e is null || Fresh(e))
+        {
+            return false;
+        }
+
+        var sid = JsonRead.Str(e["id"]);
+        if (HostedSessions.ToolOf(sid) is null)
+        {
+            return false;
+        }
+
+        var live = Sess(e);
+        if (live is null || JsonRead.AsString(live["state"]) != "working")
+        {
+            return false;
+        }
+
+        if (!JsonRead.Truthy(live["turnAt"]))
+        {
+            var started = JsonRead.Or(live["startedAt"], JsonRead.Or(e["resumed_at"], e["started_at"]));
+            if (AgeMinutes(started) < limit)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            if (AgeMinutes(live["turnAt"]) < limit)
+            {
+                return false;
+            }
+
+            if (Transcripts.AgeMinutes(sid, _clock) is { } logAge && logAge < limit)
+            {
+                return false;
+            }
+
+            if (HostedSessions.TurnHasOutput(sid))
+            {
+                return false;
+            }
+        }
+
+        Clis.Of(sid).Stop(sid);
+        live["state"] = "stopped";
+        live.Remove("pid");
+        var mins = IntText(limit);
+
+        if (!_network.IsOnline())
+        {
+            ParkForNetwork(t, role, sid, Lang.L($"сессия не ответила за {mins} мин (нет сети)",
+                $"session produced no output for {mins} min (offline)"));
+            return true;
+        }
+
+        var tries = SetDefaultObject(t, "api_retries");
+        var mine = JsonRead.Or(tries[sid], null) as JsonObject ?? [];
+        var n = Count(mine, "n");
+        if (n >= ApiRetryMax)
+        {
+            ToHuman(t, Lang.L($"{role} не отвечает при старте уже {mins} мин (после {n} попыток)",
+                $"{role} produced no output at startup for {mins} min (after {n} attempts)"), "stall");
+            return true;
+        }
+
+        if (HeldWake(t, role) || (role == "worker" && !Withdraw(t, keepRecord: true)))
+        {
+            return true;
+        }
+
+        tries[sid] = new JsonObject { ["n"] = n + 1, ["error_at"] = Iso() };
+        Store.Log(JsonRead.Str(t["id"]), new JsonObject { ["startup_hung"] = mins, ["role"] = role });
+        var state = JsonRead.AsString(t["state"]) ?? "in_progress";
+        if (TryResume(t, role, state, Lang.L($"сессия зависла при старте ({mins} мин без ответа)",
+                $"session hung at startup ({mins} min with no output)"), auto: false))
+        {
+            t.Remove("waits");
+            Touch(t, role);
+            SeenAwake(Cur(t, role));
+        }
+        else
+        {
+            ToHuman(t, Lang.L($"{role} завис при старте ({mins} мин без ответа), но перезапустить сессию не удалось",
+                $"{role} hung at startup ({mins} min with no output), and the session could not be restarted"), "stall");
+        }
+
+        return true;
     }
 
     /// <summary>

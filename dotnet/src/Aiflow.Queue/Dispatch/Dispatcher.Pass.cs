@@ -57,6 +57,7 @@ public partial class Dispatcher
             ProcessCommands(byId);
             CheckPauseTimer();
             ResumeAfterLimit(tasks);
+            ResumeAfterNetwork(tasks);
             CheckBase();
             CheckBaseCi();
             CheckCd();
@@ -69,6 +70,7 @@ public partial class Dispatcher
             var touched = ProcessCommands(byId);
             CheckPauseTimer();
             ResumeAfterLimit(tasks);
+            ResumeAfterNetwork(tasks);
             if (JsonRead.Truthy((JsonRead.Or(Q["base_fix"], null) as JsonObject)?["wanted"])
                 || Q.ContainsKey("workflow_started_at"))
             {

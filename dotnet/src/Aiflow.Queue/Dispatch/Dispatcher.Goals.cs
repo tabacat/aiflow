@@ -136,6 +136,10 @@ public partial class Dispatcher
             Lost(t, "planner", "goal_working", Lang.L("сессия пропала", "session gone"),
                 Lang.L("сессия цели пропала", "the goal session is gone"));
         }
+        else if (st == "working")
+        {
+            StartupHung(t, "planner");
+        }
     }
 
     /// <summary>

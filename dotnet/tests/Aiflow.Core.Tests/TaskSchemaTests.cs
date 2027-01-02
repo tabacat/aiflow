@@ -21,7 +21,7 @@ public sealed class TaskSchemaTests
         "self_executed", "direct", "brief", "base_fix", "answer", "agent_run",
         "sessions", "launching", "usage", "session_activity", "waits", "setup", "files_dropped", "after_merge",
         "report_seen", "report_prev", "bounced", "nudged", "auto_resumed", "hung_jobs", "limit_hits", "limit_stopped", "limit_hold",
-        "api_retries",
+        "api_retries", "network_stopped", "network_retries",
         "plan_check", "plan_seen_at", "plan_questions", "hold", "plan_at", "plan_owed", "revising", "approve_hold",
         "folder_times",
         "amendments", "amend_lost_told", "comments_seen_at", "comments_floor", "foreign_told", "last_command",

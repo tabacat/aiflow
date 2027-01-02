@@ -142,6 +142,10 @@ public partial class Dispatcher
         {
             Blocked(t, "planner", e!);
         }
+        else if (st == "blocked" && StoppedByLimit(t, "planner", e))
+        {
+            // handled by limit pause, network wait, or API retry
+        }
         else if (st == "done" && AnsweredInLastTurn(t, e))
         {
             // nothing came after the answer: the task waits for a follow-up, not for the user
@@ -160,6 +164,10 @@ public partial class Dispatcher
         {
             Lost(t, "planner", "discussing", Lang.L("сессия пропала", "session gone"),
                 Lang.L("сессия обсуждения пропала", "the discussion session is gone"));
+        }
+        else if (st == "working")
+        {
+            StartupHung(t, "planner");
         }
     }
 

@@ -133,6 +133,18 @@ public static partial class ApiErrors
         return new LimitHit(text, at, ResetTime(text, Time.ParseIso(at)!.Value));
     }
 
+    /// <summary>Whether an error string looks like a transient API or network failure.</summary>
+    public static bool IsTransientErrorText(string? text) =>
+        text is { Length: > 0 } && Transient().IsMatch(text);
+
+    /// <summary>
+    /// Whether an error string looks like an ACP empty-config startup failure caused by being offline
+    /// (e.g., <c>offers no choice of the model</c>). Callers should treat this as a network error only when
+    /// connectivity is confirmed offline.
+    /// </summary>
+    public static bool IsOfflineStartupErrorText(string? text) =>
+        text is { Length: > 0 } && OfflineStartup().IsMatch(text);
+
     /// <summary>
     /// The turn ended in a failure of the connection to the API (no answer, 5xx, overload), not in the limit or a
     /// refused request: the session can go on when the connection is back. → <c>{"text", "at"}</c>.
@@ -199,6 +211,9 @@ public static partial class ApiErrors
     [GeneratedRegex(@"resets?\s+(?:(?<mon>[A-Za-z]{3,9})\.?\s+(?<day>[0-9]{1,2}),?\s+(?:at\s+)?)?(?<h>[0-9]{1,2})(?::(?<m>[0-9]{2}))?\s*(?<ap>am|pm)\b(?:\s*\((?<tz>[^)]+)\))?", RegexOptions.IgnoreCase)]
     private static partial Regex Reset();
 
-    [GeneratedRegex("No response from API|Connection error|Connection refused|Unable to connect|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|Overloaded|Internal server error|timed out", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"No response from API|Connection error|Connection refused|Unable to connect|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|socket hang up|fetch failed|Overloaded|Internal server error|timed out|no answer in \d+|open: no answer|network is unreachable|temporary failure in name resolution|getaddrinfo", RegexOptions.IgnoreCase)]
     private static partial Regex Transient();
+
+    [GeneratedRegex(@"offers no choice of the (model|effort)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OfflineStartup();
 }

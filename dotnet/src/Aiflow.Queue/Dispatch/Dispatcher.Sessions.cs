@@ -317,6 +317,12 @@ public partial class Dispatcher
         {
             PauseUntrusted(output);
             t.Remove("launching");
+            if (IsNetworkFailureText(output, out var offline) && offline)
+            {
+                ParkForNetwork(t, role, string.Empty, output);
+                return false;
+            }
+
             Store.Log(id, new JsonObject { ["launch_failed"] = Tail(output, 800) });
             Emit(t, "error", Lang.L($"{id}: не удалось запустить {role}: {Tail(output, 200)}",
                 $"{id}: could not start the {role}: {Tail(output, 200)}"), key: $"launchfail:{role}:{Tail(output, 60)}");
@@ -530,6 +536,11 @@ public partial class Dispatcher
         if (entry is not null && string.IsNullOrEmpty(sidFull))
         {
             sidFull = JsonRead.AsString(JsonRead.Or(Sess(entry)?["sessionId"], null));
+        }
+
+        if (entry is not null && string.IsNullOrEmpty(sidFull) && HostedSessions.ToolOf(JsonRead.AsString(entry["id"])) is not null)
+        {
+            sidFull = JsonRead.AsString(entry["id"]); // hosted session failed before open returned thread_id
         }
 
         if (entry is null || string.IsNullOrEmpty(sidFull))

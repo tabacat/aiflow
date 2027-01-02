@@ -120,4 +120,32 @@ public sealed class ApiErrorsTests : IDisposable
             ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
         },
     });
+
+    [Theory]
+    [InlineData("Connection refused", true)]
+    [InlineData("fetch failed", true)]
+    [InlineData("open: no answer in 180 s", true)]
+    [InlineData("network is unreachable", true)]
+    [InlineData("Temporary failure in name resolution", true)]
+    [InlineData("getaddrinfo ENOTFOUND api.example.com", true)]
+    [InlineData("Invalid API key", false)]
+    [InlineData("Antigravity CLI offers no choice of the model, but the session asks for \"gemini-4-neon\"", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsTransientErrorText_matches_network_and_startup_timeouts(string? text, bool expected)
+    {
+        Assert.Equal(expected, ApiErrors.IsTransientErrorText(text));
+    }
+
+    [Theory]
+    [InlineData("Antigravity CLI offers no choice of the model, but the session asks for \"gemini-4-neon\"", true)]
+    [InlineData("Codex offers no choice of the effort, but the session asks for \"high\"", true)]
+    [InlineData("Connection refused", false)]
+    [InlineData("Invalid API key", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsOfflineStartupErrorText_matches_missing_model_or_effort_choices(string? text, bool expected)
+    {
+        Assert.Equal(expected, ApiErrors.IsOfflineStartupErrorText(text));
+    }
 }

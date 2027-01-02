@@ -20,7 +20,7 @@ public partial class Dispatcher
         {
             var kind = JsonRead.AsString(t["kind"]);
             var talk = kind is not null && TaskStates.TalkKinds.Contains(kind);
-            if (JsonRead.Truthy(t["launching"]) || JsonRead.Truthy(t["hold"]))
+            if (JsonRead.Truthy(t["launching"]) || JsonRead.Truthy(t["hold"]) || JsonRead.Truthy(t[TaskKeys.NetworkStopped]))
             {
                 continue;
             }
