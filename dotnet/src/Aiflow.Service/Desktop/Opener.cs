@@ -28,6 +28,19 @@ public sealed partial class Opener(ServiceSeams seams)
         return seams.ShellOpen(url.Trim());
     }
 
+    /// <summary>Opens an existing file in the default application of the system.</summary>
+    public bool OpenFile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        // the service is a background process: the editor it starts or activates may take the foreground
+        seams.Windows.AllowAnyForeground();
+        return seams.ShellOpen(path);
+    }
+
     /// <summary>
     /// Opens the folder in the file manager of the system; on Windows its window comes forward (the panel is served by
     /// a background process, and Windows leaves the new window behind the browser).

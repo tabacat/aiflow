@@ -206,6 +206,43 @@ test("thoughts, texts and tools become whole parts in their order", async () => 
   expect(done.diff).toMatchObject([{ path: "a.txt", added: 2, removed: 1 }]);
 });
 
+test("leading-slash Windows drive paths on ACP locations and diffs are normalized", async () => {
+  const r = await play((agent) => {
+    agent.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "t_read",
+      title: "",
+      kind: "read",
+      status: "completed",
+      locations: [{ path: "/C:/repo/src/app.ts" }],
+    });
+    agent.update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t_edit",
+      title: "Edit file",
+      kind: "edit",
+      status: "completed",
+      locations: [{ path: "/c:\\repo\\src\\b.ts" }],
+      content: [{ type: "diff", path: "/C:/repo/src/b.ts", oldText: "old\n", newText: "new\n" }],
+    });
+    agent.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "t_posix",
+      title: "",
+      kind: "read",
+      status: "completed",
+      locations: [{ path: "/etc/hosts" }],
+    });
+    return "end_turn";
+  });
+  await ended(r);
+  const [readTool, editTool, posixTool] = r.of("tool");
+  expect(readTool).toMatchObject({ input: { path: "C:/repo/src/app.ts" }, title: "C:/repo/src/app.ts" });
+  expect(editTool).toMatchObject({ input: { path: "c:\\repo\\src\\b.ts" } });
+  expect(editTool.diff).toMatchObject([{ path: "C:/repo/src/b.ts" }]);
+  expect(posixTool).toMatchObject({ input: { path: "/etc/hosts" } });
+});
+
 test("the growing output of a running tool writes one line; the end has all of it", async () => {
   const r = await play((agent) => {
     agent.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "npm test", kind: "execute", status: "in_progress" });
