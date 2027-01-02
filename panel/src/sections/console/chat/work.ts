@@ -1,5 +1,6 @@
 // What a run of tool calls did, in one line: "Read 5 files, ran 2 commands".
 import { pl, plRu, T } from "../../../lib/lang.svelte.ts";
+import { normalizeToolPath } from "./feed.ts";
 import type { ToolEvent } from "./types.ts";
 
 type Action = "command" | "edit" | "agent" | "read" | "search" | "web" | "other";
@@ -9,7 +10,7 @@ const ACTIONS: Record<string, Action> = {
   bash: "command", powershell: "command", shell: "command", execute: "command",
   edit: "edit", multiedit: "edit", write: "edit", notebookedit: "edit", apply_patch: "edit", patch: "edit", delete: "edit", move: "edit",
   agent: "agent", task: "agent",
-  read: "read",
+  read: "read", read_file: "read", view_file: "read",
   grep: "search", glob: "search", search: "search", list: "search", lsp: "search",
   webfetch: "web", websearch: "web", web_search: "web", fetch: "web",
 };
@@ -20,9 +21,9 @@ const NAMED = 2;
 const actionOf = (tool: ToolEvent): Action => ACTIONS[tool.name.toLowerCase()] ?? (tool.diff?.length ? "edit" : "other");
 
 function pathsOf({ diff, input }: ToolEvent): string[] {
-  if (diff?.length) return diff.map((file) => file.path);
+  if (diff?.length) return diff.map((file) => normalizeToolPath(file.path));
   const path = input?.file_path ?? input?.filePath ?? input?.path ?? input?.notebook_path;
-  return typeof path === "string" ? [path] : [];
+  return typeof path === "string" ? [normalizeToolPath(path)] : [];
 }
 
 /** A file that was read in three parts is one file. A call that names no file counts as one. */

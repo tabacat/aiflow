@@ -453,9 +453,9 @@ export class Acp implements Adapter {
     tool.title = update.title || tool.title;
     tool.status = update.status || tool.status;
     tool.input = update.rawInput ?? tool.input;
-    tool.path = str(update.locations?.[0]?.path) || tool.path;
+    tool.path = normalizeDrivePath(str(update.locations?.[0]?.path)) || tool.path;
     if (update.content) {
-      tool.diff = update.content.flatMap((c) => (c.type === "diff" ? [lineDiff(c.path, c.oldText ?? null, c.newText)] : []));
+      tool.diff = update.content.flatMap((c) => (c.type === "diff" ? [lineDiff(normalizeDrivePath(c.path), c.oldText ?? null, c.newText)] : []));
       tool.output = update.content.map(outputText).filter(Boolean).join("\n");
     }
     if (!tool.output && update.rawOutput != null) {
@@ -1212,4 +1212,9 @@ function mapElicitationValue(field: ElicitationField, values: string[]): unknown
     return raw;
   }
   return mapChoice(field.choices, raw);
+}
+
+/** Strips a spurious leading slash before a Windows drive letter (`/C:/foo` → `C:/foo`). */
+export function normalizeDrivePath(path: string): string {
+  return /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
 }

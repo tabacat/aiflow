@@ -1188,7 +1188,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
 
             if (update["locations"] is JsonArray locs && locs.FirstOrDefault() is JsonObject firstLoc && AsString(firstLoc["path"]) is { Length: > 0 } p)
             {
-                tool.Path = p;
+                tool.Path = NormalizeWindowsDrivePath(p);
             }
 
             if (update["content"] is JsonArray contentArr)
@@ -1200,7 +1200,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
                     var cType = AsString(c["type"]);
                     if (cType == "diff")
                     {
-                        diffs.Add(AcpDiff.LineDiff(AsString(c["path"]) ?? string.Empty, AsString(c["oldText"]), AsString(c["newText"]) ?? string.Empty));
+                        diffs.Add(AcpDiff.LineDiff(NormalizeWindowsDrivePath(AsString(c["path"]) ?? string.Empty), AsString(c["oldText"]), AsString(c["newText"]) ?? string.Empty));
                     }
                     else if (cType == "content")
                     {
@@ -1225,6 +1225,11 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         WriteTool(tool);
         return tool;
     }
+
+    internal static string NormalizeWindowsDrivePath(string path) =>
+        path.Length >= 4 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':' && (path[3] == '/' || path[3] == '\\')
+            ? path[1..]
+            : path;
 
     private void WriteTool(ToolState tool)
     {
