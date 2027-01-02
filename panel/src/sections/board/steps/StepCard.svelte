@@ -32,6 +32,7 @@
     {#if showProject}<span class="project"><span class="dot">{"· "}</span>{projectName(live.project)}</span>{/if}
     <span class="aside">{@render aside()}</span>
   </div>
+  {#if live.task.title}<div class="title" title={live.task.title}>{live.task.title}</div>{/if}
   {#if name}
     <div class="step">
       {#if onopen}<button type="button" class="name" title={openTip} onclick={onopen}>{name}</button>{:else}<span class="name">{name}</span>{/if}
@@ -60,6 +61,10 @@
   .project { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aside { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .aside > :global(.ci) { margin-top: 2px; }
+  .title {
+    padding-left: 18px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  }
   .step { display: flex; align-items: baseline; gap: 8px; padding-left: 18px; }
   .name { font-size: 12.5px; line-height: normal; font-weight: 600; color: var(--name, var(--ink-2)); }
   .when { font-size: 11.5px; color: var(--faint); }
@@ -74,4 +79,5 @@
   :global([data-phone]) .project { order: 1; flex: 1 0 100%; padding-left: 18px; white-space: normal; overflow-wrap: anywhere; }
   :global([data-phone]) .dot { display: none; }
   :global([data-phone]) .aside { flex: none; }
+  :global([data-phone]) .title { display: block; }
 </style>
