@@ -90,6 +90,25 @@ describe("the rows", () => {
     await press("Copy", row("Qwen Code"));
     expect(toasts.text).toBe("Could not copy");
   });
+
+  test("long model lists can be expanded and collapsed", async () => {
+    const models = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"];
+    await open({ get_tools: () => change("opencode", { models }) });
+    const card = row("opencode");
+    expect(card.textContent).toContain("8 models");
+    expect(card.textContent).toContain("m6");
+    expect(card.textContent).not.toContain("m7");
+    const more = within(card).getByRole("button", { name: "2 more" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await press("2 more", card);
+    expect(card.textContent).toContain("m7");
+    expect(card.textContent).toContain("m8");
+    const less = within(card).getByRole("button", { name: "Show less" });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    await press("Show less", card);
+    expect(card.textContent).not.toContain("m7");
+    expect(within(card).getByRole("button", { name: "2 more" }).getAttribute("aria-expanded")).toBe("false");
+  });
 });
 
 describe("the plugin", () => {

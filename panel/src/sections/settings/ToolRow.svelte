@@ -16,6 +16,10 @@
   const primaryHarness = $derived(tool.harnesses?.[0]);
   const installHint = $derived(tool.install_hint ?? tool.install);
   const now = $derived(list.checking.has(id) ? "checking" : tool.state);
+  const canExpandModels = $derived(models.length > MODELS_SHOWN);
+  const hiddenModels = $derived(Math.max(0, models.length - MODELS_SHOWN));
+  let modelsExpanded = $state(false);
+  const visibleModels = $derived(modelsExpanded && canExpandModels ? models : models.slice(0, MODELS_SHOWN));
   let removing = $state(false);
 
   const WORDS = $derived({
@@ -58,11 +62,13 @@
 
 <div class="row" role="group" aria-label={name}>
   <div class="top">
-    <span class="tile" aria-hidden="true">{tool.abbr}</span>
-    <span class="main">
-      <span class="name">{name}<span class="chip {now}"><span class="dot"></span>{WORDS[now] ?? WORDS.error}</span></span>
-      <span class="detail">{detail}</span>
-    </span>
+    <div class="head">
+      <span class="tile" aria-hidden="true">{tool.abbr}</span>
+      <span class="main">
+        <span class="name">{name}<span class="chip {now}"><span class="dot"></span>{WORDS[now] ?? WORDS.error}</span></span>
+        <span class="detail">{detail}</span>
+      </span>
+    </div>
     <span class="actions">
       {#if now === "checking"}
         <Button class="action" disabled>{T("Проверяю…", "Checking…")}</Button>
@@ -89,7 +95,10 @@
 
   {#if now === "ok"}
     {#if models.length}
-      <div class="models"><b>{models.length} {T(plRu(models.length, "модель", "модели", "моделей"), pl(models.length, "model", "models"))}</b> · {models.slice(0, MODELS_SHOWN).join(", ")}{models.length > MODELS_SHOWN ? ", …" : ""}</div>
+      <div class="models">
+        <b>{models.length} {T(plRu(models.length, "модель", "модели", "моделей"), pl(models.length, "model", "models"))}</b>
+        · {visibleModels.join(", ")}{#if canExpandModels}<Button variant="link" class="models-toggle" aria-expanded={modelsExpanded} onclick={() => (modelsExpanded = !modelsExpanded)}>{modelsExpanded ? T("Свернуть", "Show less") : T(`ещё ${hiddenModels}`, `${hiddenModels} more`)}</Button>{/if}
+      </div>
     {:else if tool.custom && !tool.models_command}
       <div class="models">{T("Модель вводится вручную в настройках проекта", "The model is typed in the project settings")}</div>
     {/if}
@@ -141,7 +150,8 @@
 
 <style>
   .row { border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .top { display: flex; align-items: flex-start; gap: 12px; }
+  .top { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 12px; }
+  .head { flex: 1 1 260px; min-width: 0; display: flex; align-items: flex-start; gap: 12px; }
   .tile {
     flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--line); font-size: 12px; font-weight: 700; display: flex;
     align-items: center; justify-content: center;
@@ -155,12 +165,13 @@
   .chip.missing, .chip.off { color: var(--muted); background: var(--line); }
   .chip.checking { color: var(--run); background: var(--st-badge); }
   .detail { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
-  .actions { flex: none; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 460px; }
+  .actions { flex: 0 1 auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-start; max-width: 100%; }
   .row :global(.action) { min-height: 30px; }
-  .models { font-size: 12.5px; color: var(--muted); padding-left: 46px; overflow-wrap: anywhere; }
+  .models { font-size: 12.5px; color: var(--muted); padding-left: 46px; overflow-wrap: anywhere; line-height: 1.45; }
   .models b { font-weight: 600; color: var(--ink-2); }
-  .plugin { display: flex; align-items: center; gap: 12px; margin-left: 46px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .about { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .models :global(.models-toggle) { margin-left: 6px; font-size: inherit; color: var(--ink-2); vertical-align: baseline; }
+  .plugin { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-left: 46px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .about { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .about b { font-size: 13px; font-weight: 600; }
   .news { font-size: 12.5px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
   .good { color: var(--st-ok); }
@@ -173,4 +184,9 @@
     margin-left: 46px; font-family: var(--mono-text); font-size: 12px; color: var(--fail-text); background: var(--tl-err-bg); border-radius: 8px;
     padding: 8px 12px; overflow-wrap: anywhere;
   }
+  :global([data-phone]) .models { padding-left: 0; }
+  :global([data-phone]) .plugin,
+  :global([data-phone]) .note,
+  :global([data-phone]) .install,
+  :global([data-phone]) .failure { margin-left: 0; }
 </style>

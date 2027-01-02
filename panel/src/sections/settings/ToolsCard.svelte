@@ -48,7 +48,7 @@
 <style>
   .intro { font-size: 13px; color: var(--muted); max-width: 760px; }
   .rows, .installable { display: flex; flex-direction: column; gap: 10px; }
-  .offer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .offer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
   .hint { font-size: 12.5px; color: var(--muted); }
   .err { font-size: 12.5px; color: var(--w-fail); }
 </style>
