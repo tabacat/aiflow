@@ -17,6 +17,10 @@ export const toolName = (config: ConfigAnswer, id: string): string => findTool(c
 /** The file names a tool that Takt does not have. */
 export const isGone = (config: ConfigAnswer, id: string): boolean => !!config.models?.tools?.length && !findTool(config, id);
 
+/** Whether a CLI is shown in the role tool selector: hide uninstalled/disabled CLIs unless currently saved. */
+export const isVisibleTool = (tool: RoleTool, selectedId: string): boolean =>
+  tool.id === selectedId || (tool.state !== "missing" && tool.state !== "off");
+
 const provider = (model: string, fallback: string): string => (model.includes("/") ? model.split("/")[0]! : fallback);
 
 export function modelsOf(config: ConfigAnswer, id: string): ListOption[] {

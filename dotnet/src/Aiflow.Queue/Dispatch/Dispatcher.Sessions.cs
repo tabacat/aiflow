@@ -291,6 +291,7 @@ public partial class Dispatcher
             WindowDefault = window,
             WindowSetting = WindowSetting(t, role),
             CacheSetting = CacheSetting(t, role),
+            SettingsRole = SettingsRole(t, role),
             Dirs = folders.Dirs.Count > 0 ? folders.Dirs : null,
             System = start?.System,
             Run = start is null ? null : new SessionRun(start.Run.Access, id, start.Secret, start.Run.ToolSeconds),
@@ -350,6 +351,22 @@ public partial class Dispatcher
         {
             "planner" when kind != "goal" && !TaskStates.TalkKinds.Contains(kind) => "planner_cache_ttl",
             "worker" when !TaskStates.IsInteractive(t) => "worker_cache_ttl",
+            _ => string.Empty,
+        };
+    }
+
+    // the role used to resolve CLI-plugin-declared project settings: goals and talks map to "goal"/"talk" (not
+    // "planner"), interactive workers map to empty (not "worker"), preserving CacheSetting semantics
+    internal static string SettingsRole(JsonObject t, string role)
+    {
+        var kind = JsonRead.AsString(t["kind"]) ?? string.Empty;
+        return role switch
+        {
+            "planner" when kind == "goal" => "goal",
+            "planner" when TaskStates.TalkKinds.Contains(kind) => "talk",
+            "planner" => "planner",
+            "worker" when !TaskStates.IsInteractive(t) => "worker",
+            DesignStage.Role => DesignStage.Role,
             _ => string.Empty,
         };
     }
@@ -545,6 +562,7 @@ public partial class Dispatcher
             WindowDefault = window,
             WindowSetting = WindowSetting(t, role),
             CacheSetting = CacheSetting(t, role),
+            SettingsRole = SettingsRole(t, role),
             Name = JsonRead.AsString(JsonRead.Or(entry["name"], null)) ?? defaultName,
             Dirs = dirs.Count > 0 ? dirs : null,
         });

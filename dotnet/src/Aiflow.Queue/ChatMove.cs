@@ -102,6 +102,7 @@ public static class ChatMove
             WindowDefault = window,
             WindowSetting = Dispatcher.WindowSetting(t, role),
             CacheSetting = Dispatcher.CacheSetting(t, role),
+            SettingsRole = Dispatcher.SettingsRole(t, role),
         }, next =>
         {
             var last = Dispatcher.Cur(t, role)!;

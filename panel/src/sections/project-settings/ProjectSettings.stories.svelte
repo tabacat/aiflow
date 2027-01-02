@@ -8,6 +8,17 @@
 
   const project = (panel: Panel) => openProjectSettings(panel, panel.server ? "n1/shop-api" : "shop-api");
   const refused = () => json({ error: "two options are wrong", fields: { base_branch: "there is no such branch", max_rounds: "a number from 1 to 20" } }, 400);
+  const noAvailableCli = () => {
+    const base = answer("projectConfig");
+    return {
+      ...base,
+      models: {
+        ...base.models,
+        tools: (base.models?.tools ?? []).map((tool) => ({ ...tool, state: "missing", why: "not installed" })),
+      },
+      options: base.options.map((opt) => (opt.key.includes("_tool") ? { ...opt, value: "", default: "" } : opt)),
+    };
+  };
   const { Story } = defineMeta({
     title: "Sections/Project settings",
     component: SectionStory,
@@ -20,6 +31,7 @@
 <Story name="Project" />
 <Story name="Defaults for all projects" args={{ mode: "local", prepare: (panel: Panel) => openProjectSettings(panel, null) }} />
 <Story name="A tool that is not there" args={{ routes: () => settingsRoutes({ get_project_config: () => answer("projectConfigTools") }) }} />
+<Story name="No available CLI" args={{ routes: () => settingsRoutes({ get_project_config: noAvailableCli }) }} />
 <Story name="Save is refused" args={{ routes: () => settingsRoutes({ set_project_config: refused }) }} />
 <Story name="Loading" args={{ routes: () => settingsRoutes({ get_project_config: () => new Promise(() => undefined) }) }} />
 <Story name="Error" args={{ routes: () => settingsRoutes({ get_project_config: () => json({ error: "the file is not JSON" }, 500) }) }} />

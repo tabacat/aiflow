@@ -269,20 +269,29 @@ public sealed class Store
     public JsonObject DefaultsConfig() => Defaults(Home);
 
     /// <summary>
-    /// The defaults for all projects: <see cref="Settings.DefaultConfig"/> with the option keys of
-    /// <c>&lt;home&gt;/config.json</c> over it (<see cref="ServiceDefaults"/>). A missing or damaged file gives the built-in values.
+    /// The defaults for all projects: <see cref="Settings.DefaultConfig"/> overlaid with declared CLI plugin setting
+    /// defaults and the option keys of <c>&lt;home&gt;/config.json</c> (<see cref="ServiceDefaults"/>). A missing or
+    /// damaged file gives the built-in values.
     /// </summary>
     public static JsonObject Defaults(string home)
     {
-        var cfg = Settings.DefaultConfig();
+        var cfg = BuiltInDefaults();
         Merge(cfg, ServiceDefaults(home));
+        return cfg;
+    }
+
+    private static JsonObject BuiltInDefaults()
+    {
+        var cfg = Settings.DefaultConfig();
+        Merge(cfg, ProjectOptions.PluginDefaults());
         return cfg;
     }
 
     /// <summary>
     /// The keys of <c>&lt;home&gt;/config.json</c> that are defaults of project options: a key of
-    /// <see cref="Settings.DefaultConfig"/> that is not only a project's own (<see cref="ProjectOptions.ProjectOnlyKeys"/>).
-    /// The settings of the machine (<c>lang</c>, <c>session_open</c>, <c>project_groups</c>, …) never enter a project.
+    /// <see cref="Settings.DefaultConfig"/> or of a declared CLI plugin setting that is not only a project's own
+    /// (<see cref="ProjectOptions.ProjectOnlyKeys"/>). The settings of the machine (<c>lang</c>, <c>session_open</c>,
+    /// <c>project_groups</c>, …) never enter a project.
     /// </summary>
     public static JsonObject ServiceDefaults(string home)
     {
@@ -292,7 +301,7 @@ public sealed class Store
             return output;
         }
 
-        var builtIn = Settings.DefaultConfig();
+        var builtIn = BuiltInDefaults();
         foreach (var (key, value) in file)
         {
             if (builtIn.ContainsKey(key) && !ProjectOptions.ProjectOnlyKeys.Contains(key))
@@ -357,7 +366,7 @@ public sealed class Store
     private List<string> AddNewKeys(JsonObject user)
     {
         var added = new List<string>();
-        var builtIn = Settings.DefaultConfig();
+        var builtIn = BuiltInDefaults();
         foreach (var (key, value) in DefaultsConfig())
         {
             if (!user.ContainsKey(key))
