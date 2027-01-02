@@ -99,6 +99,92 @@ public sealed class AcpSessionRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task ToolLocationsAndDiffs_NormalizeLeadingSlashWindowsDrivePaths()
+    {
+        var script = Path.Combine(_tempDir, "fake-acp-paths.mjs");
+        File.WriteAllText(script, """
+            import readline from "node:readline";
+            const rl = readline.createInterface({ input: process.stdin });
+            const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+            rl.on("line", (line) => {
+              if (!line.trim()) return;
+              const msg = JSON.parse(line);
+              if (msg.method === "initialize") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+              } else if (msg.method === "session/new") {
+                send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_paths" } });
+              } else if (msg.method === "session/prompt") {
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: {
+                    sessionId: "s_paths",
+                    update: {
+                      sessionUpdate: "tool_call",
+                      toolCallId: "tc_read",
+                      kind: "read",
+                      status: "completed",
+                      locations: [{ path: "/C:/repo/src/app.cs" }]
+                    }
+                  }
+                });
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: {
+                    sessionId: "s_paths",
+                    update: {
+                      sessionUpdate: "tool_call_update",
+                      toolCallId: "tc_edit",
+                      title: "Edit",
+                      kind: "edit",
+                      status: "completed",
+                      locations: [{ path: "/c:\\repo\\src\\b.cs" }],
+                      content: [{ type: "diff", path: "/C:/repo/src/b.cs", oldText: "a\n", newText: "b\n" }]
+                    }
+                  }
+                });
+                send({
+                  jsonrpc: "2.0",
+                  method: "session/update",
+                  params: {
+                    sessionId: "s_paths",
+                    update: {
+                      sessionUpdate: "tool_call",
+                      toolCallId: "tc_posix",
+                      kind: "read",
+                      status: "completed",
+                      locations: [{ path: "/etc/hosts" }]
+                    }
+                  }
+                });
+                send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+              }
+            });
+            """);
+
+        var adapter = new AntigravitySessionAdapter();
+        var sink = new AcpTestSink();
+        await adapter.OpenAsync(new AdapterOpenRequest
+        {
+            Cwd = _tempDir,
+            Config = new JsonObject { ["serve_argv"] = new JsonArray("node", script) },
+            Launch = new JsonObject { ["cwd"] = _tempDir },
+        }, sink, CancellationToken.None);
+
+        await adapter.SendAsync(new AdapterSendRequest { Text = "paths", Busy = false, Source = "user" }, CancellationToken.None);
+        Assert.Equal("stop", await sink.WaitForTurnEndAsync(TimeSpan.FromSeconds(10)));
+
+        var tools = sink.Parts.Where(p => p["kind"]?.GetValue<string>() == "tool").ToList();
+        Assert.Equal(3, tools.Count);
+        Assert.Equal("C:/repo/src/app.cs", tools[0]["input"]?["path"]?.GetValue<string>());
+        Assert.Equal(@"c:\repo\src\b.cs", tools[1]["input"]?["path"]?.GetValue<string>());
+        Assert.Equal("C:/repo/src/b.cs", tools[1]["diff"]?[0]?["path"]?.GetValue<string>());
+        Assert.Equal("/etc/hosts", tools[2]["input"]?["path"]?.GetValue<string>());
+        await adapter.CloseAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task WithdrawnAsk_CancelsElicitationAndWithdrawsQueuedQuestions()
     {
         var script = Path.Combine(_tempDir, "fake-acp-withdraw.mjs");

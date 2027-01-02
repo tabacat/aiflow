@@ -991,6 +991,91 @@ public sealed class PanelActionsTests : PanelCase
     }
 
     [Fact]
+    public void Opener_OpenFile_opens_existing_file_with_foreground_grant_and_rejects_missing_or_directory()
+    {
+        var file = Path.Combine(Root, "notes.txt");
+        File.WriteAllText(file, "hello");
+        var missing = Path.Combine(Root, "missing.txt");
+        var grantsAtOpen = new List<int>();
+        var opened = new List<string>();
+        var seams = Seams with
+        {
+            ShellOpen = p =>
+            {
+                grantsAtOpen.Add(Windows.Grants.Count);
+                opened.Add(p);
+                return true;
+            },
+        };
+        var opener = new Desktop.Opener(seams);
+
+        Assert.False(opener.OpenFile(missing));
+        Assert.False(opener.OpenFile(Root));
+        Assert.Empty(Windows.Grants);
+        Assert.Empty(opened);
+
+        Assert.True(opener.OpenFile(file));
+        Assert.Equal(["any"], Windows.Grants);
+        Assert.Equal([1], grantsAtOpen);
+        Assert.Equal([file], opened);
+    }
+
+    [Fact]
+    public void OpenFile_normalizes_drive_paths_and_resolves_relative_paths()
+    {
+        Assert.Equal("C:/foo/bar.cs", PanelActions.NormalizeWindowsDrivePath("/C:/foo/bar.cs"));
+        Assert.Equal(@"c:\foo\bar.cs", PanelActions.NormalizeWindowsDrivePath(@"/c:\foo\bar.cs"));
+        Assert.Equal("/etc/hosts", PanelActions.NormalizeWindowsDrivePath("/etc/hosts"));
+        Assert.Equal(@"C:\foo\bar.cs", PanelActions.NormalizeWindowsDrivePath(@"C:\foo\bar.cs"));
+
+        var rootFile = Path.Combine(Root, "root.txt");
+        File.WriteAllText(rootFile, "root");
+        var worktree = Path.Combine(Project.Tmp, "wt");
+        Directory.CreateDirectory(worktree);
+        var wtFile = Path.Combine(worktree, "wt.txt");
+        File.WriteAllText(wtFile, "wt");
+
+        Aiflow.Tools.Sessions.HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = "claude-0000abcd",
+            ["tool"] = "claude",
+            ["root"] = Root,
+            ["cwd"] = worktree,
+            ["status"] = "idle",
+        });
+
+        Assert.Equal(200, Run("open_file", new JsonObject { ["value"] = "wt.txt", ["sid"] = "claude-0000abcd" }).Status);
+        Assert.Equal(200, Run("open_file", new JsonObject { ["value"] = "root.txt" }).Status);
+        var absoluteInput = OperatingSystem.IsWindows() ? "/" + rootFile.Replace('\\', '/') : rootFile;
+        Assert.Equal(200, Run("open_file", new JsonObject { ["value"] = absoluteInput }).Status);
+        Assert.Equal([wtFile, rootFile, rootFile], Opened);
+    }
+
+    [Fact]
+    public void OpenFile_rejects_missing_directory_unresolvable_relative_executables_and_remote()
+    {
+        Assert.False(Aiflow.Server.Modes.ActionRegistry.IsRemote("open_file"));
+        Assert.False(Aiflow.Server.Modes.NodeCommands.Accepts("open_file"));
+
+        Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = "" }).Status);
+        Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = Path.Combine(Root, "missing.txt") }).Status);
+        Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = Root }).Status);
+        Assert.Equal(400, Run("open_file", new JsonObject { ["value"] = "relative.txt", ["project"] = string.Empty }).Status);
+
+        var winActions = Actions(Seams with { Platform = "windows" });
+        foreach (var ext in new[] { ".exe", ".bat", ".cmd", ".ps1", ".lnk", ".EXE" })
+        {
+            var script = Path.Combine(Root, "run" + ext);
+            File.WriteAllText(script, "echo hi");
+            var (status, body) = Run("open_file", new JsonObject { ["value"] = script }, actions: winActions);
+            Assert.Equal(400, status);
+            Assert.NotEmpty(JsonRead.Str(body["error"]));
+        }
+
+        Assert.Empty(Opened);
+    }
+
+    [Fact]
     public void Set_lang_changes_the_language_of_the_service()
     {
         Environment.SetEnvironmentVariable("AIFLOW_LANG", null); // the variable would win over the saved choice

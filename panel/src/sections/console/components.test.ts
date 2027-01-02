@@ -632,6 +632,71 @@ describe("the chat", () => {
     expect(screen.getByText("npm test")).toBeTruthy();
   });
 
+  test("hovering a collapsed command card shows the full command in a tooltip; expanding hides the tooltip and shows the full command", async () => {
+    const full = "git log --oneline\ngit status --short";
+    await open(history([call("cmd1", { title: full, input: { command: full }, output: "ok" })]));
+    const head = screen.getByRole("button", { name: /git log --oneline/ });
+    await fireEvent.mouseEnter(head);
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip.textContent).toBe(full);
+    await fireEvent.mouseLeave(head);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    await fireEvent.click(head);
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(head.querySelector("code")!.textContent).toBe(full);
+    await fireEvent.mouseEnter(head);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  test("a read tool card renders a clickable normalized file path locally (including read-only chats) and plain text on the server", async () => {
+    const readEvt = event({
+      kind: "tool",
+      id: "r1",
+      name: "Read",
+      title: "/C:/repo/src/app.ts",
+      input: { file_path: "/C:/repo/src/app.ts" },
+      status: "done",
+      output: "export {};",
+    });
+    await open(history([readEvt]));
+    chat.readOnly = true;
+    await tick();
+
+    const toggle = screen.getByRole("button", { name: /^Read$/ });
+    const fileBtn = screen.getByRole("button", { name: "C:/repo/src/app.ts" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    await fireEvent.click(fileBtn);
+    await settle();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(service.actions).toEqual([{ action: "open_file", value: "C:/repo/src/app.ts", sid: "s1", project: "shop-api" }]);
+
+    // on the remote server panel the path is plain text and does not trigger open_file
+    const remote = new Service({ mode: "server" });
+    remote.histories.s2 = history([readEvt]);
+    const remoteChat = new Chat(remote.panel, "shop-api", "search-suggest");
+    remoteChat.bind("s2");
+    const view = render(ChatView, { chat: remoteChat, role: "worker" });
+    await settle();
+    expect(within(view.container).queryByRole("button", { name: "C:/repo/src/app.ts" })).toBeNull();
+    expect(within(view.container).getByRole("button", { name: /Read.*C:\/repo\/src\/app\.ts/ })).toBeTruthy();
+  });
+
+  test("diff headers strip spurious leading slashes before Windows drive letters", async () => {
+    const editEvt = event({
+      kind: "tool",
+      id: "e1",
+      name: "Edit",
+      title: "/C:/repo/src/app.ts",
+      status: "done",
+      diff: [{ path: "/C:/repo/src/app.ts", added: 1, removed: 0, patch: "+line\n" }],
+    });
+    await open(history([editEvt]));
+    await fireEvent.click(screen.getByRole("button", { name: /C:\/repo\/src\/app\.ts/ }));
+    expect(document.querySelector(".path")!.textContent).toBe("C:/repo/src/app.ts");
+  });
+
   test("a question of two parts is answered in the card", async () => {
     await open();
     await fireEvent.click(screen.getAllByRole("radio")[1]!);
