@@ -32,6 +32,7 @@ public static class ServiceCommands
             Clock = c.Clock,
             Sleep = c.Seams.Sleep,
             Tick = store => TickCommand.RunTickNow(c, store, wait: 0),
+            FastTick = store => TickCommand.RunTickNow(c, store, wait: 0, localOnly: true),
             QueueOrApply = (store, cmd) => TickCommand.QueueOrApply(c, store, cmd),
             Sources = EventSources(),
         };

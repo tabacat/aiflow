@@ -26,6 +26,8 @@ public sealed partial class ServiceHost : IEventSink
 
     private readonly object _urgentGate = new();
     private readonly SortedSet<string> _urgent = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _delayedUrgent = new(StringComparer.Ordinal);
+    private volatile bool _forceAll;
     private volatile bool _stopping;
     private readonly Lazy<Limits.LimitsMonitor> _limits;
     private readonly Lazy<Plugins.AppPlugins> _plugins;
@@ -90,12 +92,48 @@ public sealed partial class ServiceHost : IEventSink
         Wake.Set();
     }
 
-    /// <summary>Passes this project at once, between the projects of the current round.</summary>
+    /// <summary>Forces a full pass of every registered project and wakes the loop.</summary>
+    public void WakeAll()
+    {
+        _forceAll = true;
+        Wake.Set();
+    }
+
+    /// <summary>Passes this project at once, without forcing unrelated projects.</summary>
     public void Hurry(string root)
     {
+        var k = PanelLinks.ProjectKey(root);
         lock (_urgentGate)
         {
-            _urgent.Add(PanelLinks.ProjectKey(root));
+            _urgent.Add(k);
+            _delayedUrgent.Remove(k);
+        }
+
+        Wake.Set();
+    }
+
+    /// <summary>Schedules this project to be hurried after <paramref name="delay"/> and wakes the loop.</summary>
+    public void HurryAfter(string root, TimeSpan delay)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            Hurry(root);
+            return;
+        }
+
+        var k = PanelLinks.ProjectKey(root);
+        var at = Now + delay.TotalSeconds;
+        lock (_urgentGate)
+        {
+            if (_urgent.Contains(k))
+            {
+                return;
+            }
+
+            if (!_delayedUrgent.TryGetValue(k, out var existing) || at < existing)
+            {
+                _delayedUrgent[k] = at;
+            }
         }
 
         Wake.Set();
@@ -107,14 +145,48 @@ public sealed partial class ServiceHost : IEventSink
     /// <summary>Something that the server shows changed without a queue pass: the node client sends its state now.</summary>
     public void NodeStateChanged() => _node?.Poke();
 
-    /// <summary>The keys of the hurried projects, sorted; the set is emptied.</summary>
+    /// <summary>The keys of the hurried projects (including any due delayed hurries), sorted; the set is emptied.</summary>
     public List<string> TakeUrgent()
     {
+        var now = Now;
         lock (_urgentGate)
         {
+            foreach (var (k, at) in _delayedUrgent.Where(p => p.Value <= now).ToList())
+            {
+                _delayedUrgent.Remove(k);
+                _urgent.Add(k);
+            }
+
             var keys = _urgent.ToList();
             _urgent.Clear();
             return keys;
+        }
+    }
+
+    /// <summary>How long <see cref="Serve"/> should wait before the next round, accounting for delayed hurries.</summary>
+    internal TimeSpan NextWait(TimeSpan maxWait)
+    {
+        var now = Now;
+        lock (_urgentGate)
+        {
+            if (_urgent.Count > 0 || _forceAll)
+            {
+                return TimeSpan.Zero;
+            }
+
+            if (_delayedUrgent.Count == 0)
+            {
+                return maxWait;
+            }
+
+            var remaining = _delayedUrgent.Values.Min() - now;
+            if (remaining <= 0)
+            {
+                return TimeSpan.Zero;
+            }
+
+            var wait = TimeSpan.FromSeconds(remaining);
+            return wait < maxWait ? wait : maxWait;
         }
     }
 
@@ -181,7 +253,7 @@ public sealed partial class ServiceHost : IEventSink
 
     /// <summary>An external event becomes an amendment of a task; the loop wakes.</summary>
     public JsonObject Submit(JsonObject ev) =>
-        Events.Submit(Client.Projects(), ev, ServiceClient.Home(), Wake.Set, Seams.Clock);
+        Events.Submit(Client.Projects(), ev, ServiceClient.Home(), WakeAll, Seams.Clock);
 
     /// <summary><c>?source=</c> of <c>/api/notify</c>: the webhook of the adapter, null when the source has none.</summary>
     public List<JsonObject>? Webhook(string source, JsonObject body, IReadOnlyDictionary<string, string> query) =>

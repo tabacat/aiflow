@@ -11,6 +11,9 @@ namespace Aiflow.Service.Actions;
 /// <summary>The commands of one task: a new one, its approval, cancel, pause, amendments, files, paths, order and goal rounds.</summary>
 public sealed partial class PanelActions
 {
+    // Just after the 15 s notification Undo toast window so deferred actions apply promptly once undo expires.
+    private static readonly TimeSpan UndoDelay = TimeSpan.FromSeconds(16);
+
     private (int, JsonObject) Retry(Store store, JsonObject body)
     {
         var tid = Id(body);
@@ -26,7 +29,18 @@ public sealed partial class PanelActions
             cmd["stop_at"] = stopAt; // the pass checks it again
         }
 
-        return Ok(new JsonObject { ["undo"] = store.Command(cmd) });
+        var undo = store.Command(cmd);
+        _c.Host?.Feed.Changed();
+        if (JsonRead.Truthy(body["later"]))
+        {
+            _c.HurryAfter(store, UndoDelay);
+        }
+        else
+        {
+            _c.Hurry(store);
+        }
+
+        return Ok(new JsonObject { ["undo"] = undo });
     }
 
     private (int, JsonObject) Approve(Store store, JsonObject body)
@@ -50,20 +64,31 @@ public sealed partial class PanelActions
             }
 
             PlanApproval.ApprovePlan(store, tid, gh, checkOnly: true);
-            return Ok(new JsonObject { ["undo"] = store.Command(cmd) });
+            var undo = store.Command(cmd);
+            _c.Host?.Feed.Changed();
+            _c.HurryAfter(store, UndoDelay);
+            return Ok(new JsonObject { ["undo"] = undo });
         }
 
-        return TaskControl.ApprovePlan(store, tid, gh, cmd => _c.QueueOrApply(store, cmd), planAt, clock: _c.Clock)
-            ? Ok(new JsonObject { ["queued"] = true })
-            : Done(store);
+        if (TaskControl.ApprovePlan(store, tid, gh, cmd => _c.QueueOrApply(store, cmd), planAt, clock: _c.Clock))
+        {
+            _c.Host?.Feed.Changed();
+            return Ok(new JsonObject { ["queued"] = true });
+        }
+
+        return Done(store);
     }
 
-    private static (int, JsonObject) Undo(Store store, JsonObject body)
+    private (int, JsonObject) Undo(Store store, JsonObject body)
     {
         var gone = store.DropCommand(Value(body));
-        return gone is null
-            ? Error(409, L("очередь уже выполнила действие — отменять нечего", "the queue has already done it, there is nothing to cancel"))
-            : Ok(new JsonObject { ["cmd"] = gone["cmd"]?.DeepClone() });
+        if (gone is null)
+        {
+            return Error(409, L("очередь уже выполнила действие — отменять нечего", "the queue has already done it, there is nothing to cancel"));
+        }
+
+        _c.Host?.Feed.Changed();
+        return Ok(new JsonObject { ["cmd"] = gone["cmd"]?.DeepClone() });
     }
 
     private (int, JsonObject) Cancel(Store store, JsonObject body, string origin)
@@ -116,9 +141,11 @@ public sealed partial class PanelActions
                 ["source"] = "panel",
             };
             _c.QueueOrApply(store, cmd); // wakes the service: the pass right after the current one applies it
+            _c.Host?.Feed.Changed();
             return Ok(new JsonObject { ["cancelled"] = new JsonArray(), ["warnings"] = new JsonArray(), ["queued"] = true });
         }
 
+        _c.Host?.Feed.Changed();
         if (r.FreedSlot)
         {
             _c.Hurry(store); // a session or a review place is free: the queue can start another task
@@ -413,6 +440,7 @@ public sealed partial class PanelActions
             return Error(400, e.Message);
         }
 
+        _c.Host?.Feed.Changed();
         _c.Hurry(store);
         return Ok(new JsonObject { ["id"] = queued.Ids[0] });
     }

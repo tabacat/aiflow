@@ -1180,3 +1180,51 @@ public sealed class EnglishBaseFixTests : BaseCase
         Assert.Equal(["the branch master is green again: review and merge continue"], Texts(events, "unpaused"));
     }
 }
+
+/// <summary>Fast local-only passes and immediate explicit fix_base behavior.</summary>
+public sealed class BaseTestsFastTick : BaseCase
+{
+    [Fact]
+    public void FixBase_bypasses_BaseRerunWait_and_creates_and_schedules_task_immediately()
+    {
+        SetConfig(new JsonObject { ["base_fix"] = "ask", ["base_fix_reruns"] = 1 });
+        Red(attempt: 1);
+        Tick();
+        Assert.Single(Gh.Reruns);
+        Assert.Null(Fix()?["task"]);
+
+        // Explicit fix_base arrives immediately while rerun_attempt still matches and rerun_at is within BaseRerunWait.
+        Gh.ManualReads.Clear();
+        Store.Command(new JsonObject { ["cmd"] = "fix_base" });
+        NewDispatcher().Tick(localOnly: true);
+
+        var tid = JsonRead.AsString(Fix()?["task"]);
+        Assert.Equal("fix-base-abc1234", tid);
+        Assert.Empty(Gh.ManualReads);
+        Assert.Equal("in_progress", State(tid!));
+    }
+
+    [Fact]
+    public void LocalOnly_tick_processes_commands_and_schedules_without_unrelated_periodic_checks()
+    {
+        Gh.AddPr(7, "t1");
+        Gh.AddPr(99, "other");
+        Add("t1", new JsonObject { ["state"] = "plan_review", ["pr"] = 7 });
+        Add("other", new JsonObject { ["state"] = "plan_review", ["pr"] = 99 });
+        Add("t2");
+        Gh.RunnerState = (0, ["r1"]);
+        Gh.Calls.Clear();
+        Gh.ManualReads.Clear();
+
+        Store.Command(new JsonObject { ["cmd"] = "approve", ["id"] = "t1" });
+        NewDispatcher().Tick(localOnly: true);
+
+        Assert.Equal("in_progress", State("t1"));
+        Assert.Equal("planning", State("t2"));
+        Assert.Equal("plan_review", State("other"));
+        Assert.False(Store.Queue().ContainsKey("runners_checked_at"));
+        Assert.Empty(Gh.ManualReads);
+        Assert.DoesNotContain(Gh.Calls, c => c.Count > 0 && c[0] == "outage");
+        Assert.DoesNotContain(Gh.Calls, c => c.Count >= 2 && c[0] == "run" && c[1] == "list");
+    }
+}

@@ -79,7 +79,7 @@ public sealed class PanelContext
     {
         if (Host is not null)
         {
-            Host.Wake.Set();
+            Host.WakeAll();
         }
         else
         {
@@ -96,6 +96,19 @@ public sealed class PanelContext
         if (Host is not null)
         {
             Host.Hurry(store.Root);
+        }
+        else
+        {
+            WakeOne?.Invoke();
+        }
+    }
+
+    /// <summary>Schedules this project to be hurried after <paramref name="delay"/> (e.g., after an undo window).</summary>
+    public void HurryAfter(Store store, TimeSpan delay)
+    {
+        if (Host is not null)
+        {
+            Host.HurryAfter(store.Root, delay);
         }
         else
         {

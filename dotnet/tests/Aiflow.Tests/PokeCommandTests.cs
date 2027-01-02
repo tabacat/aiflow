@@ -154,4 +154,12 @@ public sealed class PokeCommandTests : CliCase
         Run("review-plan", "--pr", "1");
         Assert.Equal([Key, Key], Pokes);
     }
+
+    [Fact]
+    public void AllowPathWakesWhenTaskWaitsForWorker()
+    {
+        Add("a", new JsonObject { ["state"] = "plan_review", ["pr"] = 7 });
+        Assert.Equal(0, Run("allow-path", "a", "src/secret.cs").Code);
+        Assert.Equal([Key], Pokes);
+    }
 }
