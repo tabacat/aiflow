@@ -98,8 +98,8 @@ export class Ui {
   /** The selection on the left: a project, a group or (both empty) all projects. */
   project = $state(readText("takt.selProject") ?? "");
   group = $state(readText("takt.selGroup") ?? "");
-  /** The current steps show only the selection. */
-  scoped = $state(true);
+  /** The current steps show only the selection on the left. */
+  #scoped = $state(readText("takt.stepsScoped") === "1");
   projectSort = $state<ProjectSort>("name");
 
   #layout: DockNode = $state.raw(makeLayout());
@@ -294,10 +294,20 @@ export class Ui {
     this.showTab("settings");
   }
 
+  /** The current steps show only the selection on the left. */
+  get scoped(): boolean {
+    return this.#scoped;
+  }
+  set scoped(value: boolean) {
+    if (value === this.#scoped) return;
+    this.#scoped = value;
+    writeText("takt.stepsScoped", value ? "1" : "");
+  }
+
   select(selection: { project: string } | { group: string } | null): void {
     this.project = selection && "project" in selection ? selection.project : "";
     this.group = selection && "group" in selection ? selection.group : "";
-    this.scoped = true;
+    if (!this.project && !this.group) this.scoped = false;
     writeText("takt.selProject", this.project);
     writeText("takt.selGroup", this.group);
   }

@@ -60,7 +60,6 @@
         <div {@attach measure}>
           {#if task.needs && task.session_error}<div>{sessionErrorLine(task)}</div>{/if}
           <Markdown text={task.needs || text} />
-          <div class="faint">· {task.title}</div>
           {#if questions.length}<ol>{#each questions as question, index (index)}<li><Markdown text={question} /></li>{/each}</ol>{/if}
           {#if task.action}<div class="todo"><b>{T("Что сделать:", "What to do:")}</b><Markdown text={task.action} /></div>{/if}
           {#if limit}<div>{limit}</div>{/if}
