@@ -296,6 +296,24 @@ test("a project and a group exclude each other; a lost one gives all projects", 
   expect(ui.project).toBe("");
 });
 
+test("selecting a project or group does not switch current steps scope, and the choice persists", () => {
+  const ui = new Ui("local");
+  expect(ui.scoped).toBe(false);
+  ui.select({ project: "alpha" });
+  expect(ui.scoped).toBe(false);
+  ui.select({ group: "g1" });
+  expect(ui.scoped).toBe(false);
+
+  ui.scoped = true;
+  expect(new Ui("local").scoped).toBe(true);
+  ui.select({ project: "beta" });
+  expect(ui.scoped).toBe(true);
+
+  ui.select(null);
+  expect(ui.scoped).toBe(false);
+  expect(new Ui("local").scoped).toBe(false);
+});
+
 test("projects by name, and by the newest change with empty ones at the end", () => {
   const [a, b, c] = fixture("board").projects.filter((project) => project.tasks?.length);
   Object.assign(a!, { name: "Beta", key: "1" });

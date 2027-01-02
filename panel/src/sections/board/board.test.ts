@@ -1128,6 +1128,31 @@ describe("the way to a task", () => {
     expect(scrolled).toHaveBeenCalled();
   });
 
+  test("current steps cards show task and goal titles once", async () => {
+    await open([webshop([
+      makeTask("run-task", { state: "working", title: "Fix login redirect" }),
+      makeTask("wait-task", { state: "needs_human", needs: "Approve plan", title: "Approve migration" }),
+      { ...goalOf("g"), title: "Ship release" },
+    ])]);
+    const runCard = document.querySelector<HTMLElement>("[data-step$='|run-task']")!;
+    const waitCard = document.querySelector<HTMLElement>("[data-step$='|wait-task']")!;
+    const goalCard = document.querySelector<HTMLElement>("[data-step$='|g']")!;
+    expect(within(runCard).getByText("Fix login redirect")).toBeTruthy();
+    expect(within(waitCard).getAllByText(/Approve migration/)).toHaveLength(1);
+    expect(within(goalCard).getByText("Ship release")).toBeTruthy();
+  });
+
+  test("switching projects on the left keeps current steps on all projects", async () => {
+    const second = { ...webshop([makeTask("b")]), key: "other", name: "Other" };
+    await open([webshop([makeTask("a")]), second]);
+    expect(document.querySelector("[data-step$='|a']")).toBeTruthy();
+    expect(document.querySelector("[data-step$='|b']")).toBeTruthy();
+    await click(screen.getByRole("button", { name: /^Other/ }));
+    expect(screen.getByRole("radio", { name: "All projects", checked: true })).toBeTruthy();
+    expect(document.querySelector("[data-step$='|a']")).toBeTruthy();
+    expect(document.querySelector("[data-step$='|b']")).toBeTruthy();
+  });
+
   test("Escape closes the window of the row first, then the highlight, and gives the focus back", async () => {
     const { panel } = await open([webshop([makeTask("a"), makeTask("b")])]);
     const board = boardOf(panel);
