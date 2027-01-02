@@ -247,7 +247,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         env["BUN_BE_BUN"] = "1";
 
         var settingsEnv = new JsonObject { ["CLAUDE_CODE_FORK_SUBAGENT"] = "0" };
-        if (request.CacheTtl is { Length: > 0 } ttl)
+        if (ResolveCacheTtl(request.Extra, request.CacheTtl) is { Length: > 0 } ttl)
         {
             settingsEnv["CLAUDE_CODE_PROMPT_CACHE_TTL"] = ttl;
             settingsEnv["TAKT_CACHE_TTL"] = ttl;
@@ -394,7 +394,7 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
         var env = BuildSessionEnv(request.ExtraEnv, jobDir);
         env["BUN_BE_BUN"] = "1";
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
-        if (request.CacheTtl is { Length: > 0 } ttl)
+        if (ResolveCacheTtl(request.Extra, request.CacheTtl) is { Length: > 0 } ttl)
         {
             env["CLAUDE_CODE_PROMPT_CACHE_TTL"] = ttl;
         }
@@ -460,6 +460,17 @@ public sealed partial class CliClaudePlugin : IAppPlugin, ICliIntegration
 
     public async Task<CliLimitsResult?> LimitsAsync(CliLimitsRequest request, CancellationToken cancellationToken) =>
         await _limits.ReadAsync(request, cancellationToken).ConfigureAwait(false);
+
+    private static string? ResolveCacheTtl(JsonObject? extra, string? fallback)
+    {
+        if (extra?["cache_ttl"] is JsonValue v && v.GetValueKind() == JsonValueKind.String
+            && v.GetValue<string>() is { Length: > 0 } fromExtra)
+        {
+            return fromExtra;
+        }
+
+        return fallback is { Length: > 0 } ? fallback : null;
+    }
 
     private static Dictionary<string, string> BuildSessionEnv(IReadOnlyDictionary<string, string>? extraEnv, string jobDir)
     {

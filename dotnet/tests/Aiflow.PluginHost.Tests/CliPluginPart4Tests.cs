@@ -8,13 +8,14 @@ namespace Aiflow.PluginHost.Tests;
 public sealed class CliPluginPart4Tests
 {
     [Fact]
-    public void PluginApiCurrent_Is18_AndAllows16And17()
+    public void PluginApiCurrent_Is19_AndAllows16To18()
     {
-        Assert.Equal(new PluginApi(1, 8), PluginApi.Current);
+        Assert.Equal(new PluginApi(1, 9), PluginApi.Current);
         Assert.Null(new PluginApi(1, 6).Problem(PluginApi.Current));
         Assert.Null(new PluginApi(1, 7).Problem(PluginApi.Current));
         Assert.Null(new PluginApi(1, 8).Problem(PluginApi.Current));
-        Assert.NotNull(new PluginApi(1, 9).Problem(PluginApi.Current));
+        Assert.Null(new PluginApi(1, 9).Problem(PluginApi.Current));
+        Assert.NotNull(new PluginApi(1, 10).Problem(PluginApi.Current));
     }
 
     [Fact]

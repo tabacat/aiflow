@@ -289,6 +289,9 @@ public sealed record CliReviewRequest
 
     /// <summary>Prompt cache TTL setting (for example <c>5m</c> or <c>1h</c>), if configured.</summary>
     public string? CacheTtl { get; init; }
+
+    /// <summary>Optional plugin-specific configuration object.</summary>
+    public JsonObject? Extra { get; init; }
 }
 
 /// <summary>Declarative regex advice rule for standard ACP sessions.</summary>

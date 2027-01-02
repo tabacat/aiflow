@@ -34,7 +34,14 @@
   let search: HTMLInputElement;
   let body: HTMLElement;
 
-  const sections = $derived(config.answer?.sections ?? []);
+  const fieldVisible = (field: ConfigField): boolean => {
+    if (!field.visible_for_tool) return true;
+    const keys = field.visible_tool_keys ?? [];
+    return keys.some((key) => String(config.value(key) ?? "") === field.visible_for_tool);
+  };
+  const sections = $derived((config.answer?.sections ?? [])
+    .map((part) => ({ ...part, fields: part.fields.filter(fieldVisible) }))
+    .filter(({ fields }) => fields.length));
   const words = $derived(query.trim());
   // The role of an option is only in the title of its group.
   const matches = (field: ConfigField, { groups }: ConfigSection) =>

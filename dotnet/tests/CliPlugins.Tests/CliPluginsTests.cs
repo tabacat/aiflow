@@ -108,11 +108,12 @@ public sealed class CliPluginsTests
     }
 
     [Theory]
-    [InlineData("CliClaude", "cli-claude", "claude", "CC", true, "holder", false, true, true, null, true)]
-    [InlineData("CliOpencode", "cli-opencode", "opencode", "oc", true, "holder", true, false, false, "opencode-go.key", false)]
-    [InlineData("CliCodex", "cli-codex", "codex", "Cx", false, "oneshot", false, false, false, null, false)]
-    public void Part4PluginManifests_DeclareApi18AndCapabilities(
+    [InlineData("CliClaude", "1.9", "cli-claude", "claude", "CC", true, "holder", false, true, true, null, true)]
+    [InlineData("CliOpencode", "1.8", "cli-opencode", "opencode", "oc", true, "holder", true, false, false, "opencode-go.key", false)]
+    [InlineData("CliCodex", "1.8", "cli-codex", "codex", "Cx", false, "oneshot", false, false, false, null, false)]
+    public void Part4PluginManifests_DeclareExpectedApiAndCapabilities(
         string pluginFolder,
+        string expectedApi,
         string expectedPluginId,
         string expectedCliId,
         string expectedAbbr,
@@ -127,7 +128,7 @@ public sealed class CliPluginsTests
         var outputDir = ResolveBuiltPluginDir(pluginFolder);
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(outputDir, "plugin.json"))) as JsonObject;
         Assert.NotNull(root);
-        Assert.Equal("1.8", root["api"]?.GetValue<string>());
+        Assert.Equal(expectedApi, root["api"]?.GetValue<string>());
         Assert.Equal(expectedPluginId, root["id"]?.GetValue<string>());
 
         var cli = root["cli"] as JsonObject;

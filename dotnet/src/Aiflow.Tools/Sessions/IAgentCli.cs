@@ -40,6 +40,12 @@ public sealed record LaunchSpec
     /// </summary>
     public string? CacheSetting { get; init; }
 
+    /// <summary>
+    /// The role used to resolve CLI-plugin-declared settings (<c>planner</c>, <c>worker</c>, …) at each start of a
+    /// holder; empty: no role-scoped plugin settings apply; null: as it was.
+    /// </summary>
+    public string? SettingsRole { get; init; }
+
     /// <summary>Text added to the session's own instructions.</summary>
     public string? System { get; init; }
 

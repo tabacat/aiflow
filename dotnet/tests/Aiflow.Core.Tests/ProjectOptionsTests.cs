@@ -111,14 +111,59 @@ public sealed class ProjectOptionsTests : IDisposable
         Assert.False(flag!.GetValue<bool>());
     }
 
+    private static CliRegistry ClaudeWithCacheTtl() => new(
+    [
+        new CliDescriptor(
+            "cli-claude",
+            "1.0.1",
+            string.Empty,
+            null,
+            Enabled: true,
+            "claude",
+            new CliText("Claude Code", "Claude Code"),
+            "CC",
+            DefaultOn: true,
+            null,
+            null,
+            new CliCapabilities(true, true, "holder", true, true, true, true, 500_000, ["read", "write"], ["low", "medium", "high", "xhigh", "max"], ["opus", "sonnet", "haiku", "fable"], "alias", FixedWindow: false),
+            null,
+            null,
+            null,
+            null,
+            [],
+            null,
+            [
+                new CliSettingDescriptor(
+                    "cache_ttl",
+                    "choice",
+                    ["planner", "worker", "reviewer"],
+                    new CliText("Срок кэша", "Cache lifetime"),
+                    new CliText("Подсказка", "Hint"),
+                    JsonValue.Create(string.Empty),
+                    [
+                        new CliSettingChoice(string.Empty, new CliText("Как решит Claude Code", "As Claude Code decides")),
+                        new CliSettingChoice("5m", new CliText("5 минут", "5 minutes")),
+                        new CliSettingChoice("1h", new CliText("1 час", "1 hour")),
+                    ],
+                    LegacyKeys: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["planner"] = "planner_cache_ttl",
+                        ["worker"] = "worker_cache_ttl",
+                        ["reviewer"] = "reviewer_cache_ttl",
+                    }),
+            ]),
+    ]);
+
     [Theory]
     [InlineData("planner_cache_ttl")]
     [InlineData("worker_cache_ttl")]
     [InlineData("reviewer_cache_ttl")]
     public void A_cache_lifetime_is_empty_five_minutes_or_an_hour(string key)
     {
-        Assert.True(ProjectOptions.TryGet(key, out var o));
-        Assert.Equal(string.Empty, (string)Settings.DefaultConfig()[key]!);
+        var registry = ClaudeWithCacheTtl();
+        Assert.False(ProjectOptions.TryGet(key, out _));
+        Assert.True(ProjectOptions.FindOption(key, out var o, registry));
+        Assert.Equal(string.Empty, (string)ProjectOptions.PluginDefaults(registry)[key]!);
         Assert.All(["", "5m", "1h"], value => Assert.Null(ProjectOptions.Check(o, value, out _)));
         Assert.NotNull(ProjectOptions.Check(o, "10m", out _));
 
@@ -126,6 +171,66 @@ public sealed class ProjectOptionsTests : IDisposable
         Assert.Equal("5m", Settings.CacheTtl(new JsonObject { [key] = "5m" }, key));
         Assert.Equal(string.Empty, Settings.CacheTtl(new JsonObject { [key] = "10m" }, key));
         Assert.Equal(string.Empty, Settings.CacheTtl(new JsonObject { [key] = 5 }, key));
+    }
+
+    [Fact]
+    public void Plugin_declared_settings_emit_visibility_metadata_and_dotted_defaults()
+    {
+        var registry = new CliRegistry(
+        [
+            .. ClaudeWithCacheTtl().All,
+            new CliDescriptor(
+                "cli-demo",
+                "1.0.0",
+                string.Empty,
+                null,
+                Enabled: true,
+                "demo",
+                new CliText("Demo", "Demo"),
+                "DM",
+                DefaultOn: false,
+                null,
+                null,
+                new CliCapabilities(true, false, "none", false, false, false, false, 100_000, [], [], [], null),
+                null,
+                null,
+                null,
+                null,
+                [],
+                null,
+                [
+                    new CliSettingDescriptor(
+                        "retries",
+                        "number",
+                        ["worker"],
+                        new CliText("Повторы", "Retries"),
+                        null,
+                        JsonValue.Create(2),
+                        [],
+                        Min: 1,
+                        Max: 5),
+                ]),
+        ]);
+
+        var sections = ProjectOptions.Describe(local: true, defaultsMode: false, registry);
+        var models = sections.Single(s => (string)s!["id"]! == "models")!;
+        var fields = models["fields"]!.AsArray().OfType<JsonObject>().ToList();
+
+        var plannerCache = fields.Single(f => f["controls"]!.AsArray().Any(c => (string)c!["key"]! == "planner_cache_ttl"));
+        Assert.Equal("claude", (string)plannerCache["visible_for_tool"]!);
+        Assert.Equal(["planner_tool.complex", "planner_tool.simple"], plannerCache["visible_tool_keys"]!.AsArray().Select(x => (string)x!));
+
+        var demoRetries = fields.Single(f => f["controls"]!.AsArray().Any(c => (string)c!["key"]! == "cli_demo.worker_retries"));
+        Assert.Equal("demo", (string)demoRetries["visible_for_tool"]!);
+        Assert.Equal(["worker_tool.trivial", "worker_tool.simple", "worker_tool.complex"], demoRetries["visible_tool_keys"]!.AsArray().Select(x => (string)x!));
+
+        Assert.True(ProjectOptions.FindOption("cli_demo.worker_retries", out var retriesOpt, registry));
+        Assert.Null(ProjectOptions.Check(retriesOpt, 3, out _));
+        Assert.NotNull(ProjectOptions.Check(retriesOpt, 0, out _));
+        Assert.NotNull(ProjectOptions.Check(retriesOpt, 6, out _));
+
+        var pluginDefaults = ProjectOptions.PluginDefaults(registry);
+        Assert.Equal(2, (int)pluginDefaults["cli_demo"]!["worker_retries"]!);
     }
 
     [Theory]
@@ -164,7 +269,6 @@ public sealed class ProjectOptionsTests : IDisposable
             "discuss_tool", "discuss_model", "discuss_effort", "ask_tool", "ask_model", "ask_effort",
             "coordinator_tool", "coordinator_model", "coordinator_effort", "goal_tool", "goal_model", "goal_effort",
             "reviewer_tool", "reviewer_model", "reviewer_effort",
-            "planner_cache_ttl", "worker_cache_ttl", "reviewer_cache_ttl",
             "goal_max_rounds", "plan_check_rounds", "plan_check_wait_minutes", "max_rounds", "retry_rounds", "reviewer_session",
             "reviewer_idle_minutes", "reviewer_timeout_minutes", "auto_review", "review_during_ci", "review_concurrency",
             "ci_timeout_minutes", "max_ci_fixes", "merge_wait_minutes", "base_fix", "base_fix_reruns", "base_infra_rerun_minutes",

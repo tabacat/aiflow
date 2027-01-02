@@ -8864,7 +8864,12 @@ export const projectConfig = {
        ]
       }
      ],
-     "group": "planner"
+     "group": "planner",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "planner_tool.complex",
+      "planner_tool.simple"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -9060,7 +9065,13 @@ export const projectConfig = {
        ]
       }
      ],
-     "group": "worker"
+     "group": "worker",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "worker_tool.trivial",
+      "worker_tool.simple",
+      "worker_tool.complex"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -9112,7 +9123,11 @@ export const projectConfig = {
        ]
       }
      ],
-     "group": "reviewer"
+     "group": "reviewer",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "reviewer_tool"
+     ]
     },
     {
      "label": "Обсуждение идеи",
@@ -11206,7 +11221,12 @@ export const projectConfigTools = {
        ]
       }
      ],
-     "group": "planner"
+     "group": "planner",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "planner_tool.complex",
+      "planner_tool.simple"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -11402,7 +11422,13 @@ export const projectConfigTools = {
        ]
       }
      ],
-     "group": "worker"
+     "group": "worker",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "worker_tool.trivial",
+      "worker_tool.simple",
+      "worker_tool.complex"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -11454,7 +11480,11 @@ export const projectConfigTools = {
        ]
       }
      ],
-     "group": "reviewer"
+     "group": "reviewer",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "reviewer_tool"
+     ]
     },
     {
      "label": "Обсуждение идеи",
@@ -13479,7 +13509,12 @@ export const defaultConfig = {
        ]
       }
      ],
-     "group": "planner"
+     "group": "planner",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "planner_tool.complex",
+      "planner_tool.simple"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -13675,7 +13710,13 @@ export const defaultConfig = {
        ]
       }
      ],
-     "group": "worker"
+     "group": "worker",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "worker_tool.trivial",
+      "worker_tool.simple",
+      "worker_tool.complex"
+     ]
     },
     {
      "label": "Инструмент и модель",
@@ -13727,7 +13768,11 @@ export const defaultConfig = {
        ]
       }
      ],
-     "group": "reviewer"
+     "group": "reviewer",
+     "visible_for_tool": "claude",
+     "visible_tool_keys": [
+      "reviewer_tool"
+     ]
     },
     {
      "label": "Обсуждение идеи",
