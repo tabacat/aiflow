@@ -152,9 +152,9 @@ public partial class Dispatcher
 
         if (st == "working")
         {
-            if (!StartupHung(t, Agent))
+            if (!TimeIsOver(t, run, e))
             {
-                TimeIsOver(t, run, e);
+                StartupHung(t, Agent);
             }
 
             return;

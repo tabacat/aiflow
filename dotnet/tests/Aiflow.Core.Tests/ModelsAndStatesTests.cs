@@ -175,7 +175,7 @@ public sealed class ModelsAndStatesTests : IDisposable
         var keys = b.Select(p => p.Key).ToList();
         Assert.Equal("concurrency", keys[0]);
         Assert.Equal("protected_paths", keys[^1]);
-        Assert.Equal(82, keys.Count); // ui_port and tick_seconds are service settings; *_cache_ttl moved to CliClaude
+        Assert.Equal(83, keys.Count); // ui_port and tick_seconds are service settings; *_cache_ttl moved to CliClaude
         Assert.Equal(30, (int)b["session_idle_minutes"]!);
     }
 

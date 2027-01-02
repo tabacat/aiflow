@@ -375,10 +375,14 @@ public partial class Dispatcher
             return false;
         }
 
+        if (!JsonRead.Truthy(live["startedAt"]) && !JsonRead.Truthy(live["turnAt"]))
+        {
+            return false; // not a hosted session entry with startup/turn timestamps
+        }
+
         if (!JsonRead.Truthy(live["turnAt"]))
         {
-            var started = JsonRead.Or(live["startedAt"], JsonRead.Or(e["resumed_at"], e["started_at"]));
-            if (AgeMinutes(started) < limit)
+            if (AgeMinutes(live["startedAt"]) < limit)
             {
                 return false;
             }
