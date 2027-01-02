@@ -18,8 +18,8 @@
   const rounds = $derived(roundRows(project, goal));
 </script>
 
-{#snippet rows(tasks: Task[], round: number)}
-  <div class="card">
+{#snippet rows(tasks: Task[], round: number, finished = false)}
+  <div class={["card", finished && "finished"]}>
     {#each tasks as task (task.id)}
       {const n = $derived(task.goal_round || round)}
       <TaskRow {project} {task} round={T(`круг ${n} · одобряет очередь`, `round ${n} · the queue approves`)} />
@@ -52,10 +52,10 @@
             {#if now.ended.length}
               {const shown = $derived(board.isFinishedOpen(ref, round))}
               <button type="button" class="fold" aria-expanded={shown} onclick={() => board.toggleFinishedOf(ref, round)}><Icon name="chevron" size={10} /> {now.endedText}</button>
-              {#if shown}{@render rows(now.ended, round)}{/if}
+              {#if shown}{@render rows(now.ended, round, true)}{/if}
             {/if}
           {:else if tasks.length}
-            <div class="card">{#each tasks as { id, task } (id)}<PastTask {project} {id} {task} />{/each}</div>
+            <div class="card past-list">{#each tasks as { id, task } (id)}<PastTask {project} {id} {task} />{/each}</div>
           {:else}
             <div class="note">{T("В этом круге задач не было.", "There were no tasks in this round.")}</div>
           {/if}
@@ -95,6 +95,9 @@
   .note { font-size: 12.5px; color: var(--faint); padding: 2px 0; }
   .now { padding-bottom: 4px; }
   .card { background: var(--surface); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; }
+  .card.finished { max-height: 840px; overflow-y: auto; scrollbar-width: thin; }
+  .card.past-list { max-height: 330px; overflow-y: auto; scrollbar-width: thin; }
+  .card.finished > :global(*), .card.past-list > :global(*) { flex: none; }
   /* What a round is about stands under its number. */
   :global([data-phone]) .rounds { margin-left: 0; }
   :global([data-phone]) .body { padding-left: 0; }

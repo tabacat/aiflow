@@ -1120,6 +1120,16 @@ describe("the way to a task", () => {
     expect(screen.queryByText(/The tasks of round 2 are running/)).toBeNull();
   });
 
+  test("expanded finished tasks render inside a scrollable history container", async () => {
+    const ended = Array.from({ length: 8 }, (_, index) => makeTask(`done-${index + 1}`, { state: "merged" }));
+    await open([webshop(ended)]);
+    await click(button("Finished tasks: 8 (merged 8)"));
+    const list = rowOf("done-1").parentElement;
+    expect(list?.classList.contains("rows")).toBe(true);
+    expect(list?.classList.contains("finished")).toBe(true);
+    expect(list?.querySelectorAll("[data-row]")).toHaveLength(8);
+  });
+
   test("a click on the id in the current steps shows the row", async () => {
     const { panel } = await open([webshop([makeTask("a", { depends_on: [] }), makeTask("b")])]);
     await click(within(document.querySelector<HTMLElement>("[data-step$='|a']")!).getByRole("button", { name: "a" }));

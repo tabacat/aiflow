@@ -37,11 +37,13 @@
 </div>
 {#if rows.ended.length}
   <button type="button" aria-expanded={open} onclick={() => board.toggleFinished(project.key)}><Icon name="chevron" size={10} /> {rows.endedText}</button>
-  {#if open}<div class="rows">{@render list(rows.ended)}</div>{/if}
+  {#if open}<div class="rows finished">{@render list(rows.ended)}</div>{/if}
 {/if}
 
 <style>
   .rows { background: var(--surface); border-radius: 12px; display: flex; flex-direction: column; }
+  .finished { max-height: 840px; overflow-y: auto; scrollbar-width: thin; }
+  .finished > :global(*) { flex: none; }
   .empty { padding: 28px 16px; text-align: center; font-size: 13.5px; color: var(--muted); }
   button {
     align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: transparent; color: var(--ink-2);
