@@ -208,6 +208,12 @@
           "api": "1.9",
           "file": "packages/cli-claude-1.0.2.zip",
           "sha256": "fe844d42a8af08b8f4b7395ef83e11aad85ebdb1adf5ffb03756ad351969e9b5"
+        },
+        {
+          "version": "1.0.3",
+          "api": "1.9",
+          "file": "packages/cli-claude-1.0.3.zip",
+          "sha256": "b25aa8c4dd4b3c677f50c4e19ec2ab3e525d2d0c983d3cabeab6ad85c1df3ac5"
         }
       ]
     },
