@@ -545,8 +545,16 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         process.Start();
         _process = process;
         _stdin = process.StandardInput;
-        _stderrTask = Task.Run(() => ReadStderrAsync(process.StandardError));
-        _stdoutTask = Task.Run(() => ReadStdoutAsync(process));
+        _stderrTask = Task.Factory.StartNew(
+            () => ReadStderr(process.StandardError),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        _stdoutTask = Task.Factory.StartNew(
+            () => ReadStdout(process),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     private void StopProcess()
@@ -586,13 +594,13 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         }
     }
 
-    private async Task ReadStderrAsync(StreamReader stderr)
+    private void ReadStderr(StreamReader stderr)
     {
         var buffer = new char[1024];
         try
         {
             int n;
-            while ((n = await stderr.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+            while ((n = stderr.Read(buffer, 0, buffer.Length)) > 0)
             {
                 lock (_stderrTail)
                 {
@@ -618,11 +626,11 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         }
     }
 
-    private async Task ReadStdoutAsync(Process process)
+    private void ReadStdout(Process process)
     {
         try
         {
-            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            while (process.StandardOutput.ReadLine() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line))
                 {
@@ -673,7 +681,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
         {
             try
             {
-                await process.WaitForExitAsync().ConfigureAwait(false);
+                process.WaitForExit(5000);
             }
             catch (Exception)
             {
@@ -683,7 +691,7 @@ internal sealed partial class AcpSessionRunner(AcpAdapterOptions options) : ISes
             {
                 try
                 {
-                    await _stderrTask.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                    _stderrTask.Wait(TimeSpan.FromSeconds(1));
                 }
                 catch (Exception)
                 {

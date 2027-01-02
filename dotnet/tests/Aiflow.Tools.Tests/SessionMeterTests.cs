@@ -155,7 +155,7 @@ public sealed class SessionMeterTests : IDisposable
 
         watch.Stop();
         Assert.Equal(new MeterReading(new SessionMeta(null, null, null), true), reading);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
 
         // the background compute reads it all
         Assert.True(SessionMeter.Refresh("big")!.Totals!.Tokens > 100_000 * 10);

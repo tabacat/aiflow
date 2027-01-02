@@ -521,7 +521,7 @@ public sealed class ReviewerTests : RussianTests
         }
         finally
         {
-            Directory.Delete(outside, true);
+            Aiflow.Testing.TempDirs.Delete(outside);
         }
     }
 

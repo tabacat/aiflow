@@ -129,19 +129,30 @@ public sealed class UpdateDownloadTests
             var app = Path.Combine(folder, "app.cmd");
             await File.WriteAllTextAsync(app, $"@echo %* > \"{file}\"\r\n");
             using var updater = Process.Start(new ProcessStartInfo(Path.Combine(system, "PING.EXE"), "-n 30 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
-            var start = AppUpdate.Restart(app, updater.Id);
-            Assert.True(start.CreateNoWindow);
-            using var helper = Process.Start(start)!;
-            await Task.Delay(1500);
-            Assert.False(File.Exists(file));
+            try
+            {
+                var start = AppUpdate.Restart(app, updater.Id);
+                Assert.True(start.CreateNoWindow);
+                using var helper = Process.Start(start)!;
+                await Task.Delay(1500);
+                Assert.False(File.Exists(file));
 
-            updater.Kill();
-            await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.Equal("up --open", (await File.ReadAllTextAsync(file)).Trim());
+                updater.Kill();
+                await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                await Aiflow.Testing.TestWait.WaitUntilAsync(() => File.Exists(file), TimeSpan.FromSeconds(15), "Restarted app did not write started.txt.");
+                Assert.Equal("up --open", (await File.ReadAllTextAsync(file)).Trim());
+            }
+            finally
+            {
+                if (!updater.HasExited)
+                {
+                    updater.Kill();
+                }
+            }
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(folder);
         }
     }
 }

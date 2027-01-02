@@ -17,7 +17,7 @@ public sealed class AiflowJsonTests : IDisposable
 
     public AiflowJsonTests() => Directory.CreateDirectory(_dir);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_dir);
 
     [Fact]
     public void TextHasATwoSpaceIndentAndAFinalNewline()

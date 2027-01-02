@@ -39,10 +39,19 @@ public sealed class ServeCommandTests : CliCase
     public void Start_list_and_stop()
     {
         var server = Server();
-        var port = FreePort();
-
-        var (code, output, _) = Run("serve", "live", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--wait", "20", "--", server);
+        var port = 0;
+        var code = 1;
+        var output = string.Empty;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            port = FreePort();
+            (code, output, _) = Run("serve", "live", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "--wait", "20", "--", server);
+            if (code == 0)
+            {
+                break;
+            }
+        }
 
         Assert.Equal(0, code);
         Assert.StartsWith($"dev: http://localhost:{port}/ (pid ", output, StringComparison.Ordinal);
@@ -50,7 +59,10 @@ public sealed class ServeCommandTests : CliCase
         Assert.True(ServeProcesses.PortOpen(port));
         Assert.Equal($"dev: http://localhost:{port}/ работает\n", Run("serve", "live", "--list").Out);
         Assert.Equal("Остановлены: dev\n", Run("serve", "live", "--stop").Out);
-        Thread.Sleep(500);
+        TestWait.WaitUntil(
+            () => !ServeProcesses.PortOpen(port) && !File.Exists(ServeFile.ServePath(Store, "live")),
+            TimeSpan.FromSeconds(15),
+            $"Served process on port {port} did not stop cleanly.");
         Assert.False(ServeProcesses.PortOpen(port));
         Assert.False(File.Exists(ServeFile.ServePath(Store, "live")));
     }

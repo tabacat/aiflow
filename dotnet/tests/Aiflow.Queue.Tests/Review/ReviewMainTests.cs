@@ -698,7 +698,7 @@ public sealed class ReviewMainTests : RussianTests
         Threads.PostAnswers(_r, 1, answers, tmp);
         Assert.Equal([("5", "<!-- ai-review -->\nAccepted: fixed in X"), ("6", "<!-- ai-review -->\nNot accepted: still there")], _r.Replies);
         Assert.Equal("still there", JsonRead.Str(Assert.Single(open)["reason"]));
-        Directory.Delete(tmp, recursive: true);
+        Aiflow.Testing.TempDirs.Delete(tmp);
     }
 
     // ---- the approval covers the commit, the diff and the input of people

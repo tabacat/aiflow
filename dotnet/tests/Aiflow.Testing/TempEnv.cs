@@ -81,12 +81,6 @@ public sealed class TempEnv : IDisposable
         }
 
         Transcripts.ForgetCaches();
-        try
-        {
-            Directory.Delete(Dir, recursive: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
+        TempDirs.Delete(Dir);
     }
 }

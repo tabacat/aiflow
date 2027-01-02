@@ -553,19 +553,28 @@ public sealed class ServiceCommandTests : CliCase
     {
         FakeRunning(); // a running service is not asked: the panel of this project is a window of this process
         _windowEndsPanel = true;
-        int port;
-        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        free.Start();
-        try
+        int port = 0;
+        int code = 0;
+        string output = string.Empty;
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
-        }
-        finally
-        {
-            free.Stop();
-        }
+            var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            free.Start();
+            try
+            {
+                port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+            }
+            finally
+            {
+                free.Stop();
+            }
 
-        var (code, output, _) = Run("ui", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--open");
+            (code, output, _) = Run("ui", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--open");
+            if (output.Contains($"http://127.0.0.1:{port}/", StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
 
         Assert.Equal(1, code); // ended by the test through the window seam
         Assert.Contains($"http://127.0.0.1:{port}/", output, StringComparison.Ordinal);

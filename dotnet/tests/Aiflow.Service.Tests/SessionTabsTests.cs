@@ -884,7 +884,7 @@ public sealed class SessionTabsTests : PanelCase
         finally
         {
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", old);
-            Directory.Delete(config, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(config);
         }
     }
 

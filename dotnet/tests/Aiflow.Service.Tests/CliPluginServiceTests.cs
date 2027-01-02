@@ -26,10 +26,7 @@ public sealed class CliPluginServiceTests : IDisposable
     {
         CliRegistry.Current = _prevRegistry;
         CliBridge.Current = _prevBridge;
-        if (Directory.Exists(_home))
-        {
-            Directory.Delete(_home, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_home);
     }
 
     private sealed class CountingBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge

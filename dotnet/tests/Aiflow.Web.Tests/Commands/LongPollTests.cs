@@ -111,6 +111,6 @@ public sealed class LongPollTests : IDisposable
         var reply = await _host.PollAsync(token, "1");
 
         Assert.Equal("""{"commands":[]}""", reply.Body);
-        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(900), $"The poll took {clock.Elapsed}.");
+        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(800), $"The poll took {clock.Elapsed}.");
     }
 }

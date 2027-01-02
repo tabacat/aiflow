@@ -8,7 +8,7 @@ public sealed class ConsoleHostTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("aiflow-conpty").FullName;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_dir);
 
     [Fact]
     public void Both_files_next_to_the_program_name_the_out_of_band_host()

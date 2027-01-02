@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 
@@ -38,12 +39,20 @@ public static class TempDirs
     /// </summary>
     public static void Delete(string path)
     {
-        try
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            Remove(new DirectoryInfo(path));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
+            try
+            {
+                Remove(new DirectoryInfo(path));
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 2)
+                {
+                    Thread.Sleep(50 * (attempt + 1));
+                }
+            }
         }
     }
 
@@ -72,6 +81,51 @@ public static class TempDirs
 
         dir.Attributes = FileAttributes.Directory;
         dir.Delete();
+    }
+}
+
+/// <summary>Monotonic polling helpers for tests, avoiding fixed sleeps and wall-clock drift.</summary>
+public static class TestWait
+{
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
+
+    private const int PollIntervalMs = 15;
+
+    /// <summary>Polls <paramref name="condition"/> until it returns true or <paramref name="timeout"/> elapses.</summary>
+    public static void WaitUntil(Func<bool> condition, TimeSpan? timeout = null, string? message = null)
+    {
+        var limit = timeout ?? DefaultTimeout;
+        var start = Stopwatch.GetTimestamp();
+        while (!condition())
+        {
+            if (Stopwatch.GetElapsedTime(start) >= limit)
+            {
+                throw new TimeoutException(message ?? $"Condition was not met within {limit.TotalMilliseconds:F0} ms.");
+            }
+
+            Thread.Sleep(PollIntervalMs);
+        }
+    }
+
+    /// <summary>Asynchronously polls <paramref name="condition"/> until it returns true or <paramref name="timeout"/> elapses.</summary>
+    public static async Task WaitUntilAsync(
+        Func<bool> condition,
+        TimeSpan? timeout = null,
+        string? message = null,
+        CancellationToken ct = default)
+    {
+        var limit = timeout ?? DefaultTimeout;
+        var start = Stopwatch.GetTimestamp();
+        while (!condition())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Stopwatch.GetElapsedTime(start) >= limit)
+            {
+                throw new TimeoutException(message ?? $"Condition was not met within {limit.TotalMilliseconds:F0} ms.");
+            }
+
+            await Task.Delay(PollIntervalMs, ct).ConfigureAwait(false);
+        }
     }
 }
 

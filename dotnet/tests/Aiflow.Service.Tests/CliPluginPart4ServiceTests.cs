@@ -98,7 +98,7 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(dir);
         }
     }
 
@@ -196,7 +196,7 @@ public sealed class CliPluginPart4ServiceTests : IDisposable
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(dir);
         }
     }
 

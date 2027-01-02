@@ -114,7 +114,7 @@ public sealed class CliClaudeTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -156,7 +156,7 @@ public sealed class CliClaudeTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -212,7 +212,7 @@ public sealed class CliClaudeTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 

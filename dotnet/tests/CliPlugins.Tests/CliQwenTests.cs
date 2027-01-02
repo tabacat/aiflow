@@ -17,10 +17,7 @@ public sealed class CliQwenTests : IDisposable
     {
         try
         {
-            if (Directory.Exists(_tempDir))
-            {
-                Directory.Delete(_tempDir, recursive: true);
-            }
+            PluginTestPaths.DeleteDir(_tempDir);
         }
         catch (Exception)
         {

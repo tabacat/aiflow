@@ -96,7 +96,7 @@ internal sealed class RealHub : IAsyncDisposable
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(connection);
         }
 
-        Directory.Delete(_data, recursive: true);
+        Aiflow.Testing.TempDirs.Delete(_data);
     }
 
     /// <summary>Uploads a file as the page does → its id.</summary>

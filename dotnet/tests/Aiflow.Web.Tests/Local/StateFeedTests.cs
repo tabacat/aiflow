@@ -60,7 +60,7 @@ public sealed class StateFeedTests
         {
             if (_messages.Count == 0)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 foreach (var bytes in await subscriber.NextAsync(timeout.Token))
                 {
                     _messages.Enqueue(JsonNode.Parse(bytes)!.AsObject());
@@ -323,23 +323,20 @@ public sealed class StateFeedTests
         var source = new Source { State = Board.Replace("\"hint\": \"x\"", "\"sessions_loading\": true", StringComparison.Ordinal) };
         source.Feed.LoadingInterval = TimeSpan.FromMilliseconds(20);
         using var subscriber = source.Feed.Subscribe(visible: true);
+        var page = new Page(subscriber);
         await Until(() => source.Builds > 2);
 
         source.State = Board;
-        await Task.Delay(200);
+        while (page.State.ToJsonString().Contains("sessions_loading", StringComparison.Ordinal) || page.State.Count == 0)
+        {
+            await page.NextAsync();
+        }
+
         var builds = source.Builds;
         await Task.Delay(200);
 
         Assert.Equal(builds, source.Builds);
     }
 
-    private static async Task Until(Func<bool> done)
-    {
-        for (var i = 0; i < 500 && !done(); i++)
-        {
-            await Task.Delay(10);
-        }
-
-        Assert.True(done());
-    }
+    private static Task Until(Func<bool> done) => Aiflow.Testing.TestWait.WaitUntilAsync(done, TimeSpan.FromSeconds(15));
 }

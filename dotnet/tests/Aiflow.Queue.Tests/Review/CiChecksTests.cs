@@ -229,7 +229,7 @@ public sealed class CiChecksTests
                 File.SetAttributes(f, FileAttributes.Normal); // git marks its objects read-only
             }
 
-            Directory.Delete(dir, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(dir);
         }
     }
 

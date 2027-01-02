@@ -75,15 +75,35 @@ public sealed class AppPluginsTests : IDisposable
     private string UntilFile(string name)
     {
         var path = Path.Combine(Folder, "data", name);
-        var watch = Stopwatch.StartNew();
-        while (!File.Exists(path) || new FileInfo(path).Length == 0)
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"no {name}: {_plugins.Log(Id)}");
-            Thread.Sleep(50);
-        }
+        string? content = null;
+        TestWait.WaitUntil(
+            () =>
+            {
+                if (!File.Exists(path))
+                {
+                    return false;
+                }
 
-        Thread.Sleep(200); // the plugin can still be writing
-        return File.ReadAllText(path).Trim();
+                try
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                    if (stream.Length == 0)
+                    {
+                        return false;
+                    }
+
+                    using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+                    content = reader.ReadToEnd().Trim();
+                    return content.Length > 0;
+                }
+                catch (IOException)
+                {
+                    return false;
+                }
+            },
+            TimeSpan.FromSeconds(60),
+            $"no {name}: {_plugins.Log(Id)}");
+        return content!;
     }
 
     private string Install(string address)
@@ -234,7 +254,8 @@ public sealed class AppPluginsTests : IDisposable
 
         Again();
         _plugins.Restart(Id);
-        Thread.Sleep(1000); // a process would have started
+        UntilState("incompatible");
+        Thread.Sleep(500); // a process would have started
 
         Assert.Equal("incompatible", (string?)Row()["state"]);
         Assert.Matches("Обновите Takt|Update Takt", (string?)Row()["error"]);

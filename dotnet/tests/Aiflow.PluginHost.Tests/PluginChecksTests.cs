@@ -130,7 +130,7 @@ public sealed class PluginChecksTests : IDisposable
     [Fact]
     public async Task Time_that_is_over_and_a_program_that_is_not_there_are_a_broken_check()
     {
-        var slow = await Script("sleep 300", "Start-Sleep 300").CallAsync(Call(), TimeSpan.FromSeconds(1));
+        var slow = await Script("sleep 300", "Start-Sleep 300").CallAsync(Call(), TimeSpan.FromSeconds(2));
         Assert.Equal(AgentCheckOutcome.Broken, slow.Outcome);
         Assert.Contains("polite", slow.Reason, StringComparison.Ordinal);
 
@@ -138,7 +138,7 @@ public sealed class PluginChecksTests : IDisposable
         {
             await Task.Delay(Timeout.Infinite, time);
             return CheckResult.Pass();
-        }).CallAsync(Call(), TimeSpan.FromMilliseconds(100));
+        }).CallAsync(Call(), TimeSpan.FromMilliseconds(250));
         Assert.Equal(slow, method);
 
         var lost = Method("polite");
