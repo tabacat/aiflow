@@ -118,7 +118,8 @@ public partial class Dispatcher
             .Select(i => i?.DeepClone())]);
         Q["review_locks"] = locks;
         var limit = ReviewLimit;
-        var ready = tasks.Where(t => JsonRead.AsString(t["state"]) == "ready" && !JsonRead.Truthy(t["hold"]))
+        var ready = tasks.Where(t => JsonRead.AsString(t["state"]) == "ready" && !JsonRead.Truthy(t["hold"])
+                && !JsonRead.Truthy(t[TaskKeys.NetworkStopped]))
             .OrderBy(t => JsonRead.AsString(JsonRead.Or(t["ready_at"], null)) ?? string.Empty, StringComparer.Ordinal)
             .ToList();
         var skipped = new List<JsonObject>();

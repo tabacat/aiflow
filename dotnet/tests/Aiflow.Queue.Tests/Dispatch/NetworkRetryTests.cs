@@ -252,4 +252,79 @@ public sealed class NetworkRetryTests : ProjectCase
         Assert.Equal("needs_human", State("a"));
         Assert.Null(Task("a")[TaskKeys.NetworkStopped]);
     }
+
+    [Fact]
+    public void Launch_failure_in_agent_checking_or_ready_clears_network_stopped_without_needs_human()
+    {
+        Add("r", new JsonObject
+        {
+            ["state"] = "ready",
+            ["pr"] = 10,
+            [TaskKeys.NetworkStopped] = new JsonObject
+            {
+                ["sid"] = string.Empty,
+                ["role"] = "worker",
+                ["at"] = Time.Iso(),
+                ["error"] = "Connection refused",
+            },
+        });
+        Add("ag");
+        Mutate("ag", t =>
+        {
+            t["kind"] = "agent";
+            t["state"] = TaskStates.AgentChecking;
+            t[TaskKeys.NetworkStopped] = new JsonObject
+            {
+                ["sid"] = string.Empty,
+                ["role"] = "agent",
+                ["at"] = Time.Iso(),
+                ["error"] = "Connection refused",
+            };
+        });
+
+        NetProbe.Online = false;
+        Tick();
+        Assert.NotNull(Task("r")[TaskKeys.NetworkStopped]);
+        Assert.NotNull(Task("ag")[TaskKeys.NetworkStopped]);
+        Assert.Empty(Claude.Launched);
+
+        NetProbe.Online = true;
+        Tick();
+
+        Assert.Null(Task("r")[TaskKeys.NetworkStopped]);
+        Assert.NotEqual("needs_human", State("r"));
+        Assert.Equal(1, (int)(Task("r")[TaskKeys.NetworkRetries]!["worker"]!["n"]!));
+
+        Assert.Null(Task("ag")[TaskKeys.NetworkStopped]);
+        Assert.NotEqual("session", (string?)((Task("ag")["history"] as JsonArray)?[^1]?["code"]));
+        Assert.Equal(1, (int)(Task("ag")[TaskKeys.NetworkRetries]!["agent"]!["n"]!));
+    }
+
+    [Fact]
+    public void StoppedByApiError_falls_back_to_startedAt_when_updatedAt_and_turnAt_are_absent()
+    {
+        var (_, pass) = WithAntigravity();
+        Add("a");
+        pass();
+        var sid = Sid("a", "planner");
+
+        var old = Time.Iso(DateTimeOffset.UtcNow.AddMinutes(-(Dispatcher.ApiRetryWait + 3)));
+        HostedSessions.Update(sid, r =>
+        {
+            r["status"] = HostedSessions.Failed;
+            r["error"] = "fetch failed";
+            r["started_at"] = old;
+            r.Remove("ended_at");
+            r.Remove("turn_at");
+            r.Remove("holder");
+            r.Remove("pid");
+            r.Remove(HostedSessions.CrashedMark);
+        });
+
+        NetProbe.Online = true;
+        var ev = pass();
+        Assert.DoesNotContain("needs_input", Kinds(ev));
+        Assert.Equal(1, (int)(Task("a")[TaskKeys.ApiRetries]![sid]!["n"]!));
+        Assert.Equal(HostedSessions.Running, (string?)HostedSessions.Read(sid)?["status"]);
+    }
 }

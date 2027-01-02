@@ -29,6 +29,7 @@ public sealed class NetworkProbe : INetworkProbe
     private readonly object _gate = new();
     private DateTimeOffset _cachedAt = DateTimeOffset.MinValue;
     private bool _cachedOnline;
+    private int _version;
 
     public NetworkProbe(TimeProvider? clock = null)
     {
@@ -42,6 +43,7 @@ public sealed class NetworkProbe : INetworkProbe
     {
         lock (_gate)
         {
+            _version++;
             _cachedAt = DateTimeOffset.MinValue;
         }
     }
@@ -49,19 +51,25 @@ public sealed class NetworkProbe : INetworkProbe
     public bool IsOnline()
     {
         var now = _clock.GetUtcNow();
+        int version;
         lock (_gate)
         {
             if (_cachedAt != DateTimeOffset.MinValue && now - _cachedAt < CacheTtl)
             {
                 return _cachedOnline;
             }
+
+            version = _version;
         }
 
         var online = Probe();
         lock (_gate)
         {
-            _cachedAt = _clock.GetUtcNow();
-            _cachedOnline = online;
+            if (_version == version)
+            {
+                _cachedAt = _clock.GetUtcNow();
+                _cachedOnline = online;
+            }
         }
 
         return online;

@@ -219,7 +219,10 @@ public partial class Dispatcher
         var hit = ApiErrors.TransientApiError(SessionUuid(e), _clock);
         if (hit is null && JsonRead.AsString(Sess(e)?["error"]) is { Length: > 0 } err && ApiErrors.IsTransientErrorText(err))
         {
-            var at = JsonRead.Or(Sess(e)?["updatedAt"], JsonRead.Or(Sess(e)?["turnAt"], JsonValue.Create(Iso())));
+            var at = JsonRead.Or(Sess(e)?["updatedAt"],
+                JsonRead.Or(Sess(e)?["turnAt"],
+                    JsonRead.Or(Sess(e)?["startedAt"],
+                        JsonRead.Or(e["resumed_at"], JsonRead.Or(e["started_at"], JsonValue.Create(Iso()))))));
             hit = new JsonObject { ["text"] = err, ["at"] = at?.DeepClone() };
         }
 
@@ -299,7 +302,7 @@ public partial class Dispatcher
                 || (e is not null && sid.Length > 0 && !JsonNode.DeepEquals(e["id"], ns["sid"]))
                 || (e is not null && SState(e) == "working")
                 || (role == "worker" && TaskApproval.Of(t).Reviewed)
-                || (role == Agent && state != TaskStates.AgentWorking))
+                || (role == Agent && sid.Length > 0 && state != TaskStates.AgentWorking))
             {
                 t.Remove(TaskKeys.NetworkStopped);
                 Store.SaveTask(t);
@@ -333,9 +336,15 @@ public partial class Dispatcher
                 Touch(t, role);
                 SeenAwake(Cur(t, role));
             }
-            else if (sid.Length == 0 && state is "new" or "approved")
+            else if (sid.Length == 0 && state is "new" or "approved" or "ready" or TaskStates.AgentChecking)
             {
-                // Schedule() in this same pass will launch the session now that network_stopped is cleared
+                // Schedule() / ScheduleReviews() in this same pass will launch the session now that network_stopped is cleared
+            }
+            else if (sid.Length == 0 && state == "in_review"
+                && WakeForReview(t, P.ResumePrompt(t, state, Lang.L("сеть восстановилась", "network connection restored"), BaseBranch), "review"))
+            {
+                Touch(t, role);
+                SeenAwake(Cur(t, role));
             }
             else
             {
