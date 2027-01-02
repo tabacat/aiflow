@@ -1207,6 +1207,44 @@ public sealed class ReviewMainTests : RussianTests
     }
 
     [Fact]
+    public void MergePhaseIsNotWrittenWhenBranchIsBehindBase()
+    {
+        var phases = new List<string>();
+        _r.Before = _ =>
+        {
+            if (File.Exists(PhaseFile))
+            {
+                phases.Add(JsonRead.Str(AiflowJson.Read(PhaseFile)!["phase"]));
+            }
+
+            return null;
+        };
+        _r.Behind = 1;
+        Assert.Equal("merge_conflict", Status());
+        Assert.DoesNotContain("merge", phases);
+        Assert.False(File.Exists(PhaseFile));
+    }
+
+    [Fact]
+    public void MergePhaseIsNotWrittenWhenMergeIsBlockedByChangesRequested()
+    {
+        var phases = new List<string>();
+        _r.Before = _ =>
+        {
+            if (File.Exists(PhaseFile))
+            {
+                phases.Add(JsonRead.Str(AiflowJson.Read(PhaseFile)!["phase"]));
+            }
+
+            return null;
+        };
+        _r.Reviews = [PersonReview("CHANGES_REQUESTED", string.Empty)];
+        Assert.Equal("blocked", Status());
+        Assert.DoesNotContain("merge", phases);
+        Assert.False(File.Exists(PhaseFile));
+    }
+
+    [Fact]
     public void PhaseSaysWhenGithubHasNotStartedCiYet()
     {
         Workflow();
