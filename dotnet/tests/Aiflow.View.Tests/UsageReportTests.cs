@@ -136,7 +136,7 @@ public sealed class UsageReportTests : ViewCase
     }
 
     [Fact]
-    public void HostedAntigravitySessionsAreIncludedWithPeriodFilterAndNullCostWhenUnpriced()
+    public void HostedAntigravitySessionsAreIncludedWithPeriodFilterAndBuiltInCost()
     {
         var sid = "antigravity-a1b2c3d4";
         Worker("a", sid);
@@ -162,16 +162,47 @@ public sealed class UsageReportTests : ViewCase
 
         var week = Build("week");
         var weekRow = Single(week);
-        Assert.Equal("""["gemini-4-neon"]""", Compact(week["unpriced"]));
+        var expectedWeekCost = Math.Round((16990 * 3.0 + 1200 * 15.0 + 20286 * 0.15) / 1_000_000, 4);
+        Assert.Equal("[]", Compact(week["unpriced"]));
         Assert.Equal([1L, 16990L, 1200L, 20286L, 0L],
             [N(weekRow["cycles"]), N(weekRow["input"]), N(weekRow["output"]), N(weekRow["cache_read"]), N(weekRow["cache_write"])]);
-        Assert.Null(weekRow["cost"]);
-        Assert.Null(UsageReport.Totals(Tasks(week))["cost"]);
+        Assert.Equal(expectedWeekCost, weekRow["cost"]!.GetValue<double>(), 6);
+        Assert.Equal(expectedWeekCost, UsageReport.Totals(Tasks(week))["cost"]!.GetValue<double>(), 6);
 
         var month = Build("month");
         var monthRow = Single(month);
+        var expectedMonthCost = Math.Round((33194 * 3.0 + 1349 * 15.0 + 32289 * 0.15) / 1_000_000, 4);
+        Assert.Equal("[]", Compact(month["unpriced"]));
         Assert.Equal([2L, 33194L, 1349L, 32289L, 0L],
             [N(monthRow["cycles"]), N(monthRow["input"]), N(monthRow["output"]), N(monthRow["cache_read"]), N(monthRow["cache_write"])]);
+        Assert.Equal(expectedMonthCost, monthRow["cost"]!.GetValue<double>(), 6);
+    }
+
+    [Fact]
+    public void HostedAntigravitySessionsWithUnknownModelHaveNullCost()
+    {
+        var sid = "antigravity-e5f6a7b8";
+        Worker("a", sid);
+        HostedSessions.Write(new JsonObject
+        {
+            ["sid"] = sid,
+            ["tool"] = "antigravity",
+            ["format"] = HolderEvents.Format,
+            ["model"] = "custom-unpriced-model",
+            ["status"] = HostedSessions.Idle,
+        });
+        JsonObject[] events =
+        [
+            new() { ["v"] = 1, ["seq"] = 1, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "turn_start", ["model"] = "custom-unpriced-model" },
+            new() { ["v"] = 1, ["seq"] = 2, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "usage", ["id"] = "1:usage", ["input"] = 1000, ["output"] = 100, ["cache_read"] = 0, ["cache_write"] = 0 },
+            new() { ["v"] = 1, ["seq"] = 3, ["at"] = At(0, 2), ["turn"] = 1, ["kind"] = "turn_end", ["reason"] = "stop" },
+        ];
+        File.WriteAllText(HostedSessions.EventLog(sid), string.Concat(events.Select(e => AiflowJson.Line(e) + "\n")));
+
+        var week = Build("week");
+        Assert.Equal("""["custom-unpriced-model"]""", Compact(week["unpriced"]));
+        Assert.Null(Single(week)["cost"]);
+        Assert.Null(UsageReport.Totals(Tasks(week))["cost"]);
     }
 
     [Fact]

@@ -51,6 +51,32 @@ public sealed class PricesTests : IDisposable
     }
 
     [Fact]
+    public void AntigravityAndGeminiModelsHaveBuiltInPrices()
+    {
+        var table = Prices.Table();
+        Assert.Equal(new Price(3.0, 15.0, 0.15), Prices.ModelPrice("gemini-4-neon", table));
+        Assert.Equal(new Price(3.0, 15.0, 0.15), Prices.ModelPrice("gemini-4-neon-high", table));
+        Assert.Equal(new Price(3.0, 15.0, 0.15), Prices.ModelPrice("google/gemini-4-neon", table));
+        Assert.Equal(new Price(4.0, 20.0, 0.20), Prices.ModelPrice("gemini-4-carbon-medium", table));
+        Assert.Equal(new Price(1.50, 7.50, 0.075), Prices.ModelPrice("gemini-helium-low", table));
+        Assert.Equal(new Price(1.50, 7.50, 0.075), Prices.ModelPrice("gemini-4-hydrogen-high", table));
+        Assert.Equal(new Price(2.0, 12.0, 0.20), Prices.ModelPrice("gemini-3-pro", table));
+        Assert.Equal(new Price(0.50, 3.0, 0.05), Prices.ModelPrice("gemini-3-flash", table));
+        Assert.Equal(new Price(0.30, 2.50, 0.03), Prices.ModelPrice("gemini-3.5-flash-lite", table));
+        Assert.Null(Prices.ModelPrice("gemini-pro-orchestrator", table));
+
+        var u = Record(M, M, M, 0, 0);
+        Assert.Equal(3.0 + 15.0 + 0.15, Prices.UsageCost("gemini-4-neon", u, table)!.Value, 7);
+        Assert.Equal(3.0 + 15.0 + 0.15, Prices.UsageCost("gemini-4-neon-high", u, table)!.Value, 7);
+        Assert.Equal(3.0 + 15.0 + 0.15, Prices.UsageCost("google/gemini-4-neon", u, table)!.Value, 7);
+        Assert.Equal(4.0 + 20.0 + 0.20, Prices.UsageCost("gemini-4-carbon-medium", u, table)!.Value, 7);
+        Assert.Equal(1.50 + 7.50 + 0.075, Prices.UsageCost("gemini-helium-low", u, table)!.Value, 7);
+        Assert.Equal(1.50 + 7.50 + 0.075, Prices.UsageCost("gemini-4-hydrogen-high", u, table)!.Value, 7);
+        Assert.Equal(2.0 + 12.0 + 0.20, Prices.UsageCost("gemini-3-pro", u, table)!.Value, 7);
+        Assert.Equal(0.50 + 3.0 + 0.05, Prices.UsageCost("gemini-3-flash", u, table)!.Value, 7);
+    }
+
+    [Fact]
     public void ReportedCostZeroIsPricedFromTokensAndNoTokensCostNothing()
     {
         var table = Prices.Table();

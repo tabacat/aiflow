@@ -315,6 +315,7 @@ public sealed class LimitEfficiencyTests : ViewCase
         {
             ["claude-opus-4-6"] = new Price(15, 75, 1.5),
             ["claude-sonnet-4-6"] = new Price(3, 15, 0.3),
+            ["gemini-4-neon"] = Prices.ModelPrice("gemini-4-neon", Prices.Table())!.Value,
         };
 
         var resolved = LimitEfficiency.Build(
@@ -350,6 +351,8 @@ public sealed class LimitEfficiencyTests : ViewCase
         // Explicit-tool task session: 40k no-cache (90k all) + explicit-tool reviewer run: 20k no-cache (30k all)
         Assert.Equal(60_000, (long)agWin["tokens_no_cache"]!);
         Assert.Equal(120_000, (long)agWin["tokens_all"]!);
+        Assert.Equal(0.369, (double)agWin["cost"]!, 4);
+        Assert.Equal(0.0369, (double)agWin["cost_per_percent"]!, 4);
     }
 
     private static string Message(string id, string model, DateTimeOffset at, long input, long output, long cacheRead, long cacheWrite) =>
