@@ -269,10 +269,11 @@ public sealed class DailyTests : ViewCase
 
         var d = Daily.Build(Store, 3, null, Clock);
         var row = Row(d, 1);
+        var expectedCost = Math.Round((16990 * 3.0 + 1200 * 15.0 + 20286 * 0.15) / 1_000_000, 4);
         Assert.Equal(16990L + 1200L, N(row["tokens"]!["worker"]));
-        Assert.Equal(0.0, row["cost"]!["worker"]!.GetValue<double>());
+        Assert.Equal(expectedCost, row["cost"]!["worker"]!.GetValue<double>(), 6);
         Assert.Equal("""{"input":16990,"cache_read":20286,"cache_write":0}""", Compact(row["cache_claude"]));
-        Assert.Equal("""["gemini-4-neon"]""", Compact(d["unpriced"]));
+        Assert.Equal("[]", Compact(d["unpriced"]));
     }
 
     [Fact]
