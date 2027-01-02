@@ -21,7 +21,6 @@ internal sealed class MergeStep(RoundState state, RoundApproval approval)
     [DoesNotReturn]
     public void Run()
     {
-        _setup.Context.SetPhase("merge");
         var gate = new FileLock(Path.Combine(Store.StateDir(_setup.Root), "merge.lock"), clock: _setup.Seams.Clock);
         if (!gate.Acquire(waitSeconds: 180))
         {
@@ -33,6 +32,7 @@ internal sealed class MergeStep(RoundState state, RoundApproval approval)
         {
             EndIfNotNow();
             EndOnInput(ReadNewInput());
+            _setup.Context.SetPhase("merge");
             merge = _setup.Seams.TryMerge(_setup.Runner, _setup.Pr, state.Head);
             if (merge == "auto_merge_enabled")
             {
