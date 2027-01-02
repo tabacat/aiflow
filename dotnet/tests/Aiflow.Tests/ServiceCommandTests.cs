@@ -556,7 +556,6 @@ public sealed class ServiceCommandTests : CliCase
         int port = 0;
         int code = 0;
         string output = string.Empty;
-        string err = string.Empty;
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -570,7 +569,7 @@ public sealed class ServiceCommandTests : CliCase
                 free.Stop();
             }
 
-            (code, output, err) = Run("ui", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--open");
+            (code, output, _) = Run("ui", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--open");
             if (output.Contains($"http://127.0.0.1:{port}/", StringComparison.Ordinal))
             {
                 break;
