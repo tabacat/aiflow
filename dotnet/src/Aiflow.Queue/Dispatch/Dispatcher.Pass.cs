@@ -8,9 +8,11 @@ public partial class Dispatcher
 {
     /// <summary>
     /// One pass of the queue. Returns the events of the pass. Throws <see cref="TaskErrors"/> when some tasks failed
-    /// with an error in the aiflow code: the other tasks were handled and the state is saved.
+    /// with an error in the aiflow code: the other tasks were handled and the state is saved. With
+    /// <paramref name="localOnly"/>, skips periodic GitHub/git polling and only advances tasks with local activity
+    /// before scheduling.
     /// </summary>
-    public List<JsonObject> Tick()
+    public List<JsonObject> Tick(bool localOnly = false)
     {
         Events = [];
         ReadHolds();
@@ -44,24 +46,53 @@ public partial class Dispatcher
         var tasks = Tasks = Store.Tasks();
         var byId = ById = ByIdOf(tasks);
         AddOldSessions(tasks);
-        Gh.Prefetch(tasks.Where(t => !TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty))
-            .Select(t => (int)(JsonRead.Int(t["pr"]) ?? 0)));
-        RecordPrStates(tasks);
-        BackfillLines(tasks);
-        BackfillKinds(tasks);
-        ProcessCommands(byId);
-        CheckPauseTimer();
-        ResumeAfterLimit(tasks);
-        CheckBase();
-        CheckBaseCi();
-        CheckCd();
-        CheckRunners();
-        CheckGithub();
+        List<JsonObject> tasksToTick;
+        if (!localOnly)
+        {
+            Gh.Prefetch(tasks.Where(t => !TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty))
+                .Select(t => (int)(JsonRead.Int(t["pr"]) ?? 0)));
+            RecordPrStates(tasks);
+            BackfillLines(tasks);
+            BackfillKinds(tasks);
+            ProcessCommands(byId);
+            CheckPauseTimer();
+            ResumeAfterLimit(tasks);
+            CheckBase();
+            CheckBaseCi();
+            CheckCd();
+            CheckRunners();
+            CheckGithub();
+            tasksToTick = tasks;
+        }
+        else
+        {
+            var touched = ProcessCommands(byId);
+            CheckPauseTimer();
+            ResumeAfterLimit(tasks);
+            if (JsonRead.Truthy((JsonRead.Or(Q["base_fix"], null) as JsonObject)?["wanted"])
+                || Q.ContainsKey("workflow_started_at"))
+            {
+                CheckBaseCi(skipManual: true);
+            }
+
+            tasksToTick = [.. tasks.Where(t => IsLocallyActive(t, touched))];
+            var prs = tasksToTick
+                .Where(t => !TaskStates.Terminal.Contains(JsonRead.AsString(t["state"]) ?? string.Empty))
+                .Select(t => (int)(JsonRead.Int(t["pr"]) ?? 0))
+                .Where(n => n > 0)
+                .ToList();
+            if (prs.Count > 0)
+            {
+                Gh.Prefetch(prs);
+                RecordPrStates(tasksToTick);
+            }
+        }
+
         Dropping = tasks.Any(t => JsonRead.Truthy((JsonRead.Or(t["worktree_drop"], null) as JsonObject)?["at"]));
         AfterMerging = tasks.Any(t => JsonRead.Or(t["after_merge"], null) is JsonObject am && JsonRead.Truthy(am["at"])
             && !JsonRead.Truthy(am["status"]));
         var crashed = new List<string>();
-        foreach (var t in tasks)
+        foreach (var t in tasksToTick)
         {
             try
             {
@@ -94,6 +125,97 @@ public partial class Dispatcher
         }
 
         return Events;
+    }
+
+    // Tasks with local activity to advance during a fast localOnly pass (skipping untouched waiting/external tasks).
+    private bool IsLocallyActive(JsonObject t, HashSet<string> touched)
+    {
+        var id = JsonRead.Str(t["id"]);
+        if (touched.Contains(id))
+        {
+            return true;
+        }
+
+        if (JsonRead.Or(t["after_merge"], null) is JsonObject am && JsonRead.Truthy(am["at"]) && !JsonRead.Truthy(am["status"]))
+        {
+            return true;
+        }
+
+        var st = JsonRead.AsString(t["state"]) ?? "new";
+        if (TaskStates.Terminal.Contains(st))
+        {
+            return false;
+        }
+
+        if (st is "new" or "approved" or "plan_check")
+        {
+            return true;
+        }
+
+        if (st == "plan_review" && (TaskApproval.Of(t).Plan || TaskStates.IsAutoApproved(t)))
+        {
+            return true;
+        }
+
+        if (JsonRead.Truthy(t["retry_requested"]) || JsonRead.Truthy(t["launching"]))
+        {
+            return true;
+        }
+
+        if (JsonRead.Or(t[TaskKeys.PathsToTell], null) is JsonArray paths && paths.Count > 0)
+        {
+            return true;
+        }
+
+        if (Amendments.Active(t).Any(a => !JsonRead.Truthy(a["delivered_at"]) && a["held"] is not JsonObject))
+        {
+            return true;
+        }
+
+        if (Store.Report(id) is { } rep && JsonRead.AsString(rep["rid"]) is { Length: > 0 } rid
+            && rid != JsonRead.AsString(t["report_seen"]))
+        {
+            return true;
+        }
+
+        switch (st)
+        {
+            case "planning":
+            case "discussing":
+            case "goal_working":
+                return Cur(t, "planner") is { } planner && SState(planner) != "working";
+            case DesignStage.State:
+                return Cur(t, DesignStage.Role) is { } designer && SState(designer) != "working";
+            case "in_progress":
+                return Cur(t, "worker") is { } worker && SState(worker) != "working";
+            case TaskStates.AgentWorking:
+                return Cur(t, Agent) is not { } agent || SState(agent) != "working";
+            case "ready":
+                return ReviewRunning(t);
+            case "in_review":
+                if (t["auto_review"] is JsonObject info)
+                {
+                    if (Store.Review(id) is JsonObject rv && JsonRead.Truthy(rv["status"]))
+                    {
+                        return true;
+                    }
+
+                    return ProcessInfo.OwnerAlive(info) == 0;
+                }
+
+                return Cur(t, "worker") is { } rw && SState(rw) is not ("working" or null);
+            case "needs_human":
+                if (t["human_watch"] is JsonObject hw && !TaskStates.IsAgent(t))
+                {
+                    var role = JsonRead.AsString(hw["role"]) ?? "worker";
+                    return Cur(t, role) is { } watched && SState(watched) == "working"
+                        && JsonRead.AsString(hw["state"]) != "working";
+                }
+
+                return false;
+            default:
+                return false;
+        }
     }
 
     /// <summary>One task in the pass: the cleanup after the end of the task and a step by its stage.</summary>

@@ -143,7 +143,7 @@ public partial class Dispatcher
     /// <see cref="StartedMinutes"/> after a manual start. A failure of gh keeps the old value. The same answer gives the
     /// last runs of the workflows with a manual start (<see cref="ReadManual"/>), which change nothing else.
     /// </summary>
-    public void CheckBaseCi()
+    public void CheckBaseCi(bool skipManual = false)
     {
         var q = Q;
         var branch = BaseBranch;
@@ -180,8 +180,12 @@ public partial class Dispatcher
             TakeRuns(branch, runs.OnPush);
         }
 
-        manual = ReadManual(branch, manual);
-        if (runs is not null)
+        if (!skipManual)
+        {
+            manual = ReadManual(branch, manual);
+        }
+
+        if (runs is not null && manual is not null)
         {
             TakeLastRuns(manual, runs.Newest);
         }

@@ -36,9 +36,10 @@ public static class TickCommand
 
     /// <summary>
     /// A queue pass under <c>tick.lock</c>; <see cref="TickBusy"/> when another one runs longer than
-    /// <paramref name="wait"/> seconds (null: <see cref="CliSeams.TickWait"/>).
+    /// <paramref name="wait"/> seconds (null: <see cref="CliSeams.TickWait"/>). With <paramref name="localOnly"/>,
+    /// runs a fast local-only pass without unrelated periodic GitHub/git polling.
     /// </summary>
-    public static List<JsonObject> RunTickNow(CliContext c, Store store, double? wait = null)
+    public static List<JsonObject> RunTickNow(CliContext c, Store store, double? wait = null, bool localOnly = false)
     {
         var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, c.Clock);
         if (!tickLock.Acquire(wait ?? c.Seams.TickWait))
@@ -49,7 +50,7 @@ public static class TickCommand
         try
         {
             var s = c.Seams;
-            return new Dispatcher(store, s.ClisOf(store.Root), s.Gh?.Invoke(store.Root), s.Spawners, c.Clock).Tick();
+            return new Dispatcher(store, s.ClisOf(store.Root), s.Gh?.Invoke(store.Root), s.Spawners, c.Clock).Tick(localOnly);
         }
         finally
         {

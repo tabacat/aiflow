@@ -71,7 +71,16 @@ public static class TaskControlCommands
     {
         var id = c.Args.Str("id")!;
         var (store, tid) = Prompts.TaskRef(c.Store(c.Root), id);
-        TaskControl.AllowPaths(store, tid, c.Args.List("paths")!, cmd => TickCommand.QueueOrApply(c, store, cmd), c.Clock);
+        var queued = false;
+        TaskControl.AllowPaths(store, tid, c.Args.List("paths")!, cmd =>
+        {
+            queued = true;
+            TickCommand.QueueOrApply(c, store, cmd);
+        }, c.Clock);
+        if (!queued)
+        {
+            c.PokeOwner(store);
+        }
         var t = store.Task(tid) ?? [];
         var allowed = (JsonRead.Or(t["allowed_protected_paths"], null) as System.Text.Json.Nodes.JsonArray ?? []).Select(JsonRead.Str);
         var suffix = ProtectedPaths.WaitsForWorker(t)

@@ -425,8 +425,9 @@ public partial class Dispatcher
     /// A stop between the two repeats only this command, and its <c>cid</c> in the queue tells that it is done. A
     /// command that throws is reported and not repeated; the ones after it still run.
     /// </summary>
-    internal void ProcessCommands(Dictionary<string, JsonObject> byId)
+    internal HashSet<string> ProcessCommands(Dictionary<string, JsonObject> byId)
     {
+        var touched = new HashSet<string>(StringComparer.Ordinal);
         while (Store.TakeCommands() is { Count: > 0 } batch)
         {
             foreach (var c in batch.OfType<JsonObject>())
@@ -434,7 +435,13 @@ public partial class Dispatcher
                 var cid = JsonRead.AsString(c["cid"]);
                 if (string.IsNullOrEmpty(cid) || JsonRead.AsString(Q[LastCommandKey]) != cid)
                 {
-                    var t = JsonRead.AsString(c["id"]) is { } id ? byId.GetValueOrDefault(id) : null;
+                    var id = JsonRead.AsString(c["id"]);
+                    var t = id is not null ? byId.GetValueOrDefault(id) : null;
+                    if (!string.IsNullOrEmpty(id))
+                    {
+                        touched.Add(id);
+                    }
+
                     try
                     {
                         ApplyCommand(c, t, byId);
@@ -454,10 +461,12 @@ public partial class Dispatcher
 
                 if (!Store.ConfirmCommand(c))
                 {
-                    return; // the command is still in the file: the next pass removes it and applies the rest
+                    return touched; // the command is still in the file: the next pass removes it and applies the rest
                 }
             }
         }
+
+        return touched;
     }
 
     // one command of the panel or the CLI; t: its task, null when the command has none or the task is gone
