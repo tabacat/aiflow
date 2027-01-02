@@ -20,7 +20,7 @@ public sealed class SessionEndHookTests : HookCase
         base.Dispose();
     }
 
-    private string Worktree(string tid) => Path.Combine(Root, ".claude", "worktrees", tid);
+    private string Worktree(string tid) => Path.Combine(Root, ".takt", "worktrees", tid);
 
     private void Stop(string cwd, string? sid = null, string evt = "Stop")
     {

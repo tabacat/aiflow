@@ -183,7 +183,7 @@ Some work is easier together: UI edits you dictate while you watch the page, a b
 the agent. Ask the orchestrator for it ("interactively, sonnet: bring up vite, I will dictate the UI
 edits, a PR at the end"). It queues a task with `kind: session`: there is no planner and no plan, a
 worker session (agent `takt:session`, model from `worker_model`) starts at once in the task worktree
-(`.claude/worktrees/<id>`, created by takt) and does what your text says. Open it with «Open session»
+(`.takt/worktrees/<id>`, created by takt) and does what your text says. Open it with «Open session»
 in the panel and talk to it there. The session takes no `concurrency` slot.
 
 Long-running processes — a dev server, storybook, a mock API — run through `takt serve`, not as a
@@ -873,7 +873,7 @@ type check run as usual. Sessions that are not from the takt queue are not affec
 that itself runs a test runner on this computer (`dotnet test Server.sln {args}`) only tells the sessions
 which command to use: the hook then refuses nothing, or it would refuse that command too.
 
-Worktrees. Every task works in its own copy of the repository, `.claude/worktrees/<id>`. takt fetches
+Worktrees. Every task works in its own copy of the repository, `.takt/worktrees/<id>`. takt fetches
 the base branch right before it creates the copy, so a task starts from what origin has now. The base
 branch in your main checkout is moved forward at the same moment (fast-forward only), when it is checked
 out, has no uncommitted changes and no commits of its own; otherwise your folder stays as it is and the
@@ -1024,7 +1024,7 @@ it gets an answer, and the answer goes back into the same turn. A session withou
 `session_idle_minutes` (30 by default) closes; the next message opens it again on the same conversation. Outside
 the panel `takt session-events <sid> --follow` shows the session read-only.
 
-On Codex takt creates the worktree `.claude/worktrees/<id>` with `git worktree add`, passes the role model, the
+On Codex takt creates the worktree `.takt/worktrees/<id>` with `git worktree add`, passes the role model, the
 effort (only levels of the catalogue), the context ceiling and a short preamble, and wakes the queue when a turn
 ends. The panel shows the conversation and the task usage of the session; tokens come from the event log, and the
 cost appears only when `prices` has the model. A Claude model left in the role row (`opus`, `sonnet`, `claude-…`)

@@ -1149,7 +1149,9 @@ public sealed class PanelActionsTests : PanelCase
             var cfg = (JsonObject)AiflowJson.Read(Path.Combine(repo, ".takt", "config.json"))!;
             Assert.Equal(("develop", 25, 4), (JsonRead.Str(cfg["base_branch"]), cfg["concurrency"]!.GetValue<int>(),
                 cfg["review_concurrency"]!.GetValue<int>()));
-            Assert.Contains(".claude/worktrees/", File.ReadAllText(Path.Combine(repo, ".gitignore")), StringComparison.Ordinal);
+            var gitignore = File.ReadAllText(Path.Combine(repo, ".gitignore"));
+            Assert.Contains(".takt/", gitignore, StringComparison.Ordinal);
+            Assert.DoesNotContain(".claude/worktrees/", gitignore, StringComparison.Ordinal);
             Assert.True(File.Exists(Path.Combine(repo, ".claude", "settings.json")));
             Assert.True(File.Exists(Path.Combine(repo, ".claude", "launch.json")));
             Assert.True(File.Exists(Path.Combine(repo, ".github", "workflows", "ci.yml")));

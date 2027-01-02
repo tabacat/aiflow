@@ -146,11 +146,14 @@ public static partial class TaskStates
     public static partial Regex TaskIdRegex();
 
     /// <summary>
-    /// The id names one folder of <c>.aiflow</c>: one path segment, on every system. Wider than <see cref="TaskIdRegex"/>:
-    /// the folders of older tasks stay readable.
+    /// The id names one folder of <c>.takt</c>: one path segment, on every system, and not the reserved
+    /// <c>worktrees</c> directory. Wider than <see cref="TaskIdRegex"/>: the folders of older tasks stay readable.
     /// </summary>
     public static bool IsTaskFolder(string? id) =>
-        !string.IsNullOrEmpty(id) && id is not ("." or "..") && !id.Any(c => c is '/' or '\\' or ':' || char.IsControl(c));
+        !string.IsNullOrEmpty(id)
+        && id is not ("." or "..")
+        && !string.Equals(id, WorktreePaths.DirName, StringComparison.OrdinalIgnoreCase)
+        && !id.Any(c => c is '/' or '\\' or ':' || char.IsControl(c));
 
     /// <summary>
     /// What to do with a red base branch: <c>ask</c>, <c>auto</c> or <c>off</c>. An unknown value is <c>ask</c>: asking

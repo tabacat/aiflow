@@ -10,7 +10,7 @@ The report summary stays in the language of the task text: the user reads it in 
 ## Branch, draft PR, report
 
 1. Create the branch and the draft PR. The session is already in the task worktree
-   (`.claude/worktrees/<id>`). Work only there. Do not go to the main repository folder.
+   (`.takt/worktrees/<id>`). Work only there. Do not go to the main repository folder.
    Write the description file in `$CLAUDE_JOB_DIR/tmp/`, then:
    `takt start-pr <id> --role planner --plan --title "<short title>" --body-file <file>`
    This one command fetches, creates the branch `ai/<id>` from the base branch, pushes it, opens the

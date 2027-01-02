@@ -85,13 +85,13 @@ public sealed class AgentChecksTests : ServiceCase
     {
         _plugin.Answer = (_, _) => Task.FromResult(new AgentCheckOutcome(AgentCheckOutcome.Refused, "too short"));
         Ask();
-        Directory.CreateDirectory(Path.Combine(Root, ".claude", "worktrees", Id));
+        Directory.CreateDirectory(Path.Combine(Root, ".takt", "worktrees", Id));
         using var checks = Checks();
         checks.Look(Store);
 
         Assert.Equal(new AgentCheckOutcome(AgentCheckOutcome.Refused, "too short"), Outcome());
         var call = Assert.Single(_plugin.Calls); // the second name is not asked
-        Assert.Equal(Path.Combine(Root, ".claude", "worktrees", Id), call.WorkFolder);
+        Assert.Equal(Path.Combine(Root, ".takt", "worktrees", Id), call.WorkFolder);
         var failure = Assert.Single((JsonArray)Files.State()["failed"]!)!;
         Assert.Equal(("check", "too short", 1L), (JsonRead.Str(failure["kind"]), JsonRead.Str(failure["reason"]), JsonRead.Int(failure["n"])));
         Assert.Null(Files.State()["accepted"]);

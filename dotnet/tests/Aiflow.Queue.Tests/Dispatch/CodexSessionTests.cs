@@ -138,7 +138,7 @@ public sealed class CodexSessionTests : ProjectCase
         Tick();
 
         var sid = JsonRead.Str(Entry("live", "worker")["id"]);
-        var path = Path.Combine(Store.Root, ".claude", "worktrees", "live");
+        var path = Path.Combine(Store.Root, ".takt", "worktrees", "live");
         Assert.Contains(Codex.Commands, c => c.Contains("worktree") && c.Contains(path));
         var record = HostedSessions.Read(sid)!;
         Assert.Equal((path, "gpt-5.2", "takt:session"),

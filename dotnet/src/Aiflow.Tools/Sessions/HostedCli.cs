@@ -893,20 +893,19 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         string.Join(' ', aiflow.Select(a => a.Contains(' ', StringComparison.Ordinal) ? $"\"{a}\"" : a)) + $" hook {name} --cli {Tool}";
 
     /// <summary>
-    /// The working copy of the task <paramref name="id"/>, <c>.claude/worktrees/&lt;id&gt;</c>, the folder that Claude Code
-    /// itself uses; created with <c>git worktree add --detach</c> when it is missing (the session switches to the task
-    /// branch itself), on the base branch as origin has it now (<see cref="FreshBase"/>), with the ignored files that the
-    /// project wants there (<see cref="CopyIgnored"/>). The main checkout follows origin too, when nothing of the user is
-    /// in the way (<see cref="UpdateMainCheckout"/>).
+    /// The working copy of the task <paramref name="id"/>, <c>.takt/worktrees/&lt;id&gt;</c> (reusing a legacy
+    /// <c>.claude/worktrees/&lt;id&gt;</c> when it already exists); created with <c>git worktree add --detach</c> when
+    /// it is missing (the session switches to the task branch itself), on the base branch as origin has it now
+    /// (<see cref="FreshBase"/>), with the ignored files that the project wants there (<see cref="CopyIgnored"/>). The
+    /// main checkout follows origin too, when nothing of the user is in the way (<see cref="UpdateMainCheckout"/>).
     /// </summary>
-    public (string? Path, string? Error) EnsureWorktree(string id)
-    {
-        var path = Path.Combine(Root, ".claude", "worktrees", id);
-        if (Directory.Exists(path))
-        {
-            return (path, null);
-        }
+    public (string? Path, string? Error) EnsureWorktree(string id) =>
+        WorktreePaths.FindExisting(Root, id) is { } existing
+            ? (existing, null)
+            : CreateWorktreeAt(WorktreePaths.PathFor(Root, id));
 
+    private (string? Path, string? Error) CreateWorktreeAt(string path)
+    {
         List<string> add = ["git", "-C", Root, "worktree", "add", "--detach", path];
         if (FreshBase() is { } start)
         {
@@ -928,8 +927,9 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
     /// The folder of the session of <paramref name="record"/> is there, or is made again; the error when it cannot be.
     /// The queue removes the working copy of a finished task, and a process cannot start in a missing folder (Windows
     /// then names the program, not the folder). A working copy of a task comes back on its branch, else as
-    /// <see cref="EnsureWorktree"/> makes it. No other folder is replaced: the agent would edit the main checkout, and
-    /// a conversation is found by its folder. Runs git: call it outside the record lock.
+    /// <see cref="EnsureWorktree"/> makes it, at the exact <c>cwd</c> path (preserving CLI session lookup). No other
+    /// folder is replaced: the agent would edit the main checkout, and a conversation is found by its folder. Runs git:
+    /// call it outside the record lock.
     /// </summary>
     protected string? RestoreFolder(JsonObject record)
     {
@@ -940,9 +940,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
         }
 
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cwd));
-        var worktrees = Path.GetFullPath(Path.Combine(Root, ".claude", "worktrees"));
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!string.Equals(Path.GetDirectoryName(path), worktrees, comparison))
+        if (Path.GetDirectoryName(path) is not { } parent || !WorktreePaths.IsKnownWorktreesParent(Root, parent))
         {
             return Lang.L($"нет папки сессии: {cwd}", $"the folder of the session is missing: {cwd}");
         }
@@ -963,7 +961,7 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
 
         try
         {
-            var (made, error) = EnsureWorktree(id);
+            var (made, error) = CreateWorktreeAt(path);
             if (made is null)
             {
                 return error;
@@ -1086,7 +1084,9 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
                 }
             }
 
-            foreach (var file in files.Where(f => !f.EndsWith('/') && !f.StartsWith(".claude/worktrees/", StringComparison.Ordinal)))
+            foreach (var file in files.Where(f => !f.EndsWith('/')
+                && !f.StartsWith(".takt/", StringComparison.Ordinal)
+                && !f.StartsWith(".claude/worktrees/", StringComparison.Ordinal)))
             {
                 CopyFile(file, path);
             }
