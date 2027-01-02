@@ -177,7 +177,8 @@
 </script>
 
 {#snippet card({ key, tool }: ToolItem, ontoggle: () => void)}
-  <ToolCard {tool} open={chat.open.has(key)} whole={chat.whole.has(key)} {ontoggle} onwhole={() => chat.whole.add(key)} />
+  <ToolCard {tool} open={chat.open.has(key)} whole={chat.whole.has(key)} {ontoggle} onwhole={() => chat.whole.add(key)}
+    onopenfile={chat.onServer ? undefined : (path) => void chat.openFile(path)} />
 {/snippet}
 {#snippet changed(added: number, removed: number)}
   {#if added || removed}<span class="lines"><span class="plus">+{added}</span>{" "}<span class="minus">−{removed}</span></span>{/if}

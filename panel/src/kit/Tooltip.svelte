@@ -19,8 +19,8 @@
 
 <style>
   div {
-    position: fixed; z-index: 90; width: max-content; max-width: min(360px, calc(100vw - 16px)); background: var(--tip-bg); color: var(--tip-ink);
-    padding: 6px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere;
+    position: fixed; z-index: 90; width: max-content; max-width: min(560px, calc(100vw - 16px)); background: var(--tip-bg); color: var(--tip-ink);
+    padding: 6px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere;
     pointer-events: none; box-shadow: var(--sh-toast);
   }
 </style>

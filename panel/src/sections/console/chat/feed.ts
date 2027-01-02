@@ -229,7 +229,7 @@ export function pastRows(sessions: EarlierSession[]): Row[] {
 export function currentWork(events: SessionEvent[], status: SessionStatus | null): string {
   if (status?.compacting) return T("Сжимаю контекст", "Compacting the context");
   const tool = events.findLast((event): event is SessionEvent & ToolEvent => event.kind === "tool" && event.status === "running");
-  return tool ? tool.title || tool.name || T("Команда", "Command") : T("Думаю", "Thinking");
+  return tool ? normalizeToolPath(tool.title ?? "") || tool.name || T("Команда", "Command") : T("Думаю", "Thinking");
 }
 
 const finite = (value: unknown): number => (Number.isFinite(value) ? (value as number) : 0);
@@ -255,8 +255,33 @@ export function totals(events: SessionEvent[]): { cost: number; tokens: number }
   return { cost, tokens };
 }
 
+const COMMAND_TOOLS = new Set(["bash", "powershell", "shell", "execute"]);
+const READ_TOOLS = new Set(["read", "read_file", "view_file"]);
+
+/** Strips a spurious leading slash before a Windows drive letter (`/C:/foo` → `C:/foo`). */
+export function normalizeToolPath(path: string): string {
+  return /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path;
+}
+
+/** The full command text of a command tool call, or empty for non-command tools. */
+export function toolCommand(tool: ToolEvent): string {
+  if (typeof tool.input?.command === "string" && tool.input.command.trim()) return tool.input.command;
+  if (COMMAND_TOOLS.has(tool.name.toLowerCase()) && tool.title?.trim()) return tool.title;
+  return "";
+}
+
+/** The normalized file path of a file-read tool call, or null if not a file read or no path is present. */
+export function toolReadPath(tool: ToolEvent): string | null {
+  if (!READ_TOOLS.has(tool.name.toLowerCase())) return null;
+  const raw = tool.input?.file_path ?? tool.input?.filePath ?? tool.input?.path;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed ? normalizeToolPath(trimmed) : null;
+}
+
 /** The input of a tool in one line. */
 export function toolArgument({ title, input }: ToolEvent): string {
-  const known = title || input?.command || input?.filePath || input?.path || input?.pattern || input?.url;
-  return String(known || (input ? JSON.stringify(input) : "")).split("\n")[0]!;
+  const known = title || input?.command || input?.file_path || input?.filePath || input?.path || input?.pattern || input?.url;
+  const first = String(known || (input ? JSON.stringify(input) : "")).split("\n")[0]!;
+  return normalizeToolPath(first);
 }
