@@ -42,7 +42,7 @@ public sealed partial class PanelActions
             ["fix_base"] = (s, _, _) => a.RedBase(s!, "fix_base"),
             ["retry"] = (s, b, _) => a.Retry(s!, b),
             ["approve"] = (s, b, _) => a.Approve(s!, b),
-            ["undo"] = (s, b, _) => Undo(s!, b),
+            ["undo"] = (s, b, _) => a.Undo(s!, b),
             ["rerun_ci"] = (s, b, _) => a.RerunCi(s!, b),
             [ActionRegistry.RunWorkflow] = (s, b, _) => a.RunWorkflow(s!, b),
             ["rerun_script"] = (s, b, _) => a.RerunScript(s!, b),
@@ -169,9 +169,10 @@ public sealed partial class PanelActions
         };
     }
 
-    /// <summary>The project is hurried, the answer is <c>{ok}</c>.</summary>
+    /// <summary>The project is hurried, the panel feed is poked, the answer is <c>{ok}</c>.</summary>
     private (int, JsonObject) Done(Store store)
     {
+        _c.Host?.Feed.Changed();
         _c.Hurry(store);
         return Ok();
     }

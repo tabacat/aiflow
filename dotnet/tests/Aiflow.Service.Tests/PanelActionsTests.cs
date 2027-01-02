@@ -1475,4 +1475,78 @@ public sealed class PanelActionsTests : PanelCase
         Store.SetConfig("remote", false);
         Assert.Empty((JsonArray)RemoteState.State(stores, State, 6, Clock)["projects"]!);
     }
+
+    [Fact]
+    public void Retry_without_later_hurries_immediately_and_notifies_feed()
+    {
+        Add("a", new JsonObject { ["state"] = "needs_human" });
+        var host = new ServiceHost(Seams);
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [Root], Clock), host, null, Seams);
+        var gen = host.Feed.Current;
+
+        var (status, _) = Run("retry", new JsonObject { ["id"] = "a" }, actions: actions);
+
+        Assert.Equal(200, status);
+        Assert.Equal([Key], host.TakeUrgent());
+        Assert.True(host.Feed.Current > gen);
+    }
+
+    [Fact]
+    public void Retry_and_approve_with_later_schedule_delayed_hurry_not_immediate()
+    {
+        Gh.AddPr(7, "p");
+        Add("a", new JsonObject { ["state"] = "needs_human" });
+        Add("p", new JsonObject { ["state"] = "plan_review", ["pr"] = 7 });
+        var host = new ServiceHost(Seams);
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [Root], Clock), host, null, Seams);
+
+        Assert.Equal(200, Run("retry", new JsonObject { ["id"] = "a", ["later"] = true }, actions: actions).Status);
+        Assert.Empty(host.TakeUrgent());
+
+        Assert.Equal(200, Run("approve", new JsonObject { ["id"] = "p", ["later"] = true }, actions: actions).Status);
+        Assert.Empty(host.TakeUrgent());
+
+        Clock.Now += TimeSpan.FromSeconds(16);
+        Assert.Equal([Key], host.TakeUrgent());
+    }
+
+    [Fact]
+    public void Approve_when_tick_lock_busy_queues_command_even_when_planAt_empty()
+    {
+        Gh.AddPr(7, "a");
+        Add("a", new JsonObject { ["state"] = "plan_review", ["pr"] = 7 });
+        var pass = new FileLock(Path.Combine(Store.Runs, "tick.lock"), staleMinutes: 15);
+        Assert.True(pass.Acquire(1));
+        try
+        {
+            var (status, body) = Run("approve", new JsonObject { ["id"] = "a" });
+            Assert.Equal((200, true), (status, JsonRead.Truthy(body["queued"])));
+        }
+        finally
+        {
+            pass.Release();
+        }
+
+        Assert.Equal(1, Wakes);
+        var cmd = Assert.Single(TakeCommands());
+        Assert.Equal(("approve", "a"), (JsonRead.Str(cmd["cmd"]), JsonRead.Str(cmd["id"])));
+        Assert.False(cmd.ContainsKey("plan_at"));
+    }
+
+    [Fact]
+    public void Fix_base_hurries_immediately_and_notifies_feed()
+    {
+        var q = Store.Queue();
+        q["pauses"] = new JsonObject { ["integration_red"] = new JsonObject { ["at"] = Time.Iso(Clock) } };
+        Store.SaveQueue(q);
+        var host = new ServiceHost(Seams);
+        var actions = PanelHost.ActionsOf(new LocalProjects(() => [Root], Clock), host, null, Seams);
+        var gen = host.Feed.Current;
+
+        var (status, _) = Run("fix_base", actions: actions);
+
+        Assert.Equal(200, status);
+        Assert.Equal([Key], host.TakeUrgent());
+        Assert.True(host.Feed.Current > gen);
+    }
 }

@@ -178,7 +178,7 @@ public partial class Dispatcher
 
         var @base = BaseBranch;
         var attempt = JsonRead.Int(JsonRead.Or(r["attempt"], 1)) ?? 1;
-        if (SameNumber(fix["rerun_attempt"], attempt) && AgeMinutes(fix["rerun_at"]) < BaseRerunWait)
+        if (!wanted && SameNumber(fix["rerun_attempt"], attempt) && AgeMinutes(fix["rerun_at"]) < BaseRerunWait)
         {
             return; // the rerun is asked for, but GitHub still shows the former, failed attempt
         }

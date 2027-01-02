@@ -120,6 +120,210 @@ public sealed class ServiceRoundTests : ServiceCase
         Assert.Empty(host.TakeUrgent());
         Assert.True(host.Wake.IsSet);
     }
+
+    [Fact]
+    public void Hurry_ticks_only_hurried_project_via_FastTick_without_forcing_other_projects()
+    {
+        var projectB = Path.Combine(Path.GetDirectoryName(Root)!, "repo-b");
+        Directory.CreateDirectory(Path.Combine(projectB, ".takt"));
+        AiflowJson.Write(Path.Combine(projectB, ".takt", "config.json"), new JsonObject());
+        new ServiceClient(clock: Clock).Register(Root);
+        new ServiceClient(clock: Clock).Register(projectB);
+
+        var fullTicks = new List<string>();
+        var fastTicks = new List<string>();
+        var host = new ServiceHost(Seams with
+        {
+            Tick = s =>
+            {
+                lock (fullTicks)
+                {
+                    fullTicks.Add(PanelLinks.ProjectKey(s.Root));
+                }
+
+                return [];
+            },
+            FastTick = s =>
+            {
+                lock (fastTicks)
+                {
+                    fastTicks.Add(PanelLinks.ProjectKey(s.Root));
+                }
+
+                return [];
+            },
+        });
+
+        // Initial round ticks both projects via full Tick and sets _nextAt for both.
+        host.Round(Time.Iso());
+        Assert.Equal(2, fullTicks.Count);
+        Assert.Empty(fastTicks);
+
+        // Hurry only Root before tick_seconds elapses: only Root runs via FastTick; projectB is not forced.
+        Clock.Now += TimeSpan.FromSeconds(5);
+        host.Hurry(Root);
+        host.Round(Time.Iso());
+
+        Assert.Equal(2, fullTicks.Count);
+        Assert.Equal([PanelLinks.ProjectKey(Root)], fastTicks);
+        host.ReleaseProjects();
+    }
+
+    [Fact]
+    public void WakeAll_forces_all_projects_via_full_Tick()
+    {
+        var projectB = Path.Combine(Path.GetDirectoryName(Root)!, "repo-b-wake");
+        Directory.CreateDirectory(Path.Combine(projectB, ".takt"));
+        AiflowJson.Write(Path.Combine(projectB, ".takt", "config.json"), new JsonObject());
+        new ServiceClient(clock: Clock).Register(Root);
+        new ServiceClient(clock: Clock).Register(projectB);
+
+        var fullTicks = new List<string>();
+        var fastTicks = 0;
+        var host = new ServiceHost(Seams with
+        {
+            Tick = s =>
+            {
+                lock (fullTicks)
+                {
+                    fullTicks.Add(PanelLinks.ProjectKey(s.Root));
+                }
+
+                return [];
+            },
+            FastTick = _ =>
+            {
+                Interlocked.Increment(ref fastTicks);
+                return [];
+            },
+        });
+
+        host.Round(Time.Iso());
+        Assert.Equal(2, fullTicks.Count);
+
+        Clock.Now += TimeSpan.FromSeconds(5);
+        host.WakeAll();
+        host.Round(Time.Iso());
+
+        Assert.Equal(4, fullTicks.Count);
+        Assert.Equal(0, fastTicks);
+        host.ReleaseProjects();
+    }
+
+    [Fact]
+    public void HurryAfter_fires_after_delay_without_waiting_for_tick_seconds()
+    {
+        new ServiceClient(clock: Clock).Register(Root);
+        var fullTicks = 0;
+        var fastTicks = 0;
+        var host = new ServiceHost(Seams with
+        {
+            Tick = _ =>
+            {
+                Interlocked.Increment(ref fullTicks);
+                return [];
+            },
+            FastTick = _ =>
+            {
+                Interlocked.Increment(ref fastTicks);
+                return [];
+            },
+        });
+
+        host.Round(Time.Iso());
+        Assert.Equal(1, fullTicks);
+
+        host.HurryAfter(Root, TimeSpan.FromSeconds(16));
+        Clock.Now += TimeSpan.FromSeconds(10);
+        host.Round(Time.Iso());
+        Assert.Equal(0, fastTicks);
+
+        Clock.Now += TimeSpan.FromSeconds(6);
+        host.Round(Time.Iso());
+        Assert.Equal(1, fastTicks);
+        Assert.Equal(1, fullTicks);
+        host.ReleaseProjects();
+    }
+
+    [Fact]
+    public void Hurried_project_runs_without_waiting_for_slow_pass_on_other_project_and_same_project_hurry_queues_followup()
+    {
+        var projectB = Path.Combine(Path.GetDirectoryName(Root)!, "repo-b-slow");
+        Directory.CreateDirectory(Path.Combine(projectB, ".takt"));
+        AiflowJson.Write(Path.Combine(projectB, ".takt", "config.json"), new JsonObject());
+        new ServiceClient(clock: Clock).Register(Root);
+        new ServiceClient(clock: Clock).Register(projectB);
+
+        var keyA = PanelLinks.ProjectKey(Root);
+        var keyB = PanelLinks.ProjectKey(projectB);
+        using var bEntered = new ManualResetEventSlim(false);
+        using var releaseB = new ManualResetEventSlim(false);
+        using var aFastDone = new ManualResetEventSlim(false);
+        var bCount = 0;
+        var aFastCount = 0;
+        var bFastCount = 0;
+
+        var host = new ServiceHost(Seams with
+        {
+            Tick = s =>
+            {
+                var k = PanelLinks.ProjectKey(s.Root);
+                if (k == keyB)
+                {
+                    var n = Interlocked.Increment(ref bCount);
+                    if (n == 2)
+                    {
+                        bEntered.Set();
+                        releaseB.Wait(TimeSpan.FromSeconds(10));
+                    }
+                }
+
+                return [];
+            },
+            FastTick = s =>
+            {
+                var k = PanelLinks.ProjectKey(s.Root);
+                if (k == keyA)
+                {
+                    Interlocked.Increment(ref aFastCount);
+                    aFastDone.Set();
+                }
+                else if (k == keyB)
+                {
+                    Interlocked.Increment(ref bFastCount);
+                }
+
+                return [];
+            },
+        });
+
+        // First round settles both projects.
+        host.Round(Time.Iso());
+        Assert.Equal(1, bCount);
+
+        // Advance time so projectB starts a slow periodic pass; Root is also due so let's keep Root fresh by hurrying only B first,
+        // or let both start and wait for B to block while A finishes immediately.
+        Clock.Now += TimeSpan.FromSeconds(50);
+        host.Round(Time.Iso(), wait: false);
+        Assert.True(bEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        // While projectB is blocked in its periodic pass, hurrying Root runs FastTick immediately without waiting for B.
+        host.Hurry(Root);
+        host.Round(Time.Iso(), wait: false);
+        Assert.True(aFastDone.Wait(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, Volatile.Read(ref aFastCount));
+
+        // Hurrying projectB while its pass is still in flight queues a follow-up pass as soon as B finishes.
+        host.Hurry(projectB);
+        host.Round(Time.Iso(), wait: false);
+        Assert.Equal(0, Volatile.Read(ref bFastCount));
+
+        releaseB.Set();
+        host.WaitInFlight(TimeSpan.FromSeconds(5));
+        host.Round(Time.Iso());
+        Assert.Equal(1, Volatile.Read(ref bFastCount));
+        host.ReleaseProjects();
+    }
 }
 
 public sealed class TickProjectTests : ServiceCase
@@ -301,6 +505,56 @@ public sealed class TickProjectTests : ServiceCase
 
         Assert.False(host.TickProject(Root, forced: true, many: false));
         Assert.Empty(host.Errors);
+        host.ReleaseProjects();
+    }
+
+    [Fact]
+    public void TickBusy_on_hurried_pass_does_not_advance_nextAt_and_schedules_retry()
+    {
+        var busy = true;
+        var fastCalls = 0;
+        var host = new ServiceHost(Seams with
+        {
+            Tick = _ => [],
+            FastTick = _ =>
+            {
+                fastCalls++;
+                if (busy)
+                {
+                    throw new TickBusy("busy");
+                }
+
+                return [];
+            },
+        });
+
+        // Initial full pass sets _nextAt to Now + 45s.
+        Assert.True(host.TickProject(Root, forced: false, many: false));
+
+        // Hurried localOnly pass hits TickBusy: returns false and schedules delayed hurry (~1s).
+        Assert.False(host.TickProject(Root, forced: true, many: false, localOnly: true));
+        Assert.Equal(1, fastCalls);
+        Assert.Empty(host.TakeUrgent());
+
+        // After 1s, TakeUrgent promotes the retry; running FastTick succeeds without waiting for 45s.
+        busy = false;
+        Clock.Now += TimeSpan.FromSeconds(1);
+        Assert.Equal([PanelLinks.ProjectKey(Root)], host.TakeUrgent());
+        Assert.True(host.TickProject(Root, forced: true, many: false, localOnly: true));
+        Assert.Equal(2, fastCalls);
+        host.ReleaseProjects();
+    }
+
+    [Fact]
+    public void Hurried_localOnly_pass_with_no_events_still_triggers_Feed_Changed()
+    {
+        var host = new ServiceHost(Seams with { Tick = _ => [], FastTick = _ => [] });
+        Assert.True(host.TickProject(Root, forced: false, many: false));
+        var gen = host.Feed.Current;
+
+        Assert.True(host.TickProject(Root, forced: true, many: false, localOnly: true));
+
+        Assert.True(host.Feed.Current > gen);
         host.ReleaseProjects();
     }
 
