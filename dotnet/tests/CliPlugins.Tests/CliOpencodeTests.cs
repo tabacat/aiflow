@@ -103,7 +103,7 @@ public sealed class CliOpencodeTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -190,11 +190,7 @@ public sealed class CliOpencodeTests
         Assert.Equal("opencode-go", postedModel?["providerID"]?.GetValue<string>());
         Assert.Equal("high", postedModel?["variant"]?.GetValue<string>());
 
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(3);
-        while (asks.Count == 0 && DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(10);
-        }
+        await PluginTestPaths.WaitUntilAsync(() => asks.Count > 0, TimeSpan.FromSeconds(15), "Timed out waiting for V2 form ask.");
 
         var ask = Assert.Single(asks);
         Assert.Equal("form-1", ask["id"]?.GetValue<string>());
@@ -322,22 +318,14 @@ public sealed class CliOpencodeTests
         await sseWriter.WriteLineAsync("data: {\"type\":\"permission.asked\",\"properties\":{\"sessionID\":\"v1-s1\",\"id\":\"perm-1\",\"title\":\"Run bash\"}}");
         await sseWriter.WriteLineAsync();
 
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (asks.Count == 0 && DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(10);
-        }
+        await PluginTestPaths.WaitUntilAsync(() => asks.Count > 0, TimeSpan.FromSeconds(15), "Timed out waiting for V1 permission ask.");
 
         // Mid-turn steer (Busy = true) must preserve the active turnRef
         await adapter.SendAsync(new AdapterSendRequest { Text = "steer", Busy = true, Source = "user" }, CancellationToken.None);
         await sseWriter.WriteLineAsync("data: {\"type\":\"session.status\",\"properties\":{\"sessionID\":\"v1-s1\",\"status\":{\"type\":\"busy\"}}}");
         await sseWriter.WriteLineAsync();
 
-        var refDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (sink.TurnStartedRefs.Count == 0 && DateTimeOffset.UtcNow < refDeadline)
-        {
-            await Task.Delay(10);
-        }
+        await PluginTestPaths.WaitUntilAsync(() => sink.TurnStartedRefs.Count > 0, TimeSpan.FromSeconds(15), "Timed out waiting for TurnStarted.");
 
         Assert.Contains("u-first", sink.TurnStartedRefs);
 
@@ -437,7 +425,7 @@ public sealed class CliOpencodeTests
             Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
             Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -511,7 +499,7 @@ public sealed class CliOpencodeTests
             Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
             Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -579,7 +567,7 @@ public sealed class CliOpencodeTests
             Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
             Environment.SetEnvironmentVariable("OPENCODE_CONFIG", prevCfg);
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -695,7 +683,7 @@ public sealed class CliOpencodeTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 

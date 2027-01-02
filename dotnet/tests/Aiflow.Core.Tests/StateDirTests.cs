@@ -7,7 +7,7 @@ public sealed class StateDirTests : IDisposable
 {
     private readonly string _tmp = Path.Combine(Path.GetTempPath(), "aiflow-statedir-" + Guid.NewGuid().ToString("N"));
 
-    public void Dispose() => Directory.Delete(_tmp, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_tmp);
 
     [Fact]
     public void OldFolderWorksUntilTheProjectMoves()

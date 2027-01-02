@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server } from "../src/adapter";
@@ -176,10 +177,18 @@ export interface AcpRig {
 }
 
 let counter = 0;
+const createdHomes: string[] = [];
+
+afterAll(() => {
+  for (const dir of createdHomes.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 /** A holder over a fake ACP agent, in a temporary takt home. */
 export function acpRig(launch: Partial<Launch> = {}, record: Partial<SessionRecord> = {}): AcpRig {
   const home = mkdtempSync(join(tmpdir(), "takt-holder-acp-"));
+  createdHomes.push(home);
   const sid = `acp-${(0x10000000 + Math.floor(Math.random() * 0xeffffff)).toString(16)}`;
   const dir = join(home, "sessions", "hosted");
   mkdirSync(dir, { recursive: true });

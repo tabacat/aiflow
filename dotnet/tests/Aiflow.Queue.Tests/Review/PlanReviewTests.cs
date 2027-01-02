@@ -264,7 +264,7 @@ public sealed class PlanReviewerFilesTests
                 File.SetAttributes(file, FileAttributes.Normal); // the objects of git are read-only
             }
 
-            Directory.Delete(repo, true);
+            Aiflow.Testing.TempDirs.Delete(repo);
         }
     }
 }

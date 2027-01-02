@@ -10,7 +10,14 @@ using Aiflow.Testing;
 
 namespace Aiflow.PluginHost.Tests;
 
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class PluginHostProcessCollection
+{
+    public const string Name = "PluginHostProcess";
+}
+
 /// <summary>The supervisor with the real process <c>aiflow plugin-host</c> and the test plugin.</summary>
+[Collection(PluginHostProcessCollection.Name)]
 public sealed class RunnerTests : IDisposable
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
@@ -183,7 +190,7 @@ public sealed class RunnerTests : IDisposable
     [Fact]
     public void A_plugin_that_took_every_thread_is_a_hang_and_its_process_goes()
     {
-        var runner = Start("hang", Quick with { Restarts = [], Silence = TimeSpan.FromSeconds(1) });
+        var runner = Start("hang", Quick with { Restarts = [], Silence = TimeSpan.FromSeconds(2) });
 
         UntilState(runner, PluginRunner.Failed);
 
@@ -193,7 +200,7 @@ public sealed class RunnerTests : IDisposable
     [Fact]
     public async Task A_plugin_that_does_not_stop_is_killed()
     {
-        var runner = Start("slow-stop", Quick with { Stop = TimeSpan.FromMilliseconds(300) });
+        var runner = Start("slow-stop", Quick with { Stop = TimeSpan.FromMilliseconds(500) });
         UntilState(runner, PluginRunner.Running);
 
         await runner.StopAsync().WaitAsync(Limit);

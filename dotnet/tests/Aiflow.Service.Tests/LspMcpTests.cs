@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Service.Lsp;
+using Aiflow.Testing;
 
 namespace Aiflow.Service.Tests;
 
@@ -11,16 +12,7 @@ public sealed class LspMcpTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("aiflow-lsp-").FullName;
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-    }
+    public void Dispose() => TempDirs.Delete(_root);
 
     [Fact]
     public void Monorepo_root_resolution_picks_highest_sln_for_csharp_and_nearest_tsconfig_for_ts_within_cwd()
@@ -273,8 +265,13 @@ public sealed class LspMcpTests : IDisposable
                 },
             });
 
-        Assert.True(fake.PullDiagnosticsCalled);
-        Assert.Contains("CS0168", JsonRead.Str(responses[0]["result"]!["content"]![0]!["text"]));
+        var diagText = JsonRead.Str(responses[0]["result"]!["content"]![0]!["text"]);
+        Assert.False(
+            JsonRead.Truthy(responses[0]["result"]!["isError"]),
+            $"MCP tools/call returned error: {diagText} (fake server error: {fake.ServerError})");
+        Assert.Null(fake.ServerError);
+        Assert.True(fake.PullDiagnosticsCalled, $"Expected pull diagnostics to be called. Response text: {diagText}");
+        Assert.Contains("CS0168", diagText);
     }
 
     [Fact]
@@ -466,13 +463,8 @@ public sealed class LspMcpTests : IDisposable
 
     private static List<JsonObject> RunMcpSession(LspMcpServer server, params JsonObject[] requests)
     {
-        var input = string.Join('\n', requests.Select(AiflowJson.Line)) + "\n";
-        using var stdin = new MemoryStream(Encoding.UTF8.GetBytes(input));
-        using var stdout = new StringWriter();
-
-        // Wait for async tools/call responses by keeping stdin open until all responses arrive?
-        // Actually, McpLines.Read returns on EOF immediately, while tools/call runs on Task.Run.
-        // So feed requests over an AnonymousPipeStream and close the writer once all responses are read!
+        // McpLines.Read returns on EOF immediately, while tools/call runs on Task.Run.
+        // Feed requests over an AnonymousPipeStream and close the writer once all responses are read.
         using var pipeServer = new AnonymousPipeServerStream(PipeDirection.Out);
         using var pipeClient = new AnonymousPipeClientStream(PipeDirection.In, pipeServer.ClientSafePipeHandle);
         var received = new List<JsonObject>();
@@ -508,12 +500,13 @@ public sealed class LspMcpTests : IDisposable
         }
 
         pipeServer.Dispose();
-        Assert.True(serveTask.Wait(TimeSpan.FromSeconds(15)));
+        Assert.True(serveTask.Wait(TimeSpan.FromSeconds(15)), "LspMcpServer.Serve did not exit within 15s after closing stdin pipe.");
         return received.OrderBy(r => JsonRead.Int(r["id"]) ?? 0).ToList();
     }
 
     private sealed class CallbackTextWriter(Action<string> onLine) : TextWriter
     {
+        private readonly Lock _lock = new();
         private readonly StringBuilder _buf = new();
 
         public override Encoding Encoding => Encoding.UTF8;
@@ -525,21 +518,33 @@ public sealed class LspMcpTests : IDisposable
                 return;
             }
 
-            _buf.Append(value);
-            var text = _buf.ToString();
-            int nl;
-            while ((nl = text.IndexOf('\n')) >= 0)
+            List<string>? lines = null;
+            lock (_lock)
             {
-                var line = text[..nl].TrimEnd('\r');
-                text = text[(nl + 1)..];
-                if (line.Length > 0)
+                _buf.Append(value);
+                var text = _buf.ToString();
+                int nl;
+                while ((nl = text.IndexOf('\n')) >= 0)
+                {
+                    var line = text[..nl].TrimEnd('\r');
+                    text = text[(nl + 1)..];
+                    if (line.Length > 0)
+                    {
+                        (lines ??= []).Add(line);
+                    }
+                }
+
+                _buf.Clear();
+                _buf.Append(text);
+            }
+
+            if (lines is not null)
+            {
+                foreach (var line in lines)
                 {
                     onLine(line);
                 }
             }
-
-            _buf.Clear();
-            _buf.Append(text);
         }
     }
 
@@ -555,6 +560,7 @@ public sealed class LspMcpTests : IDisposable
         public int DidChangeCount { get; private set; }
         public bool PullDiagnosticsCalled { get; private set; }
         public bool ShutdownReceived { get; private set; }
+        public Exception? ServerError { get; private set; }
 
         public LspClient Connect(string root)
         {
@@ -563,7 +569,11 @@ public sealed class LspMcpTests : IDisposable
             var serverToClientOut = new AnonymousPipeServerStream(PipeDirection.Out);
             var serverToClientIn = new AnonymousPipeClientStream(PipeDirection.In, serverToClientOut.ClientSafePipeHandle);
 
-            _ = Task.Run(() => ServeLoopAsync(clientToServerIn, serverToClientOut));
+            _ = Task.Factory.StartNew(
+                () => ServeLoop(clientToServerIn, serverToClientOut),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
             return new LspClient(root, clientToServerOut, serverToClientIn, onDispose: () =>
             {
                 clientToServerOut.Dispose();
@@ -571,23 +581,18 @@ public sealed class LspMcpTests : IDisposable
             });
         }
 
-        private async Task ServeLoopAsync(Stream input, Stream output)
+        private void ServeLoop(Stream input, Stream output)
         {
-            var writeLock = new SemaphoreSlim(1, 1);
-            async Task SendAsync(JsonObject msg)
+            var writeLock = new Lock();
+            void Send(JsonObject msg)
             {
                 var body = Encoding.UTF8.GetBytes(AiflowJson.Line(msg));
                 var header = Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n");
-                await writeLock.WaitAsync().ConfigureAwait(false);
-                try
+                lock (writeLock)
                 {
-                    await output.WriteAsync(header).ConfigureAwait(false);
-                    await output.WriteAsync(body).ConfigureAwait(false);
-                    await output.FlushAsync().ConfigureAwait(false);
-                }
-                finally
-                {
-                    writeLock.Release();
+                    output.Write(header, 0, header.Length);
+                    output.Write(body, 0, body.Length);
+                    output.Flush();
                 }
             }
 
@@ -596,7 +601,7 @@ public sealed class LspMcpTests : IDisposable
                 using var buffered = new BufferedStream(input);
                 while (true)
                 {
-                    var len = await ReadLengthAsync(buffered).ConfigureAwait(false);
+                    var len = ReadLength(buffered);
                     if (len is null)
                     {
                         break;
@@ -606,7 +611,7 @@ public sealed class LspMcpTests : IDisposable
                     var off = 0;
                     while (off < buf.Length)
                     {
-                        var r = await buffered.ReadAsync(buf.AsMemory(off, buf.Length - off)).ConfigureAwait(false);
+                        var r = buffered.Read(buf, off, buf.Length - off);
                         if (r == 0)
                         {
                             return;
@@ -656,42 +661,42 @@ public sealed class LspMcpTests : IDisposable
                                 caps["diagnosticProvider"] = new JsonObject { ["interFileDependencies"] = false, ["workspaceDiagnostics"] = false };
                             }
 
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
                                 ["result"] = new JsonObject { ["capabilities"] = caps },
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "initialized":
                             // Send server-to-client requests like csharp-ls does
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = 9001,
                                 ["method"] = "workspace/configuration",
                                 ["params"] = new JsonObject { ["items"] = new JsonArray(new JsonObject { ["section"] = "csharp" }) },
-                            }).ConfigureAwait(false);
-                            await SendAsync(new JsonObject
+                            });
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = 9002,
                                 ["method"] = "client/registerCapability",
                                 ["params"] = new JsonObject { ["registrations"] = new JsonArray() },
-                            }).ConfigureAwait(false);
-                            await SendAsync(new JsonObject
+                            });
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = 9003,
                                 ["method"] = "window/workDoneProgress/create",
                                 ["params"] = new JsonObject { ["token"] = "idx" },
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "textDocument/didOpen":
                             DidOpenCount++;
                             if (!supportsPullDiagnostics)
                             {
-                                await SendAsync(new JsonObject
+                                Send(new JsonObject
                                 {
                                     ["jsonrpc"] = "2.0",
                                     ["method"] = "textDocument/publishDiagnostics",
@@ -714,7 +719,7 @@ public sealed class LspMcpTests : IDisposable
                                                 ["range"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 1, ["character"] = 0 }, ["end"] = new JsonObject { ["line"] = 1, ["character"] = 5 } },
                                             }),
                                     },
-                                }).ConfigureAwait(false);
+                                });
                             }
 
                             break;
@@ -722,7 +727,7 @@ public sealed class LspMcpTests : IDisposable
                             DidChangeCount++;
                             break;
                         case "textDocument/definition":
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
@@ -735,10 +740,10 @@ public sealed class LspMcpTests : IDisposable
                                         ["end"] = new JsonObject { ["line"] = 1, ["character"] = 40 },
                                     },
                                 }),
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "textDocument/hover":
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
@@ -750,10 +755,10 @@ public sealed class LspMcpTests : IDisposable
                                         ["value"] = "```csharp\nclass Greeter // Привет 🚀\n```",
                                     },
                                 },
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "textDocument/documentSymbol":
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
@@ -764,11 +769,11 @@ public sealed class LspMcpTests : IDisposable
                                     ["range"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 1, ["character"] = 0 }, ["end"] = new JsonObject { ["line"] = 1, ["character"] = 45 } },
                                     ["selectionRange"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 1, ["character"] = 13 }, ["end"] = new JsonObject { ["line"] = 1, ["character"] = 20 } },
                                 }),
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "textDocument/diagnostic":
                             PullDiagnosticsCalled = true;
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
@@ -784,24 +789,28 @@ public sealed class LspMcpTests : IDisposable
                                         ["range"] = new JsonObject { ["start"] = new JsonObject { ["line"] = 0, ["character"] = 0 }, ["end"] = new JsonObject { ["line"] = 0, ["character"] = 5 } },
                                     }),
                                 },
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "shutdown":
                             ShutdownReceived = true;
-                            await SendAsync(new JsonObject
+                            Send(new JsonObject
                             {
                                 ["jsonrpc"] = "2.0",
                                 ["id"] = id!.DeepClone(),
                                 ["result"] = null,
-                            }).ConfigureAwait(false);
+                            });
                             break;
                         case "exit":
                             return;
                     }
                 }
             }
-            catch
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
+            }
+            catch (Exception e)
+            {
+                ServerError = e;
             }
             finally
             {
@@ -810,7 +819,7 @@ public sealed class LspMcpTests : IDisposable
             }
         }
 
-        private static async Task<int?> ReadLengthAsync(Stream stream)
+        private static int? ReadLength(Stream stream)
         {
             var line = new List<byte>();
             var b = new byte[1];
@@ -820,7 +829,7 @@ public sealed class LspMcpTests : IDisposable
                 line.Clear();
                 while (true)
                 {
-                    if (await stream.ReadAsync(b.AsMemory(0, 1)).ConfigureAwait(false) == 0)
+                    if (stream.Read(b, 0, 1) == 0)
                     {
                         return null;
                     }

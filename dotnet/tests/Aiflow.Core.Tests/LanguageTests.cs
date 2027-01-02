@@ -29,7 +29,7 @@ public sealed class LanguageTests : IDisposable
         Environment.SetEnvironmentVariable("AIFLOW_HOME", _savedHome);
         Environment.SetEnvironmentVariable("AIFLOW_LANG", _savedLang);
         Lang.Forget();
-        Directory.Delete(_home, recursive: true);
+        Aiflow.Testing.TempDirs.Delete(_home);
     }
 
     [Fact]

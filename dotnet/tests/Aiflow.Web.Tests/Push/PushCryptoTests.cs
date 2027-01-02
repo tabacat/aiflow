@@ -91,7 +91,7 @@ public sealed class PushCryptoTests
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(folder);
         }
     }
 

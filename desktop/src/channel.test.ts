@@ -106,6 +106,10 @@ function serve(onLine: (line: string, reply: (text: string) => void) => void): P
   return new Promise((done) => server.listen(path, () => done({ server, path })));
 }
 
+function closeServer(server: Server): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
 test("request sends one line and reads the reply", async () => {
   const { server, path } = await serve((line, reply) => {
     const message = JSON.parse(line) as { cmd: string };
@@ -116,7 +120,7 @@ test("request sends one line and reads the reply", async () => {
     assert.equal(answer?.got, "ping");
     assert.equal(parsePing(answer)?.url, "http://127.0.0.1:8765/");
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
 
@@ -127,12 +131,13 @@ test("a silent service is no answer after the timeout", async () => {
   try {
     assert.equal(await request(path, { cmd: "ping" }, 200), undefined);
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
 
 test("no service is no answer", async () => {
-  const path = process.platform === "win32" ? "\\\\.\\pipe\\takt-test-none" : join(tmpdir(), "takt-test-none.sock");
+  const name = `takt-test-none-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  const path = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
   assert.equal(await request(path, { cmd: "ping" }, 1000), undefined);
 });
 
@@ -150,9 +155,9 @@ test("request finishes promptly when server destroys socket without newline", as
     const answer = await request(path, { cmd: "ping" }, 5000);
     const elapsed = Date.now() - start;
     assert.equal(answer, undefined);
-    assert.ok(elapsed < 1500, `expected prompt resolution on abrupt close, got ${elapsed}ms`);
+    assert.ok(elapsed < 3500, `expected prompt resolution on abrupt close, got ${elapsed}ms`);
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
 

@@ -16,10 +16,7 @@ public sealed class GitHookCommandTests : IDisposable
     public void Dispose()
     {
         CliRegistry.Current = _savedRegistry;
-        if (Directory.Exists(_dir))
-        {
-            Directory.Delete(_dir, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_dir);
     }
 
     private string WriteMsg(string content)

@@ -10,7 +10,7 @@ public sealed class PluginTextFilesTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("aiflow-texts-").FullName;
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_home);
 
     [Fact]
     public void A_catalog_has_entries_with_both_forms()

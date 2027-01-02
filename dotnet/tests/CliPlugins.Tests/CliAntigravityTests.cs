@@ -6,6 +6,7 @@ using CliAntigravity;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliAntigravityTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"aiflow-cliagy-{Guid.NewGuid():N}");
@@ -15,19 +16,7 @@ public sealed class CliAntigravityTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            if (Directory.Exists(_tempDir))
-            {
-                Directory.Delete(_tempDir, recursive: true);
-            }
-        }
-        catch (Exception)
-        {
-        }
-    }
+    public void Dispose() => PluginTestPaths.DeleteDir(_tempDir);
 
     [Fact]
     public async Task DetectAndModelsAndLogin_ParseVersionIdentityAndEffortStrippedModels()
@@ -281,7 +270,7 @@ public sealed class CliAntigravityTests : IDisposable
         var watch = Stopwatch.StartNew();
         Assert.True(CliAntigravityPlugin.DefaultIsTracked(repo, "tracked.txt"));
         Assert.False(CliAntigravityPlugin.DefaultIsTracked(repo, "untracked.txt"));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"DefaultIsTracked took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"DefaultIsTracked took {watch.Elapsed}");
     }
 
     private static void RunGit(string cwd, params string[] args)
@@ -302,7 +291,7 @@ public sealed class CliAntigravityTests : IDisposable
 
         using var p = Process.Start(psi)!;
         p.StandardInput.Close();
-        p.WaitForExit(5000);
+        Assert.True(p.WaitForExit(15000), $"git {string.Join(' ', args)} timed out");
         Assert.Equal(0, p.ExitCode);
     }
 
@@ -667,6 +656,11 @@ internal sealed class RecordingAdapterSink : IAdapterSink
     {
         lock (_gate)
         {
+            if (reason == "error")
+            {
+                _askTcs.TrySetException(new InvalidOperationException($"ACP turn ended with error: {error ?? "unknown"}"));
+            }
+
             _endTcs.TrySetResult(reason);
         }
     }

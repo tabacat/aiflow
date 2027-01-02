@@ -7,10 +7,7 @@ public sealed class WorktreePathsTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_tmp))
-        {
-            Directory.Delete(_tmp, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_tmp);
     }
 
     [Fact]

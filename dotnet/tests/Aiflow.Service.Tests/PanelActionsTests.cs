@@ -100,7 +100,7 @@ public sealed class PanelActionsTests : PanelCase
         TcpListener? listener = null;
         var port = 0;
         var other = address == "::1" ? IPAddress.Loopback : IPAddress.IPv6Loopback;
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < 30; i++)
         {
             var candidate = new TcpListener(IPAddress.Parse(address), 0);
             candidate.Start();
@@ -1120,15 +1120,7 @@ public sealed class PanelActionsTests : PanelCase
         return dir;
     }
 
-    private static void Drop(string dir)
-    {
-        foreach (var f in Directory.EnumerateFiles(Path.GetDirectoryName(dir)!, "*", SearchOption.AllDirectories))
-        {
-            File.SetAttributes(f, FileAttributes.Normal);
-        }
-
-        Directory.Delete(Path.GetDirectoryName(dir)!, recursive: true);
-    }
+    private static void Drop(string dir) => Aiflow.Testing.TempDirs.Delete(Path.GetDirectoryName(dir)!);
 
     private static (int Status, JsonObject Body) AddProject(LocalActions actions, string path, string baseBranch = "main", int concurrency = 2,
         int reviews = 2) =>
@@ -1476,10 +1468,7 @@ public sealed class PanelActionsTests : PanelCase
         Assert.Equal((20, true), ((int)Updating()!["percent"]!, (bool)Updating()!["preparing"]!));
 
         steps.SetException(new AiflowError("no space"));
-        for (var i = 0; i < 100 && Updating()!["error"] is null; i++)
-        {
-            await Task.Delay(20);
-        }
+        await Aiflow.Testing.TestWait.WaitUntilAsync(() => Updating()!["error"] is not null, TimeSpan.FromSeconds(15), "Update error did not appear.");
 
         Assert.Equal("no space", JsonRead.Str(Updating()!["error"]));
     }

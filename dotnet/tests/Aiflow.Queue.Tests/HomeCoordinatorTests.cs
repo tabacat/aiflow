@@ -17,7 +17,7 @@ public sealed class HomeCoordinatorTests : IDisposable
 
     public void Dispose()
     {
-        Directory.Delete(_home, recursive: true);
+        Aiflow.Testing.TempDirs.Delete(_home);
         _env.Dispose();
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
@@ -128,15 +129,15 @@ public class NodeServerStub : IAsyncDisposable
     /// <summary>Waits until <paramref name="condition"/> holds; false after <paramref name="timeout"/>.</summary>
     public static bool WaitFor(Func<bool> condition, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
+        var start = Stopwatch.GetTimestamp();
         while (!condition())
         {
-            if (DateTime.UtcNow >= deadline)
+            if (Stopwatch.GetElapsedTime(start) >= timeout)
             {
                 return false;
             }
 
-            Thread.Sleep(20);
+            Thread.Sleep(15);
         }
 
         return true;
@@ -337,8 +338,9 @@ public class NodeServerStub : IAsyncDisposable
     /// <summary>The long poll: waits up to <paramref name="wait"/> seconds (at most 30) for a command.</summary>
     private async Task WaitForCommandsAsync(int wait)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(Math.Clamp(wait, 0, 30));
-        while (Commands.IsEmpty && DateTime.UtcNow < deadline && !_closing.IsCancellationRequested)
+        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, 30));
+        var start = Stopwatch.GetTimestamp();
+        while (Commands.IsEmpty && Stopwatch.GetElapsedTime(start) < limit && !_closing.IsCancellationRequested)
         {
             await Task.Delay(20);
         }

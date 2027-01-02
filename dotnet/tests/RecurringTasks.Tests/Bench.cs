@@ -53,7 +53,25 @@ internal sealed class Bench : TimeProvider, IDisposable
     public void Dispose()
     {
         Runner.Dispose();
-        Directory.Delete(Folder, recursive: true);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(Folder))
+                {
+                    Directory.Delete(Folder, recursive: true);
+                }
+
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 2)
+                {
+                    Thread.Sleep(50 * (attempt + 1));
+                }
+            }
+        }
     }
 
     /// <summary>The status and the JSON of an answer for the page.</summary>
