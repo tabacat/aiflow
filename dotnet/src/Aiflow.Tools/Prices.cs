@@ -8,7 +8,7 @@ namespace Aiflow.Tools;
 public readonly record struct Price(double Input, double Output, double CacheRead);
 
 /// <summary>
-/// Anthropic API prices and the cost of a usage record. A cache write is priced from the input price: ×1.25 for
+/// API prices and the cost of a usage record. A cache write is priced from the input price: ×1.25 for
 /// 5 minutes, ×2 for an hour. It is an estimate of "what it would cost on the API": on a subscription
 /// tokens are not paid for. Own prices are in <c>~/.takt/config.json</c>:
 /// <c>"prices": {"&lt;model id prefix&gt;": {"input": …, "output": …, "cache_read": …}}</c>. A model takes the price of
@@ -37,6 +37,18 @@ public static class Prices
         new("claude-haiku-5-5", new(0.10, 0.50, 0.01)), new("claude-haiku-4-5", new(1.0, 5.0, 0.10)),
         // DeepSeek flash, the off-peak list rate of the official API (opencode reports a cost of 0 for it)
         new("deepseek-v4.1-flash", new(0.15, 0.60, 0.003)), new("deepseek-flash", new(0.15, 0.60, 0.003)),
+        // Gemini 4 / Antigravity models (implicit caching 95% discount = 0.05× input)
+        new("gemini-4-carbon", new(4.0, 20.0, 0.20)),
+        new("gemini-4-neon", new(3.0, 15.0, 0.15)),
+        new("gemini-helium", new(1.50, 7.50, 0.075)), new("gemini-4-helium", new(1.50, 7.50, 0.075)),
+        new("gemini-4-hydrogen", new(1.50, 7.50, 0.075)),
+        new("gemini-4-argon", new(4.0, 20.0, 0.20)), new("gemini-argon", new(4.0, 20.0, 0.20)),
+        // Earlier Gemini models
+        new("gemini-3.1-pro", new(2.0, 12.0, 0.20)), new("gemini-3-pro", new(2.0, 12.0, 0.20)),
+        new("gemini-3.8-flash", new(1.50, 7.50, 0.15)), new("gemini-3.5-flash", new(1.50, 7.50, 0.15)),
+        new("gemini-3.5-flash-lite", new(0.30, 2.50, 0.03)),
+        new("gemini-3-flash", new(0.50, 3.0, 0.05)),
+        new("gemini-2.5-pro", new(1.25, 10.0, 0.125)), new("gemini-2.5-flash", new(0.30, 2.50, 0.03)),
     ];
 
     /// <summary>The built-in prices plus own ones from <c>~/.takt/config.json</c>.</summary>

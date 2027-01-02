@@ -296,7 +296,7 @@ public sealed class HolderTests : IDisposable
     }
 
     [Fact]
-    public void Antigravity_multi_turn_usage_round_trips_with_exact_counts_and_unpriced_cost()
+    public void Antigravity_multi_turn_usage_round_trips_with_exact_counts_and_built_in_cost()
     {
         var sid = "antigravity-0000c0de";
         HostedSessions.Write(new JsonObject
@@ -331,10 +331,11 @@ public sealed class HolderTests : IDisposable
             (N(modelRow["input"]), N(modelRow["output"]), N(modelRow["cache_read"]), N(modelRow["cache_write"])));
         Assert.Equal(32289.0 / (33194 + 32289) * 100.0, Usage.CacheHitRate(modelRow)!.Value, 6);
 
-        var (unpricedUsage, unpricedTotal, unknown) = Prices.Priced(byModel, Prices.Table());
-        Assert.Null(unpricedUsage["gemini-4-neon"]!["cost"]);
-        Assert.Equal(0.0, unpricedTotal);
-        Assert.Equal(["gemini-4-neon"], unknown);
+        var (builtInUsage, builtInTotal, unknown) = Prices.Priced(byModel, Prices.Table());
+        var expectedBuiltIn = (33194 * 3.0 + 1349 * 15.0 + 32289 * 0.15) / 1_000_000;
+        Assert.Equal(expectedBuiltIn, builtInUsage["gemini-4-neon"]!["cost"]!.GetValue<double>(), 9);
+        Assert.Equal(expectedBuiltIn, builtInTotal, 9);
+        Assert.Empty(unknown);
 
         var customPrices = new Dictionary<string, Price>(Prices.Table(), StringComparer.Ordinal)
         {
