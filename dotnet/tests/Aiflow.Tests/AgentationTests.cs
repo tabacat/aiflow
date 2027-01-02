@@ -140,7 +140,7 @@ public sealed class AgentationTests : IDisposable
     {
         LiveSession("a");
         LiveSession("b");
-        var src = Path.Combine(_p.Root, ".claude", "worktrees", "b", "src", "App.tsx");
+        var src = Path.Combine(_p.Root, ".takt", "worktrees", "b", "src", "App.tsx");
         var ev = Agentation.AnnotationEvent(Annotation(extra: new JsonObject { ["sourceFile"] = $"{src}:12:4" }), "http://localhost:9999/")!;
         Assert.Equal(src, JsonRead.Str(ev["path"]));
         Assert.Equal("b", JsonRead.Str(Submit(ev)["task"]));

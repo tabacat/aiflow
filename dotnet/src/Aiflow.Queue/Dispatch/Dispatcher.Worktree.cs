@@ -31,7 +31,7 @@ public partial class Dispatcher
             {
                 if (AgeMinutes(setup["wanted"]) > 10)
                 {
-                    t.Remove("setup"); // still no worktree: the session does not work in .claude/worktrees
+                    t.Remove("setup"); // still no worktree: the session does not work in a task worktree
                 }
 
                 return;
@@ -92,7 +92,8 @@ public partial class Dispatcher
     }
 
     /// <summary>
-    /// Removes the worktree of a finished task (<c>.claude/worktrees/&lt;id&gt;</c>) <c>worktree_keep_hours</c> after
+    /// Removes the worktree of a finished task (<c>.takt/worktrees/&lt;id&gt;</c> or legacy
+    /// <c>.claude/worktrees/&lt;id&gt;</c>) <c>worktree_keep_hours</c> after
     /// its end or its return (<see cref="WorktreeReturned"/>), when no session of the task works or waits for the user's answer and no review runs; by
     /// a background process, one worktree at a time in the project. The branch stays, uncommitted work goes to <c>git stash</c>. Returns whether the task changed.
     /// </summary>
@@ -265,11 +266,12 @@ public partial class Dispatcher
             t.Remove("worktree_drop");
             t["worktree_dropped"] = "kept"; // no more tries: the worktree stays, the user is told
             var reason = HumanCodes.ShortReason(why, 160);
+            var rel = Path.GetRelativePath(Root, WorktreeOf(id)).Replace('\\', '/');
             Emit(t, "error", Lang.L(
-                $"{id}: рабочую копию .claude/worktrees/{id} удалить не удалось ({reason}). Удалите её сами, когда "
-                + $"закроете программы, которые держат её файлы: git worktree remove --force .claude/worktrees/{id}",
-                $"{id}: could not remove the worktree .claude/worktrees/{id} ({reason}). Remove it yourself after you "
-                + $"close the programs that hold its files: git worktree remove --force .claude/worktrees/{id}"),
+                $"{id}: рабочую копию {rel} удалить не удалось ({reason}). Удалите её сами, когда "
+                + $"закроете программы, которые держат её файлы: git worktree remove --force {rel}",
+                $"{id}: could not remove the worktree {rel} ({reason}). Remove it yourself after you "
+                + $"close the programs that hold its files: git worktree remove --force {rel}"),
                 key: "worktree_drop");
         }
         else
@@ -286,7 +288,7 @@ public partial class Dispatcher
         return true;
     }
 
-    private string WorktreeOf(string id) => Path.Combine(Root, ".claude", "worktrees", id);
+    private string WorktreeOf(string id) => WorktreePaths.Resolve(Root, id);
 
     private void ForgetDropResult(string id)
     {

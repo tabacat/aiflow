@@ -145,7 +145,7 @@ public sealed class ServeCommandTests : CliCase
     [Fact]
     public void Falls_back_to_ui_preview_when_dev_server_is_unset()
     {
-        var webDir = Path.Combine(Store.Root, ".claude", "worktrees", "live", "web");
+        var webDir = Path.Combine(Store.Root, ".takt", "worktrees", "live", "web");
         Directory.CreateDirectory(webDir);
         SetConfig(new JsonObject { ["ui_preview"] = new JsonObject { ["command"] = Server(), ["dir"] = "web" } });
 

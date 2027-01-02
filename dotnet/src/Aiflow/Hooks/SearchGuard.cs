@@ -1151,7 +1151,7 @@ public static partial class SearchGuard
     private static partial Regex FileName();
 
     // where a search is allowed: logs and temporary folders are not the project's code
-    [GeneratedRegex(@"JOB_DIR|\$(?:env:|\{)?(?:TEMP|TMP|TMPDIR)\b|%(?:TEMP|TMP)%|(?:^|[/\\])(?:tmp|temp)(?:[/\\]|$)|\.log$|\.(?:takt|aiflow)\b",
+    [GeneratedRegex(@"JOB_DIR|\$(?:env:|\{)?(?:TEMP|TMP|TMPDIR)\b|%(?:TEMP|TMP)%|(?:^|[/\\])(?:tmp|temp)(?:[/\\]|$)|\.log$|\.(?:takt(?![/\\]worktrees(?:[/\\]|$))|aiflow)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex Scratch();
 

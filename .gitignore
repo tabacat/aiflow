@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .aiflow/
+.takt/
 .claude/worktrees/
 dotnet/artifacts/
 tools/readme-shots/node_modules/

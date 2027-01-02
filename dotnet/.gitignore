@@ -1,4 +1,5 @@
 .aiflow/
+.takt/
 .claude/worktrees/
 
 # .NET

@@ -74,7 +74,7 @@ public sealed class Store
     public static string StateDir(string root)
     {
         var fresh = Path.Combine(root, StateDirName);
-        if (Exists(fresh))
+        if (File.Exists(Path.Combine(fresh, "config.json")))
         {
             return fresh;
         }
@@ -96,7 +96,7 @@ public sealed class Store
     public static string? MigrateStateDir(string root, TimeProvider? clock = null)
     {
         var fresh = Path.Combine(root, StateDirName);
-        if (Exists(fresh))
+        if (File.Exists(fresh) || File.Exists(Path.Combine(fresh, "config.json")))
         {
             return null;
         }
@@ -122,7 +122,39 @@ public sealed class Store
             return null;
         }
 
-        Directory.Move(old, fresh);
+        if (!Directory.Exists(fresh))
+        {
+            Directory.Move(old, fresh);
+        }
+        else
+        {
+            foreach (var entry in Directory.GetFileSystemEntries(old))
+            {
+                var name = Path.GetFileName(entry);
+                if (string.Equals(name, WorktreePaths.DirName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var dest = Path.Combine(fresh, name);
+                if (Directory.Exists(entry))
+                {
+                    if (!Exists(dest))
+                    {
+                        Directory.Move(entry, dest);
+                    }
+                }
+                else if (!Exists(dest))
+                {
+                    File.Move(entry, dest);
+                }
+            }
+
+            if (Directory.GetFileSystemEntries(old).Length == 0)
+            {
+                Directory.Delete(old);
+            }
+        }
         var store = new Store(root, clock);
         var configPath = Path.Combine(fresh, "config.json");
         var oldGlob = oldName + "/**";

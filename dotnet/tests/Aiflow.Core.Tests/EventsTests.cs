@@ -22,6 +22,7 @@ public sealed class EventsTests : IDisposable
         AiflowJson.Write(ServeFile.ServePath(_p.Store, "d"), new JsonObject { ["web"] = new JsonObject { ["port"] = 5190 } });
         Assert.Equal("a", Task(Submit(new JsonObject { ["task"] = "a" })));
         Assert.Equal("b", Task(Submit(new JsonObject { ["branch"] = "ai/b" })));
+        Assert.Equal("c", Task(Submit(new JsonObject { ["path"] = Path.Combine(_p.Root, ".takt", "worktrees", "c", "src") })));
         Assert.Equal("c", Task(Submit(new JsonObject { ["path"] = Path.Combine(_p.Root, ".claude", "worktrees", "c", "src") })));
         Assert.Equal("d", Task(Submit(new JsonObject { ["port"] = 5190 })));
         Assert.Equal("d", Task(Submit(new JsonObject { ["port"] = "5190" })));
@@ -108,7 +109,7 @@ public sealed class EventsTests : IDisposable
     {
         Add("a", "session");
         Add("b", "session");
-        Assert.False(Ok(Submit(new JsonObject { ["path"] = Path.Combine(".claude", "worktrees", "a") })));
+        Assert.False(Ok(Submit(new JsonObject { ["path"] = Path.Combine(".takt", "worktrees", "a") })));
     }
 
     [SkippableFact]
@@ -116,7 +117,7 @@ public sealed class EventsTests : IDisposable
     {
         Add("a", "session");
         Add("b", "session");
-        var worktree = Path.Combine(_p.Root, ".claude", "worktrees", "a");
+        var worktree = Path.Combine(_p.Root, ".takt", "worktrees", "a");
         Directory.CreateDirectory(Path.Combine(worktree, "src"));
         var link = Path.Combine(_p.Tmp, "link");
         Skip.IfNot(MakeLink(link, worktree), "neither a symbolic link nor a junction can be created here");

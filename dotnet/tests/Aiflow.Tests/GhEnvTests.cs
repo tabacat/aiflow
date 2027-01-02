@@ -15,7 +15,7 @@ public sealed class GhEnvTests : CliCase
 
     public GhEnvTests()
     {
-        Directory.CreateDirectory(Path.Combine(Root, ".claude", "worktrees", "t"));
+        Directory.CreateDirectory(Path.Combine(Root, ".takt", "worktrees", "t"));
         _envFile = Path.Combine(Tmp, "env.sh");
         File.WriteAllText(_envFile, "export A=1\n", new UTF8Encoding(false));
         Variables["CLAUDE_ENV_FILE"] = _envFile;
@@ -25,7 +25,7 @@ public sealed class GhEnvTests : CliCase
     public void SessionOfAProjectWithAnAccountGetsAGhWrapper()
     {
         SetConfig(new() { ["gh_account"] = "anon-cat" });
-        var text = Hook(Path.Combine(Root, ".claude", "worktrees", "t"));
+        var text = Hook(Path.Combine(Root, ".takt", "worktrees", "t"));
         Assert.StartsWith("export A=1\n", text, StringComparison.Ordinal); // the other lines of the file stay
         Assert.Contains("--user anon-cat", text, StringComparison.Ordinal);
         Assert.DoesNotContain("tok-", text, StringComparison.Ordinal); // no token in the file: gh gives it at the call

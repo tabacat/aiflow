@@ -102,15 +102,14 @@ public sealed partial class SessionTabs(ServiceSeams seams)
     /// </summary>
     public static string SessionDir(string root, JsonObject t, JsonObject entry)
     {
-        foreach (var p in new[] { JsonRead.AsString(entry["cwd"]), Path.Combine(root, ".claude", "worktrees", JsonRead.Str(JsonRead.Or(t["id"], string.Empty))) })
+        var cwd = JsonRead.AsString(entry["cwd"]);
+        if (!string.IsNullOrEmpty(cwd) && Directory.Exists(cwd))
         {
-            if (!string.IsNullOrEmpty(p) && Directory.Exists(p))
-            {
-                return p;
-            }
+            return cwd;
         }
 
-        return root;
+        var tid = JsonRead.Str(JsonRead.Or(t["id"], string.Empty));
+        return tid.Length > 0 ? WorktreePaths.FindExisting(root, tid) ?? root : root;
     }
 
     /// <summary>

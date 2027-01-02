@@ -563,10 +563,9 @@ public static class WorktreeCommands
             return status == "done" ? 0 : 1;
         }
 
-        string home, real;
+        string real;
         try
         {
-            home = RealPath.Resolve(Path.Combine(root, ".claude", "worktrees"));
             real = RealPath.Resolve(dir);
         }
         catch (IOException e)
@@ -574,8 +573,8 @@ public static class WorktreeCommands
             return Finish("failed", error: e.Message);
         }
 
-        // only the folder of this task in .claude/worktrees is removed: never the repository itself or anything near it
-        if (Path.GetDirectoryName(real) is not { } parent || !RealPath.Same(parent, home) || Path.GetFileName(real) != id)
+        // only the folder of this task in .takt/worktrees (or legacy .claude/worktrees) is removed: never the repository itself or anything near it
+        if (Path.GetDirectoryName(real) is not { } parent || !WorktreePaths.IsKnownWorktreesParent(root, parent) || Path.GetFileName(real) != id)
         {
             return Finish("failed", error: Lang.L($"{dir} — не рабочая копия задачи {id}", $"{dir} is not the worktree of the task {id}"));
         }
