@@ -120,7 +120,7 @@ public abstract class GoalCase : BaseCase
     }
 
     private sealed class Stopping(Store store, SessionClis clis, IGh gh, DispatchSpawners spawners, string tid, string code, string reason)
-        : Dispatcher(store, clis, gh, spawners, mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true))
+        : Dispatcher(store, clis, gh, spawners, mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true), network: new FakeNetworkProbe())
     {
         protected override void Advance(JsonObject t)
         {

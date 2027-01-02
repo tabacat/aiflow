@@ -209,6 +209,7 @@ public static partial class ViewState
         }
 
         return !File.Exists(ServeFile.ServePath(store, id)) && !JsonRead.Truthy(t["limit_stopped"])
+            && !JsonRead.Truthy(t[TaskKeys.NetworkStopped])
             && JsonRead.AsString(CurrentSession(t, sessions)["state"]) != "working";
     }
 
@@ -416,7 +417,8 @@ public static partial class ViewState
     // stop at the usage limit has its own text
     private static JsonObject? SessionError(JsonObject t, JsonObject cur, JsonObject? sessions, bool terminal)
     {
-        if (terminal || JsonRead.Truthy(t["limit_stopped"]) || JsonRead.AsString(cur["id"]) is not { } id
+        if (terminal || JsonRead.Truthy(t["limit_stopped"]) || JsonRead.Truthy(t[TaskKeys.NetworkStopped])
+            || JsonRead.AsString(cur["id"]) is not { } id
             || Obj(sessions?[id]) is not { } live || Text(live["error"]) is not { Length: > 0 } text)
         {
             return null;
@@ -668,6 +670,12 @@ public static partial class ViewState
         if (JsonRead.Truthy(t["limit_stopped"]) && !terminal)
         {
             return LimitText(q, clock);
+        }
+
+        if (JsonRead.Truthy(t[TaskKeys.NetworkStopped]) && !terminal)
+        {
+            return Lang.L("нет сети — перезапустится автоматически при появлении связи",
+                "no network — will restart automatically when online");
         }
 
         if (StopText(t, st) is { } stopped)

@@ -325,12 +325,52 @@ public static partial class HostedSessions
             entry["limit"] = limit; // the holder knows it from the CLI: the queue does not guess by the error and the journal
         }
 
+        if (JsonRead.Truthy(record["started_at"]))
+        {
+            entry["startedAt"] = record["started_at"]!.DeepClone();
+        }
+
         if (JsonRead.Truthy(record["model"]))
         {
             entry["model"] = record["model"]!.DeepClone();
         }
 
         return entry;
+    }
+
+    /// <summary>
+    /// Scans the tail of <c>&lt;sid&gt;.jsonl</c> from the last <c>turn_start</c> and returns <see langword="true"/>
+    /// iff any output event (<c>text</c>, <c>reasoning</c>, <c>tool</c>, <c>ask</c>, <c>turn_end</c>) exists in the
+    /// current turn.
+    /// </summary>
+    public static bool TurnHasOutput(string sid, string? home = null)
+    {
+        var path = EventLog(sid, home);
+        if (Transcripts.Tail(path, 200_000) is not { Length: > 0 } tail)
+        {
+            return false;
+        }
+
+        foreach (var line in Enumerable.Reverse(TextTools.SplitLines(tail)))
+        {
+            if (Parse(line) is not { } obj)
+            {
+                continue;
+            }
+
+            var kind = JsonRead.AsString(obj["kind"]);
+            if (kind is "text" or "reasoning" or "tool" or "ask" or "turn_end")
+            {
+                return true;
+            }
+
+            if (kind == "turn_start" || JsonRead.AsString(obj["aiflow"]) == "turn")
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Appends one line to the event log.</summary>

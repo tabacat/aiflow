@@ -26,7 +26,7 @@ public sealed class AgentCliSessionTests : ProjectCase
     {
         var opencode = new FakeAgentCli("opencode", Store.Root) { RunTurns = false, KeepHolder = true };
         var dispatcher = new Dispatcher(Store, new SessionClis([Claude, opencode.Cli]), Gh, Spawners,
-            mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true));
+            mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true), network: NetProbe);
         SetConfig(new JsonObject { ["worker_tool"] = "opencode" });
         Add("live", new JsonObject { ["kind"] = "session" });
         dispatcher.Tick();

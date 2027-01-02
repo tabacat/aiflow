@@ -272,7 +272,7 @@ public sealed class ProjectOptionsTests : IDisposable
             "goal_max_rounds", "plan_check_rounds", "plan_check_wait_minutes", "max_rounds", "retry_rounds", "reviewer_session",
             "reviewer_idle_minutes", "reviewer_timeout_minutes", "auto_review", "review_during_ci", "review_concurrency",
             "ci_timeout_minutes", "max_ci_fixes", "merge_wait_minutes", "base_fix", "base_fix_reruns", "base_infra_rerun_minutes",
-            "explorer", "search_guard", "background_idle_minutes", "auto_resume", "rate_limit_pause_minutes", "answered_ttl_hours",
+            "explorer", "search_guard", "background_idle_minutes", "session_startup_timeout_minutes", "auto_resume", "rate_limit_pause_minutes", "answered_ttl_hours",
             "notify", "desktop_notify", "worktree_keep_hours", "session_keep_days", "files_keep_days",
         ];
 

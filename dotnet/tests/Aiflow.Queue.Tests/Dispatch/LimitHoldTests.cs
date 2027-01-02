@@ -228,7 +228,7 @@ public sealed class LimitHoldTests : GoalCase
     public void Session_moved_to_another_model_waits_for_the_subscription_of_that_model(string entry, string? record, string source, bool held)
     {
         var opencode = new FakeAgentCli("opencode", Store.Root) { RunTurns = false };
-        Dispatcher Queue() => new(Store, new SessionClis([Claude, opencode.Cli]), Gh, Spawners);
+        Dispatcher Queue() => new(Store, new SessionClis([Claude, opencode.Cli]), Gh, Spawners, network: NetProbe);
         SetConfig(new JsonObject { ["planner_tool"] = "opencode" });
         Add("a");
         Queue().Tick();
@@ -256,7 +256,7 @@ public sealed class LimitHoldTests : GoalCase
     public void Launch_and_wake_of_codex_wait_while_a_task_on_claude_goes_on()
     {
         var codex = new FakeCodex(Store.Root) { RunTurns = false };
-        List<JsonObject> Pass() => new Dispatcher(Store, new SessionClis([Claude, codex.Cli]), Gh, Spawners).Tick();
+        List<JsonObject> Pass() => new Dispatcher(Store, new SessionClis([Claude, codex.Cli]), Gh, Spawners, network: NetProbe).Tick();
         Planning("b"); // on Claude
         Claude.FinishTurn(Sid("b", "planner"), minutesAgo: 5);
         SetConfig(new JsonObject { ["planner_tool"] = "codex" });

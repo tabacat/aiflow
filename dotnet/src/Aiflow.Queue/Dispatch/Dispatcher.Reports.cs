@@ -24,6 +24,8 @@ public partial class Dispatcher
         (JsonRead.Or(t["nudged"], null) as JsonObject)?.Remove(role);
         t.Remove("limit_hits");
         t.Remove("api_retries");
+        t.Remove(TaskKeys.NetworkStopped);
+        t.Remove(TaskKeys.NetworkRetries);
         if (role == "planner" && JsonRead.AsString(rep["status"]) == "plan_ready")
         {
             // until this moment the planner saw the amendments (Amendments.Unplanned)

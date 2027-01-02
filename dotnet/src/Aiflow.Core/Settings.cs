@@ -68,6 +68,7 @@ public static class Settings
           "reviewer_idle_minutes": 5,
           "reviewer_timeout_minutes": 45,
           "background_idle_minutes": 30,
+          "session_startup_timeout_minutes": 5,
           "auto_review": true,
           "max_ci_fixes": 5,
           "review_during_ci": true,

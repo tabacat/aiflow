@@ -535,7 +535,7 @@ public sealed class StatsTests : ProjectCase
 public sealed class TaskCrashTests : ProjectCase
 {
     private sealed class Crashing(Store store, SessionClis clis, IGh gh, DispatchSpawners spawners, string tid)
-        : Dispatcher(store, clis, gh, spawners)
+        : Dispatcher(store, clis, gh, spawners, network: new FakeNetworkProbe())
     {
         protected override void Advance(JsonObject t)
         {

@@ -220,7 +220,8 @@ public partial class Dispatcher
         ReleaseLock(t);
         foreach (var key in new[]
         {
-            "auto_resumed", "nudged", "bounced", "limit_hits", "api_retries", "auto_review", "review_retried",
+            "auto_resumed", "nudged", "bounced", "limit_hits", "api_retries", TaskKeys.NetworkStopped, TaskKeys.NetworkRetries,
+            "auto_review", "review_retried",
         })
         {
             t.Remove(key);
@@ -335,7 +336,8 @@ public partial class Dispatcher
     {
         var role = P.StageRole.GetValueOrDefault(stage);
         var e = role is null ? null : Cur(t, role);
-        var stands = SState(e) is "failed" or "stopped" || (SState(e) == "blocked" && JsonRead.Truthy(Sess(e)?["error"]));
+        var stands = SState(e) is "failed" or "stopped" || (SState(e) == "blocked" && JsonRead.Truthy(Sess(e)?["error"]))
+            || JsonRead.Truthy(t[TaskKeys.NetworkStopped]);
         if (role is null || e is null || !stands || (role == "worker" && TaskApproval.Of(t).Reviewed))
         {
             t.Remove("retry_requested");
@@ -348,7 +350,7 @@ public partial class Dispatcher
             return true; // retry_requested stays: the next pass tries again
         }
 
-        foreach (var key in new[] { "retry_requested", "auto_resumed", "nudged", "limit_hits", "api_retries" })
+        foreach (var key in new[] { "retry_requested", "auto_resumed", "nudged", "limit_hits", "api_retries", TaskKeys.NetworkStopped, TaskKeys.NetworkRetries })
         {
             t.Remove(key);
         }

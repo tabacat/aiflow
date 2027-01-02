@@ -246,6 +246,12 @@ public static class TaskKeys
     /// <summary>API connection failures by session: sid → n (in a row), error_at.</summary>
     public const string ApiRetries = "api_retries";
 
+    /// <summary>The session stopped due to network loss: sid, role, at, error; it is woken when online.</summary>
+    public const string NetworkStopped = "network_stopped";
+
+    /// <summary>Network restart attempts by session: sid → n (in a row), at.</summary>
+    public const string NetworkRetries = "network_retries";
+
     // -- plan
 
     /// <summary>The plan review by another model: phase, runs, pid, result.</summary>
@@ -427,6 +433,7 @@ public static class TaskKeys
         Brief, BaseFix, Answer, AgentRun,
         Sessions, Launching, Usage, SessionActivity, Waits, Setup, FilesDropped, AfterMerge,
         ReportSeen, ReportPrev, Bounced, Nudged, AutoResumed, HungJobs, LimitHits, LimitStopped, LimitHold, ApiRetries,
+        NetworkStopped, NetworkRetries,
         PlanCheck, PlanSeenAt, PlanQuestions, Hold, PlanAt, PlanOwed, Revising, ApproveHold, FolderTimes,
         Amendments, AmendLostTold, CommentsSeenAt, CommentsFloor, ForeignTold, LastCommand,
         DepsChecked, DepsPublished, DepsWaitMerge,

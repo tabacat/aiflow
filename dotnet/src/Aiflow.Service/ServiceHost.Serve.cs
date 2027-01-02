@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Text.Json.Nodes;
 using Aiflow.Core;
 using Aiflow.Tools;
@@ -62,7 +63,36 @@ public sealed partial class ServiceHost
         }
 
         void OnExit(object? sender, EventArgs e) => RequestStop();
+        void OnNetwork(object? sender, NetworkAvailabilityEventArgs e)
+        {
+            if (!e.IsAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                NetworkProbe.Default.Invalidate();
+                foreach (var root in Client.Projects())
+                {
+                    Hurry(root);
+                }
+            }
+            catch (Exception)
+            {
+                // best-effort wakeup on OS network callback thread
+            }
+        }
+
         Console.CancelKeyPress += OnCancel;
+        try
+        {
+            NetworkChange.NetworkAvailabilityChanged += OnNetwork;
+        }
+        catch (Exception)
+        {
+            // NetworkChange may be unsupported in restricted environments
+        }
         AppDomain.CurrentDomain.ProcessExit += OnExit;
         var (meterStore, meterWarmer) = StartMeter(home);
         _sessionStore = meterStore;
@@ -141,6 +171,13 @@ public sealed partial class ServiceHost
             _agentChecks.Dispose();
             Console.CancelKeyPress -= OnCancel;
             AppDomain.CurrentDomain.ProcessExit -= OnExit;
+            try
+            {
+                NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
+            }
+            catch (Exception)
+            {
+            }
             _node?.Close(TimeSpan.Zero);
             _node = null;
             WaitInFlight(TimeSpan.FromSeconds(5));

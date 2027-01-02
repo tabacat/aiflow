@@ -405,7 +405,7 @@ public abstract class CliCase : IDisposable
     protected string Sid(string tid, string role) => JsonRead.Str(((JsonArray)Task(tid)["sessions"]![role]!)[^1]!["id"]);
 
     /// <summary>A queue pass of the project (or of <paramref name="store"/>) with the fakes, as a pass of the service.</summary>
-    protected List<JsonObject> Tick(Store? store = null) => new Dispatcher(store ?? Store, Claude.With(Root), Gh, Spawners).Tick();
+    protected List<JsonObject> Tick(Store? store = null) => new Dispatcher(store ?? Store, Claude.With(Root), Gh, Spawners, network: new FakeNetworkProbe()).Tick();
 
     protected void Report(string tid, string role, string status, long? pr = null, string summary = "", string details = "",
         string? complexity = null) =>

@@ -452,4 +452,48 @@ public sealed class HostedSessionsTests : IDisposable
         Assert.Equal((1000L, 200L, 300L), (JsonRead.Int(row["input"]), JsonRead.Int(row["cache_read"]), JsonRead.Int(row["output"])));
     }
 
+    [Fact]
+    public void Entry_includes_startedAt_when_present()
+    {
+        var withStart = HostedSessions.Entry(new JsonObject
+        {
+            ["sid"] = "antigravity-12345678",
+            ["tool"] = "antigravity",
+            ["status"] = HostedSessions.Running,
+            ["started_at"] = "2027-01-02T07:00:00Z",
+        });
+        Assert.Equal("2027-01-02T07:00:00Z", (string?)withStart["startedAt"]);
+
+        var withoutStart = HostedSessions.Entry(new JsonObject
+        {
+            ["sid"] = "antigravity-12345679",
+            ["tool"] = "antigravity",
+            ["status"] = HostedSessions.Running,
+        });
+        Assert.False(withoutStart.ContainsKey("startedAt"));
+    }
+
+    [Fact]
+    public void TurnHasOutput_distinguishes_silent_startup_from_active_turn()
+    {
+        var sid = HostedSessions.NewSid("antigravity");
+        Assert.False(HostedSessions.TurnHasOutput(sid));
+
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "turn_start", ["turn"] = 1 }));
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "user", ["turn"] = 1, ["text"] = "hi" }));
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "usage", ["turn"] = 1 }));
+        Assert.False(HostedSessions.TurnHasOutput(sid));
+
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "reasoning", ["turn"] = 1, ["text"] = "thinking" }));
+        Assert.True(HostedSessions.TurnHasOutput(sid));
+
+        // A new turn starts silent again
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "turn_start", ["turn"] = 2 }));
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "user", ["turn"] = 2, ["text"] = "next" }));
+        Assert.False(HostedSessions.TurnHasOutput(sid));
+
+        HostedSessions.Append(sid, AiflowJson.Line(new JsonObject { ["v"] = 1, ["kind"] = "tool", ["turn"] = 2, ["name"] = "bash" }));
+        Assert.True(HostedSessions.TurnHasOutput(sid));
+    }
+
 }

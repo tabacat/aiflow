@@ -186,6 +186,10 @@ public partial class Dispatcher
             Lost(t, "planner", "planning", Lang.L("сессия пропала", "session gone"),
                 Lang.L("сессия планировщика пропала", "the planner session is gone"));
         }
+        else if (state == "working")
+        {
+            StartupHung(t, "planner");
+        }
     }
 
     /// <summary>
@@ -331,7 +335,7 @@ public partial class Dispatcher
             Lost(t, role, state, Lang.L("сессия пропала", "session gone"),
                 Lang.L($"сессия {role} пропала", $"the {role} session is gone"));
         }
-        else if (st == "working")
+        else if (st == "working" && !StartupHung(t, role))
         {
             HungBackground(t, role);
         }

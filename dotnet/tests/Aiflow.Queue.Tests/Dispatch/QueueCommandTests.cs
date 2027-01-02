@@ -16,7 +16,7 @@ public sealed class QueueCommandTests : BaseCase
     private string QueueFile => Path.Combine(Store.Runs, "queue.json");
 
     protected override Dispatcher NewDispatcher() => new(Store, Clis, _otherGh ?? Gh, Spawners,
-        mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true));
+        mergeInspect: (_, _) => new MergeCheck("wait", string.Empty, 0, true), network: NetProbe);
 
     [Fact]
     public void AFailureLaterInThePassKeepsThePause()
