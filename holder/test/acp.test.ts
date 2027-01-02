@@ -211,6 +211,7 @@ test("leading-slash Windows drive paths on ACP locations and diffs are normalize
     agent.update({
       sessionUpdate: "tool_call",
       toolCallId: "t_read",
+      title: "",
       kind: "read",
       status: "completed",
       locations: [{ path: "/C:/repo/src/app.ts" }],
@@ -227,6 +228,7 @@ test("leading-slash Windows drive paths on ACP locations and diffs are normalize
     agent.update({
       sessionUpdate: "tool_call",
       toolCallId: "t_posix",
+      title: "",
       kind: "read",
       status: "completed",
       locations: [{ path: "/etc/hosts" }],
