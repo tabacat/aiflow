@@ -58,7 +58,7 @@ flowchart TD
 | `simple` | simple task without a plan, or a plan that leaves only routine work | Sonnet, effort `medium` |
 | `complex` | a plan whose implementation is itself hard or large (more than about 600 changed lines) | Opus, effort `high` |
 
-A detailed plan removes the architecture decisions, so the worker mostly executes; CI and review catch misses. Opus on `medium` is enough because the hard thinking is already in the plan. You can name a model for a task in your message ("let fable write the plan", "worker on opus"): the orchestrator sets `planner_model`, `planner_effort`, `worker_model`, `worker_effort` at intake, or runs `takt model <id> …` for a queued task. The setting applies to sessions that have not started. The orchestrator does not select models itself. Revisit the defaults by `rounds` and `usage` in `task.json` and by `takt stats`.
+A detailed plan removes the architecture decisions, so the worker mostly executes; CI and review catch misses. You can name a model for a task in your message ("let fable write the plan", "worker on opus"): the orchestrator sets `planner_model`, `planner_effort`, `worker_model`, `worker_effort` at intake, or runs `takt model <id> …` for a queued task. The setting applies to sessions that have not started. The orchestrator does not select models itself. Revisit the defaults by `rounds` and `usage` in `task.json` and by `takt stats`.
 
 ## 4. Task lifecycle
 
