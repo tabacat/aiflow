@@ -24,8 +24,10 @@
     feedEnd?: Snippet | undefined;
     /** Stands above the message field. */
     actions?: Snippet | undefined;
+    /** Shows an attached picture over the page. */
+    onimage?: ((src: string, name: string) => void) | undefined;
   }
-  let { chat, role, note = "", shown = true, fresh, feedEnd, actions }: Props = $props();
+  let { chat, role, note = "", shown = true, fresh, feedEnd, actions, onimage }: Props = $props();
   let input = $state<Input>();
   let modelButton = $state<HTMLButtonElement>();
   let contextButton = $state<HTMLButtonElement>();
@@ -49,7 +51,7 @@
     <StaleNotice idleMs={stale.idleMs} tokens={stale.tokens} busy={fresh.busy} onfresh={fresh.start} onclose={() => (chat.staleClosed = stale.turn)} />
   {/if}
   {#if shown}{@render actions?.()}{/if}
-  <Input bind:this={input} {chat} />
+  <Input bind:this={input} {chat} {onimage} />
   <Footer {chat} bind:modelButton bind:contextButton />
   {#if shown && chat.contextOpen && chat.context}<ContextWindow {chat} info={chat.context} button={contextButton} />{/if}
   {#if shown && chat.modelOpen && chat.switchesModel}

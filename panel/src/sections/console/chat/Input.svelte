@@ -9,7 +9,7 @@
   import { isLongPaste, textFile } from "./paste.ts";
 
   /** The message to the session; a message continues an ended one. A read-only session has a line that says so instead. */
-  let { chat }: { chat: Chat } = $props();
+  let { chat, onimage }: { chat: Chat; onimage?: ((src: string, name: string) => void) | undefined } = $props();
   let picker = $state<HTMLInputElement>();
   let box = $state<HTMLElement>();
   let field = $state<Field>();
@@ -147,7 +147,7 @@
     {#if chat.files.length}
       <div class="files">
         {#each chat.files as file (file)}
-          <Attachment {file} onremove={() => (chat.files = chat.files.filter((other) => other !== file))} />
+          <Attachment {file} onremove={() => (chat.files = chat.files.filter((other) => other !== file))} onopen={onimage} />
         {/each}
       </div>
     {/if}
