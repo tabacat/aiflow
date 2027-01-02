@@ -389,9 +389,9 @@ public sealed class HolderStartTests : IDisposable
     }
 
     // a closed session in a working copy of the task "t1" that was removed since; git answers from `failing`
-    private (string Sid, string Folder, List<string> Git, HolderCli Cli) Removed(params string[] failing)
+    private (string Sid, string Folder, List<string> Git, HolderCli Cli) Removed(bool legacy, params string[] failing)
     {
-        var folder = Path.Combine(_root, ".claude", "worktrees", "t1");
+        var folder = legacy ? WorktreePaths.LegacyPathFor(_root, "t1") : WorktreePaths.PathFor(_root, "t1");
         var sid = Closed();
         HostedSessions.Update(sid, r => r["cwd"] = folder);
         var git = new List<string>();
@@ -413,6 +413,9 @@ public sealed class HolderStartTests : IDisposable
         return (sid, folder, git, new PluginHolderCli(_root, TestCliPlugins.OpencodeDescriptor(), seams, new TestCliPlugins.FakeBridge()));
     }
 
+    private (string Sid, string Folder, List<string> Git, HolderCli Cli) Removed(params string[] failing) =>
+        Removed(legacy: false, failing);
+
     [Fact]
     public void A_message_restores_the_removed_working_copy_on_the_branch_of_the_task()
     {
@@ -429,7 +432,7 @@ public sealed class HolderStartTests : IDisposable
     [InlineData("worktree add {0} ai/t1")] // it is checked out elsewhere
     public void A_working_copy_without_its_branch_is_made_as_for_a_new_task(string failing)
     {
-        var folder = Path.Combine(_root, ".claude", "worktrees", "t1");
+        var folder = Path.Combine(_root, ".takt", "worktrees", "t1");
         var (sid, _, git, cli) = Removed(string.Format(CultureInfo.InvariantCulture, failing, folder));
 
         Assert.Equal((sid, string.Empty), cli.Continue(sid));
@@ -439,6 +442,18 @@ public sealed class HolderStartTests : IDisposable
         Assert.InRange(git.IndexOf($"worktree remove --force {folder}"), 0,
             git.FindIndex(c => c.StartsWith("worktree add", StringComparison.Ordinal)) - 1);
         Assert.Equal(folder, JsonRead.AsString(Assert.Single(_agent.Turns)["launch"]!["cwd"]));
+    }
+
+    [Fact]
+    public void A_removed_legacy_working_copy_is_restored_at_its_exact_legacy_cwd()
+    {
+        var (sid, folder, git, cli) = Removed(legacy: true, "rev-parse --verify --quiet refs/heads/");
+
+        Assert.Equal((sid, string.Empty), cli.Continue(sid));
+
+        Assert.Contains(git, c => c.StartsWith($"worktree add --detach {folder}", StringComparison.Ordinal));
+        Assert.Equal(folder, JsonRead.AsString(Assert.Single(_agent.Turns)["launch"]!["cwd"]));
+        Assert.False(Directory.Exists(WorktreePaths.PathFor(_root, "t1")));
     }
 
     [Fact]

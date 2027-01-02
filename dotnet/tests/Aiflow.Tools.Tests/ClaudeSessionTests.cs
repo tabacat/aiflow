@@ -122,7 +122,7 @@ public sealed class ClaudeSessionTests : IDisposable
     {
         Start(Worker with { Worktree = "a" });
 
-        Assert.Equal(Path.Combine(_root, ".claude", "worktrees", "a"), JsonRead.Str(_fake.Turns[0]["cwd"]));
+        Assert.Equal(Path.Combine(_root, ".takt", "worktrees", "a"), JsonRead.Str(_fake.Turns[0]["cwd"]));
     }
 
     [Fact]
@@ -254,8 +254,8 @@ public sealed class ClaudeSessionTests : IDisposable
     public void A_new_working_copy_gets_the_ignored_files_the_project_names()
     {
         Git("init", "-q", "-b", "main");
-        Put(".gitignore", ".env\n*.key\n.claude/settings.local.json\n.claude/worktrees/\nbuild/\n");
-        Put(".worktreeinclude", ".env\nconfig/*.key\nnotes.txt\n.claude/\n");
+        Put(".gitignore", ".env\n*.key\n.claude/settings.local.json\n.claude/worktrees/\n.takt/\nbuild/\n");
+        Put(".worktreeinclude", ".env\nconfig/*.key\nnotes.txt\n.claude/\n.takt/\n");
         Put("app.txt", "app");
         Git("add", "-A");
         Git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "start");
@@ -266,6 +266,8 @@ public sealed class ClaudeSessionTests : IDisposable
         Put("build/out.bin", "b");
         Put(".claude/settings.local.json", "{}");
         Put(".claude/worktrees/b/secret.txt", "of another task");
+        Put(".takt/config.json", "{}");
+        Put(".takt/worktrees/b/secret.txt", "of another task");
         var cli = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), _fake.Seams with { Run = ProcessRunner.Default }, new TestCliPlugins.FakeBridge());
 
         var (path, error) = cli.EnsureWorktree("a");
@@ -274,7 +276,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Assert.Equal("A=1", File.ReadAllText(Path.Combine(path!, ".env")));
         Assert.True(File.Exists(Path.Combine(path!, "config", "dev.key")));
         Assert.True(File.Exists(Path.Combine(path!, ".claude", "settings.local.json")));
-        Assert.All(["other.key", "notes.txt", "build", ".claude/worktrees"], p => Assert.False(Path.Exists(Path.Combine(path!, p)), p));
+        Assert.All(["other.key", "notes.txt", "build", ".claude/worktrees", ".takt"], p => Assert.False(Path.Exists(Path.Combine(path!, p)), p));
 
         // the files are copied once, into a new copy: the session may have changed them
         File.WriteAllText(Path.Combine(path!, ".env"), "A=2");
@@ -378,8 +380,30 @@ public sealed class ClaudeSessionTests : IDisposable
 
         var (path, error) = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), seams, new TestCliPlugins.FakeBridge()).EnsureWorktree("a");
 
-        Assert.Equal((Path.Combine(_root, ".claude", "worktrees", "a"), null), (path, error));
+        Assert.Equal((Path.Combine(_root, ".takt", "worktrees", "a"), null), (path, error));
         Assert.Contains(log, l => l.Contains("broken index", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EnsureWorktree_reuses_an_existing_legacy_worktree()
+    {
+        var legacy = Path.Combine(_root, ".claude", "worktrees", "a");
+        Directory.CreateDirectory(legacy);
+        var ran = false;
+        var seams = _fake.Seams with
+        {
+            Run = (argv, cwd, timeout, env) =>
+            {
+                ran = true;
+                return _fake.Seams.Run(argv, cwd, timeout, env);
+            },
+        };
+
+        var (path, error) = new PluginHolderCli(_root, TestCliPlugins.ClaudeDescriptor(), seams, new TestCliPlugins.FakeBridge()).EnsureWorktree("a");
+
+        Assert.Equal((legacy, null), (path, error));
+        Assert.False(ran);
+        Assert.False(Directory.Exists(Path.Combine(_root, ".takt", "worktrees", "a")));
     }
 
     private void Put(string file, string text)

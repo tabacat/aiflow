@@ -14,7 +14,7 @@ public sealed class AccountTests : IDisposable
     public AccountTests()
     {
         _root = Path.Combine(_tmp, "repo");
-        _wt = Path.Combine(_root, ".claude", "worktrees", "task", "src");
+        _wt = Path.Combine(_root, ".takt", "worktrees", "task", "src");
         Directory.CreateDirectory(_wt);
         AiflowJson.Write(Config, new JsonObject { ["gh_account"] = "anon-cat" });
         Environment.SetEnvironmentVariable("AIFLOW_LANG", "ru");

@@ -85,7 +85,7 @@ public static class DesignCommands
             throw new AiflowError(DesignStage.NoPreviewText());
         }
 
-        var tree = Path.Combine(store.Root, ".claude", "worktrees", id);
+        var tree = WorktreePaths.Resolve(store.Root, id);
         var cwd = Path.GetFullPath(Path.Combine(tree, DesignStage.Dir(cfg)));
         return DesignStage.IsInnerDir(DesignStage.Dir(cfg)) && Directory.Exists(cwd)
             ? (DesignStage.Command(cfg), cwd)

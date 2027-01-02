@@ -16,7 +16,7 @@ public sealed class DesignCommandTests : CliCase
 
     public DesignCommandTests()
     {
-        _tree = Path.Combine(Root, ".claude", "worktrees", "a");
+        _tree = Path.Combine(Root, ".takt", "worktrees", "a");
         SetPreview(FakeServer.Listen("{port}"));
         Add("a", new JsonObject { ["state"] = "designing", ["design"] = true });
         Add("b");

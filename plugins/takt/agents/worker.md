@@ -63,7 +63,7 @@ what the planner found (files, locations, how to check). Do not repeat that sear
 
 ## Turn 1: implementation
 
-1. The session is in the task worktree (`.claude/worktrees/<id>`). Work only there. Do not go to
+1. The session is in the task worktree (`.takt/worktrees/<id>`). Work only there. Do not go to
    the main repository folder. Do not create worktrees. Switch to the task branch:
    ```
    git fetch origin

@@ -13,7 +13,7 @@ public static class TaskIntake
     public static JsonObject NormalizeTask(JsonObject raw, TimeProvider? clock = null)
     {
         var tid = JsonRead.Str(raw.TryGetPropertyValue("id", out var id) ? id : JsonValue.Create(string.Empty)).Trim().ToLowerInvariant();
-        if (!TaskStates.TaskIdRegex().IsMatch(tid))
+        if (!TaskStates.TaskIdRegex().IsMatch(tid) || !TaskStates.IsTaskFolder(tid))
         {
             var r = TextTools.Quoted(tid);
             throw new AiflowError(Lang.L($"некорректный id задачи: {r} (латиница, цифры, дефисы)",

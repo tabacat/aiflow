@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Aiflow.Core;
+using Aiflow.Tools.Sessions;
 using static Aiflow.Core.Lang;
 using static Aiflow.Service.Actions.ActionReplies;
 
@@ -69,6 +70,93 @@ public sealed partial class PanelActions
         }
 
         return _c.Opener.OpenFolder(folder.Path) ? Ok() : Error(400, L("папку не открыть", "cannot open the folder"));
+    }
+
+    private static readonly HashSet<string> BlockedWindowsExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".pif", ".lnk", ".vbs", ".vbe", ".wsf", ".wsh", ".ps1", ".reg",
+    };
+
+    /// <summary>Strips a spurious leading slash before a Windows drive letter (<c>/C:/foo</c> → <c>C:/foo</c>).</summary>
+    internal static string NormalizeWindowsDrivePath(string path) =>
+        path.Length >= 4 && path[0] == '/' && char.IsAsciiLetter(path[1]) && path[2] == ':' && (path[3] == '/' || path[3] == '\\')
+            ? path[1..]
+            : path;
+
+    /// <summary>
+    /// <c>open_file</c> <c>{value: path, project?, sid?}</c>: opens an existing non-executable file in the OS default
+    /// application. Relative paths resolve against the hosted session's <c>cwd</c> first, then the project root.
+    /// </summary>
+    private (int, JsonObject) OpenFile(JsonObject body)
+    {
+        var raw = Value(body).Trim();
+        if (raw.Length == 0)
+        {
+            return Error(400, L("путь к файлу не указан", "file path is empty"));
+        }
+
+        var normalized = NormalizeWindowsDrivePath(raw);
+        string fullPath;
+        try
+        {
+            if (Path.IsPathFullyQualified(normalized))
+            {
+                fullPath = Path.GetFullPath(normalized);
+            }
+            else
+            {
+                var baseDir = ResolveFileBaseDir(body);
+                if (baseDir is null)
+                {
+                    return Error(400, L("не удалось определить папку для относительного пути", "cannot resolve a relative file path"));
+                }
+
+                fullPath = Path.GetFullPath(Path.Combine(baseDir, normalized));
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return Error(400, L("некорректный путь к файлу", "invalid file path"));
+        }
+
+        if (Directory.Exists(fullPath))
+        {
+            return Error(400, L("это папка, а не файл", "the path is a folder, not a file"));
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            return Error(400, L("файла нет на диске", "the file is not on disk"));
+        }
+
+        if (_c.Seams.Platform == "windows" && BlockedWindowsExtensions.Contains(Path.GetExtension(fullPath)))
+        {
+            return Error(400, L("нельзя открывать исполняемый файл или скрипт", "cannot open an executable or script file"));
+        }
+
+        return _c.Opener.OpenFile(fullPath) ? Ok() : Error(400, L("файл не открыть", "cannot open the file"));
+    }
+
+    private string? ResolveFileBaseDir(JsonObject body)
+    {
+        var sid = JsonRead.AsString(body["sid"])?.Trim();
+        if (!string.IsNullOrEmpty(sid)
+            && HostedSessions.Read(sid, _c.HostedSeams?.Home) is { } record
+            && JsonRead.AsString(record["cwd"]) is { Length: > 0 } cwd
+            && Directory.Exists(cwd))
+        {
+            return cwd;
+        }
+
+        var project = JsonRead.AsString(body["project"])?.Trim();
+        if (!string.IsNullOrEmpty(project)
+            && _c.Projects.TryGetStore(project, out var store)
+            && Directory.Exists(store.Root))
+        {
+            return store.Root;
+        }
+
+        return null;
     }
 
     private (int, JsonObject) Forget(Store store)

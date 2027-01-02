@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { setLang } from "../../../lib/lang.svelte.ts";
 import { event, resetPage } from "../testing/service.ts";
-import { editText, feedRows, type Row } from "./feed.ts";
+import { editText, feedRows, normalizeToolPath, toolArgument, toolCommand, toolReadPath, type Row } from "./feed.ts";
 import type { SessionEvent, ToolEvent } from "./types.ts";
 import { workSummary, workTime } from "./work.ts";
 
@@ -185,5 +185,22 @@ describe("the words", () => {
 
   test.each([[0, "1 s"], [45_000, "45 s"], [120_000, "2 min"], [130_000, "2 min 10 s"], [3_900_000, "1 h 5 min"]])("%i ms", (ms, words) => {
     expect(workTime(ms)).toBe(words);
+  });
+
+  test("windows leading-slash drive paths are normalized and deduplicated", () => {
+    expect(normalizeToolPath("/C:/repo/a.ts")).toBe("C:/repo/a.ts");
+    expect(normalizeToolPath("/c:\\repo\\a.ts")).toBe("c:\\repo\\a.ts");
+    expect(normalizeToolPath("/etc/hosts")).toBe("/etc/hosts");
+    expect(normalizeToolPath("C:\\repo\\a.ts")).toBe("C:\\repo\\a.ts");
+
+    expect(toolArgument(tool("Read", { title: "", input: { file_path: "/C:/repo/a.ts" } }))).toBe("C:/repo/a.ts");
+    expect(toolArgument(tool("Read", { title: "/C:/repo/b.ts" }))).toBe("C:/repo/b.ts");
+    expect(toolReadPath(tool("read_file", { input: { file_path: "/C:/repo/a.ts" } }))).toBe("C:/repo/a.ts");
+    expect(toolReadPath(tool("view_file", { input: { path: "/c:\\repo\\b.ts" } }))).toBe("c:\\repo\\b.ts");
+    expect(toolReadPath(tool("Bash", { input: { command: "ls" } }))).toBeNull();
+    expect(toolCommand(tool("Bash", { title: "Run", input: { command: "echo 1\necho 2" } }))).toBe("echo 1\necho 2");
+    expect(toolCommand(tool("Read", { input: { file_path: "a.ts" } }))).toBe("");
+
+    expect(workSummary([read("/C:/repo/a.ts"), tool("read_file", { input: { file_path: "C:/repo/a.ts" } })])).toBe("Read 1 file");
   });
 });

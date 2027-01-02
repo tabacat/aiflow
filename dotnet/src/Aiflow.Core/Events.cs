@@ -45,7 +45,7 @@ public static class Events
     /// <summary>The task's worktree and the working folders of its sessions.</summary>
     public static List<string> TaskDirs(Store store, JsonObject t)
     {
-        var dirs = new List<string> { Path.Combine(store.Root, ".claude", "worktrees", JsonRead.Str(t["id"])) };
+        var dirs = new List<string>(WorktreePaths.CandidateDirs(store.Root, JsonRead.Str(t["id"])));
         if (JsonRead.Or(t["sessions"], null) is JsonObject sessions)
         {
             foreach (var (_, list) in sessions)

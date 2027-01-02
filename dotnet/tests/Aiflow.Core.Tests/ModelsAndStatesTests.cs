@@ -241,6 +241,11 @@ public sealed class ModelsAndStatesTests : IDisposable
         Assert.False(TaskStates.IsDirect([]));
         Assert.Matches(TaskStates.TaskIdRegex(), "dotnet-core");
         Assert.DoesNotMatch(TaskStates.TaskIdRegex(), "-x");
+        Assert.True(TaskStates.IsTaskFolder("dotnet-core"));
+        Assert.False(TaskStates.IsTaskFolder("worktrees"));
+        Assert.False(TaskStates.IsTaskFolder("WORKTREES"));
+        Assert.Throws<AiflowError>(() => TaskIntake.NormalizeTask(new JsonObject { ["id"] = "worktrees", ["text"] = "x" }));
+        Assert.Throws<AiflowError>(() => TaskIntake.NormalizeTask(new JsonObject { ["id"] = "WORKTREES", ["text"] = "x" }));
     }
 
     private static (string?, string?) Strings((JsonNode? Model, JsonNode? Effort) choice) =>

@@ -70,6 +70,7 @@ public sealed partial class PanelActions
             ["open_url"] = (_, b, _) => a.OpenUrl(b),
             ["open_folder"] = (s, _, _) => a.OpenFolder(s!),
             ["open_attached_folder"] = (s, b, _) => a.OpenAttachedFolder(s!, b),
+            ["open_file"] = (_, b, _) => a.OpenFile(b),
             ["set_lang"] = (_, b, _) => a.SetLang(b),
             ["forget"] = (s, _, _) => a.Forget(s!),
             ["probe_project"] = (_, b, _) => a.ProbeProject(b),

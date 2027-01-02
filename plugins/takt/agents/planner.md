@@ -51,7 +51,7 @@ Each message sends the whole context again: one call per message costs as much a
 3. Assess the task (section "Task assessment") and select the route. Complex: read the plan rules
    and obey them. Simple: sections "Delegate to the worker" and "Do it yourself".
 
-The session is already in the task worktree (`.claude/worktrees/<id>`). Work only there.
+The session is already in the task worktree (`.takt/worktrees/<id>`). Work only there.
 Do not go to the main repository folder.
 
 ## Task assessment

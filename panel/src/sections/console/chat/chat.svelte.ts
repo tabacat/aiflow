@@ -6,14 +6,14 @@ import type { Connection } from "../../../lib/connections.ts";
 import { T } from "../../../lib/lang.svelte.ts";
 import type { Panel } from "../../../lib/panel.svelte.ts";
 import { findProject } from "../../../lib/tasks.ts";
-import type { ActionResult, SessionFile, SessionModels, SessionRequest, SessionTools, UploadedFile } from "../../../lib/types.ts";
+import type { ActionRequest, ActionResult, SessionFile, SessionModels, SessionRequest, SessionTools, UploadedFile } from "../../../lib/types.ts";
 import { getPreviews } from "../../preview/index.ts";
 import { openLink } from "../links.ts";
 import { readUrl } from "../read-url.ts";
 import { HOME } from "../session.ts";
 import { answerValue, clear, draftText, emptyDraft, isWithdrawn, pick, stepOf, writeOwn, type Draft } from "./answers.ts";
 import { contextInfo } from "./context.ts";
-import { editText, eventKey, pendingAsk, type EarlierSession } from "./feed.ts";
+import { editText, eventKey, normalizeToolPath, pendingAsk, type EarlierSession } from "./feed.ts";
 import { type Channel, channelOf, endOf, isEnd, troubleText } from "./trouble.ts";
 import { fitting, MAX_FILES, uploadError, UPLOADS_MS } from "./upload.ts";
 import type { AnswerEvent, AskEvent, History, QueuedMessage, SessionEvent, SessionStatus } from "./types.ts";
@@ -361,6 +361,18 @@ export class Chat {
     if (!inPreview) openLink(this.#panel, href);
   }
 
+  /** Opens a file on the local machine in the OS default application. No-op on the remote server panel. */
+  async openFile(path: string): Promise<void> {
+    if (this.onServer) return;
+    const normalized = normalizeToolPath(path).trim();
+    if (!normalized) return;
+    try {
+      await this.#panel.api.action(this.#addressed({ action: "open_file", value: normalized, ...(this.sid ? { sid: this.sid } : {}) }));
+    } catch (error) {
+      if (!isSilent(error)) toastError(T("Файл не открыт: ", "Could not open the file: ") + (error as Error).message);
+    }
+  }
+
   draftOf(ask: AskEvent): Draft {
     return this.#drafts[ask.id] ?? emptyDraft();
   }
@@ -689,7 +701,7 @@ export class Chat {
     }
   }
 
-  #addressed(request: SessionRequest): SessionRequest {
+  #addressed<T extends ActionRequest>(request: T): T {
     return this.#project === HOME ? request : { ...request, project: this.#project };
   }
 }

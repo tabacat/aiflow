@@ -56,7 +56,7 @@ public static class SessionEndHook
         }
 
         var id = JsonRead.Str(t["id"]);
-        if (id.Length > 0 && RealPath.Inside(cwd, Path.Combine(root, ".claude", "worktrees", id)))
+        if (id.Length > 0 && WorktreePaths.CandidateDirs(root, id).Any(d => RealPath.Inside(cwd, d)))
         {
             return true;
         }

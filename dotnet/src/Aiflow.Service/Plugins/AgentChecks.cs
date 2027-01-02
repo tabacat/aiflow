@@ -133,14 +133,14 @@ public sealed class AgentChecks(IAgentChecks checks, Action<string> hurry, Actio
         }
 
         var after = phase == AgentCheckOutcome.After;
-        var copy = Path.Combine(store.Root, ".claude", "worktrees", task);
+        var workFolder = WorktreePaths.FindExisting(store.Root, task) ?? store.Root;
         var result = after ? Path.Combine(store.Runs, task, AgentRunFiles.ResultName(run.Format)) : null;
         foreach (var name in after ? run.After : run.Before)
         {
             AgentCheckOutcome outcome;
             try
             {
-                outcome = await checks.CheckAsync(new AgentCheckCall(store.Root, task, run, name, Directory.Exists(copy) ? copy : store.Root, result), stop)
+                outcome = await checks.CheckAsync(new AgentCheckCall(store.Root, task, run, name, workFolder, result), stop)
                     .ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // whatever a plugin does, the task gets an outcome

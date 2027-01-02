@@ -252,7 +252,7 @@ public sealed class SessionActionsTests : PanelCase
     public void A_message_to_a_session_in_a_worktree_needs_the_trust_of_the_main_checkout_only()
     {
         const string claude = "claude-0000abcd";
-        var worktree = Directory.CreateDirectory(Path.Combine(Root, ".claude", "worktrees", "a")).FullName;
+        var worktree = Directory.CreateDirectory(Path.Combine(Root, ".takt", "worktrees", "a")).FullName;
         Session(HostedSessions.Idle, live: false);
         var record = HostedSessions.Read(Sid)!;
         record["sid"] = claude;

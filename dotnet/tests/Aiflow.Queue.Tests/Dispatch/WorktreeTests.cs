@@ -12,7 +12,7 @@ public sealed class WorktreeSetupTests : ProjectCase
 
     private string Worktree(string tid)
     {
-        var wt = Path.Combine(Project.Root, ".claude", "worktrees", tid);
+        var wt = Path.Combine(Project.Root, ".takt", "worktrees", tid);
         Directory.CreateDirectory(wt);
         return wt;
     }
@@ -109,7 +109,7 @@ public sealed class WorktreeSetupTests : ProjectCase
     }
 }
 
-/// <summary>When the queue removes the worktree of a finished task (<c>.claude/worktrees/&lt;id&gt;</c>).</summary>
+/// <summary>When the queue removes the worktree of a finished task (<c>.takt/worktrees/&lt;id&gt;</c>).</summary>
 public sealed class WorktreeDropTests : ProjectCase
 {
     private string Finished(string tid = "a", string state = "merged", double minutesAgo = 90, JsonObject? more = null)
@@ -121,7 +121,7 @@ public sealed class WorktreeDropTests : ProjectCase
         }
 
         Add(tid, fields);
-        var wt = Path.Combine(Project.Root, ".claude", "worktrees", tid);
+        var wt = Path.Combine(Project.Root, ".takt", "worktrees", tid);
         Directory.CreateDirectory(wt);
         return wt;
     }
@@ -346,7 +346,7 @@ public sealed class WorktreeDropTests : ProjectCase
         Assert.Equal("kept", JsonRead.Str(Task("a")["worktree_dropped"]));
         var text = string.Join(" ", events.Select(e => JsonRead.Str(e["text"])));
         Assert.Contains("удалить не удалось", text, StringComparison.Ordinal);
-        Assert.Contains("git worktree remove --force .claude/worktrees/a", text, StringComparison.Ordinal);
+        Assert.Contains("git worktree remove --force .takt/worktrees/a", text, StringComparison.Ordinal);
     }
 
     [Fact]

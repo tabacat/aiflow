@@ -66,7 +66,7 @@ public abstract class CommandTests : IDisposable
 }
 
 /// <summary>
-/// <c>drop-worktree</c> removes only the folder of the task in <c>.claude/worktrees</c>, keeps the uncommitted work and
+/// <c>drop-worktree</c> removes only the folder of the task in <c>.takt/worktrees</c> (or legacy <c>.claude/worktrees</c>), keeps the uncommitted work and
 /// leaves the branch alone.
 /// </summary>
 public sealed class DropWorktreeCommandTests : CommandTests
@@ -78,7 +78,7 @@ public sealed class DropWorktreeCommandTests : CommandTests
         var root = Project.Root;
         Git(root, "init", "-q", "-b", "master");
         Git(root, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
-        _wt = Path.Combine(root, ".claude", "worktrees", "a");
+        _wt = Path.Combine(root, ".takt", "worktrees", "a");
         Git(root, "worktree", "add", "-q", "-b", "ai/a", _wt);
         Directory.CreateDirectory(Path.Combine(_wt, "src"));
         File.WriteAllBytes(Path.Combine(_wt, "src", "big.bin"), new byte[5000]);
@@ -166,6 +166,8 @@ public sealed class DropWorktreeCommandTests : CommandTests
 
     [Theory]
     [InlineData("", "a")]
+    [InlineData(".takt/worktrees", "worktrees")]
+    [InlineData(".takt/worktrees/a", "b")]
     [InlineData(".claude/worktrees", "worktrees")]
     [InlineData(".claude/worktrees/a", "b")]
     public void OnlyTheTaskFolderInWorktreesCanBeRemoved(string path, string tid)
@@ -197,8 +199,9 @@ public sealed class DropWorktreeCommandTests : CommandTests
     [Fact]
     public void MissingFolderIsDone()
     {
-        var res = Drop(Path.Combine(Project.Root, ".claude", "worktrees", "gone"), "gone");
+        var res = Drop(Path.Combine(Project.Root, ".takt", "worktrees", "gone"), "gone");
         Assert.Equal("done", JsonRead.Str(res["status"]));
+        Assert.Equal("done", JsonRead.Str(Drop(Path.Combine(Project.Root, ".claude", "worktrees", "gone"), "gone")["status"]));
         Assert.Equal(0, JsonRead.Int(res["freed"]));
     }
 
@@ -321,7 +324,7 @@ public sealed class SetupWorktreeCommandTests : CommandTests
         File.WriteAllText(Path.Combine(repo, "App.slnx"), "x");
         Git(repo, "add", "App.slnx");
         Git(repo, "-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "-m", "init");
-        var wt = Path.Combine(repo, ".claude", "worktrees", "a");
+        var wt = Path.Combine(repo, ".takt", "worktrees", "a");
         Git(repo, "worktree", "add", "-q", "--no-checkout", "-b", "ai/a", wt); // the folder is there, the files and the index are not
         using var timer = new Timer(_ => Git(wt, "checkout", "-q", "-f", "ai/a"), null, 1500, Timeout.Infinite);
         Config(ReadFile("App.slnx"));
@@ -333,7 +336,7 @@ public sealed class SetupWorktreeCommandTests : CommandTests
     public void CommandRunsTheCommandsInTheWorktreeAndStopsAtAFailure()
     {
         WorktreeCommands.CheckoutWait = 0; // a folder without git here: no checkout to wait for
-        var wt = Path.Combine(Project.Root, ".claude", "worktrees", "a");
+        var wt = Path.Combine(Project.Root, ".takt", "worktrees", "a");
         Directory.CreateDirectory(wt);
         string[] cmds = [WriteFile("one.txt", "1"), "exit 3", WriteFile("three.txt", "3")];
         Config(cmds);

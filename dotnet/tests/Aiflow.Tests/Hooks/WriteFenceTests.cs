@@ -12,11 +12,11 @@ public sealed class WriteFenceTests : HookCase
 
     public WriteFenceTests()
     {
-        _root = Path.GetFullPath(Path.Combine(Tmp, "aiflow-fence", "repo", ".claude", "worktrees", "a"));
+        _root = Path.GetFullPath(Path.Combine(Tmp, "aiflow-fence", "repo", ".takt", "worktrees", "a"));
         _outside = Path.GetFullPath(Path.Combine(_root, "..", "..", "..", "..", "elsewhere.txt"));
     }
 
-    private string Wt => Path.Combine(Root, ".claude", "worktrees", "a");
+    private string Wt => Path.Combine(Root, ".takt", "worktrees", "a");
 
     [Fact]
     public void ClimbingOutOfTheWorktreeWithDotsIsRefused()

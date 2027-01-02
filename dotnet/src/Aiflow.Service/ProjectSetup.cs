@@ -74,7 +74,11 @@ public static class ProjectSetup
 
         var gi = Path.Combine(root, ".gitignore");
         var lines = File.Exists(gi) ? SplitLines(File.ReadAllText(gi, new UTF8Encoding(false))) : [];
-        var add = new[] { Path.GetFileName(store.Runs) + "/", ".claude/worktrees/" }.Where(x => !lines.Contains(x)).ToList();
+        var runsName = Path.GetFileName(store.Runs);
+        var ignoreEntries = runsName == Store.StateDirName
+            ? new[] { runsName + "/" }
+            : new[] { runsName + "/", ".takt/worktrees/" };
+        var add = ignoreEntries.Where(x => !lines.Contains(x)).ToList();
         if (add.Count > 0)
         {
             File.WriteAllBytes(gi, AiflowJson.TextModeBytes(string.Join("\n", lines.Concat(add)) + "\n"));
