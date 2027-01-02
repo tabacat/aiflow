@@ -71,32 +71,30 @@
     <span class="name">{T("инструмент", "tool")}</span>
     <Choices label="{field.label} — {T('инструмент', 'tool')}" options={tools} value={id} onchange={(next) => config.setTool(field, next)} />
   </div>
-  <div class="line models">
-    <div class="line">
-      <span class="name">{T("модель", "model")}</span>
-      {#if typed}
-        <input type="text" {value} placeholder={modelLabel(answer, id, "", model.required)} maxlength="200" spellcheck="false" autocomplete="off"
-          aria-label="{field.label} — {T('модель', 'model')}" oninput={(event) => config.set(model.key, event.currentTarget.value)} />
-      {:else}
-        <!-- Another tool has another list: an open one closes. -->
-        {#key id}
-          <ListBox label="{field.label} — {T('модель', 'model')}" {options} {value} placeholder={modelLabel(answer, id, "", model.required)} mono={tool?.model_format !== "alias"} warn={!isKnown(answer, id, value)}
-            search={isProviderModel || models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={canTake(tool)} {note}
-            empty={(query) => T(`Нет моделей по запросу «${query}»`, `No models match “${query}”`)} onchange={(next) => config.set(model.key, next)} />
-        {/key}
-      {/if}
-    </div>
+  <div class="line">
+    <span class="name">{T("модель", "model")}</span>
+    {#if typed}
+      <input type="text" {value} placeholder={modelLabel(answer, id, "", model.required)} maxlength="200" spellcheck="false" autocomplete="off"
+        aria-label="{field.label} — {T('модель', 'model')}" oninput={(event) => config.set(model.key, event.currentTarget.value)} />
+    {:else}
+      <!-- Another tool has another list: an open one closes. -->
+      {#key id}
+        <ListBox label="{field.label} — {T('модель', 'model')}" {options} {value} placeholder={modelLabel(answer, id, "", model.required)} mono={tool?.model_format !== "alias"} warn={!isKnown(answer, id, value)}
+          search={isProviderModel || models.length > FEW ? T("Найти модель или провайдера", "Find a model or provider") : undefined} free={canTake(tool)} {note}
+          empty={(query) => T(`Нет моделей по запросу «${query}»`, `No models match “${query}”`)} onchange={(next) => config.set(model.key, next)} />
+      {/key}
+    {/if}
+  </div>
+  <div class="line">
+    <span class="name">effort</span>
     {#if parts.effort && efforts}
       {const { key } = $derived(parts.effort)}
       {const effortValue = $derived(String(config.value(key) ?? ""))}
       {const effortOptions = $derived(["", ...efforts].map((effort) => ({ value: effort, label: effort || T("по умолчанию", "default") })))}
-      <div class="line">
-        <span class="cap">effort</span>
-        {#key id}
-          <ListBox label="{field.label} — effort" options={effortOptions} value={effortValue}
-            placeholder={T("по умолчанию", "default")} onchange={(next) => config.set(key, next)} />
-        {/key}
-      </div>
+      {#key id}
+        <ListBox label="{field.label} — effort" options={effortOptions} value={effortValue}
+          placeholder={T("по умолчанию", "default")} onchange={(next) => config.set(key, next)} />
+      {/key}
     {:else}
       <span class="none">{isGone(answer, id) ? T("нет такого CLI", "no such CLI") : T(`effort у ${name} не настраивается`, `${name} has no effort setting`)}</span>
     {/if}
@@ -114,16 +112,13 @@
 <style>
   .role { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
   .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .models { gap: 10px 24px; }
-  .name { flex: none; width: 84px; }
-  .name, .cap { font-size: 12.5px; color: var(--muted); }
+  .name { flex: none; width: 84px; font-size: 12.5px; color: var(--muted); }
   input { width: 240px; height: 32px; padding: 0 10px; font-family: var(--mono); font-size: 12.5px; }
   .none, p { font-size: 12.5px; color: var(--faint); }
   p { margin: 0; }
   .unavailable { margin-left: 92px; color: var(--st-warn); }
   /* The names stand over the fields. */
   :global([data-phone]) .line { row-gap: 4px; max-width: 100%; }
-  :global([data-phone]) .models { row-gap: 10px; }
-  :global([data-phone]) :is(.name, .cap) { width: 100%; }
+  :global([data-phone]) .name { width: 100%; }
   :global([data-phone]) .unavailable { margin-left: 0; }
 </style>

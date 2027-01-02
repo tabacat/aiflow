@@ -265,7 +265,7 @@ public sealed class ProjectOptionsTests : IDisposable
             "designer_tool", "designer_model", "designer_effort", "designer_context",
             "worker_tool.trivial", "worker_model.trivial", "worker_effort.trivial",
             "worker_tool.simple", "worker_model.simple", "worker_effort.simple",
-            "worker_tool.complex", "worker_model.complex", "worker_effort.complex", "worker_opus_effort", "worker_context",
+            "worker_tool.complex", "worker_model.complex", "worker_effort.complex", "worker_context",
             "discuss_tool", "discuss_model", "discuss_effort", "ask_tool", "ask_model", "ask_effort",
             "coordinator_tool", "coordinator_model", "coordinator_effort", "goal_tool", "goal_model", "goal_effort",
             "reviewer_tool", "reviewer_model", "reviewer_effort",
@@ -482,5 +482,30 @@ public sealed class ProjectOptionsTests : IDisposable
         _p.Store.UpdateConfig(new Dictionary<string, JsonNode?>(), ["labels.retry", "labels.approved", "labels.needs_human"]);
         Assert.False(((JsonObject)AiflowJson.Read(path)!).ContainsKey("labels"));
         Assert.Equal("retry", (string)_p.Store.Config()["labels"]!["retry"]!);
+    }
+
+    [Fact]
+    public void WorkerOpusEffortAndClaudeReferencesAreAbsentFromProjectOptions()
+    {
+        Assert.False(Settings.DefaultConfig().ContainsKey("worker_opus_effort"));
+        Assert.False(ProjectOptions.TryGet("worker_opus_effort", out _));
+        Assert.DoesNotContain(ProjectOptions.All, o => o.Key == "worker_opus_effort");
+
+        var snap = ProjectOptions.Snapshot(Settings.DefaultConfig(), [], local: true, Settings.DefaultConfig());
+        Assert.False(snap.ContainsKey("claude_models"));
+        Assert.DoesNotContain((JsonArray)snap["options"]!, o => JsonRead.Str(o!["key"]) == "worker_opus_effort");
+
+        foreach (var field in ProjectOptions.Sections.SelectMany(s => s.Fields))
+        {
+            foreach (var text in new[] { field.LabelRu, field.LabelEn, field.HintRu, field.HintEn })
+            {
+                Assert.DoesNotContain("Claude Code", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Opus", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Sonnet", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Haiku", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(".claude/agents", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("CLAUDE.md", text, StringComparison.OrdinalIgnoreCase);
+            }
+        }
     }
 }

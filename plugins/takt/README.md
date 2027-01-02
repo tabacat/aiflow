@@ -984,7 +984,7 @@ The planner's estimate picks the worker's model (`worker_model` and `worker_effo
 | --- | --- | --- |
 | `trivial` | an easy task without a plan: a mechanical edit by the planner's exact instructions | Haiku, effort `high` |
 | `simple` | a simple task without a plan, or a plan that leaves only routine work | Sonnet, effort `medium` |
-| `complex` | a plan whose implementation is hard in itself or large (more than about 600 changed lines) | Opus, effort `worker_opus_effort` (`medium`) |
+| `complex` | a plan whose implementation is hard in itself or large (more than about 600 changed lines) | Opus, effort `high` |
 
 The model of a single task: `takt model <id> --worker M`.
 
@@ -999,8 +999,7 @@ Each role also has a tool key: `planner_tool`, `designer_tool`, `worker_tool`, `
 (`reviewer_effort` is new; `""` is the tool's default). The planner has two rows: `planner_tool`, `planner_model`
 and `planner_effort` are dicts `{complex, simple}`. `.complex` drives the first planner turn, `.simple` the later
 turns of a task already assessed `trivial` or `simple`; an old scalar value applies to both. A save is refused
-for an unknown or not connected tool, or an effort the tool does not have. `worker_opus_effort` applies only when
-the worker's tool is `claude`.
+for an unknown or not connected tool, or an effort the tool does not have.
 
 `planner_cache_ttl`, `worker_cache_ttl` and `reviewer_cache_ttl` set how long Claude Code keeps the prompt cache of the
 role: `"5m"`, `"1h"` or `""` (the default: as Claude Code decides, one hour on a subscription). A five-minute cache

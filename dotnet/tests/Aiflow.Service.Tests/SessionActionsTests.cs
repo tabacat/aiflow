@@ -655,7 +655,7 @@ public sealed class SessionActionsTests : PanelCase
         // the sessions belong to no project: the actions run for ~home, the chat of the shared coordinator
         var claude = Offered("claude-0000abcd");
         Assert.Equal(("claude", "Claude Code"), (JsonRead.Str(claude["tool"]), JsonRead.Str(claude["name"])));
-        Assert.Equal(ProjectOptions.ClaudeModels.Select(m => m.Id), Values(claude));
+        Assert.Equal(["opus", "sonnet", "haiku", "fable"], Values(claude));
         Assert.Equal(Models.Efforts, Efforts(claude));
         Assert.Equal(0, ModelRuns); // its lists need no program
 
@@ -725,7 +725,7 @@ public sealed class SessionActionsTests : PanelCase
 
         var (status, claude) = Of("claude");
         Assert.Equal((200, "claude", "Claude Code"), (status, JsonRead.Str(claude["tool"]), JsonRead.Str(claude["name"])));
-        Assert.Equal(ProjectOptions.ClaudeModels.Select(m => m.Id), Values(claude));
+        Assert.Equal(["opus", "sonnet", "haiku", "fable"], Values(claude));
         Assert.Equal(Models.Efforts, Efforts(claude));
         Assert.Equal("opencode", JsonRead.Str(Of(null).Body["tool"]));
         Assert.Equal("opencode", JsonRead.Str(Of("opencode").Body["tool"]));

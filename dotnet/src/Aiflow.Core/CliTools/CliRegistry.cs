@@ -108,6 +108,14 @@ public sealed record CliExtraLimitsDescriptor(
     public string Name => NameText.Current;
 }
 
+/// <summary>Optional usage-poll toggle declared under <c>cli.limits.poll_setting</c>.</summary>
+public sealed record CliLimitsPollSetting(string Key, CliText LabelText, CliText TextContent)
+{
+    public string Label => LabelText.Current;
+
+    public string Text => TextContent.Current;
+}
+
 /// <summary>Limits provider metadata declared under <c>cli.limits</c>.</summary>
 public sealed record CliLimitsDescriptor(
     string Provider,
@@ -117,7 +125,8 @@ public sealed record CliLimitsDescriptor(
     IReadOnlyList<string>? ModelPrefixes = null,
     IReadOnlyList<CliExtraLimitsDescriptor>? ExtraProviders = null,
     string? RequiresKeyFile = null,
-    bool PauseOnExhausted = false)
+    bool PauseOnExhausted = false,
+    CliLimitsPollSetting? PollSetting = null)
 {
     public string Name => NameText.Current;
 
@@ -710,6 +719,7 @@ public sealed partial class CliRegistry
         var extraProviders = ParseExtraLimits(json["extra_providers"], provider);
         var requiresKeyFile = SafeRelativePath(JsonRead.AsString(json["requires_key_file"]));
         var pauseOnExhausted = ReadFlag(json, "pause_on_exhausted", false);
+        var pollSetting = ParseLimitsPollSetting(json["poll_setting"]);
         return new CliLimitsDescriptor(
             provider,
             name,
@@ -718,7 +728,26 @@ public sealed partial class CliRegistry
             modelPrefixes.Count > 0 ? modelPrefixes : null,
             extraProviders.Count > 0 ? extraProviders : null,
             requiresKeyFile,
-            pauseOnExhausted);
+            pauseOnExhausted,
+            pollSetting);
+    }
+
+    private static CliLimitsPollSetting? ParseLimitsPollSetting(JsonNode? node)
+    {
+        if (node is not JsonObject json)
+        {
+            return null;
+        }
+
+        var key = JsonRead.AsString(json["key"]);
+        if (key is null || !SettingKeyText().IsMatch(key))
+        {
+            return null;
+        }
+
+        var label = CliText.ReadOptional(json["label"]);
+        var text = CliText.ReadOptional(json["text"]);
+        return label is not null && text is not null ? new CliLimitsPollSetting(key, label, text) : null;
     }
 
     private static IReadOnlyList<CliExtraLimitsDescriptor> ParseExtraLimits(JsonNode? node, string primaryProvider)

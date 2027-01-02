@@ -326,7 +326,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("down");
 
-        Assert.Equal("Служба Takt остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — takt up или /takt:resume.\n", output);
+        Assert.Equal("Служба Takt остановлена. Фоновые сессии продолжают работать; продолжить очередь — takt up или /takt:resume.\n", output);
         Assert.Equal([(Environment.ProcessId, true)], _killed);
     }
 
@@ -412,7 +412,7 @@ public sealed class ServiceCommandTests : CliCase
 
         var (_, output, _) = Run("stop");
 
-        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
+        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
         Assert.Contains("\"stopped\"", File.ReadAllText(Path.Combine(Store.Runs, "events.jsonl")), StringComparison.Ordinal);
     }
 
@@ -425,7 +425,7 @@ public sealed class ServiceCommandTests : CliCase
         var (code, output, _) = Run("stop");
 
         Assert.Equal(0, code);
-        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
+        Assert.Equal("Остановлено: служба (все проекты). Фоновые сессии продолжают работать; очередь продолжит takt up или /takt:resume.\n", output);
         Assert.Equal([(Environment.ProcessId, true)], _killed);
     }
 

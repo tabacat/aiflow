@@ -24,10 +24,17 @@ export interface MachineSettings {
   limits_providers?: LimitsProviderMeta[];
 }
 
+export interface LimitsPollSetting {
+  key: string;
+  label: string;
+  text: string;
+}
+
 export interface LimitsProviderMeta {
   id: string;
   name: string;
   windows: { id: string; label: string }[];
+  poll_setting?: LimitsPollSetting;
 }
 
 export type Channel = "stable" | "prerelease";

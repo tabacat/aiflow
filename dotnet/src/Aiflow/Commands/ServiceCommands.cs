@@ -306,8 +306,8 @@ public static class ServiceCommands
         }
 
         c.Print(stopped
-            ? Lang.L("Служба Takt остановлена. Фоновые сессии Claude продолжают работать; продолжить очередь — takt up или /takt:resume.",
-                "The Takt service is stopped. Background Claude sessions keep working; to continue the queue: takt up or /takt:resume.")
+            ? Lang.L("Служба Takt остановлена. Фоновые сессии продолжают работать; продолжить очередь — takt up или /takt:resume.",
+                "The Takt service is stopped. Background sessions keep working; to continue the queue: takt up or /takt:resume.")
             : Lang.L("Служба Takt не запущена.", "The Takt service is not running."));
         return 0;
     }
@@ -630,8 +630,8 @@ public static class ServiceCommands
         {
             store?.Event("stopped", null, Lang.L("монитор остановлен командой takt stop", "the monitor is stopped by takt stop"));
             c.Print(Lang.L("Остановлено: ", "Stopped: ") + string.Join(", ", stopped)
-                + Lang.L(". Фоновые сессии Claude продолжают работать; очередь продолжит takt up или /takt:resume.",
-                    ". Background Claude sessions keep working; takt up or /takt:resume continues the queue."));
+                + Lang.L(". Фоновые сессии продолжают работать; очередь продолжит takt up или /takt:resume.",
+                    ". Background sessions keep working; takt up or /takt:resume continues the queue."));
         }
         else
         {

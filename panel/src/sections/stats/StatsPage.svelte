@@ -54,7 +54,7 @@
   const tokenAxis = $derived({ unit: T("токенов", "tokens"), tick: compact });
   const counted = $derived({ unit: T("задач", "tasks"), tick: String, whole: true });
 
-  const claude = $derived<Series>({ key: "cache_claude", name: "Claude", color: "var(--role-planner)" });
+  const sessionsCache = $derived<Series>({ key: "cache_claude", name: T("Сессии", "Sessions"), color: "var(--role-planner)" });
   const ROLES = $derived<(Series & { key: Role })[]>([
     { key: "planner", name: T("Планировщик", "Planner"), color: "var(--role-planner)" },
     { key: "designer", name: T("Дизайнер", "Designer"), color: "var(--role-designer)" },
@@ -70,7 +70,7 @@
     { key: "finished", name: T("Закончено", "Finished"), color: "var(--hook-ok)" },
     { key: "cancelled", name: T("Снято", "Cancelled"), color: "var(--fail-ring)" },
   ]);
-  const CACHE = $derived<Series[]>([claude, { key: "cache_reviewer", name: T("Ревьюер", "Reviewer"), color: "var(--role-reviewer)" }]);
+  const CACHE = $derived<Series[]>([sessionsCache, { key: "cache_reviewer", name: T("Ревьюер", "Reviewer"), color: "var(--role-reviewer)" }]);
   const LINES = $derived<Series[]>([
     { key: "added", name: T("Добавлено", "Added"), color: "var(--hook-ok)" },
     { key: "deleted", name: T("Удалено", "Deleted"), color: "var(--fail-ring)" },
@@ -107,7 +107,7 @@
     { label: T("Всего токенов", "All tokens"), value: compact(sums.allTokens), text: T("вместе с чтением из кэша", "with cache reads") },
     { label: T("Без чтения кэша", "Without cache reads"), value: compact(sums.tokens), text: T("вход + выход + запись в кэш", "input + output + cache write") },
     {
-      label: T("Попадание в кэш", "Cache hit rate"), value: sums.cache, text: `Claude ${sums.cacheClaude} · ${T("ревьюер", "reviewer")} ${sums.cacheReviewer}`,
+      label: T("Попадание в кэш", "Cache hit rate"), value: sums.cache, text: `${T("сессии", "sessions")} ${sums.cacheClaude} · ${T("ревьюер", "reviewer")} ${sums.cacheReviewer}`,
       title: T("Доля входа из кэша: чтение / (вход + чтение + запись)", "Share of input from the cache: read / (input + read + write)"),
     },
     {
@@ -136,7 +136,7 @@
 
   const columns = $derived<Column[]>([
     T("День", "Day"), ...TASKS.map(({ name }) => name), ...ROLES.map(({ name }) => `${name}, $`), T("Цена, $", "Cost, $"), T("Всего токенов", "All tokens"), T("Без чтения кэша", "Without cache reads"), T("Кэш, %", "Cache hit %"),
-    T("Кэш Claude, %", "Claude cache hit %"), T("Кэш ревьюера, %", "Reviewer cache hit %"),
+    T("Кэш сессий, %", "Session cache hit %"), T("Кэш ревьюера, %", "Reviewer cache hit %"),
     T("Сжатия контекста", "Context compactions"), T("Работа агентов, ч", "Agents worked, h"), T("Обращения к вам", "Calls to you"), T("Строк +", "Lines +"), T("Строк −", "Lines −"),
     ...ADDED.map(({ name }) => `${name}, +`),
   ].map((label) => ({ label })));

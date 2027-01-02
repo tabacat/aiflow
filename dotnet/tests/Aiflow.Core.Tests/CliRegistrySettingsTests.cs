@@ -107,4 +107,62 @@ public sealed class CliRegistrySettingsTests : IDisposable
         Assert.Contains("cli_demo.worker_retries", added);
         Assert.Equal(4, (int)store.Config()["cli_demo"]!["worker_retries"]!);
     }
+
+    [Fact]
+    public void Load_ParsesLimitsPollSettingAndExposesItOnSubscriptions()
+    {
+        var pluginDir = Path.Combine(AiflowPaths.Home(), "app-plugins", "cli-poll", "versions", "1.0.0");
+        Directory.CreateDirectory(pluginDir);
+        AiflowJson.Write(Path.Combine(AiflowPaths.Home(), "app-plugins", "plugins.json"), new JsonObject
+        {
+            ["plugins"] = new JsonObject
+            {
+                ["cli-poll"] = new JsonObject
+                {
+                    ["folder"] = "1.0.0",
+                    ["version"] = "1.0.0",
+                    ["enabled"] = true,
+                    ["rights"] = new JsonArray("cli"),
+                },
+            },
+        });
+        AiflowJson.Write(Path.Combine(pluginDir, "plugin.json"), JsonNode.Parse("""
+            {
+              "id": "cli-poll",
+              "name": "Poll CLI",
+              "version": "1.0.0",
+              "api": "1.9",
+              "rights": ["cli"],
+              "cli": {
+                "id": "pollcli",
+                "name": "Poll CLI",
+                "abbr": "PL",
+                "default_on": true,
+                "capabilities": { "session": true, "reviews": false, "review_mode": "none" },
+                "limits": {
+                  "provider": "pollcli",
+                  "name": "Poll",
+                  "windows": ["five_hour"],
+                  "poll_setting": {
+                    "key": "claude_usage_poll",
+                    "label": { "ru": "Точные данные", "en": "Exact data" },
+                    "text": { "ru": "опрашивать раз в 5 минут", "en": "poll every 5 minutes" }
+                  }
+                }
+              }
+            }
+            """)!);
+
+        var reg = CliRegistry.Load(AiflowPaths.Home());
+        var desc = reg.Find("pollcli");
+        Assert.NotNull(desc?.Limits?.PollSetting);
+        Assert.Equal("claude_usage_poll", desc.Limits.PollSetting.Key);
+        Assert.Equal("Точные данные", desc.Limits.PollSetting.LabelText.Ru);
+        Assert.Equal("Exact data", desc.Limits.PollSetting.LabelText.En);
+
+        var sub = Assert.Single(Subscriptions.AllProviders(reg), s => s.Id == "pollcli");
+        Assert.NotNull(sub.PollSetting);
+        Assert.Equal("claude_usage_poll", sub.PollSetting.Key);
+        Assert.Equal("poll every 5 minutes", sub.PollSetting.TextContent.En);
+    }
 }

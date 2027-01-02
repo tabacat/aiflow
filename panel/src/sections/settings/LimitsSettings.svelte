@@ -16,6 +16,19 @@
   const { values } = $derived(settings);
 
   const providers = $derived(store.state?.limits?.providers ?? []);
+  const pollSettings = $derived((values?.limits_providers ?? []).flatMap((provider) => (provider.poll_setting ? [provider.poll_setting] : [])));
+
+  function isPollKey(key: string): key is "claude_usage_poll" {
+    return key === "claude_usage_poll";
+  }
+
+  function pollChecked(key: string): boolean {
+    return isPollKey(key) ? !!values && values[key] !== false : false;
+  }
+
+  function savePoll(key: string, checked: boolean): void {
+    if (isPollKey(key)) void settings.save(key, checked);
+  }
 
   function source(provider: LimitProvider | undefined): string {
     const from = provider?.source_label ?? provider?.source ?? "";
@@ -116,10 +129,12 @@
     <span class="text">{T("уведомлять, если при нынешнем темпе лимит кончится до сброса", "notify if at the current pace the limit runs out before the reset")}</span>
   </Checkbox>
 
-  <span class="label">{T("Точные данные Claude", "Exact Claude data")}</span>
-  <Checkbox checked={!!values && values.claude_usage_poll !== false} disabled={!values} onchange={(event) => settings.save("claude_usage_poll", event.currentTarget.checked)}>
-    <span class="text">{T("раз в 5 минут спрашивать расход у Claude по входу Claude Code на этом компьютере", "every 5 minutes ask Claude for the usage with the Claude Code login of this computer")}</span>
-  </Checkbox>
+  {#each pollSettings as poll (poll.key)}
+    <span class="label">{poll.label}</span>
+    <Checkbox checked={pollChecked(poll.key)} disabled={!values} onchange={(event) => savePoll(poll.key, event.currentTarget.checked)}>
+      <span class="text">{poll.text}</span>
+    </Checkbox>
+  {/each}
 
   <span class="label">{T("Исчерпан лимит", "Limit exhausted")}</span>
   <span class="radios" role="radiogroup" aria-label={T("Исчерпан лимит", "Limit exhausted")}>

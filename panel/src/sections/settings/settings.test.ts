@@ -135,6 +135,26 @@ describe("machine settings", () => {
     expect(card("Limits").textContent).toContain("from Antigravity CLI by its own login, every 5 minutes · this Antigravity account has no subscription quotas");
   });
 
+  test("poll_setting checkbox renders only when a limits provider declares it", async () => {
+    await open();
+    const box = field(/every 5 minutes ask Claude/);
+    expect(box.checked).toBe(true);
+    await fireEvent.click(box);
+    await settle();
+    expect(actions("set_claude_usage_poll")).toEqual([{ action: "set_claude_usage_poll", value: false }]);
+
+    cleanup();
+    await open({
+      get_machine_settings: () => {
+        const values = answer("machine");
+        values.limits_providers = values.limits_providers?.filter(({ id }) => id !== "claude");
+        return values;
+      },
+    });
+    expect(screen.queryByText(/Exact Claude data/)).toBeNull();
+    expect(screen.queryByText(/every 5 minutes ask Claude/)).toBeNull();
+  });
+
   test("two quick changes go one after another, and a refusal of the first does not undo the second", async () => {
     const first = later<Response>();
     let requests = 0;

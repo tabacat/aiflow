@@ -158,7 +158,7 @@ public sealed class PlanningTests : ProjectCase
     [Fact]
     public void ComplexPlanGoesToOpusAndSimplePlanToSonnet()
     {
-        foreach (var (tid, pr, cx, model) in new[] { ("a", 7, "complex", "opus"), ("b", 8, "simple", "sonnet") })
+        foreach (var (tid, pr, cx, model, effort) in new[] { ("a", 7, "complex", "opus", "high"), ("b", 8, "simple", "sonnet", "medium") })
         {
             Add(tid);
             Tick();
@@ -169,7 +169,7 @@ public sealed class PlanningTests : ProjectCase
             Gh.AddLabel(pr, "plan-approved");
             Tick();
             var last = LastLaunched;
-            Assert.Equal(("takt:worker", model, "medium"),
+            Assert.Equal(("takt:worker", model, effort),
                 (JsonRead.Str(last["agent"]), JsonRead.Str(last["model"]), JsonRead.Str(last["effort"])));
         }
     }

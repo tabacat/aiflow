@@ -8,8 +8,6 @@ export interface ConfigAnswer {
   /** Effective display name of the project (project mode only). */
   project_name?: string;
   sections: ConfigSection[];
-  /** Id and label. */
-  claude_models: [string, string][];
   efforts: string[];
   options: { key: string; value: unknown; default: unknown; is_set: boolean }[];
   /** An older node has no lists of models, the server has no list of tools. */

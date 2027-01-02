@@ -142,10 +142,6 @@ public sealed record OptionSection(string Id, string TitleRu, string TitleEn, st
 /// </summary>
 public static partial class ProjectOptions
 {
-    /// <summary>The Claude Code models the role rows offer; a full id from the file is kept and shown as it is.</summary>
-    public static readonly IReadOnlyList<(string Id, string Label)> ClaudeModels =
-        [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")];
-
     public static readonly IReadOnlyList<OptionSection> Sections = Build();
 
     /// <summary>Every option, in the order of the window.</summary>
@@ -471,7 +467,6 @@ public static partial class ProjectOptions
             ["file"] = defaultsMode ? DefaultsFile : ".takt/config.json",
             ["mode"] = defaultsMode ? "defaults" : "project",
             ["sections"] = Describe(local, defaultsMode, sections),
-            ["claude_models"] = new JsonArray([.. ClaudeModels.Select(m => (JsonNode?)new JsonArray(m.Id, m.Label))]),
             ["efforts"] = new JsonArray([.. Models.Efforts.Select(e => (JsonNode?)e)]),
             ["options"] = options,
         };
@@ -872,8 +867,8 @@ public static partial class ProjectOptions
         new(labelRu, labelEn, hintRu, hintEn, options);
 
     /// <summary>
-    /// A role row: its tool, model and effort keys (nested: <c>worker_tool.trivial</c>). A session role needs a model
-    /// of Claude Code; the reviewer may leave it to the tool.
+    /// A role row: its tool, model and effort keys (nested: <c>worker_tool.trivial</c>). A session role requires a
+    /// model when the tool uses a fixed model list; the reviewer may leave it to the tool.
     /// </summary>
     private static OptionField Role(string labelRu, string labelEn, string hintRu, string hintEn, string role, string? sub = null,
         bool session = true)
@@ -891,9 +886,6 @@ public static partial class ProjectOptions
     /// <summary>An id of the CLI registry: a catalogue id or <c>custom-&lt;slug&gt;</c>.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^[a-z0-9][a-z0-9._\-]{0,79}$")]
     private static partial System.Text.RegularExpressions.Regex ToolId();
-
-    private static OptionChoice[] EffortChoices() =>
-        [C("", "по умолчанию", "default"), .. Models.Efforts.Select(e => C(e, e, e))];
 
     private static List<OptionSection> Build() =>
     [
@@ -922,8 +914,8 @@ public static partial class ProjectOptions
                 Txt("gh_account", 260, true, "активный аккаунт gh", "the active gh account") with { MaxLength = 39, LocalOnly = true })
                 with { ProjectOnly = true },
             F("Разрешения сессий", "Session permissions",
-                "auto — безопасные действия одобряются автоматически (классификатор Claude Code или режим CLI без запросов прав, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
-                "auto: safe actions are approved automatically (the Claude Code classifier or the CLI's auto mode while Takt hooks still apply); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
+                "auto — безопасные действия одобряются автоматически (режим CLI без запросов прав или встроенный классификатор, хуки Takt продолжают действовать); запреты из правил CLI действуют и в нём. acceptEdits — спрашивать о каждой команде вне allow.",
+                "auto: safe actions are approved automatically (the CLI's auto mode or built-in classifier while Takt hooks still apply); CLI deny rules still apply. acceptEdits: ask about every command outside allow.",
                 Seg("permission_mode", C("auto", "auto — решает классификатор", "auto — the classifier decides"),
                     C("acceptEdits", "acceptEdits — спрашивать", "acceptEdits — ask")) with { LocalOnly = true }),
             F("Задач одновременно", "Tasks at once",
@@ -961,8 +953,8 @@ public static partial class ProjectOptions
                 "Задачи, которые планировщик оценил как простые.",
                 "Tasks the planner assessed as simple.", "planner", "simple"),
             F("Окно контекста", "Context window",
-                "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент (у Claude Code с Sonnet и Opus это ~1 млн). Это только потолок: ход оплачивается по фактическому контексту.",
-                "For any tool. On reaching it the session compacts its context. 0: as the tool decides (~1M for Claude Code with Sonnet and Opus). It is only a ceiling: a turn costs its actual context.",
+                "Для любого инструмента. Дойдя до него, сессия сжимает контекст. 0 — как решит сам инструмент. Это только потолок: ход оплачивается по фактическому контексту.",
+                "For any tool. On reaching it the session compacts its context. 0: as the tool decides. It is only a ceiling: a turn costs its actual context.",
                 Num("planner_context", "токенов", "tokens"))),
             .. In("designer",
             Role("Инструмент и модель", "Tool and model",
@@ -978,10 +970,6 @@ public static partial class ProjectOptions
             Role("Обычные задачи", "Simple tasks", "simple: обычная задача.", "simple: an ordinary task.", "worker", "simple"),
             Role("Сложные задачи", "Complex tasks",
                 "complex: сложная реализация по плану.", "complex: a complex implementation by a plan.", "worker", "complex"),
-            F("Effort на Opus", "Effort on Opus",
-                "На Claude Code с Opus этот effort перекрывает effort по сложности.",
-                "On Claude Code with Opus, this effort overrides the effort by complexity.",
-                Seg("worker_opus_effort", EffortChoices())),
             F("Окно контекста", "Context window",
                 "Для любого инструмента. Дойдя до него, сессия сжимает контекст; 0 — как решит сам инструмент. 220 000: сжатий вдвое меньше, чем при 180 000, а цена почти та же. Выше 260 000 заметно дороже.",
                 "For any tool. On reaching it the session compacts its context; 0: as the tool decides. 220,000: half as many compactions as at 180,000 at nearly the same price. Above 260,000 it costs notably more.",
@@ -1137,8 +1125,8 @@ public static partial class ProjectOptions
             "How sessions search the code and run tests, and what to do with hung ones.",
         [
             F("Поиск по коду", "Code search",
-                "Как принято в проекте — агенты из .claude/agents и CLAUDE.md; Takt перестаёт подсказывать своего агента поиска.",
-                "As the project does it: the agents of .claude/agents and CLAUDE.md; Takt stops suggesting its own search agent.",
+                "Как принято в проекте — агенты и инструкции самого проекта; Takt перестаёт подсказывать своего агента поиска.",
+                "As the project does it: the project's own agents and instruction files; Takt stops suggesting its own search agent.",
                 Seg("explorer", C("takt", "Агент плагина — takt:explorer", "The plugin's agent — takt:explorer"),
                     C("project", "Как принято в проекте", "As the project does it"))),
             F("Поиск символа текстом", "Text search for a symbol",

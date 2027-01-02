@@ -75,11 +75,9 @@ public sealed class ModelsAndStatesTests : IDisposable
         var cfg = Settings.DefaultConfig();
         Assert.Equal(("sonnet", "medium"), Strings(Models.WorkerChoice(cfg, [], [])));
         Assert.Equal(("haiku", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "trivial" }, [])));
-        Assert.Equal(("opus", "medium"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
+        Assert.Equal(("opus", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
         Assert.Equal(("sonnet", "max"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["worker_effort"] = "max" }, [])));
 
-        cfg["worker_opus_effort"] = "";
-        Assert.Equal(("opus", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
         cfg["worker_model"] = "sonnet";
         cfg["worker_effort"] = "low";
         Assert.Equal(("sonnet", "low"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" }, [])));
@@ -136,15 +134,15 @@ public sealed class ModelsAndStatesTests : IDisposable
     }
 
     [Fact]
-    public void WorkerOpusEffortAppliesOnlyToClaudeCode()
+    public void WorkerChoiceUsesTaskOrComplexityEffortRegardlessOfModel()
     {
         var cfg = Settings.DefaultConfig();
-        cfg["worker_tool"] = new JsonObject { ["complex"] = "custom-aider" };
-        cfg["worker_opus_effort"] = "max";
-        cfg["worker_effort"] = "medium";
-        Assert.Equal(("opus", "medium"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
         cfg["worker_tool"] = "claude";
-        Assert.Equal(("opus", "max"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
+        cfg["worker_opus_effort"] = "max"; // legacy key in user config is ignored
+        cfg["worker_effort"] = new JsonObject { ["trivial"] = "low", ["simple"] = "medium", ["complex"] = "high" };
+
+        Assert.Equal(("opus", "high"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex" })));
+        Assert.Equal(("opus", "low"), Strings(Models.WorkerChoice(cfg, new JsonObject { ["complexity"] = "complex", ["worker_effort"] = "low" })));
     }
 
     [Fact]
@@ -175,7 +173,7 @@ public sealed class ModelsAndStatesTests : IDisposable
         var keys = b.Select(p => p.Key).ToList();
         Assert.Equal("concurrency", keys[0]);
         Assert.Equal("protected_paths", keys[^1]);
-        Assert.Equal(83, keys.Count); // ui_port and tick_seconds are service settings; *_cache_ttl moved to CliClaude
+        Assert.Equal(82, keys.Count); // ui_port and tick_seconds are service settings; *_cache_ttl moved to CliClaude; worker_opus_effort removed
         Assert.Equal(30, (int)b["session_idle_minutes"]!);
     }
 

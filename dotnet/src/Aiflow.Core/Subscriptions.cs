@@ -9,7 +9,7 @@ namespace Aiflow.Core;
 public static class Subscriptions
 {
     /// <summary>A subscription: its id in the limits, the name for a user and its window ids in display order.</summary>
-    public sealed record Subscription(string Id, string Name, IReadOnlyList<string> Windows);
+    public sealed record Subscription(string Id, string Name, IReadOnlyList<string> Windows, CliLimitsPollSetting? PollSetting = null);
 
     /// <summary>Built-in subscriptions (empty — all providers come from CLI plugins).</summary>
     public static readonly IReadOnlyList<Subscription> All = [];
@@ -28,7 +28,7 @@ public static class Subscriptions
         {
             if (d.Limits is { } lim)
             {
-                byId[lim.Provider] = new Subscription(lim.Provider, lim.Name, lim.Windows);
+                byId[lim.Provider] = new Subscription(lim.Provider, lim.Name, lim.Windows, lim.PollSetting);
                 foreach (var extra in lim.ExtraProviders ?? [])
                 {
                     byId[extra.Provider] = new Subscription(extra.Provider, extra.Name, extra.Windows);

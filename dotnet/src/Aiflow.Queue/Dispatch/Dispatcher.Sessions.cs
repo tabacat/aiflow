@@ -383,8 +383,8 @@ public partial class Dispatcher
         if (output.Contains("not trusted", StringComparison.OrdinalIgnoreCase))
         {
             Pause("trust", null, Lang.L("папка репозитория не помечена как доверенная: "
-                + "откройте в ней claude интерактивно и примите доверие, затем takt resume",
-                "the repository folder is not trusted: open claude in it interactively "
+                + "откройте в ней CLI-инструмент интерактивно и примите доверие, затем takt resume",
+                "the repository folder is not trusted: open the CLI tool in it interactively "
                 + "and accept the trust prompt, then run takt resume"));
         }
     }

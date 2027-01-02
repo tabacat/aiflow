@@ -355,7 +355,7 @@ public sealed class BlockedSessionSaysWhyTests : ProjectCase
         Tick();
         var t = Task("a");
         Assert.Equal("needs_human", JsonRead.Str(t["state"]));
-        Assert.Contains("Claude Code", JsonRead.Str(t["human_action"]));
+        Assert.Contains("Инструмент не дал сессии выполнить действие", JsonRead.Str(t["human_action"]));
         Assert.False(JsonRead.Truthy(Row()["asks_paths"]));
     }
 

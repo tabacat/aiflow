@@ -47,7 +47,6 @@ public static class Settings
           "worker_model": {"trivial": "haiku", "simple": "sonnet", "complex": "opus"},
           "worker_effort": {"trivial": "high", "simple": "medium", "complex": "high"},
           "worker_context": 220000,
-          "worker_opus_effort": "medium",
           "explorer": "takt",
           "search_guard": "deny",
           "name": "",
@@ -181,13 +180,11 @@ public static class Settings
         {
             output["worker_model"] = Lang.L(
                 $"\"worker_model\": \"{model}\" — одна модель исполнителя на все задачи "
-                + "(умолчание до версии 0.2.57). Модель по сложности задачи: \"worker_model\": "
-                + "{\"trivial\": \"haiku\", \"simple\": \"sonnet\", \"complex\": \"opus\"} и \"worker_effort\": "
-                + "{\"trivial\": \"high\", \"simple\": \"medium\", \"complex\": \"high\"}",
+                + "(умолчание до версии 0.2.57). Модель и effort по сложности задачи можно задать "
+                + "словарями worker_model и worker_effort по ключам trivial, simple и complex (или в настройках проекта)",
                 $"\"worker_model\": \"{model}\" is one worker model for all tasks (the "
-                + "default before version 0.2.57). A model by task complexity: \"worker_model\": "
-                + "{\"trivial\": \"haiku\", \"simple\": \"sonnet\", \"complex\": \"opus\"} and \"worker_effort\": "
-                + "{\"trivial\": \"high\", \"simple\": \"medium\", \"complex\": \"high\"}");
+                + "default before version 0.2.57). Per-complexity model and effort can be set as "
+                + "worker_model and worker_effort objects with trivial, simple and complex keys (or in project settings)");
         }
 
         if (JsonRead.Str(JsonRead.Or(user["base_fix"], JsonValue.Create(string.Empty))).ToLowerInvariant() == "auto")
