@@ -168,7 +168,7 @@ public sealed class HostedSessionsTests : IDisposable
     {
         var (sid, _) = _codex.Cli.Launch(new LaunchSpec { Name = "worker: t1", Prompt = "go", Worktree = "t1" });
 
-        var path = Path.Combine(_root, ".claude", "worktrees", "t1");
+        var path = Path.Combine(_root, ".takt", "worktrees", "t1");
         var add = Assert.Single(_codex.Commands, c => c.Contains("worktree"));
         Assert.Equal(["git", "-C", _root, "worktree", "add", "--detach", path, "refs/remotes/origin/master"], add);
         Assert.Equal(path, JsonRead.Str(HostedSessions.Read(sid!)!["cwd"]));

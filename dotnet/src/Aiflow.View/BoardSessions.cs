@@ -32,11 +32,11 @@ internal static class BoardSessions
         var ph = Phase(store, tid);
         if ((JsonRead.Truthy(ph["session"]) || JsonRead.Truthy(ph["hosted_sid"])) && ProcessInfo.OwnerAlive(ph) != 0)
         {
-            var wt = Path.Combine(store.Root, ".claude", "worktrees", tid); // the reviewer works in the task's worktree
+            var wt = WorktreePaths.FindExisting(store.Root, tid); // the reviewer works in the task's worktree
             return new JsonObject
             {
                 ["session"] = C(ph["session"]),
-                ["dir"] = Directory.Exists(wt) ? wt : store.Root,
+                ["dir"] = wt ?? store.Root,
                 ["hosted_sid"] = C(ph["hosted_sid"]),
             };
         }

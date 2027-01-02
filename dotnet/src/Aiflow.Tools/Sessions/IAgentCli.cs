@@ -6,7 +6,7 @@ namespace Aiflow.Tools.Sessions;
 /// What a session is started with, for every agent CLI. <see cref="Agent"/> is the aiflow agent (<c>aiflow:worker</c>,
 /// <c>aiflow:planner</c>, <c>aiflow:session</c>, <c>aiflow:orchestrator</c>), null for the plain session of the aiflow
 /// coordinator; <see cref="Prompt"/> null starts the session without a task turn; <see cref="Worktree"/> is the task id
-/// whose working copy (<c>.claude/worktrees/&lt;id&gt;</c>) the session works in; <see cref="Cwd"/> is the folder of a
+/// whose working copy (<c>.takt/worktrees/&lt;id&gt;</c>) the session works in; <see cref="Cwd"/> is the folder of a
 /// session without a worktree (the project root when null).
 /// </summary>
 public sealed record LaunchSpec

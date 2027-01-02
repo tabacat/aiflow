@@ -213,6 +213,11 @@ public static partial class QueueIntake
             foreach (var t in tasks)
             {
                 var tid = JsonRead.Str(t["id"]);
+                if (!TaskStates.IsTaskFolder(tid))
+                {
+                    throw new AiflowError(L($"недопустимый id задачи: {AiflowJson.Line(tid)}", $"not a task id: {AiflowJson.Line(tid)}"));
+                }
+
                 var old = Path.Combine(store.Runs, tid);
                 if (Directory.Exists(old) || File.Exists(old))
                 {
@@ -374,7 +379,7 @@ public static partial class QueueIntake
             baseId = "task-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
         }
 
-        bool Taken(string tid) => store.Task(tid) is not null || Path.Exists(Path.Combine(store.Runs, tid));
+        bool Taken(string tid) => !TaskStates.IsTaskFolder(tid) || store.Task(tid) is not null || Path.Exists(Path.Combine(store.Runs, tid));
 
         if (!Taken(baseId))
         {

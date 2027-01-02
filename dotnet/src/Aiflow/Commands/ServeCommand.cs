@@ -79,8 +79,7 @@ public static class ServeCommand
             var previewDir = DesignStage.Dir(cfg);
             if (previewDir.Length > 0)
             {
-                var worktree = Path.Combine(store.Root, ".claude", "worktrees", tid);
-                var baseDir = Directory.Exists(worktree) ? worktree : c.Seams.CurrentDirectory();
+                var baseDir = WorktreePaths.FindExisting(store.Root, tid) ?? c.Seams.CurrentDirectory();
                 cwd = Path.GetFullPath(Path.Combine(baseDir, previewDir));
                 if (!DesignStage.IsInnerDir(previewDir) || !Directory.Exists(cwd))
                 {

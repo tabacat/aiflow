@@ -293,16 +293,26 @@ public sealed class ToastQueue(ServiceSeams seams, ChangeFeed feed)
     public void Loop()
     {
         var now = Seconds(seams.Clock);
-        if (now - _last > WakeGap)
+        lock (_gate)
         {
-            _quietUntil = now + WakeQuiet;
-        }
+            if (now - _last > WakeGap)
+            {
+                _quietUntil = now + WakeQuiet;
+            }
 
-        _last = now;
+            _last = now;
+        }
     }
 
     /// <summary>It is the quiet time after a wake.</summary>
-    public bool Quiet() => Seconds(seams.Clock) < _quietUntil;
+    public bool Quiet()
+    {
+        var now = Seconds(seams.Clock);
+        lock (_gate)
+        {
+            return now < _quietUntil;
+        }
+    }
 
     /// <summary>Collects items, stamped with the time. Any thread may call it: the plugins do.</summary>
     public void Add(IEnumerable<ToastItem> items)

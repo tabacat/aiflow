@@ -32,7 +32,7 @@ public sealed class InitTests : CliCase
         var cfg = (JsonObject)AiflowJson.Read(FreshConfigPath)!;
         Assert.Equal("trunk", JsonRead.Str(cfg["base_branch"]));
         Assert.Equal(Settings.DefaultConfig().Select(p => p.Key), cfg.Select(p => p.Key));
-        Assert.Equal(".takt/\n.claude/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal(".takt/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.Equal(AppFiles.Text("templates/ci.yml"), File.ReadAllText(Path.Combine(Root, ".github", "workflows", "ci.yml")));
         Assert.Equal(AppFiles.Text("templates/ARCHITECTURE.md"), File.ReadAllText(Path.Combine(Root, "docs", "ARCHITECTURE.md")));
         var labels = DoctorCommand.LabelNames(Store);
@@ -41,7 +41,7 @@ public sealed class InitTests : CliCase
 
         var expected = "Готово:\n"
             + "  .takt/config.json\n"
-            + "  .gitignore (+.takt/, .claude/worktrees/)\n"
+            + "  .gitignore (+.takt/)\n"
             + "  .github/workflows/ci.yml\n"
             + "  docs/ARCHITECTURE.md\n"
             + "  .claude/settings.json (права для фоновых сессий)\n"
@@ -102,8 +102,8 @@ public sealed class InitTests : CliCase
         var (_, stdout, _) = Run("init");
         var added = Settings.DefaultConfig().Select(p => p.Key).Where(k => k is not ("watch_integration" or "plan_check" or "base_fix"));
         Assert.Contains("  .takt/config.json (+" + string.Join(", ", added) + ")\n", stdout, StringComparison.Ordinal);
-        Assert.Contains("  .gitignore (+.claude/worktrees/)\n", stdout, StringComparison.Ordinal);
-        Assert.Equal("bin/\n.aiflow/\n.claude/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Contains("  .gitignore (+.takt/worktrees/)\n", stdout, StringComparison.Ordinal);
+        Assert.Equal("bin/\n.aiflow/\n.takt/worktrees/\n", File.ReadAllText(Path.Combine(Root, ".gitignore")).Replace("\r\n", "\n", StringComparison.Ordinal));
         Assert.Equal("off", JsonRead.Str(AiflowJson.Read(ConfigPath)!["plan_check"])); // set values stay
     }
 

@@ -49,25 +49,21 @@ public static partial class TaskControl
             RequirePlan(store, store.Task(tid), planAt, plugin);
         }
 
-        // Open questions of the planner: refused with their list. A label cannot be taken back quietly, so for a given plan
-        // it waits for the check under the lock.
-        PlanApproval.ApprovePlan(store, tid, gh, checkOnly: given);
-
-        // The label is set; the queue pass that sees it comes seconds later. Mark the plan approved now, as the pass does
-        // (AdvPlanReview takes the label or this mark), so the panel does not wait for the pass.
         // Under the lock of the queue pass: a pass keeps its own copy of the tasks and saves it at the end, it would
-        // erase the mark. When the pass runs long, the mark is skipped: the label is set, the next pass approves.
+        // erase the mark. When a pass holds the lock, validate open questions/amendments and queue the approval so the
+        // next pass applies it immediately.
         var tickLock = new FileLock(Path.Combine(store.Runs, "tick.lock"), staleMinutes: 15, clock);
-        if (!tickLock.Acquire(20))
+        if (!tickLock.Acquire(2))
         {
+            PlanApproval.ApprovePlan(store, tid, gh, checkOnly: true);
+            var cmd = new JsonObject { ["cmd"] = "approve", ["id"] = tid };
             if (given)
             {
-                // the pass that holds the lock can bring a new plan: the next one checks it
-                var cmd = new JsonObject { ["cmd"] = "approve", ["id"] = tid, ["plan_at"] = planAt };
-                queueOrApply(plugin?.Sign(cmd) ?? cmd);
+                cmd["plan_at"] = planAt;
             }
 
-            return given;
+            queueOrApply(plugin?.Sign(cmd) ?? cmd);
+            return true;
         }
 
         try
@@ -81,8 +77,9 @@ public static partial class TaskControl
             if (given)
             {
                 NotifiedVersion.RequirePlan(store, store.Task(tid), planAt);
-                PlanApproval.ApprovePlan(store, tid, gh);
             }
+
+            PlanApproval.ApprovePlan(store, tid, gh);
 
             if (store.Task(tid) is { } task && JsonRead.AsString(task["state"]) == "plan_review")
             {

@@ -242,7 +242,7 @@ public sealed class WorktreeEnglishEventsTests : ProjectCase
     public void SetupFailed()
     {
         SetConfig(new JsonObject { ["worktree_setup"] = new JsonArray("install") });
-        Directory.CreateDirectory(Path.Combine(Project.Root, ".claude", "worktrees", "a"));
+        Directory.CreateDirectory(Path.Combine(Project.Root, ".takt", "worktrees", "a"));
         Add("a");
         Tick();
         AiflowJson.Write(Path.Combine(Project.Root, ".aiflow", "a", "setup.json"),
@@ -260,10 +260,10 @@ public sealed class WorktreeEnglishEventsTests : ProjectCase
             ["state_at"] = Ago(90),
             ["worktree_drop"] = new JsonObject { ["tries"] = 2, ["at"] = Time.Iso(), ["pid"] = Environment.ProcessId },
         });
-        Directory.CreateDirectory(Path.Combine(Project.Root, ".claude", "worktrees", "a"));
+        Directory.CreateDirectory(Path.Combine(Project.Root, ".takt", "worktrees", "a"));
         AiflowJson.Write(Path.Combine(Project.Root, ".aiflow", "a", "worktree.json"),
             new JsonObject { ["status"] = "failed", ["at"] = Time.Iso(), ["error"] = "file in use" });
-        Assert.Equal(["a: could not remove the worktree .claude/worktrees/a (file in use). Remove it yourself after you close "
-            + "the programs that hold its files: git worktree remove --force .claude/worktrees/a"], Texts(Tick(), "error"));
+        Assert.Equal(["a: could not remove the worktree .takt/worktrees/a (file in use). Remove it yourself after you close "
+            + "the programs that hold its files: git worktree remove --force .takt/worktrees/a"], Texts(Tick(), "error"));
     }
 }

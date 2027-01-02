@@ -37,6 +37,12 @@ public sealed record ServiceSeams
     public Func<Store, List<JsonObject>> Tick { get; init; } =
         _ => throw new InvalidOperationException("the queue pass is not given");
 
+    /// <summary>
+    /// Fast local-only queue pass of the project for hurried local actions before the periodic interval elapses.
+    /// Null: falls back to <see cref="Tick"/>.
+    /// </summary>
+    public Func<Store, List<JsonObject>>? FastTick { get; init; }
+
     /// <summary>The session CLIs of a project root (<see cref="SessionClis.ForRoot"/>): the sessions of the panel.</summary>
     public Func<string, SessionClis> Sessions { get; init; } = root => SessionClis.ForRoot(root);
 

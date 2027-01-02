@@ -8,7 +8,7 @@ namespace Aiflow.Tests.Hooks;
 /// <summary>What the search hook refuses: the commands come from real worker sessions.</summary>
 public sealed class SearchGuardRulesTests
 {
-    private const string Wt = "C:/repo/.claude/worktrees/a";
+    private const string Wt = "C:/repo/.takt/worktrees/a";
 
     private static bool Refused(string command) => SearchGuard.Offending("Bash", Bash(command)) is not null;
 
@@ -133,7 +133,7 @@ public sealed class SearchGuardRulesTests
 
     [Theory]
     [InlineData("timeout 15m dotnet test tests/Billing.Service.Tests -c Release --no-build --filter \"A\"")]
-    [InlineData("cd .claude/worktrees/a && dotnet test")]
+    [InlineData("cd .takt/worktrees/a && dotnet test")]
     [InlineData("dotnet.exe test")]
     [InlineData("pytest -k slow")]
     [InlineData("python -m pytest tests")]
@@ -432,7 +432,7 @@ public sealed class SearchGuardHookTests : HookCase
     [Fact]
     public void GenericSubagentGuardBypassSkipsSearchAndReadGuardsWhileKeepingWriteFenceAndTests()
     {
-        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        var wt = Path.Combine(Root, ".takt", "worktrees", "a");
         Guard(new JsonObject
         {
             ["project"] = Root,
@@ -489,7 +489,7 @@ public sealed class SearchGuardHookTests : HookCase
     [Fact]
     public void SubagentGuardThreadIdFallsBackToHostedSessionAndHandlesMissingIds()
     {
-        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        var wt = Path.Combine(Root, ".takt", "worktrees", "a");
         Guard(new JsonObject
         {
             ["project"] = Root,
@@ -526,7 +526,7 @@ public sealed class SearchGuardHookTests : HookCase
     [Fact]
     public void GenericSoftReadGuardEnforcesRoleBudgetExemptionsPaginationAndRetry()
     {
-        var wt = Path.Combine(Root, ".claude", "worktrees", "a");
+        var wt = Path.Combine(Root, ".takt", "worktrees", "a");
         Guard(new JsonObject
         {
             ["project"] = Root,

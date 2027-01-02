@@ -21,7 +21,7 @@ public static partial class GhAccount
     public static partial Regex LoginRegex();
 
     /// <summary>
-    /// The setting <c>gh_account</c> of the project whose folder (or worktree <c>.claude/worktrees/&lt;id&gt;</c>)
+    /// The setting <c>gh_account</c> of the project whose folder (or worktree <c>.takt/worktrees/&lt;id&gt;</c>)
     /// holds <paramref name="start"/>: the first <c>.takt/config.json</c> (or legacy <c>.aiflow/config.json</c>) upwards.
     /// "" when it is not set or not a valid login.
     /// </summary>

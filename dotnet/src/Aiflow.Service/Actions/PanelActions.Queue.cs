@@ -80,6 +80,7 @@ public sealed partial class PanelActions
             }
         }
 
+        _c.Host?.Feed.Changed();
         _c.Hurry(store);
         return Ok(new JsonObject { ["runs"] = new JsonArray([.. runs]) });
     }

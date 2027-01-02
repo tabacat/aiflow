@@ -128,7 +128,7 @@ public sealed class SessionTabsTests : PanelCase
                  "worker": [{"id": "w1", "session_id": "uuid-w1"}, {"id": "w2", "session_id": "uuid-w2"}]}
                 """),
         });
-        var tree = Path.Combine(Root, ".claude", "worktrees", "a");
+        var tree = Path.Combine(Root, ".takt", "worktrees", "a");
 
         Run("open_session", new JsonObject { ["id"] = "a", ["sid"] = "w1" });
         Assert.Equal((Root, "uuid-w1", "--resume"), (Launched[^1].Cwd, LastSession, Launched[^1].Args[^2]));
@@ -257,7 +257,7 @@ public sealed class SessionTabsTests : PanelCase
     public void Reviewer_session_with_sid_opens_opencode_in_the_folder_of_its_run()
     {
         Add("a", new JsonObject { ["state"] = "in_review" });
-        var first = Path.Combine(Root, ".claude", "worktrees", "a");
+        var first = Path.Combine(Root, ".takt", "worktrees", "a");
         Directory.CreateDirectory(first);
         Directory.CreateDirectory(Path.Combine(Store.Runs, "a"));
         File.WriteAllText(Path.Combine(Store.Runs, "a", "reviewer.json"), new JsonObject
@@ -284,7 +284,7 @@ public sealed class SessionTabsTests : PanelCase
     public void Reviewer_session_in_the_panel_opens_a_terminal_instead_of_an_external_tab()
     {
         Add("a", new JsonObject { ["state"] = "in_review" });
-        var first = Path.Combine(Root, ".claude", "worktrees", "a");
+        var first = Path.Combine(Root, ".takt", "worktrees", "a");
         Directory.CreateDirectory(first);
         Directory.CreateDirectory(Path.Combine(Store.Runs, "a"));
         File.WriteAllText(Path.Combine(Store.Runs, "a", "reviewer.json"), new JsonObject

@@ -124,8 +124,12 @@ public sealed partial class ServiceHost
                     WriteInfo();
                 }
 
-                Round(startedAt);
-                Wake.Wait(TimeSpan.FromSeconds(5));
+                Round(startedAt, wait: false);
+                var wait = NextWait(TimeSpan.FromSeconds(5));
+                if (wait > TimeSpan.Zero)
+                {
+                    Wake.Wait(wait);
+                }
             }
 
             return 0;
@@ -139,12 +143,8 @@ public sealed partial class ServiceHost
             AppDomain.CurrentDomain.ProcessExit -= OnExit;
             _node?.Close(TimeSpan.Zero);
             _node = null;
-            foreach (var held in _held.Values)
-            {
-                held.Release();
-            }
-
-            _held.Clear();
+            WaitInFlight(TimeSpan.FromSeconds(5));
+            ReleaseProjects();
             Plugins.Dispose(); // no request of the panel starts one after it
             Panel.Dispose();
             search.Dispose();

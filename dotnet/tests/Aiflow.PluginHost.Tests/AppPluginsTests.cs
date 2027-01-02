@@ -361,7 +361,7 @@ public sealed class AppPluginsTests : IDisposable
 
         Task("look", AgentAccess.Read);
         Task("paint", AgentAccess.Write);
-        var copy = Directory.CreateDirectory(Path.Combine(project.Root, ".claude", "worktrees", "paint")).FullName;
+        var copy = Directory.CreateDirectory(Path.Combine(project.Root, ".takt", "worktrees", "paint")).FullName;
         var calls = new AgentRunCalls(() => [project.Root], _plugins.Tools);
         Task<ToolResult> RunAsync(string task, string tool) =>
             calls.AnswerAsync(AgentRunCalls.Request(AgentRunCalls.Call, project.Root, task, secrets[task], tool, new JsonObject { ["title"] = "Fence" }));

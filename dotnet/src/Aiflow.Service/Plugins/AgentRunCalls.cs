@@ -51,9 +51,9 @@ public sealed class AgentRunCalls(Func<IReadOnlyList<string>?> roots, PluginTool
 
             var tool = run.Tools.FirstOrDefault(t => t.Name == name)
                 ?? throw new AiflowError(L($"у этого запуска нет инструмента {name}", $"this run has no tool {name}"));
-            var folder = Path.Combine(store.Root, ".claude", "worktrees", task);
+            var workFolder = WorktreePaths.FindExisting(store.Root, task) ?? project.Root;
             return await tools.CallAsync(tool.Plugin, tool.Tool, request["arguments"], new ToolCaller(run.Plugin, run.Agent, run.Access != AgentAccess.Write),
-                new ToolContext { Project = project.Id, ProjectFolder = project.Root, Task = task, WorkFolder = Directory.Exists(folder) ? folder : project.Root },
+                new ToolContext { Project = project.Id, ProjectFolder = project.Root, Task = task, WorkFolder = workFolder },
                 cancellation).ConfigureAwait(false);
         }
         catch (AiflowError e)

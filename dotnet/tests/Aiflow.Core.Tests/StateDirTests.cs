@@ -53,6 +53,30 @@ public sealed class StateDirTests : IDisposable
         Assert.Null(Store.MigrateStateDir(root));
     }
 
+    [Theory]
+    [InlineData("runs")]
+    [InlineData(".aiflow")]
+    public void LegacyStateDirWorksAndMigratesWhenTaktWorktreesAlreadyExists(string legacyDirName)
+    {
+        var root = Legacy(legacyDirName, "with-wt-" + legacyDirName.TrimStart('.'));
+        var wt = WorktreePaths.PathFor(root, "t1");
+        Directory.CreateDirectory(wt);
+        File.WriteAllText(Path.Combine(wt, "keep.txt"), "ok");
+
+        // StateDir must still see the legacy state folder while .takt/config.json is absent
+        Assert.Equal(legacyDirName, Path.GetFileName(Store.StateDir(root)));
+        var store = new Store(root);
+        var t = TaskIntake.NormalizeTask(new JsonObject { ["id"] = "a", ["text"] = "x" });
+        t["state"] = "merged";
+        store.SaveTask(t);
+
+        Assert.False(string.IsNullOrEmpty(Store.MigrateStateDir(root)));
+        Assert.False(Directory.Exists(Path.Combine(root, legacyDirName)));
+        Assert.Equal(".takt", Path.GetFileName(Store.StateDir(root)));
+        Assert.Equal("merged", (string)new Store(root).Task("a")!["state"]!);
+        Assert.Equal("ok", File.ReadAllText(Path.Combine(wt, "keep.txt")));
+    }
+
     private string Legacy(string dirName, string folderName = "old")
     {
         var root = Path.Combine(_tmp, folderName);
