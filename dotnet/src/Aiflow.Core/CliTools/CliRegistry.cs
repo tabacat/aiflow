@@ -124,6 +124,49 @@ public sealed record CliLimitsDescriptor(
     public string? SourceLabel => SourceLabelText?.Current;
 }
 
+/// <summary>One choice for a <c>choice</c>-kind CLI plugin setting.</summary>
+public sealed record CliSettingChoice(string Value, CliText LabelText)
+{
+    public string Label => LabelText.Current;
+}
+
+/// <summary>One role-scoped project setting declared under <c>cli.settings</c> in a CLI plugin's <c>plugin.json</c>.</summary>
+public sealed record CliSettingDescriptor(
+    string Key,
+    string Kind,
+    IReadOnlyList<string> Roles,
+    CliText LabelText,
+    CliText? HintText,
+    JsonNode? Default,
+    IReadOnlyList<CliSettingChoice> Choices,
+    int? Min = null,
+    int? Max = null,
+    CliText? UnitText = null,
+    CliText? PlaceholderText = null,
+    IReadOnlyDictionary<string, string>? LegacyKeys = null)
+{
+    public string Label => LabelText.Current;
+
+    public string? Hint => HintText?.Current;
+
+    public string? Unit => UnitText?.Current;
+
+    public string? Placeholder => PlaceholderText?.Current;
+
+    /// <summary>Config key for <paramref name="role"/>: the declared legacy top-level key, or <c>cli_&lt;cliId&gt;.&lt;role&gt;_&lt;key&gt;</c>.</summary>
+    public string ConfigKey(string cliId, string role) =>
+        LegacyKeys is not null && LegacyKeys.TryGetValue(role, out var legacy) ? legacy : $"cli_{cliId}.{role}_{Key}";
+
+    /// <summary>Default value as a new JSON node matching <see cref="Kind"/>.</summary>
+    public JsonNode DefaultNode() => Default?.DeepClone() ?? Kind switch
+    {
+        "bool" => JsonValue.Create(false),
+        "number" => JsonValue.Create(Min is > 0 ? Min.Value : Max is < 0 ? Max.Value : 0),
+        "choice" when Choices.Count > 0 => JsonValue.Create(Choices.Any(c => c.Value.Length == 0) ? string.Empty : Choices[0].Value),
+        _ => JsonValue.Create(string.Empty),
+    };
+}
+
 /// <summary>Metadata of one installed app plugin that declares the <c>cli</c> right and section.</summary>
 public sealed record CliDescriptor(
     string PluginId,
@@ -143,7 +186,8 @@ public sealed record CliDescriptor(
     string? PreamblePath,
     CliHooks? Hooks,
     IReadOnlyList<CliHarnessDescriptor> Harnesses,
-    CliLimitsDescriptor? Limits)
+    CliLimitsDescriptor? Limits,
+    IReadOnlyList<CliSettingDescriptor>? Settings = null)
 {
     public string Name => NameText.Current;
 
@@ -160,6 +204,13 @@ public sealed record CliDescriptor(
 public sealed partial class CliRegistry
 {
     private const int MaxWindow = 10_000_000;
+    private const int MaxSettings = 30;
+    private const int MaxSettingChoices = 30;
+
+    private static readonly HashSet<string> ValidSettingRoles = new(StringComparer.Ordinal)
+    {
+        "planner", "designer", "worker", "reviewer", "talk", "coordinator", "goal",
+    };
 
     /// <summary>An empty registry.</summary>
     public static readonly CliRegistry Empty = new([]);
@@ -444,6 +495,7 @@ public sealed partial class CliRegistry
         var hooks = ParseHooks(json["hooks"]);
         var harnesses = ParseHarnesses(json["harnesses"], pluginDir);
         var limits = ParseLimits(json["limits"], cliId!, name);
+        var settings = ParseSettings(json["settings"]);
 
         return new CliDescriptor(
             pluginId,
@@ -463,7 +515,8 @@ public sealed partial class CliRegistry
             preamblePath,
             hooks,
             harnesses,
-            limits);
+            limits,
+            settings.Count > 0 ? settings : null);
     }
 
     private static CliCapabilities? ParseCapabilities(JsonNode? node)
@@ -699,6 +752,196 @@ public sealed partial class CliRegistry
         return list;
     }
 
+    private static IReadOnlyList<CliSettingDescriptor> ParseSettings(JsonNode? node)
+    {
+        if (node is not JsonArray arr || arr.Count > MaxSettings)
+        {
+            return [];
+        }
+
+        var list = new List<CliSettingDescriptor>(arr.Count);
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var seenLegacy = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject json)
+            {
+                continue;
+            }
+
+            var key = JsonRead.AsString(json["key"]);
+            if (key is null || !SettingKeyText().IsMatch(key) || !seenKeys.Add(key))
+            {
+                continue;
+            }
+
+            var kind = JsonRead.AsString(json["kind"]);
+            if (kind is not ("choice" or "bool" or "number" or "text"))
+            {
+                continue;
+            }
+
+            var roles = ParseSettingRoles(json["roles"]);
+            if (roles.Count == 0)
+            {
+                continue;
+            }
+
+            var label = CliText.ReadOptional(json["label"]);
+            if (label is null)
+            {
+                continue;
+            }
+
+            var hint = CliText.ReadOptional(json["hint"]);
+            var choices = ParseSettingChoices(json["choices"], kind);
+            if (kind == "choice" && choices.Count == 0)
+            {
+                continue;
+            }
+
+            int? min = null;
+            int? max = null;
+            CliText? unit = null;
+            CliText? placeholder = null;
+            if (kind == "number")
+            {
+                if (json["min"] is JsonValue minVal && minVal.GetValueKind() == JsonValueKind.Number && minVal.TryGetValue(out int minInt))
+                {
+                    min = minInt;
+                }
+
+                if (json["max"] is JsonValue maxVal && maxVal.GetValueKind() == JsonValueKind.Number && maxVal.TryGetValue(out int maxInt))
+                {
+                    max = maxInt;
+                }
+
+                if (min is not null && max is not null && min > max)
+                {
+                    continue;
+                }
+
+                unit = CliText.ReadOptional(json["unit"]);
+            }
+            else if (kind == "text")
+            {
+                placeholder = CliText.ReadOptional(json["placeholder"]);
+            }
+
+            if (ParseSettingDefault(json["default"], kind, choices, min, max) is not { } defaultValue)
+            {
+                continue;
+            }
+
+            var legacyKeys = ParseLegacyKeys(json["legacy_keys"], roles, seenLegacy);
+            list.Add(new CliSettingDescriptor(key, kind, roles, label, hint, defaultValue, choices, min, max, unit, placeholder, legacyKeys));
+        }
+
+        return list;
+    }
+
+    private static IReadOnlyList<string> ParseSettingRoles(JsonNode? node)
+    {
+        if (node is not JsonArray arr)
+        {
+            return [];
+        }
+
+        var list = new List<string>(arr.Count);
+        foreach (var item in arr)
+        {
+            var role = JsonRead.AsString(item);
+            if (role is not null && ValidSettingRoles.Contains(role) && !list.Contains(role, StringComparer.Ordinal))
+            {
+                list.Add(role);
+            }
+        }
+
+        return list;
+    }
+
+    private static IReadOnlyList<CliSettingChoice> ParseSettingChoices(JsonNode? node, string kind)
+    {
+        if (kind != "choice" || node is not JsonArray arr || arr.Count == 0 || arr.Count > MaxSettingChoices)
+        {
+            return [];
+        }
+
+        var list = new List<CliSettingChoice>(arr.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject obj)
+            {
+                return [];
+            }
+
+            var value = JsonRead.AsString(obj["value"]);
+            var label = CliText.ReadOptional(obj["label"]);
+            if (value is null || label is null || !seen.Add(value))
+            {
+                return [];
+            }
+
+            list.Add(new CliSettingChoice(value, label));
+        }
+
+        return list;
+    }
+
+    private static JsonNode? ParseSettingDefault(
+        JsonNode? node,
+        string kind,
+        IReadOnlyList<CliSettingChoice> choices,
+        int? min,
+        int? max)
+    {
+        if (node is null)
+        {
+            return kind switch
+            {
+                "bool" => JsonValue.Create(false),
+                "number" => JsonValue.Create(min is > 0 ? min.Value : max is < 0 ? max.Value : 0),
+                "choice" => JsonValue.Create(choices.Any(c => c.Value.Length == 0) ? string.Empty : choices[0].Value),
+                _ => JsonValue.Create(string.Empty),
+            };
+        }
+
+        return kind switch
+        {
+            "choice" => JsonRead.AsString(node) is { } cs && choices.Any(c => c.Value == cs) ? JsonValue.Create(cs) : null,
+            "bool" => node is JsonValue bv && bv.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(bv.GetValue<bool>()) : null,
+            "number" => node is JsonValue nv && nv.GetValueKind() == JsonValueKind.Number && nv.TryGetValue(out int n)
+                && (min is null || n >= min) && (max is null || n <= max) ? JsonValue.Create(n) : null,
+            _ => JsonRead.AsString(node) is { } ts ? JsonValue.Create(ts) : null,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseLegacyKeys(
+        JsonNode? node,
+        IReadOnlyList<string> roles,
+        HashSet<string> seenLegacy)
+    {
+        if (node is not JsonObject obj)
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (role, value) in obj)
+        {
+            var legacyKey = JsonRead.AsString(value);
+            if (!roles.Contains(role, StringComparer.Ordinal) || legacyKey is null || !SettingKeyText().IsMatch(legacyKey) || !seenLegacy.Add(legacyKey))
+            {
+                continue;
+            }
+
+            map[role] = legacyKey;
+        }
+
+        return map.Count > 0 ? map : null;
+    }
+
     private static string? SafeRelativePath(string? value)
     {
         var path = value?.Trim();
@@ -756,4 +999,7 @@ public sealed partial class CliRegistry
 
     [GeneratedRegex(@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z")]
     private static partial Regex DeviceName();
+
+    [GeneratedRegex(@"\A[a-z][a-z0-9_]{0,63}\z")]
+    private static partial Regex SettingKeyText();
 }

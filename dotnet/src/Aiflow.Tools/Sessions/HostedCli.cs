@@ -565,6 +565,11 @@ public abstract class HostedCli(string root, HostedSeams? seams = null) : IAgent
             record["cache_setting"] = spec.CacheSetting;
         }
 
+        if (spec.SettingsRole is not null)
+        {
+            record["settings_role"] = spec.SettingsRole;
+        }
+
         if (spec.Dirs is not null && !fixedRights)
         {
             record["dirs"] = new JsonArray([.. spec.Dirs.Select(d => (JsonNode?)d)]);

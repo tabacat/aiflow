@@ -250,12 +250,79 @@ describe("the role row", () => {
   });
 
   test("a tool that cannot do the work of the role cannot be chosen, and says why", async () => {
-    await open();
+    const toolsWithLogin = {
+      ...TOOLS,
+      tools: [
+        ...TOOLS.tools!,
+        { id: "gemini", name: "Gemini", state: "login", why: "sign in", models: [], session: true },
+        { id: "amp", name: "Amp", state: "off", why: "disabled", models: [], session: true },
+      ],
+    } as unknown as NonNullable<ConfigAnswer["models"]>;
+    await open({ get_project_config: () => config({}, toolsWithLogin) });
     await section("Models");
     const tool = (role: string, name: RegExp) => within(row(role)).getByRole("radio", { name });
-    expect(tool("Worker", /Qwen Code · not installed/).getAttribute("title")).toContain("Connect it in Takt settings");
+    expect(within(row("Worker")).queryByRole("radio", { name: /Qwen Code/ })).toBeNull();
+    expect(within(row("Worker")).queryByRole("radio", { name: /Amp/ })).toBeNull();
+    expect(tool("Worker", /Gemini · sign in/).getAttribute("title")).toContain("Connect it in Takt settings");
+    expect(within(row("Worker")).getByText(/Gemini is not available yet/)).toBeTruthy();
+    expect(within(row("Worker")).queryByText(/Qwen Code/)).toBeNull();
     expect(tool("Worker", /^One/).getAttribute("aria-disabled") ?? String((tool("Worker", /^One/) as HTMLButtonElement).disabled)).toBe("true");
     expect(tool("Reviewer", /^One/).getAttribute("aria-disabled") ?? String((tool("Reviewer", /^One/) as HTMLButtonElement).disabled)).toBe("false");
+  });
+
+  test("a saved missing CLI stays visible so the user can switch away, and zero available CLIs shows notice", async () => {
+    await open({ get_project_config: () => config({ worker_tool: ["qwen", "claude", true], worker_model: ["", "opus", true] }) });
+    await section("Models");
+    expect(within(row("Worker")).getByRole("radio", { name: /Qwen Code · not installed/ }).getAttribute("aria-checked")).toBe("true");
+    expect(within(row("Worker")).getByText(/Qwen Code is not available yet/)).toBeTruthy();
+  });
+
+  test("effort is edited via ListBox dropdown", async () => {
+    await open();
+    await section("Models");
+    await fireEvent.click(button(/^Worker — effort/));
+    await settle();
+    await fireEvent.click(screen.getByRole("option", { name: "low" }));
+    await save();
+    expect(saved()).toEqual([{ set: { worker_effort: "low" }, reset: [] }]);
+  });
+
+  test("plugin-declared field reacts live to tool switch and updates menu, count, and search", async () => {
+    const withCache = (): ConfigAnswer => ({
+      ...config({ worker_cache_ttl: ["", ""] }),
+      sections: [
+        SECTIONS[0]!,
+        {
+          ...SECTIONS[1]!,
+          groups: [{ id: "worker", title: "Workers" }, { id: "reviewer", title: "Reviews" }],
+          fields: [
+            { ...SECTIONS[1]!.fields[0]!, group: "worker" },
+            {
+              label: "Cache lifetime",
+              hint: "Claude Code only",
+              kind: "controls",
+              group: "worker",
+              visible_for_tool: "claude",
+              visible_tool_keys: ["worker_tool"],
+              controls: [{ key: "worker_cache_ttl", kind: "seg", choices: [{ value: "", label: "Default" }, { value: "5m", label: "5m" }] }],
+            },
+            { ...SECTIONS[1]!.fields[1]!, group: "reviewer" },
+          ],
+        },
+      ],
+    });
+    await open({ get_project_config: withCache });
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).getByRole("button", { name: /^Workers/ }).textContent!.replace(/\s+/g, " ").trim()).toBe("Workers 4");
+    expect(row("Cache lifetime")).toBeTruthy();
+
+    await fireEvent.click(within(row("Worker")).getByRole("radio", { name: "Codex" }));
+    await settle();
+    expect(screen.queryByRole("group", { name: "Cache lifetime" })).toBeNull();
+    expect(within(nav).getByRole("button", { name: /^Workers/ }).textContent!.replace(/\s+/g, " ").trim()).toBe("Workers 3");
+
+    await type(screen.getByRole("searchbox"), "cache");
+    expect(screen.queryByRole("group", { name: "Cache lifetime" })).toBeNull();
   });
 
   test("a tool and a model that only the file knows are shown and kept", async () => {
@@ -307,7 +374,7 @@ describe("the role row", () => {
     expect(names()).toBe(2);
     tools();
     await settle();
-    expect(names()).toBe(5);
+    expect(names()).toBe(4);
     await fireEvent.click(model("Reviewer"));
     await settle();
     expect(screen.getByText("The list of models is being updated…")).toBeTruthy();
@@ -315,7 +382,7 @@ describe("the role row", () => {
     await settle();
     expect(screen.queryByText("The list of models is being updated…")).toBeNull();
     expect(screen.getByText("beta/large")).toBeTruthy();
-    expect(names()).toBe(5);
+    expect(names()).toBe(4);
     await section("General");
     expect(field("Base branch").value).toBe("main");
     await press("Undo changes");
@@ -327,7 +394,9 @@ describe("the role row", () => {
     await section("Models");
     const tools = within(row("Worker")).getByRole("radiogroup", { name: /tool/ });
     expect(within(tools).getAllByRole("radio").map((one) => one.textContent!.trim())).toEqual(["claude"]);
-    await fireEvent.click(within(row("Worker")).getByRole("radio", { name: "low" }));
+    await fireEvent.click(button(/^Worker — effort/));
+    await settle();
+    await fireEvent.click(screen.getByRole("option", { name: "low" }));
     await save();
     expect(sent.map(({ action, project }) => [action, project])).toEqual([["get_project_config", "n1/shop-api"], ["set_project_config", "n1/shop-api"]]);
   });
@@ -544,9 +613,13 @@ describe("the window", () => {
   });
 
   test("every option of the service has its row", async () => {
-    await open({ get_project_config: () => answer("projectConfig") });
-    // Two groups can have options with the same name.
-    const labels = answer("projectConfig").sections.flatMap(({ fields }) => fields.map(({ label }) => label));
+    const data = answer("projectConfig");
+    await open({ get_project_config: () => data });
+    const values = new Map(data.options.map(({ key, value }) => [key, value]));
+    // Two groups can have options with the same name; plugin-declared fields only render when a role slot uses that CLI.
+    const labels = data.sections.flatMap(({ fields }) => fields
+      .filter((f) => !f.visible_for_tool || (f.visible_tool_keys ?? []).some((k) => String(values.get(k) ?? "") === f.visible_for_tool))
+      .map(({ label }) => label));
     const rows = [...document.querySelectorAll(".body .field")].map((one) => one.getAttribute("aria-label"));
     expect(rows.sort()).toEqual(labels.sort());
   });

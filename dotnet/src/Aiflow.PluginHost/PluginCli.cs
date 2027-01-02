@@ -68,6 +68,24 @@ public sealed record PluginCliLimits(
     string? RequiresKeyFile = null,
     bool PauseOnExhausted = false);
 
+/// <summary>One choice for a <c>choice</c>-kind setting declared under <c>cli.settings</c>.</summary>
+public sealed record PluginCliSettingChoice(string Value, PluginText Label);
+
+/// <summary>One role-scoped project setting declared under <c>cli.settings</c> in <c>plugin.json</c> (API 1.9).</summary>
+public sealed record PluginCliSetting(
+    string Key,
+    string Kind,
+    IReadOnlyList<string> Roles,
+    PluginText Label,
+    PluginText? Hint,
+    JsonNode? Default,
+    IReadOnlyList<PluginCliSettingChoice> Choices,
+    int? Min = null,
+    int? Max = null,
+    PluginText? Unit = null,
+    PluginText? Placeholder = null,
+    IReadOnlyDictionary<string, string>? LegacyKeys = null);
+
 /// <summary>The <c>cli</c> section of <c>plugin.json</c> (requires right <c>cli</c>, API 1.6).</summary>
 public sealed partial record PluginCli(
     string Id,
@@ -81,11 +99,19 @@ public sealed partial record PluginCli(
     PluginCliHooks? Hooks,
     IReadOnlyList<PluginCliHarness> Harnesses,
     PluginCliLimits? Limits,
-    PluginText? SessionHint = null)
+    PluginText? SessionHint = null,
+    IReadOnlyList<PluginCliSetting>? Settings = null)
 {
     private const int MaxWindow = 10_000_000;
     private const int MaxPreambleBytes = 64 * 1024;
     private const int MaxHarnesses = 10;
+    private const int MaxSettings = 30;
+    private const int MaxSettingChoices = 30;
+
+    private static readonly HashSet<string> ValidSettingRoles = new(StringComparer.Ordinal)
+    {
+        "planner", "designer", "worker", "reviewer", "talk", "coordinator", "goal",
+    };
 
     /// <summary>Validates a CLI identifier: 1–32 lowercase alphanumeric/hyphen chars, excluding reserved names.</summary>
     public static bool IsCliId(string? text) =>
@@ -160,8 +186,10 @@ public sealed partial record PluginCli(
         var hooks = ParseHooks(json["hooks"]);
         var harnesses = ParseHarnesses(json["harnesses"]);
         var limits = ParseLimits(json["limits"], id!, name);
+        var settings = ParseSettings(json["settings"]);
 
-        return new PluginCli(id!, name, abbr, defaultOn, installHint, capabilities, coAuthor, preamble, hooks, harnesses, limits, sessionHint);
+        return new PluginCli(id!, name, abbr, defaultOn, installHint, capabilities, coAuthor, preamble, hooks, harnesses, limits, sessionHint,
+            settings.Count > 0 ? settings : null);
     }
 
     /// <summary>Validates files/directories referenced by <c>cli.preamble</c> and <c>cli.harnesses[].assets</c>.</summary>
@@ -503,6 +531,299 @@ public sealed partial record PluginCli(
         return list;
     }
 
+    private static IReadOnlyList<PluginCliSetting> ParseSettings(JsonNode? node)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (node is not JsonArray arr || arr.Count > MaxSettings)
+        {
+            throw Broken(L($"cli.settings — список не более {MaxSettings} объектов",
+                $"cli.settings must be a list of at most {MaxSettings} objects"));
+        }
+
+        var list = new List<PluginCliSetting>(arr.Count);
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var seenLegacy = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject json)
+            {
+                throw Broken(L("cli.settings: элемент должен быть объектом", "cli.settings: entry must be an object"));
+            }
+
+            var key = JsonRead.AsString(json["key"]);
+            if (key is null || !SettingKeyText().IsMatch(key))
+            {
+                throw Broken(L("cli.settings: key — строчные латинские буквы, цифры и _, начинается с буквы",
+                    "cli.settings: key must match [a-z][a-z0-9_]*"));
+            }
+
+            if (!seenKeys.Add(key))
+            {
+                throw Broken(L($"cli.settings: ключ {key} встречается дважды", $"cli.settings: duplicate key {key}"));
+            }
+
+            var path = $"cli.settings.{key}";
+            var kind = JsonRead.AsString(json["kind"]);
+            if (kind is not ("choice" or "bool" or "number" or "text"))
+            {
+                throw Broken(L($"{path}.kind — choice, bool, number или text",
+                    $"{path}.kind must be choice, bool, number or text"));
+            }
+
+            var roles = ParseSettingRoles(json["roles"], $"{path}.roles");
+            if (json["label"] is null)
+            {
+                throw Broken(L($"{path}.label — обязательное поле", $"{path}.label is required"));
+            }
+
+            var label = PluginText.Read(json["label"], string.Empty);
+            if (label.Main.Length == 0)
+            {
+                throw Broken(L($"{path}.label — непустой текст", $"{path}.label must be non-empty"));
+            }
+
+            var hint = json["hint"] is not null ? PluginText.Read(json["hint"], string.Empty) : null;
+            if (hint is { Main.Length: 0 })
+            {
+                hint = null;
+            }
+
+            var choices = ParseSettingChoices(json["choices"], kind, $"{path}.choices");
+            int? min = null;
+            int? max = null;
+            PluginText? unit = null;
+            PluginText? placeholder = null;
+
+            if (kind == "number")
+            {
+                if (json["min"] is not null)
+                {
+                    min = ReadInt(json, "min", 0, int.MinValue, int.MaxValue, $"{path}.min");
+                }
+
+                if (json["max"] is not null)
+                {
+                    max = ReadInt(json, "max", 0, int.MinValue, int.MaxValue, $"{path}.max");
+                }
+
+                if (min is not null && max is not null && min > max)
+                {
+                    throw Broken(L($"{path}: min больше max", $"{path}: min cannot be greater than max"));
+                }
+
+                unit = json["unit"] is not null ? PluginText.Read(json["unit"], string.Empty) : null;
+                if (unit is { Main.Length: 0 })
+                {
+                    unit = null;
+                }
+            }
+            else if (kind == "text")
+            {
+                placeholder = json["placeholder"] is not null ? PluginText.Read(json["placeholder"], string.Empty) : null;
+                if (placeholder is { Main.Length: 0 })
+                {
+                    placeholder = null;
+                }
+            }
+
+            var defaultValue = ParseSettingDefault(json["default"], kind, choices, min, max, $"{path}.default");
+            var legacyKeys = ParseLegacyKeys(json["legacy_keys"], roles, seenLegacy, $"{path}.legacy_keys");
+
+            list.Add(new PluginCliSetting(key, kind, roles, label, hint, defaultValue, choices, min, max, unit, placeholder, legacyKeys));
+        }
+
+        return list;
+    }
+
+    private static IReadOnlyList<string> ParseSettingRoles(JsonNode? node, string field)
+    {
+        if (node is not JsonArray arr || arr.Count == 0)
+        {
+            throw Broken(L($"{field} — непустой список ролей", $"{field} must be a non-empty list of roles"));
+        }
+
+        var list = new List<string>(arr.Count);
+        foreach (var item in arr)
+        {
+            var role = JsonRead.AsString(item);
+            if (role is null || !ValidSettingRoles.Contains(role))
+            {
+                throw Broken(L($"{field}: неизвестная роль «{role}»", $"{field}: unknown role \"{role}\""));
+            }
+
+            if (!list.Contains(role, StringComparer.Ordinal))
+            {
+                list.Add(role);
+            }
+        }
+
+        return list;
+    }
+
+    private static IReadOnlyList<PluginCliSettingChoice> ParseSettingChoices(JsonNode? node, string kind, string field)
+    {
+        if (kind != "choice")
+        {
+            return [];
+        }
+
+        if (node is not JsonArray arr || arr.Count == 0 || arr.Count > MaxSettingChoices)
+        {
+            throw Broken(L($"{field} — непустой список не более {MaxSettingChoices} вариантов",
+                $"{field} must be a non-empty list of at most {MaxSettingChoices} choices"));
+        }
+
+        var list = new List<PluginCliSettingChoice>(arr.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in arr)
+        {
+            if (item is not JsonObject obj)
+            {
+                throw Broken(L($"{field}: вариант должен быть объектом {{value, label}}",
+                    $"{field}: choice must be an object {{value, label}}"));
+            }
+
+            var value = JsonRead.AsString(obj["value"]);
+            if (value is null)
+            {
+                throw Broken(L($"{field}: у варианта должна быть строка value", $"{field}: choice requires a string value"));
+            }
+
+            if (!seen.Add(value))
+            {
+                throw Broken(L($"{field}: значение «{value}» встречается дважды", $"{field}: duplicate value \"{value}\""));
+            }
+
+            if (obj["label"] is null)
+            {
+                throw Broken(L($"{field}: у варианта должно быть поле label", $"{field}: choice requires label"));
+            }
+
+            var label = PluginText.Read(obj["label"], string.Empty);
+            if (label.Main.Length == 0)
+            {
+                throw Broken(L($"{field}: label варианта не может быть пустым", $"{field}: choice label must be non-empty"));
+            }
+
+            list.Add(new PluginCliSettingChoice(value, label));
+        }
+
+        return list;
+    }
+
+    private static JsonNode ParseSettingDefault(
+        JsonNode? node,
+        string kind,
+        IReadOnlyList<PluginCliSettingChoice> choices,
+        int? min,
+        int? max,
+        string field)
+    {
+        if (node is null)
+        {
+            return kind switch
+            {
+                "bool" => JsonValue.Create(false),
+                "number" => JsonValue.Create(min is > 0 ? min.Value : max is < 0 ? max.Value : 0),
+                "choice" => JsonValue.Create(choices.Any(c => c.Value.Length == 0) ? string.Empty : choices[0].Value),
+                _ => JsonValue.Create(string.Empty),
+            };
+        }
+
+        switch (kind)
+        {
+            case "choice":
+                if (JsonRead.AsString(node) is not { } choiceStr)
+                {
+                    throw Broken(L($"{field} — строка", $"{field} must be a string"));
+                }
+
+                if (!choices.Any(c => c.Value == choiceStr))
+                {
+                    throw Broken(L($"{field}: значение «{choiceStr}» не входит в choices",
+                        $"{field}: value \"{choiceStr}\" is not in choices"));
+                }
+
+                return JsonValue.Create(choiceStr);
+
+            case "bool":
+                if (node is not JsonValue bv || bv.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    throw Broken(L($"{field} — true или false", $"{field} must be true or false"));
+                }
+
+                return JsonValue.Create(bv.GetValue<bool>());
+
+            case "number":
+                if (node is not JsonValue nv || nv.GetValueKind() != JsonValueKind.Number || !nv.TryGetValue(out int n))
+                {
+                    throw Broken(L($"{field} — целое число", $"{field} must be an integer"));
+                }
+
+                if ((min is not null && n < min) || (max is not null && n > max))
+                {
+                    throw Broken(L($"{field} вне допустимого диапазона", $"{field} is out of range"));
+                }
+
+                return JsonValue.Create(n);
+
+            default:
+                if (JsonRead.AsString(node) is not { } textStr)
+                {
+                    throw Broken(L($"{field} — строка", $"{field} must be a string"));
+                }
+
+                return JsonValue.Create(textStr);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseLegacyKeys(
+        JsonNode? node,
+        IReadOnlyList<string> roles,
+        HashSet<string> seenLegacy,
+        string field)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject obj)
+        {
+            throw Broken(L($"{field} — объект {{role: key}}", $"{field} must be an object {{role: key}}"));
+        }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (role, value) in obj)
+        {
+            if (!roles.Contains(role, StringComparer.Ordinal))
+            {
+                throw Broken(L($"{field}: роль «{role}» не объявлена в roles",
+                    $"{field}: role \"{role}\" is not listed in roles"));
+            }
+
+            var legacyKey = JsonRead.AsString(value);
+            if (legacyKey is null || !SettingKeyText().IsMatch(legacyKey))
+            {
+                throw Broken(L($"{field}.{role}: неверный ключ конфига", $"{field}.{role}: invalid config key"));
+            }
+
+            if (!seenLegacy.Add(legacyKey))
+            {
+                throw Broken(L($"{field}: ключ «{legacyKey}» встречается дважды",
+                    $"{field}: duplicate legacy key \"{legacyKey}\""));
+            }
+
+            map[role] = legacyKey;
+        }
+
+        return map.Count > 0 ? map : null;
+    }
+
     private static string? ParseOptionalPath(JsonNode? node, string field, string? requiredExtension)
     {
         if (node is null)
@@ -587,4 +908,7 @@ public sealed partial record PluginCli(
 
     [GeneratedRegex(@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z")]
     private static partial Regex DeviceName();
+
+    [GeneratedRegex(@"\A[a-z][a-z0-9_]{0,63}\z")]
+    private static partial Regex SettingKeyText();
 }
