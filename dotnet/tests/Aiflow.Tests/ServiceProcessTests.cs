@@ -116,13 +116,43 @@ public sealed class ServiceProcessTests : CliCase
         using var p = new Process { StartInfo = psi };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
-        p.OutputDataReceived += (_, e) => Append(stdout, e.Data);
-        p.ErrorDataReceived += (_, e) => Append(stderr, e.Data);
+        using var readersDone = new CountdownEvent(2);
+        var outDone = 0;
+        var errDone = 0;
+        p.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                if (Interlocked.Exchange(ref outDone, 1) == 0)
+                {
+                    readersDone.Signal();
+                }
+            }
+            else
+            {
+                Append(stdout, e.Data);
+            }
+        };
+        p.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                if (Interlocked.Exchange(ref errDone, 1) == 0)
+                {
+                    readersDone.Signal();
+                }
+            }
+            else
+            {
+                Append(stderr, e.Data);
+            }
+        };
         p.Start();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
         Assert.True(p.WaitForExit(TimeSpan.FromMinutes(1)), $"{program} {string.Join(' ', args)} hangs");
-        Thread.Sleep(200); // the last lines of the readers
+        // For normal commands both pipes close immediately on exit; for `up`, a detached child inherits the pipes so bound the wait.
+        readersDone.Wait(TimeSpan.FromMilliseconds(500));
         lock (stdout)
         {
             lock (stderr)

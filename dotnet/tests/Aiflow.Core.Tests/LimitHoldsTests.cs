@@ -21,7 +21,7 @@ public sealed class LimitHoldsTests : IDisposable
     public void Dispose()
     {
         CliRegistry.Current = _savedRegistry;
-        Directory.Delete(_home, recursive: true);
+        Aiflow.Testing.TempDirs.Delete(_home);
     }
 
     private static JsonObject Window(string id, double used, DateTimeOffset resets, string state = "ok") =>

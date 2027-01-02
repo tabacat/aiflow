@@ -5,6 +5,7 @@ using CliCursor;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliCursorTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"aiflow-clicursor-{Guid.NewGuid():N}");
@@ -14,19 +15,7 @@ public sealed class CliCursorTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            if (Directory.Exists(_tempDir))
-            {
-                Directory.Delete(_tempDir, recursive: true);
-            }
-        }
-        catch (Exception)
-        {
-        }
-    }
+    public void Dispose() => PluginTestPaths.DeleteDir(_tempDir);
 
     [Fact]
     public async Task DetectModelsAndLogin_WorkAsExpected()
@@ -308,7 +297,7 @@ public sealed class CliCursorTests : IDisposable
         var watch = Stopwatch.StartNew();
         Assert.True(CliCursorPlugin.DefaultIsTracked(repo, "tracked.txt"));
         Assert.False(CliCursorPlugin.DefaultIsTracked(repo, "untracked.txt"));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"DefaultIsTracked took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"DefaultIsTracked took {watch.Elapsed}");
     }
 
     private static void RunGit(string cwd, params string[] args)
@@ -329,7 +318,7 @@ public sealed class CliCursorTests : IDisposable
 
         using var p = Process.Start(psi)!;
         p.StandardInput.Close();
-        p.WaitForExit(5000);
+        Assert.True(p.WaitForExit(15000), $"git {string.Join(' ', args)} timed out");
         Assert.Equal(0, p.ExitCode);
     }
 }

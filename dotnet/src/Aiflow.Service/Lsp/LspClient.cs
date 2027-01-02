@@ -51,7 +51,11 @@ public sealed class LspClient : IAsyncDisposable, IDisposable
         _stdout = stdout;
         _process = process;
         _onDispose = onDispose;
-        _readerTask = Task.Run(ReadLoopAsync);
+        _readerTask = Task.Factory.StartNew(
+            ReadLoop,
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
     }
 
     public string RootPath { get; }
@@ -390,21 +394,21 @@ public sealed class LspClient : IAsyncDisposable, IDisposable
         }
     }
 
-    private async Task ReadLoopAsync()
+    private void ReadLoop()
     {
         try
         {
             using var buffered = new BufferedStream(_stdout);
-            while (!_readerCts.IsCancellationRequested)
+            while (Volatile.Read(ref _disposed) == 0)
             {
-                var length = await ReadContentLengthAsync(buffered, _readerCts.Token).ConfigureAwait(false);
+                var length = ReadContentLength(buffered);
                 if (length is null)
                 {
                     break;
                 }
 
                 var body = new byte[length.Value];
-                await ReadExactlyAsync(buffered, body, _readerCts.Token).ConfigureAwait(false);
+                ReadExactly(buffered, body);
                 JsonNode? parsed;
                 try
                 {
@@ -549,7 +553,7 @@ public sealed class LspClient : IAsyncDisposable, IDisposable
         }
     }
 
-    private static async Task<int?> ReadContentLengthAsync(Stream stream, CancellationToken ct)
+    private static int? ReadContentLength(Stream stream)
     {
         var lineBytes = new List<byte>(64);
         var buf = new byte[1];
@@ -560,7 +564,7 @@ public sealed class LspClient : IAsyncDisposable, IDisposable
             lineBytes.Clear();
             while (true)
             {
-                var read = await stream.ReadAsync(buf.AsMemory(0, 1), ct).ConfigureAwait(false);
+                var read = stream.Read(buf, 0, 1);
                 if (read == 0)
                 {
                     return null;
@@ -599,12 +603,12 @@ public sealed class LspClient : IAsyncDisposable, IDisposable
         }
     }
 
-    private static async Task ReadExactlyAsync(Stream stream, byte[] buffer, CancellationToken ct)
+    private static void ReadExactly(Stream stream, byte[] buffer)
     {
         var offset = 0;
         while (offset < buffer.Length)
         {
-            var read = await stream.ReadAsync(buffer.AsMemory(offset, buffer.Length - offset), ct).ConfigureAwait(false);
+            var read = stream.Read(buffer, offset, buffer.Length - offset);
             if (read == 0)
             {
                 throw new EndOfStreamException("Unexpected EOF while reading LSP message body.");

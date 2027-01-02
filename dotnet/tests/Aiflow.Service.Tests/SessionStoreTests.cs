@@ -11,7 +11,7 @@ public sealed class SessionStoreTests : IDisposable
     private readonly string _home = Directory.CreateTempSubdirectory("aiflow-store-").FullName;
     private readonly List<string> _log = [];
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_home);
 
     private static MeterTotals Totals(long tokens) => new(
         new JsonObject { ["claude-sonnet-5-5"] = new JsonObject { ["input"] = tokens } }, "claude-sonnet-5-5", tokens, tokens);

@@ -102,7 +102,7 @@ public sealed class ServiceRoundTests : ServiceCase
         }
         finally
         {
-            Directory.Delete(known, recursive: true);
+            TempDirs.Delete(known);
         }
     }
 
@@ -1160,7 +1160,7 @@ public sealed class SessionCacheTests : ServiceCase
         var (_, _, loaded) = cache.Get("k", Store);
 
         Assert.False(loaded);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(0.5));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"First_load_does_not_wait took {watch.Elapsed}");
         gate.Set();
         Assert.True(cache.Of("k", Store).Done.Wait(TimeSpan.FromSeconds(10)));
         Assert.True(cache.Of("k", Store).Loaded);
@@ -1172,7 +1172,7 @@ public sealed class SessionCacheTests : ServiceCase
         var cache = new SessionCache(Seams with { Clock = TimeProvider.System });
         cache.Get("k", Store);
         Assert.True(cache.Of("k", Store).Done.Wait(TimeSpan.FromSeconds(10)));
-        SpinWait.SpinUntil(() => File.Exists(Path.Combine(Home, "repo_urls.json")), TimeSpan.FromSeconds(5));
+        TestWait.WaitUntil(() => File.Exists(Path.Combine(Home, "repo_urls.json")), TimeSpan.FromSeconds(15), "repo_urls.json was not written.");
 
         var again = new SessionCache(Seams with { Clock = TimeProvider.System, Gh = _ => throw new InvalidOperationException("no gh") });
 

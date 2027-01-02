@@ -157,7 +157,7 @@ public sealed class CliPluginTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(dir);
         }
     }
 

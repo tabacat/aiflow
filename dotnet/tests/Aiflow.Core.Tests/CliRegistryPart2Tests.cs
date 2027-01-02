@@ -16,10 +16,7 @@ public sealed class CliRegistryPart2Tests : IDisposable
     public void Dispose()
     {
         CliRegistry.Current = _prevRegistry;
-        if (Directory.Exists(_home))
-        {
-            Directory.Delete(_home, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_home);
     }
 
     private static CliDescriptor MakePi(bool enabled = true, bool defaultOn = true, bool reviews = true) => new(

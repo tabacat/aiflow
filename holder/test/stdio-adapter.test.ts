@@ -8,6 +8,7 @@ import { Holder, runOnce } from "../src/holder";
 import { type Launch, RecordStore } from "../src/record";
 import { StdioAdapter } from "../src/stdio-adapter";
 import type { Wire } from "../src/stdio";
+import { until } from "./helpers";
 
 function makeFakeServer(): {
   server: Server & { wire: Wire };
@@ -122,7 +123,7 @@ describe("StdioAdapter (takt-adapter/1)", () => {
 
     // adapter -> holder queries: free & logged
     fake.emit({ type: "free", req: "r1" });
-    await new Promise((r) => setTimeout(r, 10));
+    await until(() => fake.sent.some((m) => m.type === "res" && m.req === "r1"));
     expect(fake.sent.at(-1)).toEqual({ type: "res", req: "r1", ok: true });
 
     fake.emit({ type: "logged", req: "r2", event_id: "already-logged" });
@@ -188,15 +189,15 @@ describe("StdioAdapter (takt-adapter/1)", () => {
         exit: () => {},
       });
 
-      await new Promise((r) => setTimeout(r, 10));
+      await until(() => fake.sent.some((m) => m.type === "open"));
       const openReq = fake.sent.find((m) => m.type === "open")!;
       fake.emit({ type: "opened", id: openReq.id, thread_id: "t1" });
-      await new Promise((r) => setTimeout(r, 10));
+      await until(() => fake.sent.some((m) => m.type === "send"));
       const sendReq = fake.sent.find((m) => m.type === "send")!;
       fake.emit({ type: "sent", id: sendReq.id, result: "sent" });
       fake.emit({ type: "part", event: { kind: "text", id: "1:t1", text: "LGTM" } });
       fake.emit({ type: "turn_ended", reason: "stop" });
-      await new Promise((r) => setTimeout(r, 10));
+      await until(() => fake.sent.some((m) => m.type === "close"));
       const closeReq = fake.sent.find((m) => m.type === "close");
       if (closeReq) fake.emit({ type: "exited", id: closeReq.id });
 
@@ -311,13 +312,16 @@ describe("StdioAdapter (takt-adapter/1)", () => {
       const holder = new Holder(store, {
         startServer: async () => fake.server,
         adapter: (l, s, st) => new StdioAdapter(l, s, st),
-        channelPath: () => join(dir, "sock"),
+        channelPath: (s) =>
+          process.platform === "win32"
+            ? `\\\\.\\pipe\\takt-holder-stdio-${process.pid}-${Math.random().toString(16).slice(2)}-${s}`
+            : join(dir, "sock"),
         exit: (c) => {
           exitCode = c;
         },
       });
       const startPromise = holder.start();
-      await new Promise((r) => setTimeout(r, 20));
+      await until(() => fake.sent.some((m) => m.type === "open"));
       const openReq = fake.sent.find((m) => m.type === "open")!;
       expect(openReq).toBeDefined();
       fake.emit({ type: "opened", id: openReq.id, thread_id: "t-ok", supports_compact: true });
@@ -327,7 +331,7 @@ describe("StdioAdapter (takt-adapter/1)", () => {
       expect(exitCode).toBeNull();
 
       const closePromise = holder.end("done");
-      await new Promise((r) => setTimeout(r, 10));
+      await until(() => fake.sent.some((m) => m.type === "close"));
       const closeReq = fake.sent.find((m) => m.type === "close");
       if (closeReq) fake.emit({ type: "exited", id: closeReq.id });
       await closePromise;

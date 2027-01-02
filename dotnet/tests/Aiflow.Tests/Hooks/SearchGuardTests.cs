@@ -92,7 +92,7 @@ public sealed class SearchGuardRulesTests
         }
         finally
         {
-            Directory.Delete(tmp, recursive: true);
+            Aiflow.Testing.TempDirs.Delete(tmp);
         }
     }
 

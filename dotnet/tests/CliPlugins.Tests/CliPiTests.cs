@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aiflow.Plugin.Cli;
@@ -6,6 +7,7 @@ using CliPi;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class CliPiTests : IDisposable
 {
     private readonly string _tempRoot;
@@ -16,20 +18,7 @@ public sealed class CliPiTests : IDisposable
         Directory.CreateDirectory(_tempRoot);
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            if (Directory.Exists(_tempRoot))
-            {
-                Directory.Delete(_tempRoot, recursive: true);
-            }
-        }
-        catch
-        {
-            // Best-effort cleanup.
-        }
-    }
+    public void Dispose() => PluginTestPaths.DeleteDir(_tempRoot);
 
     [Fact]
     public async Task DetectAsync_ReturnsNotInstalled_WhenBinaryMissing()
@@ -558,8 +547,9 @@ public sealed class CliPiTests : IDisposable
         Assert.NotNull(turn3.Limit);
 
         // 6) Interrupt (abort).
+        var startsBeforeHang = sink.TurnStartCount;
         await adapter.SendAsync(new AdapterSendRequest { Text = "hang", Busy = false, Source = "panel" }, CancellationToken.None);
-        await Task.Delay(50);
+        await PluginTestPaths.WaitUntilAsync(() => sink.TurnStartCount > startsBeforeHang, TimeSpan.FromSeconds(15), "Timed out waiting for hang turn to start.");
         await adapter.InterruptAsync(CancellationToken.None);
         var turn4 = await sink.WaitForTurnEndAsync(5, TimeSpan.FromSeconds(20));
         Assert.Equal("interrupted", turn4.Reason);
@@ -816,8 +806,11 @@ public sealed class CliPiTests : IDisposable
         public ConcurrentQueue<(string Text, string Source)> DeliveredMessages { get; } = new();
         private readonly List<TurnEndRecord> _turnEnds = [];
         private readonly Lock _lock = new();
+        private int _turnStartCount;
 
-        public void TurnStarted(string? turnRef = null) { }
+        public int TurnStartCount => Volatile.Read(ref _turnStartCount);
+
+        public void TurnStarted(string? turnRef = null) => Interlocked.Increment(ref _turnStartCount);
         public void Part(JsonObject partEvent) => Parts.Enqueue((JsonObject)partEvent.DeepClone());
         public void Asked(JsonObject ask) => Asks.Enqueue((JsonObject)ask.DeepClone());
         public void Answered(string askId, string reply) => AnsweredList.Enqueue((askId, reply));
@@ -837,8 +830,8 @@ public sealed class CliPiTests : IDisposable
 
         public async Task<TurnEndRecord> WaitForTurnEndAsync(int count, TimeSpan timeout)
         {
-            var deadline = DateTime.UtcNow + timeout;
-            while (DateTime.UtcNow < deadline)
+            var start = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(start) < timeout)
             {
                 lock (_lock)
                 {
@@ -847,22 +840,22 @@ public sealed class CliPiTests : IDisposable
                         return _turnEnds[count - 1];
                     }
                 }
-                await Task.Delay(20);
+                await Task.Delay(15);
             }
             throw new TimeoutException($"Timed out waiting for turn end #{count}.");
         }
 
         public async Task<JsonObject> WaitForAskAsync(int count, TimeSpan timeout)
         {
-            var deadline = DateTime.UtcNow + timeout;
-            while (DateTime.UtcNow < deadline)
+            var start = Stopwatch.GetTimestamp();
+            while (Stopwatch.GetElapsedTime(start) < timeout)
             {
                 var snapshot = Asks.ToArray();
                 if (snapshot.Length >= count)
                 {
                     return snapshot[count - 1];
                 }
-                await Task.Delay(20);
+                await Task.Delay(15);
             }
             throw new TimeoutException($"Timed out waiting for ask #{count}.");
         }

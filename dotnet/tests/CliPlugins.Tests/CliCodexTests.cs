@@ -342,7 +342,7 @@ public sealed class CliCodexTests
         {
             Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 
@@ -426,7 +426,7 @@ public sealed class CliCodexTests
         {
             Environment.SetEnvironmentVariable("TAKT_HOME", prevTaktHome);
             Environment.SetEnvironmentVariable("AIFLOW_HOME", prevHome);
-            Directory.Delete(dir, recursive: true);
+            PluginTestPaths.DeleteDir(dir);
         }
     }
 

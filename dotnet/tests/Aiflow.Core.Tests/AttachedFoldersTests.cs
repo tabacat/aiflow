@@ -7,7 +7,7 @@ public sealed class AttachedFoldersTests : IDisposable
 {
     private readonly string _tmp = Directory.CreateTempSubdirectory("aiflow-folders-").FullName;
 
-    public void Dispose() => Directory.Delete(_tmp, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_tmp);
 
     private string Dir(string name)
     {

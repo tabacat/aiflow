@@ -4,6 +4,7 @@ using CliAntigravity;
 
 namespace CliPlugins.Tests;
 
+[Collection(PluginEnvCollection.Name)]
 public sealed class AcpSessionRunnerTests : IDisposable
 {
     private const string HolderWithdrawn =
@@ -17,19 +18,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    public void Dispose()
-    {
-        try
-        {
-            if (Directory.Exists(_tempDir))
-            {
-                Directory.Delete(_tempDir, recursive: true);
-            }
-        }
-        catch (Exception)
-        {
-        }
-    }
+    public void Dispose() => PluginTestPaths.DeleteDir(_tempDir);
 
     [Fact]
     public async Task MultiHunkDiff_ComputesExactLcsCountsAndContextLines()
@@ -69,7 +58,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             });
             """);
 
-        var adapter = new AntigravitySessionAdapter();
+        await using var adapter = new AntigravitySessionAdapter();
         var sink = new AcpTestSink();
         await adapter.OpenAsync(new AdapterOpenRequest
         {
@@ -163,7 +152,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             });
             """);
 
-        var adapter = new AntigravitySessionAdapter();
+        await using var adapter = new AntigravitySessionAdapter();
         var sink = new AcpTestSink();
         await adapter.OpenAsync(new AdapterOpenRequest
         {
@@ -238,7 +227,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             });
             """);
 
-        var adapter = new AntigravitySessionAdapter();
+        await using var adapter = new AntigravitySessionAdapter();
         var sink = new AcpTestSink();
         await adapter.OpenAsync(new AdapterOpenRequest
         {
@@ -292,7 +281,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             });
             """);
 
-        var adapter = new AntigravitySessionAdapter();
+        await using var adapter = new AntigravitySessionAdapter();
         var sink = new AcpTestSink();
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => adapter.OpenAsync(new AdapterOpenRequest
         {
@@ -334,7 +323,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
             });
             """);
 
-        var adapter = new AntigravitySessionAdapter();
+        await using var adapter = new AntigravitySessionAdapter();
         var sink = new AcpTestSink();
         var opened = await adapter.OpenAsync(new AdapterOpenRequest
         {
@@ -396,7 +385,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
 
         async Task<(HashSet<string> PartIds, HashSet<string> AskIds)> RunOnceAsync()
         {
-            var adapter = new AntigravitySessionAdapter();
+            await using var adapter = new AntigravitySessionAdapter();
             var sink = new AcpTestSink();
             await adapter.OpenAsync(new AdapterOpenRequest
             {
@@ -559,6 +548,7 @@ public sealed class AcpSessionRunnerTests : IDisposable
         private readonly List<(Func<JsonObject, bool> Match, TaskCompletionSource<JsonObject> Tcs)> _partWaiters = [];
         private TaskCompletionSource<JsonObject> _askTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private TaskCompletionSource<string> _endTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private Exception? _turnError;
 
         public List<JsonObject> Parts { get; } = [];
         public List<JsonObject> Asks { get; } = [];
@@ -589,6 +579,11 @@ public sealed class AcpSessionRunnerTests : IDisposable
                     return Task.FromResult(existing);
                 }
 
+                if (_turnError is not null)
+                {
+                    return Task.FromException<JsonObject>(_turnError);
+                }
+
                 var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _partWaiters.Add((match, tcs));
                 return tcs.Task.WaitAsync(timeout);
@@ -613,6 +608,19 @@ public sealed class AcpSessionRunnerTests : IDisposable
         {
             lock (_gate)
             {
+                if (reason == "error")
+                {
+                    var ex = new InvalidOperationException($"ACP turn ended with error: {error ?? "unknown"}");
+                    _turnError ??= ex;
+                    _askTcs.TrySetException(ex);
+                    foreach (var (_, tcs) in _partWaiters)
+                    {
+                        tcs.TrySetException(ex);
+                    }
+
+                    _partWaiters.Clear();
+                }
+
                 _endTcs.TrySetResult(reason);
             }
         }

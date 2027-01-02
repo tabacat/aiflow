@@ -20,10 +20,7 @@ public sealed class PluginReviewRoutingTests : IDisposable
     {
         CliRegistry.Current = _prevRegistry;
         CliBridge.Current = _prevBridge;
-        if (Directory.Exists(_dir))
-        {
-            Directory.Delete(_dir, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_dir);
     }
 
     private sealed class FakeBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge

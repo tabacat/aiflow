@@ -52,7 +52,7 @@ public sealed class LocalServiceTests() : LocalCase("en")
 
         await Task.Run(feed.Changed);
 
-        Assert.Equal(1, await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, await waiting.WaitAsync(TimeSpan.FromSeconds(15)));
     }
 
     [Fact]

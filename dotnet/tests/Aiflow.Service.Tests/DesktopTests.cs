@@ -913,10 +913,7 @@ public sealed class DesktopTests : ServiceCase
 
         var places = Places("windows");
         var legacy = Path.Combine(_user, AiflowPaths.LegacyDirName);
-        if (Directory.Exists(Home))
-        {
-            Directory.Delete(Home, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(Home);
 
         Directory.CreateDirectory(legacy);
         AiflowJson.Write(Path.Combine(legacy, "config.json"), new JsonObject { ["lang"] = "ru" });

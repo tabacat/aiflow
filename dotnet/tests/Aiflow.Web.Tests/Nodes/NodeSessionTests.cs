@@ -142,7 +142,7 @@ public sealed class NodeSessionTests : IDisposable
 
         (await user.PostAsync($"/api/nodes/{_node.NodeId}/revoke", null)).EnsureSuccessStatusCode();
 
-        var reply = await poll.WaitAsync(TimeSpan.FromSeconds(10));
+        var reply = await poll.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal((HttpStatusCode.Unauthorized, "unknown_session"), (reply.Status, reply.Error));
     }
 

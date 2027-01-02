@@ -5,7 +5,7 @@ public sealed class AppFilesTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("aiflow-appfiles-").FullName;
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_home);
 
     public static TheoryData<string> Names => [.. AppFiles.Names];
 

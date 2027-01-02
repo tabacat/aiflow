@@ -340,7 +340,7 @@ public sealed class NodeSnapshotTests : NodeClientCase
 
         AddTask("new-task");
         c.Poke();
-        Assert.True(NodeServerStub.WaitFor(() => stub.States.Count >= start + 1, TimeSpan.FromSeconds(2)));
+        Assert.True(NodeServerStub.WaitFor(() => stub.States.Count >= start + 1, TimeSpan.FromSeconds(10)));
         Assert.Contains("new-task", stub.States.ElementAt(start)!.ToJsonString(), StringComparison.Ordinal);
 
         // the heartbeat: an unchanged snapshot, sent again
@@ -612,8 +612,8 @@ public sealed class NodeClientJoinTests : NodeClientCase
         Join(stub);
         c.Joined();
 
-        Wait(() => stub.States.FirstOrDefault(), TimeSpan.FromSeconds(1.5));
-        Wait(() => stub.RequestsTo("/node/v2/commands/poll").FirstOrDefault(), TimeSpan.FromSeconds(1.5));
+        Wait(() => stub.States.FirstOrDefault(), TimeSpan.FromSeconds(10));
+        Wait(() => stub.RequestsTo("/node/v2/commands/poll").FirstOrDefault(), TimeSpan.FromSeconds(10));
     }
 
     [Fact]

@@ -6,7 +6,7 @@ public sealed class TranscriptUsageCacheTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("aiflow-usage-cache-").FullName;
     private DateTime _written = new(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => Aiflow.Testing.TempDirs.Delete(_dir);
 
     [Fact]
     public void AGrownFileIsReadFromItsOldEnd()

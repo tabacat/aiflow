@@ -17,10 +17,7 @@ public sealed class PluginHolderCliTests : IDisposable
     public void Dispose()
     {
         CliRegistry.Current = _prevRegistry;
-        if (Directory.Exists(_dir))
-        {
-            Directory.Delete(_dir, recursive: true);
-        }
+        Aiflow.Testing.TempDirs.Delete(_dir);
     }
 
     private sealed class FakeBridge(Func<string, string, JsonObject?, JsonObject?> handler) : ICliPluginBridge

@@ -31,8 +31,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 test("a plain click asks the service to open the link", async () => {
   start();
   expect(click("#out b")).toBe(false);
+  await vi.waitFor(() => {
+    expect(asked).toHaveBeenCalledExactlyOnceWith({ action: "open_url", value: "https://git.test/1" });
+  });
   await settle();
-  expect(asked).toHaveBeenCalledExactlyOnceWith({ action: "open_url", value: "https://git.test/1" });
   expect(opened).not.toHaveBeenCalled();
 });
 
@@ -45,13 +47,18 @@ test("other links and clicks with a key are the browser's", () => {
 test("when the service cannot open it, a new tab does; a stale token opens nothing", async () => {
   start(() => json({ error: "no browser" }, 500));
   click("#out");
-  await settle();
-  expect(opened).toHaveBeenCalledExactlyOnceWith("https://git.test/1", "_blank", "noopener");
+  await vi.waitFor(() => {
+    expect(opened).toHaveBeenCalledExactlyOnceWith("https://git.test/1", "_blank", "noopener");
+  });
   stop();
+  asked.mockReset();
   opened.mockReset();
   sessionStorage.setItem("takt-reloaded", "token");
   start(() => json({}, 403));
   click("#out");
+  await vi.waitFor(() => {
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
   await settle();
   expect(opened).not.toHaveBeenCalled();
 });

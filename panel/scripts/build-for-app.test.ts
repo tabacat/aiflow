@@ -40,7 +40,7 @@ describe("the lock of a build", () => {
     const second = locked(lock, () => (ran = true));
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(ran).toBe(false);
-    rmSync(lock, { recursive: true });
+    rmSync(lock, { recursive: true, force: true });
     await second;
     expect(ran).toBe(true);
     expect(existsSync(lock)).toBe(false);

@@ -144,7 +144,7 @@ public sealed class RunMcpServerTests : ServiceCase
         Service((_, _) => Task.FromResult(ToolResult.Ok("late")));
 
         Assert.Equal("late", Text(client.Next()));
-        Assert.True(SpinWait.SpinUntil(() => _requests.Any(r => JsonRead.Str(r["cmd"]) == AgentRunCalls.Started), TimeSpan.FromSeconds(20)));
+        Aiflow.Testing.TestWait.WaitUntil(() => _requests.Any(r => JsonRead.Str(r["cmd"]) == AgentRunCalls.Started), TimeSpan.FromSeconds(20), "Started request was not received.");
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,20 +74,30 @@ test("a holder goes on when the service that reads its output is gone", async ()
   const log = () => readFileSync(join(dir, `${sid}.jsonl`), "utf8");
 
   const main = join(import.meta.dir, "..", "src", "main.ts");
-  const parent = Bun.spawn([process.execPath, service, main, "--home", home, "--sid", sid], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
-  await until(() => Boolean(record().holder), 15_000);
-  const pid = record().holder?.pid ?? 0;
-  parent.stdin.write("end\n");
-  parent.stdin.flush();
-  expect(await parent.exited).toBe(0);
-  expect(await new Response(parent.stdout).text()).toBe("heard\n");
+  let pid = 0;
+  try {
+    const parent = Bun.spawn([process.execPath, service, main, "--home", home, "--sid", sid], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    await until(() => Boolean(record().holder), 15_000);
+    pid = record().holder?.pid ?? 0;
+    parent.stdin.write("end\n");
+    parent.stdin.flush();
+    expect(await parent.exited).toBe(0);
+    expect(await new Response(parent.stdout).text()).toBe("heard\n");
 
-  for (const text of ["one", "two"]) {
-    expect(await command(record(), { cmd: "send", text })).toEqual({ ok: true });
-    await until(() => log().includes(`answer to: ${text}`) && record().status === "idle", 15_000);
+    for (const text of ["one", "two"]) {
+      expect(await command(record(), { cmd: "send", text })).toEqual({ ok: true });
+      await until(() => log().includes(`answer to: ${text}`) && record().status === "idle", 15_000);
+    }
+    expect(alive(pid)).toBe(true);
+
+    await command(record(), { cmd: "close" });
+    await until(() => !alive(pid), 15_000);
+  } finally {
+    if (pid > 0 && alive(pid)) {
+      try {
+        process.kill(pid);
+      } catch {}
+    }
+    rmSync(home, { recursive: true, force: true });
   }
-  expect(alive(pid)).toBe(true);
-
-  await command(record(), { cmd: "close" });
-  await until(() => !alive(pid), 15_000);
 }, 60_000);
