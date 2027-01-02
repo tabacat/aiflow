@@ -479,12 +479,12 @@ describe("the console on the page", () => {
 describe("the chat", () => {
   let service: Service;
   let chat: Chat;
-  async function open(record = chatFixture(), role = "worker") {
+  async function open(record = chatFixture(), role = "worker", onimage?: (src: string, name: string) => void) {
     service = new Service();
     service.histories.s1 = record;
     chat = new Chat(service.panel, "shop-api", "search-suggest");
     chat.bind("s1");
-    render(ChatView, { chat, role });
+    render(ChatView, { chat, role, onimage });
     await settle();
   }
   afterEach(() => chat.stop());
@@ -1143,6 +1143,15 @@ describe("the chat", () => {
       await settle(100);
       expect(service.actions).toMatchObject([{ action: "session_send", value: { text: "", files: [{ name: "image.png", data: "YWJj" }] } }]);
       expect(screen.queryByRole("img", { name: "image.png" })).toBeNull();
+    });
+
+    test("clicking a pasted picture opens it in the preview", async () => {
+      const onimage = vi.fn();
+      await open(history([], { status: "running" }), "worker", onimage);
+      await paste([picture()]);
+      await settle(100);
+      await fireEvent.click(screen.getByRole("button", { name: "Open image: image.png" }));
+      expect(onimage).toHaveBeenCalledWith("data:image/png;base64,YWJj", "image.png");
     });
 
     test("text stays a paste of text, also with its picture beside it", async () => {
